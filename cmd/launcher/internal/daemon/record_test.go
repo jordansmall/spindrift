@@ -312,10 +312,9 @@ func TestParseRecord_CIWaitRunURL(t *testing.T) {
 	}
 }
 
-// The fixtures are frozen wire literals, deliberately not produced by
-// internal/report's writer: a child started by an older image keeps writing
-// this shape to a newer daemon after an in-place restart (ADR 0063), so
-// changing a fixture means breaking an inherited child.
+// The fixtures are frozen wire literals, not internal/report's output: a child
+// started by an older image keeps writing this shape to a newer daemon after an
+// in-place restart (ADR 0063).
 func TestParseRecord_OlderChildShapesStillDecode(t *testing.T) {
 	work, butler := KindOf(dispatchkind.Work), KindOf(dispatchkind.Butler)
 	cases := []struct {

@@ -200,10 +200,9 @@ func TestRelayBundle_UserinfoRemote_AuthenticatesCloneAndPush(t *testing.T) {
 	}
 }
 
-// A Target repo that was renamed or transferred redirects to its new path,
-// where the path-scoped credential no longer matches: the clone and the mirror
-// seed, the probe and the branch lookup name the configured repo instead of
-// git's host-only prompt failure.
+// A renamed or transferred Target repo redirects to a path the path-scoped
+// credential no longer matches: each operation must name the configured repo
+// instead of git's host-only prompt failure.
 func TestRedirectedRemote_ErrorNamesTheConfiguredTargetRepo(t *testing.T) {
 	r := gitexectest.NewAuthRemote(t, authUser, authToken)
 	for name, run := range map[string]func() error{

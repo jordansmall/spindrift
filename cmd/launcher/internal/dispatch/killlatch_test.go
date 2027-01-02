@@ -23,7 +23,7 @@ func newKillFactory(t *testing.T, cfg Config, fr runner.Runner, drv fakeDriver, 
 
 // A Kill landing between the claim and the first runOnce matches no container
 // at all, so without a latch the Box would launch anyway for an issue the
-// abort already released back to the dispatchable pool (issue #3521).
+// abort already released back to the dispatchable pool.
 func TestKill_BeforeFirstRun_NeverLaunches(t *testing.T) {
 	fr := runner.NewFake()
 	clock := Clock{
@@ -58,7 +58,7 @@ func TestKill_BeforeFirstRun_NeverLaunches(t *testing.T) {
 }
 
 // A Kill landing during a transient backoff must both stop the re-dispatch and
-// cut the wait short: a rate-limit hold can run an hour (issue #3521).
+// cut the wait short: a rate-limit hold can run an hour.
 func TestKill_DuringBackoff_InterruptsWaitAndStopsRedispatch(t *testing.T) {
 	fr := runner.NewFake()
 	fr.RunErr = boxErr
@@ -98,7 +98,7 @@ func TestKill_DuringBackoff_InterruptsWaitAndStopsRedispatch(t *testing.T) {
 }
 
 // Kill is legitimately called twice for one issue (a Reclaim, then a
-// signalled abort), so closing the latch must be idempotent (issue #3521).
+// signalled abort), so closing the latch must be idempotent.
 func TestKill_TwiceDoesNotPanic(t *testing.T) {
 	fr := runner.NewFake()
 	f := newKillFactory(t, Config{}, fr, fakeDriver{}, RealClock())
@@ -116,10 +116,9 @@ func TestKill_TwiceDoesNotPanic(t *testing.T) {
 	}
 }
 
-// The negative cases: a Dispatch whose own latch was never closed launches
-// normally, whether the Factory killed a different issue or an earlier claim
-// on this one — a re-pick after a Reclaim (issue #649) must still
-// dispatch.
+// The negative cases: a kill of a different issue, or of an earlier claim on
+// this one, leaves the Dispatch runnable. A re-pick after a Reclaim must
+// still dispatch.
 func TestKill_LeavesUnkilledClaimsRunnable(t *testing.T) {
 	tests := []struct {
 		name     string

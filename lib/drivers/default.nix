@@ -1,30 +1,11 @@
 # The Driver registry (ADR 0009): one entry per in-box agent CLI. Rendering
-# lives here (issue #624) so per-Driver files like ./claude.nix stay pure data.
-# Go reads these rows through the generated Descriptors (descriptor_gen.go),
-# kept in step by the "regen is clean" check. No Driver has a native Strategy:
-# each is a Connector, loaded from its row's `module`.
+# lives here so per-Driver files stay pure data. No Driver has a native
+# Strategy: each is a Connector, loaded from its row's `module`.
 { lib }:
 let
-  # Optional attributes, shape-checked by the validators below unless noted:
-  # - sessionCacheDirRelative is absent for a Driver with no resumable session
-  #   state (see runArtifacts in lib/preambles.nix).
-  # - envFiles: the Box writes each named env value to a home-relative file
-  #   (mode 0600) before the Driver runs, for a CLI with no env-native
-  #   credential store.
-  # - envMerges: the Box parses each `env` value as a JSON object and sets it
-  #   under `key` in the JSON-object value of envCommon.`into`, for a CLI whose
-  #   only operator config channel is a baked env var.
-  # - authContent: the env var holds a Provider-keyed auth store whose OAuth
-  #   entries preflight limits to oauthProviders; apiKeyProviders maps an OAuth
-  #   Provider id to the differently named Provider its API key is under.
-  # - configFiles (home-relative path -> content, baked by lib/image.nix),
-  #   `subagents` (default true; false provisions no subagent),
-  #   effortOnModelLevels (the valid levels of a Driver whose effort rides on
-  #   the model, lib/effort-on-model.nix) and packageLinks (home-relative path
-  #   -> path inside the Driver's package; lib/image.nix symlinks each into the
-  #   home layout, failing the build on a missing path) are unvalidated.
-  # - module (ADR 0073) is the compiled Connector wasm that implements the
-  #   Driver, carried by the Connector's row (a function of pkgs).
+  # Optional attributes are shape-checked by the validators below, except
+  # configFiles, subagents, effortOnModelLevels and packageLinks. envFiles and
+  # envMerges carry host content into the Box for a CLI with no env channel.
   requiredAttrs = [
     "name"
     "package"
@@ -37,10 +18,9 @@ let
     "credentials"
   ];
 
-  # Together with requiredAttrs this is the closed set of Driver row
-  # attributes: assertShape refuses any other, so a misspelt optional attribute
-  # cannot silently read as absent (e.g. lib/mkHarness.nix's
-  # `providerNamespacedModels or false`). Add a new attribute here.
+  # Together with requiredAttrs this is the closed set of Driver row attributes:
+  # assertShape refuses any other, so a misspelt optional attribute cannot
+  # silently read as absent. Add a new attribute here.
   optionalAttrs = [
     "agentFilesDirRelative"
     "authContent"
@@ -436,11 +416,9 @@ let
     pi = assertRow "pi" (import ./pi.nix { inherit lib; });
   };
 
-  # Core Drivers whose host half is a Connector (ADR 0073, issue #6799): they
-  # keep their in-box half here but have no native Go Strategy, so every
-  # Consumer's host and Box load the Connector. Keep this a literal list of
-  # quoted names: ci-changes.sh parses it, and anything else fails closed to
-  # the full CI matrix.
+  # Core Drivers whose host half is a Connector (ADR 0073): their in-box half
+  # stays here, with no native Go Strategy. Keep a literal list of quoted names:
+  # ci-changes.sh parses it, and anything else fails closed to full CI.
   connectorHosted = [
     "claude"
     "pi"
@@ -456,13 +434,9 @@ let
     else
       name;
 
-  # Every env var any Driver credential rule names, plus every envFiles and
-  # envMerges env (ADR 0066 decision 7): the Box's Bash scrub list (via
-  # bashScrubEnv) and the bwrap runner's off-argv set both derive from it. An
-  # envFiles or envMerges value is host-supplied content written into the Box
-  # and may carry a literal secret even when no credential rule names it (pi's
-  # PI_MODELS_CONTENT, issue #6048; opencode's OPENCODE_PROVIDERS_CONTENT).
-  # Sorted and deduplicated so a render is stable across row order.
+  # Every env var a Driver credential rule, envFiles or envMerges names (ADR
+  # 0066 decision 7). An envFiles or envMerges value is host-supplied and may
+  # carry a literal secret even when no credential rule names it.
   credentialEnv = lib.sort (a: b: a < b) (
     lib.unique (
       lib.concatMap (
@@ -474,10 +448,9 @@ let
     )
   );
 
-  # The Box's Bash scrub list: credentialEnv plus every envMerges `into` var,
-  # which carries the merged knob's content (a literal apiKey) once the Box
-  # merges it. Kept out of credentialEnv, which also feeds the launcher's
-  # host-side forwarding set, where `into` is a plain config var.
+  # credentialEnv plus every envMerges `into` var, which carries a literal
+  # apiKey once the Box merges it. Kept out of credentialEnv, which also feeds
+  # the launcher's host-side forwarding set, where `into` is a plain config var.
   bashScrubEnv = lib.sort (a: b: a < b) (
     lib.unique (
       credentialEnv
@@ -498,10 +471,9 @@ let
       ) (driverEntry.envCommon or { })
     );
 
-  # bashTimeoutEnv (issue #4409) is plain data, not an export: the timeout is
-  # known only at run time, so cmd/launcher/box exports it under each name.
-  # Absent renders no line, so a Driver without it ignores the knob with no
-  # branch on its name.
+  # bashTimeoutEnv is plain data, not an export: the timeout is known only at
+  # run time, so cmd/launcher/box exports it under each name. Absent renders no
+  # line.
   renderBashTimeoutEnv =
     driverEntry:
     lib.optionalString (driverEntry ? bashTimeoutEnv) (
@@ -587,13 +559,9 @@ let
   envFileNames = row: map (f: f.env) (row.envFiles or [ ]);
   envMergeNames = row: map (m: m.env) (row.envMerges or [ ]);
 
-  # A Harness's Driver rows resolved: `driverRows` (ADR 0073) checked as the
-  # core entries are, merged over the core `entries`, and the selected
-  # `driver`'s entry. The Go fallback reads the generated Descriptors and the
-  # generated credential lists cover core rows only, so a row that would make
-  # either disagree with the Nix side fails here instead of in a live Box.
-  # A `lib.credentialNames` caller shares it, so its throws carry the
-  # `mkHarness:` prefix there too.
+  # A Harness's Driver rows resolved: `driverRows` (ADR 0073) checked like the
+  # core entries and merged over them. Generated Go covers core rows only, so a
+  # row that would make it disagree with Nix fails here, not in a live Box.
   resolveDriverRows =
     driverRows: driver:
     let

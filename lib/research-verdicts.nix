@@ -1,8 +1,7 @@
-# Build-time half of the configurable research verdict set (issue #2201,
-# amending ADR 0022). The Go launcher parses the same RESEARCH_VERDICTS knob at
-# runtime (cmd/launcher/internal/forge/verdict.go); this file renders the same
-# contract into the prompt, so a custom set reaches it too. Pure builtins only
-# (no `pkgs.lib`) so a bare `nix eval` can unit-test this file.
+# Build-time half of the configurable research verdict set (amending ADR 0022).
+# The Go launcher parses the same RESEARCH_VERDICTS knob at runtime
+# (cmd/launcher/internal/forge/verdict.go); this file renders the same contract
+# into the prompt. Pure builtins only, so a bare `nix eval` can unit-test it.
 let
   trimSpace = import ./trim-space.nix;
 
@@ -32,9 +31,8 @@ let
       let
         indices = builtins.genList (i: i) (builtins.length verdicts);
         # Checks entry `i`'s rules in Go's order, so the same bad input reports
-        # the same error. builtins.foldl' forces each step to WHNF, which forces
-        # every guard in the if-chain, so a violated rule throws even though
-        # nothing downstream reads `seen` beyond the membership test.
+        # the same error. builtins.foldl' forces each step to WHNF, so a
+        # violated rule throws whether or not anything reads `seen`.
         checkEntry =
           seen: i:
           let
@@ -70,9 +68,8 @@ let
       );
 in
 rec {
-  # The built-in set used when RESEARCH_VERDICTS is unset (ADR 0022).
-  # Also rendered into forge.ResearchVerdictLabels()
-  # (cmd/launcher/internal/forge/verdict_gen.go). render puts it through the
+  # The built-in set used when RESEARCH_VERDICTS is unset (ADR 0022), also
+  # rendered into forge.ResearchVerdictLabels(). render puts it through the
   # same machinery as a custom set, so these descriptions reach the prompt.
   defaultVerdicts = [
     {
@@ -99,9 +96,8 @@ rec {
   ];
 
   # An empty or all-whitespace string is the schema default and yields
-  # defaultVerdicts, as in Go (which trims first). Any other value is JSON,
-  # trimmed the same way, and a malformed one fails the build loudly, mirroring
-  # the launcher's startup validation.
+  # defaultVerdicts. Any other value is JSON, and a malformed one fails the
+  # build, mirroring the launcher's startup validation (Go trims the same way).
   parse =
     s:
     let
@@ -110,19 +106,15 @@ rec {
     if trimmed == null then defaultVerdicts else validate (builtins.fromJSON trimmed);
 
   # Injection markers the checked-in templates carry in place of hand-typed
-  # verdict content (issue #2525). Keying each rewrite to a marker rather than
-  # to the bytes defaultVerdicts renders means a reworded default can never
-  # leave one site rewritten and the other stale. Templates must carry both or
-  # neither; a lone one no-ops. nix/checks/research-verdicts.nix checks both.
+  # verdict content. Keyed to a marker, not to the bytes defaultVerdicts
+  # renders, so a reworded default cannot leave one site stale. Templates must
+  # carry both or neither; a lone one no-ops.
   bulletsMarker = "<!-- RESEARCH_VERDICT_BULLETS -->";
   enumMarker = "`<RESEARCH_VERDICT_ENUM>`";
 
-  # Three independent rewrites: the two markers above, plus the outcome line's
-  # `status=<${RESEARCH_STATUS_ENUM}>` alternation. Each targets a
-  # single-purpose marker, not a span between headings, and no-ops where it is
-  # absent. forge.VerdictLabels.RenderPrompt ports this so a
-  # SPINDRIFT_PROMPT_DIR override renders the same; promptassembly's
-  # TestResearchVerdictRenderingMatchesNix pins them byte-identical.
+  # Three independent rewrites, each a no-op where its marker is absent.
+  # forge.VerdictLabels.RenderPrompt ports this for a SPINDRIFT_PROMPT_DIR
+  # override; TestResearchVerdictRenderingMatchesNix pins them byte-identical.
   renderPrompt =
     promptText: verdicts:
     let

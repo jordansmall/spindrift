@@ -1,10 +1,6 @@
 # Pins ci.yml's `changes` and `ci-ok` jobs to the PR base's copy of the CI
-# scripts (issue #5155): the scripts sit outside .github/workflows/, so a PR
-# running its own copy could rewrite the required check's verdict. Three
-# properties: each job's base-swap loop runs the full swap and names every
-# script the job runs, every `.github/scripts/` use goes through `bash` (a
-# swapped-in script has no executable bit), and `changes` keeps full history.
-# Every rule is mutation tested: each fixture trips exactly the rules it names.
+# scripts, which a PR could otherwise edit to rewrite the required check's
+# verdict. They run through `bash`: a swapped-in script has no executable bit.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -62,10 +58,8 @@ let
 
   swapCmd = ''git show "$BASE_SHA:.github/scripts/$f" >".github/scripts/$f"'';
 
-  # The name lists of the real base-swap loops. A `for f in ...; do` counts
-  # only when its body (up to the first `done`) runs the full swapCmd, so a
-  # decoy loop, or one that checks the base ref but redirects the output
-  # elsewhere, pins nothing.
+  # A `for f in ...; do` counts only when its body runs the full swapCmd, so a
+  # decoy loop, or one that redirects the output elsewhere, pins nothing.
   swapLoops =
     text:
     let

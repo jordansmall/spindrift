@@ -39,10 +39,9 @@ type Strategy struct {
 	// Heartbeat is the heartbeat's phase and count tracking. Its Family also
 	// orders the per-model usage rows.
 	Heartbeat HeartbeatTracking
-	// DefaultTopLevelRole is the heartbeat's role for top-level messages when
-	// RenderOptions.TopLevelRole is empty. Empty means the heartbeat attributes
-	// no role and ignores the caller's too (a CLI with no role attribution, issue
-	// #2092); the transcript always takes the caller's role.
+	// DefaultTopLevelRole is the heartbeat's top-level role when
+	// RenderOptions.TopLevelRole is empty. Left empty, the heartbeat attributes
+	// no role and ignores the caller's; the transcript always takes it.
 	DefaultTopLevelRole string
 	// Result selects how ResultText reads the final message.
 	Result ResultReader

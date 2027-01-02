@@ -10,8 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/registrypathset"
 )
 
-// Issue #7682: a solution in a subdirectory with its nuget.config beside it,
-// nothing at the repo root, still declares its registry.
+// A solution in a subdirectory with its nuget.config beside it, nothing at the
+// repo root, still declares its registry.
 func TestNestedConfig_ExtractReadsSolutionConfig(t *testing.T) {
 	dir := emptyRepo(t)
 	writeFile(t, dir, "src/Acme.Widgets/Acme.Widgets.sln", "")

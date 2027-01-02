@@ -3,11 +3,9 @@
 # image.
 { lib }:
 let
-  # Claude Code roster tool names to pi tool names, the one home of the
-  # mapping. pi's `--tools` is an allowlist that also gates extension tools, so
-  # `subagent` (the subagent extension's tool) must be listed to be callable.
-  # A name with no pi tool (web access, todo list, skills) maps to nothing
-  # rather than throwing, so the default roster still renders.
+  # Claude Code roster tool names to pi's. `--tools` is an allowlist that also
+  # gates extension tools, so `subagent` must be listed to be callable. A name
+  # with no pi tool maps to nothing, not a throw, so the default roster renders.
   rosterToolNames = {
     Read = [ "read" ];
     Bash = [ "bash" ];
@@ -43,11 +41,10 @@ let
     else
       "tools: ${builtins.toJSON (lib.concatStringsSep ", " mapped)}\n";
 
-  # Eval-time guards for an entry's `spawns` (issue #5809), both only for an
-  # entry that can call subagent. A target absent from the roster throws as
-  # under opencode. pi passes a subagent's identity only as --append-system-prompt,
-  # which the extension sends only for a non-blank body, so spawns on a blank
-  # description could never be enforced.
+  # Eval-time guards for the `spawns` of an entry that can call subagent. A
+  # target absent from the roster throws. pi passes a subagent's identity only
+  # as --append-system-prompt, sent only for a non-blank body, so spawns on a
+  # blank description could never be enforced.
   checkSpawns =
     rosterNames: e:
     let
@@ -74,10 +71,8 @@ in
   bin = "pi";
 
   # pi's subagent extension is a bundled example, not a package feature (ADR
-  # 0009 amendment): linked from the package so a nixpkgs bump moves it, and
-  # found by the extensions scan that child pi processes also run. Only its
-  # index.ts loads. Agent scope stays user-level because the hook bridge refuses a
-  # subagent call asking for "project" or "both".
+  # 0009 amendment), linked from the package so a nixpkgs bump moves it. Agent
+  # scope stays user-level: the hook bridge refuses a "project" or "both" call.
   packageLinks.".pi/agent/extensions/subagent" =
     "lib/node_modules/pi-monorepo/examples/extensions/subagent";
 
@@ -134,11 +129,9 @@ in
       }
     ];
 
-  # PI_AUTH_CONTENT may hold OAuth entries only for these Providers. pi
-  # refreshes an OAuth token inside the Box: github-copilot's refresh token is
-  # a stable GitHub token, but a Provider that rotates refresh tokens would
-  # have the Box burn the host's credential. Preflight rejects any other OAuth
-  # entry (use that Provider's API key instead).
+  # The only Providers PI_AUTH_CONTENT may hold OAuth entries for. pi refreshes
+  # an OAuth token inside the Box: github-copilot's is a stable GitHub token,
+  # but a Provider that rotates refresh tokens would burn the host's credential.
   authContent = {
     env = "PI_AUTH_CONTENT";
     oauthProviders = [ "github-copilot" ];
@@ -167,15 +160,13 @@ in
 
   # pi keeps sessions at sessions/<one dir per cwd>/<id>.jsonl under its agent
   # dir. The per-issue mount takes the sessions subdir, not .pi/agent, or it
-  # would shadow auth.json and skills/ beside it (ADR 0009 amendment, issue
-  # #5481).
+  # would shadow auth.json and skills/ beside it (ADR 0009 amendment).
   sessionCacheDirRelative = ".pi/agent/sessions";
 
-  # pi reads its OAuth credentials only from auth.json under its agent dir.
-  # models.json declares custom Providers (issue #6048) and settings.json tunes
-  # pi itself (issue #6052); neither has a credential rule. settings.json's
-  # schema row is secret only to keep it off argv and give it _CMD/_FILE
-  # sources; it carries no credential, so it needs no credential-deny path.
+  # pi reads OAuth credentials only from auth.json. models.json (custom
+  # Providers) and settings.json have no credential rule. settings.json's schema
+  # row is secret only to keep it off argv and give it _CMD/_FILE sources, so it
+  # needs no credential-deny path.
   envFiles = [
     {
       env = "PI_AUTH_CONTENT";
@@ -205,17 +196,10 @@ in
   # pi has no --agents equivalent; the subagent extension scans agent files.
   agentsJsonTemplate = { roster }: "";
 
-  # The hook bridge (issue #5482) lives in pi's agent directory, not the Box's
-  # cwd, so child pi processes load it too. Frontmatter scalars are
-  # JSON-encoded so a colon or newline cannot inject a YAML key, yet
-  # promptassembly's frontmatterScalar still reads `model:`. Effort rides as a
-  # `<model>:<level>` suffix because the extension passes the parent's
-  # --thinking only to agents without a model; `reasoningEffort`, which the
-  # extension ignores, lets promptassembly's reviewer handoff read the effort
-  # so driver-exec's --thinking matches the suffix. An entry with no `tools`
-  # keeps pi's full tool set. spindrift-spawns.json gates subagent targets
-  # (issue #5809); an entry absent from it is unrestricted. The file is written
-  # even as {} so the bridge fails closed when it is missing.
+  # The hook bridge lives in pi's agent directory, not the Box's cwd, so child
+  # pi processes load it too. Effort rides as a `<model>:<level>` suffix because
+  # the extension passes --thinking only to agents without a model.
+  # spindrift-spawns.json is written even as {} so a missing file fails closed.
   agentFilesTemplate =
     { roster }:
     {
@@ -251,11 +235,9 @@ in
       ) roster
     );
 
-  # Effort rides on the model (`<model>:<level>`, see agentFilesTemplate), so
   # mkHarness requires a role effort to be one of these levels: pi sends an
-  # unknown level as part of the model id (ADR 0009 amendment). A model
-  # already ending in one of these levels keeps its own suffix and the role
-  # effort is dropped (issue #5811).
+  # unknown level as part of the model id (ADR 0009 amendment). A model already
+  # ending in one keeps its own suffix and the role effort is dropped.
   effortOnModelLevels = [
     "off"
     "minimal"

@@ -9,10 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/forge/forgetest"
 )
 
-// localCodeForgeHarness runs the CodeForge contract against a real bare git repo
-// standing in for the Accumulation repo, the local adapter's production shape, so
-// Merge and Rebase exercise real git plumbing, including real merge and rebase
-// conflicts.
+// localCodeForgeHarness runs the CodeForge contract against a real bare git
+// repo standing in for the Accumulation repo, so Merge and Rebase exercise
+// real git plumbing and conflicts.
 type localCodeForgeHarness struct {
 	t      *testing.T
 	repo   *forgetest.GitRepoFixture

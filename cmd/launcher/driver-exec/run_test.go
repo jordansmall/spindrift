@@ -52,7 +52,7 @@ func writeFakeDriver(t *testing.T, dir, name, body string) string {
 }
 
 // driver-exec must return the Driver's own exit code unchanged when it runs
-// the Driver directly, with no devShell (issue #626).
+// the Driver directly, with no devShell.
 func TestRunDirectModePropagatesExitCode(t *testing.T) {
 	dir := t.TempDir()
 	bin := writeFakeDriver(t, dir, "fake-driver", "echo hi\nexit 7\n")
@@ -74,8 +74,8 @@ func TestRunDirectModePropagatesExitCode(t *testing.T) {
 	}
 }
 
-// run must resolve cfg.driver through driver.New, not a hardcoded claude
-// (issue #262 slice 4): an unknown name has to reach driver.New and error,
+// run must resolve cfg.driver through driver.New, not a hardcoded claude:
+// an unknown name has to reach driver.New and error,
 // which a silent fallback to claude would hide.
 func TestRunUsesConfiguredDriverNotHardcodedClaude(t *testing.T) {
 	dir := t.TempDir()
@@ -128,7 +128,7 @@ func TestRunTeesRawStreamToStdoutAndLogPath(t *testing.T) {
 	}
 }
 
-// driver-exec filters heartbeats in process (issue #626): the heartbeat file
+// driver-exec filters heartbeats in process: the heartbeat file
 // gets a human-readable status line, never raw stream-json.
 func TestRunWritesHeartbeatToFileNotRawJSON(t *testing.T) {
 	dir := t.TempDir()
@@ -158,10 +158,9 @@ func TestRunWritesHeartbeatToFileNotRawJSON(t *testing.T) {
 	}
 }
 
-// cfg.topLevelRole must reach the Driver's heartbeat writer end to end
-// (issue #2092). The fixture stream carries one top-level assistant event, with
-// no parent_tool_use_id, so the header must read "reviewer" rather than the
-// implementor default.
+// cfg.topLevelRole must reach the heartbeat writer: the fixture's top-level
+// assistant event has no parent_tool_use_id, so the header must read
+// "reviewer", not the implementor default.
 func TestRunTopLevelRoleAppliesToHeartbeatSwitchHeader(t *testing.T) {
 	const rule = "\xe2\x94\x80\xe2\x94\x80" // ──
 	dir := t.TempDir()
@@ -195,7 +194,7 @@ func TestRunTopLevelRoleAppliesToHeartbeatSwitchHeader(t *testing.T) {
 	}
 }
 
-// driver-exec owns the devShell-first invocation path (ADR 0014, issue #626).
+// driver-exec owns the devShell-first invocation path (ADR 0014).
 func TestRunDevshellWrapsCommand(t *testing.T) {
 	dir := t.TempDir()
 	bin := writeFakeDriver(t, dir, "fake-driver", "echo devshell-ran\nexit 0\n")
@@ -247,7 +246,7 @@ func writeFakeNixLaunchFail(t *testing.T, dir string) {
 }
 
 // When the devShell launch fails before the Driver writes anything,
-// driver-exec relaunches directly once in the baked env (issue #626) and
+// driver-exec relaunches directly once in the baked env and
 // returns that run's exit code, not the failed launch's.
 func TestRunRelaunchesInBakedEnvOnEmptyStreamLaunchFailure(t *testing.T) {
 	dir := t.TempDir()
@@ -315,7 +314,7 @@ func TestRunDoesNotRelaunchWhenDevshellStreamIsNonEmpty(t *testing.T) {
 	}
 }
 
-// The bash-to-Go port dropped the relaunch's observability line (issue #797).
+// The bash-to-Go port dropped the relaunch's observability line.
 // The relaunch logs it to stderr, the channel the Driver's cmd.Stderr uses, so
 // operators tailing the Box log see why the Driver output changed.
 func TestRunLogsObservabilityEventOnRelaunch(t *testing.T) {
@@ -404,8 +403,8 @@ func TestRunPassthroughDriversKeepStreamByteIdentical(t *testing.T) {
 	}
 }
 
-// A finished assistant message's deltas are redundant with its message_end
-// (issue #6066); everything else, tool updates included, passes through. The
+// A finished assistant message's deltas are redundant with its message_end;
+// everything else, tool updates included, passes through. The
 // filter wraps the stdout tee too, so driver-exec's stdout loses them as well.
 func TestRunPiDropsDeltasOfFinishedMessage(t *testing.T) {
 	stdout, log := runFixture(t, "pi", messageStart+deltaHel+piToolUpdate+piDeltaLo+piMessageEnd)

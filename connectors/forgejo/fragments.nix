@@ -1,7 +1,6 @@
 # The prompt fragment files the forgejo Connector contributes to the tracker
-# and forge axes (issue #6867): `dir` is laid out `<folder>/<fragment>` like
-# templates/default/prompts/fragments, `shipped` declares which folders carry
-# each file (lib/fragment-paths.nix's Connector contribution shape).
+# and forge axes: `dir` is laid out `<folder>/<fragment>`, and `shipped`
+# declares which folders carry each file (lib/fragment-paths.nix).
 {
   name = "forgejo";
   dir = ./fragments;

@@ -37,7 +37,7 @@ type fakeEnvironment struct {
 	insideGitWorkTree bool
 	// insideGitWorkTreeDir, if non-nil, records the dir InsideGitWorkTree was
 	// last called with, so tests can pin that runQuickstart probes the
-	// SCAFFOLD directory rather than some other path (issue #2567).
+	// SCAFFOLD directory rather than some other path.
 	insideGitWorkTreeDir *string
 	// connectorData is what ConnectorData returns, after recording the ref in
 	// connectorRef when that is non-nil.
@@ -228,10 +228,8 @@ func TestRunQuickstart_RuntimeInvalid_RejectedAndReprompted(t *testing.T) {
 	}
 }
 
-// Covers the issue #2561 UX fix: choosing a valid runtime whose binary isn't
-// on PATH must warn and ask for confirmation right away, rather than silently
-// writing the flake and letting the failure appear later at `spindrift build`.
-// Declining the confirmation must abort before any file is written.
+// A valid runtime whose binary is not on PATH must warn and ask for
+// confirmation before any file is written, not fail later at `spindrift build`.
 func TestRunQuickstart_RuntimeChosen_AbsentFromPATH_WarnsAndAsksConfirmation(t *testing.T) {
 	dir := t.TempDir()
 	var out bytes.Buffer
@@ -265,10 +263,8 @@ func TestRunQuickstart_RuntimeChosen_AbsentFromPATH_WarnsAndAsksConfirmation(t *
 	}
 }
 
-// TestRunQuickstart_RuntimeChosen_AbsentFromPATH_ConfirmedProceeds covers the
-// "scaffold now, install the runtime later" flow the issue explicitly calls
-// out as something the new confirmation must preserve: confirming "y" must
-// still write flake.nix with the chosen (uninstalled) runtime.
+// Confirming "y" must still write flake.nix with the chosen (uninstalled)
+// runtime: scaffold now, install the runtime later.
 func TestRunQuickstart_RuntimeChosen_AbsentFromPATH_ConfirmedProceeds(t *testing.T) {
 	requireConnector(t)
 	dir := t.TempDir()
@@ -299,11 +295,9 @@ func TestRunQuickstart_RuntimeChosen_AbsentFromPATH_ConfirmedProceeds(t *testing
 	}
 }
 
-// TestRunQuickstart_RancherSelected_WarningNamesNerdctl covers issue #2561:
-// choosing "rancher" when the underlying binary (nerdctl) isn't on PATH must
-// warn using runner.ValidateRuntimeWithLookup's own nerdctl/Rancher-Desktop
-// message, not a hand-rolled string that tells the operator to install a
-// nonexistent "rancher" binary.
+// "rancher" with nerdctl absent must warn with
+// runner.ValidateRuntimeWithLookup's own message, not name a nonexistent
+// "rancher" binary.
 func TestRunQuickstart_RancherSelected_WarningNamesNerdctl(t *testing.T) {
 	dir := t.TempDir()
 	var out bytes.Buffer
@@ -798,10 +792,8 @@ func TestRunQuickstart_HappyPath_WritesFiles(t *testing.T) {
 	}
 }
 
-// TestRunQuickstart_InsideGitWorkTree_FinishLineRemindsGitAdd covers issue
-// #2567: an untracked flake.nix is invisible to `nix develop`/direnv, so when
-// the wizard runs inside a git work tree the finish line must remind the
-// operator to `git add` the newly written scaffold files.
+// An untracked flake.nix is invisible to `nix develop`/direnv, so inside a git
+// work tree the finish line must remind the operator to `git add` the scaffold.
 func TestRunQuickstart_InsideGitWorkTree_FinishLineRemindsGitAdd(t *testing.T) {
 	requireConnector(t)
 	dir := t.TempDir()
@@ -840,10 +832,8 @@ func TestRunQuickstart_InsideGitWorkTree_FinishLineRemindsGitAdd(t *testing.T) {
 	if reminderLine == "" {
 		t.Fatalf("expected closing summary (at or after %q) to remind the operator to `git add` the written files, got:\n%s", finishLineMarker, finishBlock)
 	}
-	// The reminder must name the trackable files explicitly rather than
-	// pointing at "the files above". That phrase also covers harness.env,
-	// which is gitignored and holds a live GH/Forgejo token plus a Claude
-	// credential (issue #2567).
+	// Named explicitly, not "the files above": that phrase also covers
+	// harness.env, which is gitignored and holds live credentials.
 	for _, name := range []string{"flake.nix", ".gitignore", ".envrc"} {
 		if !strings.Contains(reminderLine, name) {
 			t.Errorf("expected git add reminder line to name %q explicitly, got:\n%s", name, reminderLine)
@@ -1387,7 +1377,7 @@ func TestQuickstartGitignore_MatchesTemplateDefaultGitignore(t *testing.T) {
 
 // defaultQuickstartStdin returns the canned interactive-prompt answers
 // (repoSlug, runtime, git name/email, token) shared by the three post-write
-// failure/backup tests (issue #2563).
+// failure/backup tests.
 func defaultQuickstartStdin() *strings.Reader {
 	return strings.NewReader(strings.Join([]string{
 		"", // issue tracker, default
@@ -1414,10 +1404,8 @@ func TestRunQuickstart_Force_BackupReserveNonIsExistErr_ReturnsErrorInsteadOfHan
 		t.Fatalf("seed harness.env: %v", err)
 	}
 
-	// Removing write permission on dir makes the backup-name reservation
-	// (os.OpenFile with O_CREATE|O_EXCL) fail with EACCES rather than "already
-	// exists". The loop must report that error instead of spinning forever
-	// treating every non-ENOENT stat as "name taken".
+	// A read-only dir makes the backup-name reservation fail with EACCES, not
+	// "already exists": the loop must report it instead of spinning.
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatalf("chmod dir: %v", err)
 	}
@@ -1444,11 +1432,9 @@ func TestRunQuickstart_Force_BackupRenameErr_CleansUpReservedBakFile(t *testing.
 	requireConnector(t)
 	dir := t.TempDir()
 
-	// Seeding flake.nix as a directory makes the clobber check queue it for
-	// backup (that check only stats the path), the O_CREATE|O_EXCL reservation
-	// of flake.nix.bak succeed, and the follow-up rename of a directory onto
-	// that regular file fail with ENOTDIR. That reproduces "reservation
-	// succeeded, rename failed" without a filesystem seam.
+	// flake.nix as a directory passes the clobber check and the flake.nix.bak
+	// reservation, then fails the rename with ENOTDIR: "reservation succeeded,
+	// rename failed" without a filesystem seam.
 	if err := os.Mkdir(filepath.Join(dir, "flake.nix"), 0o755); err != nil {
 		t.Fatalf("seed flake.nix as a directory: %v", err)
 	}
@@ -1477,11 +1463,8 @@ func TestRunQuickstart_Force_BackupRenameErr_RollsBackEarlierBackups(t *testing.
 	requireConnector(t)
 	dir := t.TempDir()
 
-	// flake.nix is a regular file so its backup rename succeeds, harness.env is
-	// a directory so its rename fails with ENOTDIR, the repro from issue
-	// #2733's research comment. The loop must undo flake.nix's already-
-	// succeeded rename before returning harness.env's error, leaving the
-	// directory exactly as it was before the backup loop started.
+	// flake.nix's rename succeeds; harness.env is a directory, so its rename
+	// fails with ENOTDIR and the loop must undo flake.nix's.
 	if err := os.WriteFile(filepath.Join(dir, "flake.nix"), []byte("old flake"), 0o644); err != nil {
 		t.Fatalf("seed flake.nix: %v", err)
 	}
@@ -1921,11 +1904,9 @@ func TestRunQuickstart_AmbientAnthropicAPIKey_ReusedWithoutPrompt(t *testing.T) 
 	}
 }
 
-// passingForge returns a forge.Fake with a resolved repo and all four work
-// labels already present, so doctor validation succeeds without prompting.
-// Quickstart's doctor.Run call (issue #2570) always probes branch protection
-// for defaultBaseBranch, so scripting that branch as protected keeps the
-// branch-protection row from failing every happy-path finish-line test.
+// passingForge returns a forge.Fake on which doctor validation succeeds. The
+// base branch is scripted as protected because doctor.Run always probes
+// defaultBaseBranch.
 func passingForge() *forge.Fake {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -2003,11 +1984,8 @@ func TestRunQuickstart_FinishLine_ProbesForgeThenCreatesLabelsThenBuilds(t *test
 	}
 }
 
-// Covers the two post-write failure paths (issue #2563): the scaffold files
-// are already on disk by the time either doctor.Run or the finish-line build
-// subprocess fails, so the error must name them and point at rerunning the
-// failed step directly instead of sending the operator back through the whole
-// wizard. It must never suggest --force, which only governs the clobber guard.
+// A post-write failure must name the files already on disk and point at
+// rerunning the failed step, never the whole wizard or --force.
 func TestRunQuickstart_FailsAfterWrite_NamesWrittenFilesAndRerunCommand(t *testing.T) {
 	requireConnector(t)
 	cases := []struct {
@@ -2045,11 +2023,9 @@ func TestRunQuickstart_FailsAfterWrite_NamesWrittenFilesAndRerunCommand(t *testi
 			wantRerun: strings.Join(spindriftBuildArgs, " "),
 		},
 		{
-			// Issue #2567 bug A/B: inside a git work tree an untracked
-			// flake.nix is invisible to the `nix develop` subprocess the build
-			// step shells out to, so the build fails for exactly the reason
-			// the reminder exists to prevent. The error itself must mention
-			// `git add` so the rerun command does not fail the same way.
+			// An untracked flake.nix is invisible to the `nix develop` the build
+			// shells out to, so the error must mention `git add` or the rerun fails
+			// the same way.
 			name:               "build_insideGitWorkTree",
 			forge:              passingForge(),
 			runErr:             fmt.Errorf("exit status 1"),
@@ -2226,7 +2202,7 @@ func TestRender_ForgejoCodeberg_ConfiguresBothSeamsOmitsDefaultBaseURL(t *testin
 		t.Errorf("expected harness.env to omit GH_TOKEN when the tracker is forgejo, got:\n%s", harnessEnv.content)
 	}
 	// A forgejo backend takes one credential: FORGEJO_TOKEN authorizes the
-	// Connector's requests and git alike (issue #7500).
+	// Connector's requests and git alike.
 	if n := strings.Count(harnessEnv.content, "\nFORGEJO_TOKEN="); n != 1 {
 		t.Errorf("expected harness.env to carry one FORGEJO_TOKEN line, got %d:\n%s", n, harnessEnv.content)
 	}
@@ -2241,11 +2217,9 @@ func TestRender_ForgejoCodeberg_ConfiguresBothSeamsOmitsDefaultBaseURL(t *testin
 	}
 }
 
-// Pins that renderHarnessEnv writes the Connector credential stanza for every
-// quickstart backend whose Consumer stanza names a Connector credential, so a
-// renamed or added Connector credential reaches harness.env without a
-// hand-edit here. A backend with no Connector row writes no such line, and a
-// credential that is the backend's own token carries no least-privilege note.
+// Every quickstart backend whose Consumer stanza names a Connector credential
+// gets that stanza, so a new one needs no hand-edit here. A credential that is
+// the backend's own token carries no least-privilege note.
 func TestRenderHarnessEnv_WritesConnectorCredentialForEveryRow(t *testing.T) {
 	checked := 0
 	for name, stanza := range consumerStanzas {
@@ -2340,14 +2314,9 @@ func TestRender_ForgejoSelfHosted_EmitsBaseURL(t *testing.T) {
 	}
 }
 
-// goldenPairings are the tracker/forge pairings with a committed golden
-// directory testdata/golden/<tracker>-<forge>/{flake.nix,harness.env}.
-// nix/checks/quickstart-golden.nix evaluates each flake.nix against the real
-// spindrift flake module, so the fixture values here must stay in sync with
-// what that check expects to evaluate cleanly.
-//
-// A pairing with a non-claude driver names the Driver and its model, and its
-// directory gains a "-<driver>" suffix.
+// goldenPairings are the pairings with a committed golden directory
+// testdata/golden/<tracker>-<forge>[-<driver>]/. nix/checks/quickstart-golden.nix
+// evaluates each flake.nix, so the fixture values must stay in sync.
 var goldenPairings = []goldenPairing{
 	{tracker: "github", forge: "github"},
 	{tracker: "forgejo", forge: "forgejo"},
@@ -2373,10 +2342,8 @@ func (p goldenPairing) dir() string {
 	return p.tracker + "-" + p.forge + "-" + p.driver
 }
 
-// Every golden directory (bar the deliberately broken one) has a goldenPairings
-// entry and vice versa, so nix/checks/quickstart-golden.nix, which derives its
-// pairings from the same directory listing, evaluates exactly the pairings the
-// Go test renders.
+// nix/checks/quickstart-golden.nix derives its pairings from the directory
+// listing, so every golden directory bar the broken one needs an entry here.
 func TestGoldenPairings_MatchGoldenDirs(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join("testdata", "golden"))
 	if err != nil {
@@ -2404,11 +2371,9 @@ func TestGoldenPairings_MatchGoldenDirs(t *testing.T) {
 	}
 }
 
-// goldenFixtureConnector is the fixture Connector as the third-party golden
-// pairing sees it: the real fixture's projection with both axes, a literal
-// Git remote and a core-key base (issue #7685), the overlay
-// nix/checks/quickstart-golden.nix applies to the fixture's data so
-// CODE_FORGE=fixture evaluates (a forge row declares a Git remote).
+// goldenFixtureConnector is the fixture Connector's projection with the overlay
+// nix/checks/quickstart-golden.nix applies (both axes, a literal Git remote, a
+// core-key base) so CODE_FORGE=fixture evaluates.
 func goldenFixtureConnector(t *testing.T) thirdPartyConnector {
 	t.Helper()
 	c, err := parseThirdPartyConnector("github:example/connector-fixture", []byte(fixtureWith(t, "axes", []string{"tracker", "forge"}, "gitRemote", "https://git.fixture.test", "base", "forgejoBaseURL")))
@@ -2487,7 +2452,7 @@ func TestRender_PairingGoldens(t *testing.T) {
 
 			chosen := map[string]bool{p.tracker: true, p.forge: true}
 			// A chosen Connector's core-key base writes that core knob's
-			// setting into flake.nix, whichever backend owns it (issue #7685).
+			// setting into flake.nix, whichever backend owns it.
 			coreSettings := map[string]bool{}
 			if chosen["fixture"] {
 				for _, k := range goldenFixtureConnector(t).Core {
@@ -2514,11 +2479,9 @@ func TestRender_PairingGoldens(t *testing.T) {
 	}
 }
 
-// Byte-pins testdata/golden/broken/flake.nix against the github-github golden,
-// asserting they are identical except for two deliberate diff regions (issue
-// #2565, tracked further by issue #2735): a 5-line comment block explaining
-// the fixture is deliberately broken, and the infra.runtime value, which the
-// broken fixture sets outside the enum so a nix check can assert it throws.
+// The broken golden must equal the github-github one except for its explanatory
+// comment block and an out-of-enum infra.runtime, which a nix check asserts
+// throws.
 func TestGoldenBroken_MatchesGithubExceptKnownDiffs(t *testing.T) {
 	broken, err := os.ReadFile("testdata/golden/broken/flake.nix")
 	if err != nil {
@@ -2533,7 +2496,7 @@ func TestGoldenBroken_MatchesGithubExceptKnownDiffs(t *testing.T) {
 	githubLines := strings.Split(string(github), "\n")
 
 	// Known diff region 1: broken/flake.nix carries a 5-line comment block
-	// (issue #2565) between the shared "reference: docs/flake-options.md"
+	// between the shared "reference: docs/flake-options.md"
 	// comment and "spindrift = {", with no counterpart in github/flake.nix.
 	wantComment := []string{
 		`          # Deliberately broken guard fixture (issue #2565): infra.runtime is`,
@@ -2579,10 +2542,8 @@ func TestGoldenBroken_MatchesGithubExceptKnownDiffs(t *testing.T) {
 	trimmedBroken = append(trimmedBroken, brokenLines[:commentStart]...)
 	trimmedBroken = append(trimmedBroken, brokenLines[commentStart+len(wantComment):]...)
 
-	// Known diff region 2: the infra.runtime line itself. Pin the
-	// deliberately-broken value, but assert only the shape of the github value.
-	// TestRender_Github_Golden already pins the default runtime, and pinning it
-	// again here would make a legitimate change fail in two places.
+	// Only the github value's shape is asserted: TestRender_Github_Golden already
+	// pins the default runtime, and a change should not fail in two places.
 	const wantBrokenRuntime = `            infra.runtime = "not-a-real-runtime";`
 	const runtimeLinePrefix = `            infra.runtime = "`
 	const runtimeLineSuffix = `";`
@@ -2620,11 +2581,9 @@ func TestGoldenBroken_MatchesGithubExceptKnownDiffs(t *testing.T) {
 	}
 }
 
-// The chosen Driver is always declared under agents.drivers, never the
-// deprecated top-level agents.driver. A Driver with a model also carries it as
-// models.default and for every default-roster role, since the schema defaults
-// those roles inherit are bare claude ids the namespaced-model check (issue
-// #5355) rejects.
+// A Driver with a model carries it for every default-roster role too: the
+// schema defaults those roles inherit are bare claude ids the namespaced-model
+// check rejects.
 func TestRenderFlakeNix_DeclaresChosenDriver(t *testing.T) {
 	const m = `"anthropic/claude-sonnet-5";` + "\n"
 	cases := []struct {
@@ -2810,10 +2769,8 @@ func TestOfferedOn_PerAxisRules(t *testing.T) {
 	}
 }
 
-// Pins that doctorHints resolves through backend.ByName rather than a
-// hardcoded github/forgejo branch: appending a fake "gitlab" descriptor to
-// backend.Registry makes doctorHints("gitlab") return its hints with no
-// quickstart-side change.
+// doctorHints must resolve through backend.ByName: a fake "gitlab" descriptor
+// appended to backend.Registry gets its hints with no quickstart-side change.
 func TestDoctorHints_RegistryDriven(t *testing.T) {
 	if got := doctorHints("github"); got.TokenHint != "GH_TOKEN" || got.SlugHint != "" {
 		t.Errorf(`doctorHints("github") = (%q, %q), want ("GH_TOKEN", "")`, got.TokenHint, got.SlugHint)
@@ -2821,7 +2778,7 @@ func TestDoctorHints_RegistryDriven(t *testing.T) {
 	if got := doctorHints("forgejo"); got.TokenHint != "FORGEJO_TOKEN" || got.SlugHint != "--forgejo-base-url / issues.forgejo.baseURL" {
 		t.Errorf(`doctorHints("forgejo") = (%q, %q), want ("FORGEJO_TOKEN", "--forgejo-base-url / issues.forgejo.baseURL")`, got.TokenHint, got.SlugHint)
 	}
-	// Issue #5460: a tracker with no label registry skips doctor's label check.
+	// A tracker with no label registry skips doctor's label check.
 	for tracker, want := range map[string]bool{"github": false, "forgejo": false, "jira": true, "local": true, "nope": false} {
 		if got := doctorHints(tracker).NoLabelRegistry; got != want {
 			t.Errorf("doctorHints(%q) noLabelRegistry = %v, want %v", tracker, got, want)
@@ -2850,10 +2807,8 @@ func TestDoctorHints_RegistryDriven(t *testing.T) {
 	}
 }
 
-// Pins that renderHarnessEnv resolves its token line's env-var name through
-// backend.ByName rather than a hardcoded github/forgejo branch: a fake
-// "gitlab" descriptor with its own TokenEnvVar makes renderHarnessEnv emit
-// that env var, not a GH_TOKEN fallback, with no quickstart-side change.
+// renderHarnessEnv must take the token env var from backend.ByName: a fake
+// "gitlab" descriptor emits its own TokenEnvVar, not a GH_TOKEN fallback.
 func TestRenderHarnessEnv_RegistryDriven(t *testing.T) {
 	original := backend.Registry
 	backend.Registry = append(append([]backend.Descriptor{}, original...), backend.Descriptor{
@@ -2896,12 +2851,9 @@ func TestRenderHarnessEnv_DocumentsCommandFormIndirection(t *testing.T) {
 	}
 }
 
-// Pins the file-level preamble renderHarnessEnv opens with, which is
-// lib/renderers.nix's harnessEnvPreamble, shared with
-// templates/default/harness.env.example. The SECRET_CMD line must
-// not claim a secret's own <NAME>_CMD is the only thing that outranks it: per
-// docs/reference.md's precedence, the plaintext value the wizard always writes
-// wins too, so SECRET_CMD is a no-op until the operator removes that value.
+// The SECRET_CMD line of the preamble must not claim a secret's own <NAME>_CMD
+// is the only thing that outranks it: the plaintext value the wizard writes
+// wins too (docs/reference.md's precedence).
 func TestRenderHarnessEnv_FileLevelPreamble(t *testing.T) {
 	out := harnessEnvFor("github", "ghp_faketoken", []credential{{env: "CLAUDE_CODE_OAUTH_TOKEN", value: "claude-oauth-faketoken"}})
 
@@ -2932,34 +2884,24 @@ var harnessEnvExampleNameRe = regexp.MustCompile(`^# (\w+)_CMD="rbw get spindrif
 // templates/default/harness.env.example.
 var harnessEnvExampleSentinel = regexp.MustCompile(`^\w+=$`)
 
-// harnessEnvExampleStartLine is the first line of the comment block
-// harnessEnvSecretLine (quickstart.go) renders for every secret, derived from
-// its actual output rather than hand-copied, so the two tests below that scan
-// the template for this line can never drift from the string they guard.
+// harnessEnvExampleStartLine is derived from harnessEnvSecretLine's output, so
+// the tests that scan the template for it cannot drift from it.
 var harnessEnvExampleStartLine = strings.SplitN(harnessEnvSecretLine("X", ""), "\n", 2)[0]
 
-// envSchemaSecretTrueRe matches a whole `secret = true;` entry line in
-// lib/env-schema.nix or a registry row file, tolerating indentation and a
-// trailing `#` comment. Anchored to the full line, so a `#`-prefixed comment
-// line never matches, though a `/* */` block comment containing the token
-// still would.
+// envSchemaSecretTrueRe matches a whole `secret = true;` line, so a `#` comment
+// line never matches, though a `/* */` block containing the token would.
 var envSchemaSecretTrueRe = regexp.MustCompile(`^\s*secret\s*=\s*true;\s*(#.*)?$`)
 
-// countEnvSchemaSecrets counts `secret = true;`, the attribute
-// renderHarnessEnvExample filters on to generate
-// templates/default/harness.env.example, across lib/env-schema.nix and every
-// row file of each registry lib/row-knob-registries.nix lists (row knobs carry
-// their own `secret` flag). Counted upstream, independent of the fixture, it
-// catches a stanza dropped whole from the generated file.
+// countEnvSchemaSecrets counts `secret = true;` upstream, across
+// lib/env-schema.nix and every registry row file, independent of the fixture,
+// so it catches a stanza dropped whole.
 func countEnvSchemaSecrets(t *testing.T) int {
 	t.Helper()
 	return countEnvSchemaSecretsIn(t, filepath.Join("..", "..", ".."))
 }
 
-// registrySourceRe extracts each registry's `source = "<dir>";` value from
-// lib/row-knob-registries.nix; registrySourceKeyRe matches any `source =`
-// line, so a source the strict form misses (a path or expression, say) fails
-// loudly instead of dropping its registry from the count.
+// registrySourceKeyRe matches any `source =` line, so a source registrySourceRe
+// misses fails loudly instead of dropping its registry from the count.
 var (
 	registrySourceRe    = regexp.MustCompile(`(?m)^\s*source\s*=\s*"([^"]+)";`)
 	registrySourceKeyRe = regexp.MustCompile(`(?m)^\s*source\s*=`)
@@ -3052,11 +2994,9 @@ func TestCountEnvSchemaSecretsIn_FollowsRegistryList(t *testing.T) {
 	}
 }
 
-// Pins that the stanza harnessEnvSecretLine renders for every secret is
-// byte-identical (mod name substitution) to the matching stanza in the
-// Nix-generated fixture templates/default/harness.env.example. found is
-// checked against countEnvSchemaSecrets's count, not just against zero, for
-// the reason that function's doc comment gives.
+// The stanza harnessEnvSecretLine renders must match, mod the name, the one in
+// templates/default/harness.env.example. found is checked against
+// countEnvSchemaSecrets, not just zero.
 func TestHarnessEnvSecretLine_MatchesTemplateHarnessEnvExample(t *testing.T) {
 	templatePath := filepath.Join("..", "..", "..", "templates", "default", "harness.env.example")
 	lines := strings.Split(readRepoFile(t, "templates", "default", "harness.env.example"), "\n")
@@ -3244,20 +3184,16 @@ func TestRunQuickstart_SelfHostedForgejo_AsksBackendAndEmitsBaseURL(t *testing.T
 	}
 }
 
-// parseLegacySettingsSections reads lib/legacy-settings-section.nix (the frozen
-// ADR-0037-Pass-2 knob -> section map) and returns the full map. Deliberately a
-// package-private duplicate of cmd/launcher/main_test.go's
-// parseLegacySettingsSectionNames, which keeps only the distinct section names:
-// the shapes differ, and a shared test-only package would cost more than it saves.
+// parseLegacySettingsSections returns lib/legacy-settings-section.nix's knob ->
+// section map. It duplicates main_test.go's parseLegacySettingsSectionNames on
+// purpose: the shapes differ.
 func parseLegacySettingsSections(t *testing.T) map[string]string {
 	t.Helper()
 	return parseLegacySettingsSectionsContent(t, readRepoFile(t, "lib", "legacy-settings-section.nix"))
 }
 
-// parseLegacySettingsSectionsContent is parseLegacySettingsSections'
-// content-parsing core, split out so tests can exercise it directly against
-// synthetic content (e.g. to prove it ignores Nix line comments) without
-// round-tripping through the real lib/legacy-settings-section.nix file.
+// parseLegacySettingsSectionsContent is the parsing core, split out so tests
+// can feed it synthetic content.
 func parseLegacySettingsSectionsContent(t *testing.T, content string) map[string]string {
 	t.Helper()
 
@@ -3274,11 +3210,8 @@ func parseLegacySettingsSectionsContent(t *testing.T, content string) map[string
 	return sections
 }
 
-// stripNixLineComments strips Nix line comments (an unescaped '#' to end of
-// line) before regex-matching, so a commented-out row that merely looks like a
-// real data row is never picked up as one. Sufficient for the flat attrset
-// lib/legacy-settings-section.nix fixture, which holds no string literals
-// containing '#'; deliberately not a general Nix tokenizer.
+// stripNixLineComments keeps a commented-out row from parsing as data. It is
+// not a Nix tokenizer: the fixture holds no string literal containing '#'.
 func stripNixLineComments(content string) string {
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
@@ -3289,11 +3222,9 @@ func stripNixLineComments(content string) string {
 	return strings.Join(lines, "\n")
 }
 
-// The canary for parseLegacySettingsSections: it proves the regex parses the
-// real lib/legacy-settings-section.nix rather than pinning that file's full
-// output, so a row added there needs no edit here. Nothing else guards it:
-// deprecatedPathSpellings below builds its denylist off this same map, so a
-// regex that silently under-matches would quietly shrink that denylist.
+// The canary for parseLegacySettingsSections: deprecatedPathSpellings builds
+// its denylist off the same map, so a regex that under-matches would quietly
+// shrink it.
 func TestParseLegacySettingsSections_ParsesRealFile(t *testing.T) {
 	got := parseLegacySettingsSections(t)
 
@@ -3317,11 +3248,8 @@ func TestParseLegacySettingsSections_ParsesRealFile(t *testing.T) {
 	}
 }
 
-// countLegacySettingsRows counts `knob = "section";` rows by trimmed-line shape
-// alone, never by rowRe, the regex parseLegacySettingsSectionsContent uses.
-// Counting the file a second, independent way gives
-// TestParseLegacySettingsSections_ParsesRealFile's cross-check its teeth. The
-// fixture is a flat attrset, one row per line, so every non-brace line is a row.
+// countLegacySettingsRows counts rows by line shape, never by the parser's
+// regex, so the cross-check is independent. The fixture is one row per line.
 func countLegacySettingsRows(t *testing.T, content string) int {
 	t.Helper()
 
@@ -3355,11 +3283,9 @@ func TestParseLegacySettingsSectionsContent_IgnoresNixComments(t *testing.T) {
 	}
 }
 
-// deprecatedPathSpellings returns the old settings.<section>.<knob> shim
-// spellings TestRunQuickstart_FlakeNix_NoDeprecatedPathSpellings denylists,
-// derived from every row in lib/legacy-settings-section.nix rather than
-// hand-picked. Over-inclusion is free: the check is absence-only against
-// generated flake.nix. Subsumes issue #2685, which named a different family.
+// deprecatedPathSpellings derives the old settings.<section>.<knob> spellings
+// from every row in lib/legacy-settings-section.nix. Over-inclusion is free:
+// the check is absence-only.
 func deprecatedPathSpellings(t *testing.T) []string {
 	t.Helper()
 
@@ -3371,10 +3297,8 @@ func deprecatedPathSpellings(t *testing.T) []string {
 	return spellings
 }
 
-// assertNoDeprecatedPathSpellings reads flake.nix from dir and fails t if it
-// contains any deprecatedPathSpellings substring, or a bare flat `runtime =`
-// assignment (the old structural-shim spelling, told apart from the canonical
-// `infra.runtime =` line-by-line so it survives a template reindent).
+// assertNoDeprecatedPathSpellings also rejects a bare flat `runtime =`, told
+// apart from `infra.runtime =` line by line so it survives a reindent.
 func assertNoDeprecatedPathSpellings(t *testing.T, dir string) {
 	t.Helper()
 
@@ -3395,11 +3319,9 @@ func assertNoDeprecatedPathSpellings(t *testing.T, dir string) {
 	}
 }
 
-// Guards renderFlakeNix against a deprecated path spelling creeping back in:
-// it once hand-typed a bare `runtime = "%s";` line instead of the generated
-// pathRuntime constant, and the tests only asserted the presence of an
-// expected string, never the absence of a deprecated one. Both subtests are
-// needed: only the forgejo branch emits forge.backend and issues.forgejo.baseURL.
+// Asserts the absence of deprecated path spellings, which presence-only tests
+// miss. Both subtests are needed: only the forgejo branch emits forge.backend
+// and issues.forgejo.baseURL.
 func TestRunQuickstart_FlakeNix_NoDeprecatedPathSpellings(t *testing.T) {
 	requireConnector(t)
 	t.Run("github", func(t *testing.T) {
@@ -3449,10 +3371,8 @@ func TestRunQuickstart_FlakeNix_NoDeprecatedPathSpellings(t *testing.T) {
 	})
 }
 
-// Pins that a quickstart row added to the strategy source, with its own
-// Strategy.AcquireToken, acquires its token end-to-end with no edit to
-// runQuickstart: the stub acquirer is dispatched, and its token lands in
-// harness.env under the descriptor's own TokenEnvVar with no GH_TOKEN line.
+// A row added to the strategy source with its own AcquireToken must acquire its
+// token with no edit to runQuickstart, landing under its own TokenEnvVar.
 func TestRunQuickstart_NewBackend_TokenAcquisitionNeedsNoRunQuickstartEdit(t *testing.T) {
 	stub := stubRow("gitlab", "gitlab.example.com")
 	withQuickstartRow(t, stub)
@@ -3609,11 +3529,9 @@ func TestRunQuickstart_UnclaimedHost_SlugDefaultParsedFromRemote(t *testing.T) {
 	}
 }
 
-// Covers the four ways forgejo.acquireToken's single, no-retry prompt can fail,
-// each asserting its own guidance wording: a token the API rejects; a non-auth
-// probe failure (Probe cannot tell an unreachable host from a wrong repo slug,
-// so both share one message); a genuine 404, which must still name the repo slug;
-// an empty token.
+// The four ways forgejo.acquireToken's single prompt can fail: a rejected
+// token, a non-auth probe failure (unreachable host and wrong slug share one
+// message), a genuine 404 naming the slug, and an empty token.
 func TestRunQuickstart_ForgejoTokenAcquisitionFailures_AbortWithActionableGuidance(t *testing.T) {
 	cases := []struct {
 		name                 string
@@ -4776,10 +4694,8 @@ func TestRunQuickstart_SplitPairing_UnparseableTrackerRepoURLReprompts(t *testin
 	}
 }
 
-// runQuickstartT drives runQuickstart with every backend's token env var
-// registered for restore, since the finish line exports each chosen token to
-// the process environment and a later test must not inherit it. Its Connector
-// runtime has the in-process engine as its sandbox.
+// runQuickstartT registers every backend's token env var for restore: the
+// finish line exports each chosen token to the process environment.
 func runQuickstartT(t *testing.T, dir string, env Environment, cmdRunner CommandRunner, forgeBuilder ForgeBuilder, w io.Writer, stdin io.Reader, interactive, force bool) error {
 	t.Helper()
 	rt := connectorruntime.New(bakedRows, nil, connectorsandboxtest.InProcess())

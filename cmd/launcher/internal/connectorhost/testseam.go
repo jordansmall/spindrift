@@ -12,11 +12,9 @@ import (
 // its IPv4-mapped form.
 func LoopbackForTest(a netip.Addr) bool { return a.Unmap().IsLoopback() }
 
-// CallBudgetForTest sets the base call budget for another package's test
-// binary, where the production budget only guards a fixture Connector against
-// a hang, and returns the restore. Call it from TestMain before any Connector
-// loads: limitsFor reads the base unsynchronised. It panics outside a test
-// binary. A process engine's child keeps its own budget.
+// CallBudgetForTest sets the base call budget for another package's test binary
+// and returns the restore. Call it from TestMain before any Connector loads:
+// limitsFor reads the base unsynchronised. It panics outside a test binary.
 func CallBudgetForTest(d time.Duration) (restore func()) {
 	restore, err := setCallBudget(d, testing.Testing())
 	if err != nil {

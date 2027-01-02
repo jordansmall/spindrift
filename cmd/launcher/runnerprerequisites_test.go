@@ -174,8 +174,7 @@ func TestNewGatedContext_FailingStubLaunchGateErrorSurfacesVerbatim(t *testing.T
 
 // Report keeps every prerequisite right after the extra rows; classify keeps
 // only the doctor-only ones, so a failing launch gate never makes
-// validateConfig exit 2 (issue #2671) while a failing doctor-only Required
-// prerequisite does (issue #3544).
+// validateConfig exit 2 while a failing doctor-only Required prerequisite does.
 func TestDoctorCheckSets_PrerequisiteMembershipAndOrder(t *testing.T) {
 	installStubStrategy(t, nil, nil)
 	c := stubFamilyConfig()
@@ -347,10 +346,9 @@ func TestCheckRunnerLaunchPrerequisites_RunsInLaunchOrder(t *testing.T) {
 	}
 }
 
-// setRealRunnerLaunchEnv sets a minimal environment newGatedContext accepts
-// for the real bwrap strategy and pins PATH to a temp dir holding a `bwrap`
-// stub exiting bwrapExit, plus a `pasta` stub when pasta is true. The bwrap
-// validate seams are unexported, so PATH is the only way to steer the probes.
+// setRealRunnerLaunchEnv pins PATH to a temp dir holding a `bwrap` stub exiting
+// bwrapExit, plus a `pasta` stub when pasta is true. The bwrap validate seams
+// are unexported, so PATH is the only way to steer the probes.
 func setRealRunnerLaunchEnv(t *testing.T, bwrapExit int, pasta bool) {
 	t.Helper()
 	dir := t.TempDir()
@@ -429,10 +427,9 @@ func TestRealBwrapStrategy_PastaPresentOverlayNotRequiredPassesLaunch(t *testing
 	}
 }
 
-// fakePodmanMachine pins PATH to a temp dir holding a `podman` script that
-// answers `podman machine inspect` with a machine of memoryMiB. The memory
-// query seam is unexported in package oci, so the real strategy is driven
-// through the binary it shells out to.
+// fakePodmanMachine pins PATH to a `podman` script answering `podman machine
+// inspect` with a machine of memoryMiB. The memory query seam is unexported in
+// package oci, so the real strategy is driven through the binary.
 func fakePodmanMachine(t *testing.T, memoryMiB int) {
 	t.Helper()
 	dir := t.TempDir()

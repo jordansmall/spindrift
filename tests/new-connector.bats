@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# Issues #7421, #7422: nix/new-connector.sh writes templates/connector-<kind>
-# with the Connector name substituted at the two token sites and nowhere else.
-# It runs against the real templates and the Nix-supplied core row names (issue
-# #7423 adds the driver kind).
+# nix/new-connector.sh writes templates/connector-<kind> with the Connector
+# name substituted at the two token sites and nowhere else. It runs against
+# the real templates and the Nix-supplied core row names.
 
 bats_require_minimum_version 1.5.0
 
@@ -204,7 +203,7 @@ listing() {
   [[ "$stderr" == *"no commit to pin"* ]]
 }
 
-# A Driver Connector (issue #7423): the same generator over templates/connector-driver.
+# A Driver Connector: the same generator over templates/connector-driver.
 
 @test "driver: generates the template's file set with the name in paths" {
   run bash "$SCRIPT" driver acme "$OUT"

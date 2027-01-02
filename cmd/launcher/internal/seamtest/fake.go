@@ -33,10 +33,7 @@ var fakes = map[string]func(args []string) int{
 
 // Main is the TestMain hook: invoked under a registered tool name the test
 // binary runs that fake and exits with its status, before any test starts;
-// otherwise it runs the tests with a shared build dir for Build, removed once
-// they finish.
-//
-//	func TestMain(m *testing.M) { seamtest.Main(m) }
+// otherwise it runs the tests with a shared build dir for Build.
 func Main(m *testing.M) {
 	MainWith(m, nil)
 }
@@ -136,10 +133,9 @@ func loadConfig(tool string, cfg any) error {
 	return nil
 }
 
-// appendRecord appends argv to path as one JSON line and returns the records
-// that were there before it. The read and the single O_APPEND write sit under
-// one flock, so concurrent fakes (MAX_PARALLEL boxes) neither interleave
-// lines nor see the same prior count.
+// appendRecord appends argv to path as one JSON line and returns the prior
+// records. The read and the O_APPEND write sit under one flock, so concurrent
+// fakes neither interleave lines nor see the same prior count.
 func appendRecord(path string, argv []string) ([][]string, error) {
 	line, err := json.Marshal(argv)
 	if err != nil {

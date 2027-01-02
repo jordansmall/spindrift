@@ -16,10 +16,8 @@ const (
 )
 
 // NetworkModes returns every non-zero NETWORK_MODE value, in the schema's
-// choice order, in a fresh slice the caller may modify; a launcher test pins
-// it to the schema. The zero value "" is not a choice: a directly built
-// Config may leave it empty and each family renders it exactly as it renders
-// open.
+// choice order, in a fresh slice. "" is not a choice: a directly built Config
+// may leave it empty and each family renders it as it renders open.
 func NetworkModes() []NetworkMode {
 	return []NetworkMode{
 		NetworkModeOpen,
@@ -36,17 +34,16 @@ func (m NetworkMode) DeniesHostLoopback() bool {
 }
 
 // Config carries the subset of launcher config the runner constructors need.
-// pwd is a per-invocation runtime dependency, so the adapter constructors take it separately.
+// pwd is a per-invocation dependency the adapter constructors take separately.
 type Config struct {
 	// Runtime is one of ValidValues ("podman", "docker", "rancher", or
 	// "bwrap"). For OCI adapters it also names the CLI binary (via BinaryFor).
 	Runtime string
 
-	// NetworkMode is the NETWORK_MODE knob. The raw PODMAN_NETWORK and
-	// BWRAP_UNSHARE_NET escape hatches are family row knobs, not Config fields.
-	// nix eval rejects pairing NETWORK_MODE with either (mkHarness's
-	// networkModeCoherenceOk), but OCINetwork still lets raw win since Go
-	// cannot observe that invariant.
+	// NetworkMode is the NETWORK_MODE knob; the raw PODMAN_NETWORK and
+	// BWRAP_UNSHARE_NET escape hatches are family row knobs. nix eval rejects
+	// pairing it with either (mkHarness's networkModeCoherenceOk), but OCINetwork
+	// still lets raw win: Go cannot observe that invariant.
 	NetworkMode NetworkMode
 	PidsLimit   string
 	MemoryLimit string
@@ -65,9 +62,8 @@ type Config struct {
 	Revision string
 
 	// NoBuild is --no-build: the run must not realize or load what it finds
-	// absent. The Box needs no help from this field: bootstrap checks it
-	// with IsReady instead of calling EnsureReady, and checks the Connector
-	// sandbox up front the same way. The sandbox's own start still reads
-	// NoBuild, so an absence appearing after that check is refused, not built.
+	// absent. Bootstrap checks the Box and the Connector sandbox with IsReady
+	// instead of EnsureReady; the sandbox's own start still reads NoBuild, so an
+	// absence appearing after that check is refused, not built.
 	NoBuild bool
 }

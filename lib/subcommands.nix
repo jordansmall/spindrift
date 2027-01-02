@@ -1,8 +1,7 @@
-# The single source of truth for spindrift's subcommands (issue #1575).
-# lib/renderers.nix renders it into cmd/launcher/subcommands_gen.go and
-# nix/checks/schema-drift.nix guards that against drift. Each name must
-# match a verbHandlers key (cmd/launcher/main.go); the hidden
-# __complete-issues verb is undocumented and absent from both tables.
+# The single source of truth for spindrift's subcommands, rendered into
+# cmd/launcher/subcommands_gen.go. Each name must match a verbHandlers key
+# (cmd/launcher/main.go); the hidden __complete-issues verb is undocumented and
+# absent from both tables.
 [
   # List order is display order.
   {

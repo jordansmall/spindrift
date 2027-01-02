@@ -20,9 +20,7 @@ import (
 )
 
 // fakeGithub is a TLS stand-in for api.github.com holding one open issue, #7.
-// A tracker-mode run reads and settles through the compiled github Connector in
-// the sandbox, so what reaches this server is the proof its writes crossed the
-// sandbox.
+// What reaches it is the proof a tracker-mode run's writes crossed the sandbox.
 type fakeGithub struct {
 	srv *httptest.Server
 	// certFile is the PEM the launcher trusts for the server (SSL_CERT_FILE).
@@ -153,7 +151,7 @@ const (
 )
 
 // hostDeathMarkers are what the launcher reports when the Connector host
-// dies under a call (issue #7302).
+// dies under a call.
 var hostDeathMarkers = []string{"connector host exited", "unexpected EOF"}
 
 // assertSandboxSurvivedSettle fails if out reports the Connector host died

@@ -1,7 +1,5 @@
-// Package boxclone is the Box's repository clone: it clones the host-seeded
-// mirror mount into Config.WorkDir and leaves the clone with a repo-local
-// identity and fresh remote refs. The Box holds no forge credential, so the
-// mirror is its only clone source.
+// Package boxclone is the Box's repository clone, from the host-seeded mirror
+// mount: the Box holds no forge credential, so the mirror is its only source.
 package boxclone
 
 import (
@@ -28,15 +26,13 @@ type Config struct {
 	GitUserEmail string
 }
 
-// Clone clones the host-seeded mirror at cfg.RepoMountDir into cfg.WorkDir,
-// sets the repo-local git identity and fetches origin so the pre-work rebase
-// sees current origin/BASE_BRANCH, not the state captured at clone time.
-// Narration goes to stdout; git keeps its own stdout and stderr streams.
+// Clone clones the host-seeded mirror into cfg.WorkDir, sets the repo-local
+// git identity and fetches origin, so the pre-work rebase sees current
+// origin/BASE_BRANCH, not the state captured at clone time.
 func Clone(cfg Config, stdout, stderr io.Writer) error {
-	// Under rootless podman the Box's mapped uid never matches the bind
-	// mount's, so git's dubious-ownership guard rejects RepoMountDir (#1720).
-	// Both paths outlive the clone, so these are standing global entries: the
-	// one exception to the repo-local identity rule below.
+	// Under rootless podman the Box's mapped uid never matches the bind mount's,
+	// so git's dubious-ownership guard rejects RepoMountDir. Both paths outlive
+	// the clone, so these global entries are the one exception to repo-local.
 	for _, dir := range []string{cfg.RepoMountDir, cfg.WorkDir} {
 		if err := run(stdout, stderr, "", "git", "config", "--global", "--add", "safe.directory", dir); err != nil {
 			return err
@@ -49,7 +45,7 @@ func Clone(cfg Config, stdout, stderr io.Writer) error {
 	if err := addForgeRemote(cfg, stdout, stderr); err != nil {
 		return err
 	}
-	// Identity is repo-local, not global (#404): CI's hermetic check
+	// Identity is repo-local, not global: CI's hermetic check
 	// environment has no global git config, so a global identity here would
 	// let git-shelling tests observe config the Box has but CI doesn't.
 	for _, args := range [][]string{
@@ -64,12 +60,9 @@ func Clone(cfg Config, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// addForgeRemote gives the mirror clone a credential-free "forge" remote naming
-// the repo's web URL, since origin is the mount path. skipFetchAll keeps `git
-// fetch --all` off the uncredentialed forge. remote.pushDefault is repo-wide
-// and outranks the origin upstream that branch recovery sets, so any push
-// naming no remote goes to forge, whose pushurl the read-only guard points at
-// the decoy. A forge with no web URL (local, git) gets no remote.
+// addForgeRemote adds a credential-free "forge" remote naming the repo's web
+// URL. remote.pushDefault outranks the origin upstream, so a push naming no
+// remote goes to forge, whose pushurl the read-only guard points at the decoy.
 func addForgeRemote(cfg Config, stdout, stderr io.Writer) error {
 	s, ok := backendkit.ByName(cfg.CodeForge)
 	if !ok || s.WebURL == nil {

@@ -178,11 +178,10 @@ func TestPrerequisites_DegradedRowIsNotBlocking(t *testing.T) {
 	}
 }
 
-// assertInvalidRemedy asserts the fallback an invalid memoryLimit must
-// produce: the fix is --memory-limit itself, so "lower --memory-limit" (wrong
-// advice for "0") must not appear. It asserts the absence of "podman machine
-// set --memory" because that phrase is a strict prefix of the parsed branch's
-// own command, so only the negative form discriminates the two branches.
+// assertInvalidRemedy checks an invalid memoryLimit's fallback: the fix is
+// --memory-limit itself, so "lower --memory-limit" (wrong advice for "0") must
+// be absent. So must "podman machine set --memory", a strict prefix of the
+// parsed branch's command, so only the negative discriminates.
 func assertInvalidRemedy(t *testing.T, remedy string) {
 	t.Helper()
 	if strings.Contains(remedy, "podman machine set --memory") {

@@ -98,9 +98,8 @@ func TestResolveUsesCallerEnvVarHintAndArgs(t *testing.T) {
 }
 
 // TestStartDirFlakeRootIgnoresLaterChdir pins that the flake root resolves from
-// where the process started, not a test's later cwd (issue #8120). It compares
-// before and after rather than requiring a flake.nix, which the nix check's
-// source tree lacks.
+// where the process started, not a test's later cwd. It compares before and
+// after rather than requiring a flake.nix, which the nix check's tree lacks.
 func TestStartDirFlakeRootIgnoresLaterChdir(t *testing.T) {
 	wantRoot, wantErr := startDirFlakeRoot()
 	t.Chdir(t.TempDir())

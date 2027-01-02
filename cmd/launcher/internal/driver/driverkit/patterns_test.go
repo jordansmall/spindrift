@@ -32,7 +32,7 @@ func TestMatchTransientNoMatch(t *testing.T) {
 	}
 }
 
-// MatchTransient must check extras before the base table (issue #2149). Under
+// MatchTransient must check extras before the base table. Under
 // base-first matching it finds "connection refused" (Network) first and returns
 // that instead.
 func TestMatchTransientExtrasBeatBase(t *testing.T) {

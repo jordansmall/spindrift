@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// TestValidClass pins the one Chore class slug grammar (issue #3986).
+// TestValidClass pins the one Chore class slug grammar.
 func TestValidClass(t *testing.T) {
 	cases := []struct {
 		name  string

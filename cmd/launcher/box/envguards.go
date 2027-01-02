@@ -10,10 +10,9 @@ import (
 // missing, like bash's `${X:?}`.
 func checkEnvGuards(getenv func(string) string) error {
 	set := func(name string) bool { return getenv(name) != "" }
-	// The launcher's validate() made the fully-local call and forwards it as
-	// BOX_FULLY_LOCAL (issue #2527). Self-contained research (issue #2202)
-	// clones no repo; SELF_CONTAINED stays a raw per-dispatch input, and the
-	// local-tracker half arrives as BOX_IN_BOX_UNREACHABLE_TRACKER.
+	// The launcher made the fully-local call and forwards it as BOX_FULLY_LOCAL;
+	// the local-tracker half arrives as BOX_IN_BOX_UNREACHABLE_TRACKER.
+	// Self-contained research clones no repo.
 	needsForge := !set("BOX_FULLY_LOCAL") &&
 		!(getenv("SELF_CONTAINED") == "1" && set("BOX_IN_BOX_UNREACHABLE_TRACKER"))
 	require := func(name, msg string) error {
@@ -22,7 +21,7 @@ func checkEnvGuards(getenv func(string) string) error {
 		}
 		return errors.New(msg)
 	}
-	// The kind axes come from dispatch.buildBoxEnv (ADR 0056, issue #3996);
+	// The kind axes come from dispatch.buildBoxEnv (ADR 0056);
 	// box never branches on DISPATCH_KIND for them.
 	for _, name := range []string{"DISPATCH_KEY", "DISPATCH_KEYING", "DISPATCH_ANNOUNCE_VERB"} {
 		if err := require(name, name+" is required"); err != nil {

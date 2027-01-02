@@ -1,11 +1,6 @@
-# Registry of every runtime env knob. Generators in lib/mkHarness.nix and
-# lib/flakeModule.nix derive all per-knob output from these entries, so one new
-# entry reaches the preambles, flake options, entrypoint defaults, BOX_ENV_VARS,
-# and harness.env.example with no further edit. Field semantics live with their
-# consumers: lib/renderers.nix, lib/nixpath.nix, lib/preambles.nix,
-# nix/checks/schema-drift.nix. A registry row may also carry its own `knobs`
-# (entries in this shape), which lib/row-knobs.nix folds in; two declarations
-# of one env name, or of one key, fail at eval time (ADR 0068 decision 2).
+# Registry of every runtime env knob; lib/mkHarness.nix and lib/flakeModule.nix
+# derive all per-knob output from it. Field semantics live with their consumers.
+# Row-owned `knobs` fold in through lib/row-knobs.nix (ADR 0068 decision 2).
 let
   backends = import ./backends/default.nix;
   # Shared by the three butler daily budget knobs below (ADR 0056).
@@ -306,10 +301,9 @@ withRowKnobs {
   memoryLimit = {
     env = "MEMORY_LIMIT";
     group = "infra";
-    # #712: one `nix build .#checks-inbox` peaks near 3.7 GiB RSS, so a 4g cap
-    # got OOM-killed; 5g leaves real headroom. #2379: the cap only matters where
-    # podman runs inside a fixed-RAM VM (macOS/Windows), which is why
-    # nix/dogfood-defaults.nix leaves it unset on native Linux.
+    # One `nix build .#checks-inbox` peaks near 3.7 GiB RSS, so a 4g cap got
+    # OOM-killed. The cap only matters where podman runs in a fixed-RAM VM
+    # (macOS/Windows), so nix/dogfood-defaults.nix leaves it unset on Linux.
     default = "5g";
     doc = "max memory per agent Box: hard --memory cap under OCI; under bwrap, a per-Box cgroup v2 memory.max when the host delegates a writable cgroup subtree, else best-effort (warns and proceeds uncapped -- ADR 0042); empty string disables the limit";
     flakeOption = true;
@@ -773,9 +767,8 @@ withRowKnobs {
     doc = "how the Box reaches the Code Forge and Issue Tracker: read-only is the only value, and the default. The Box holds no write token and the launcher host-mediates every write (issue #1914), so it is a third axis orthogonal to CODE_FORGE and ISSUE_TRACKER. It is coherence-checked against the selected forge/tracker's registry capability bits at nix build (Consumer eval) time (issue #2526) — permitted only when the selected forge implements bundle-relay (and host-side draft-PR-create when it has pull requests) and the selected tracker implements host-posted comments, otherwise the build throws naming the missing seam; local, github, and forgejo backends satisfy both sides of the check today, the plain git forge satisfies the forge side by bundle relay alone (issue #6898), and the jira tracker satisfies the tracker side when paired with a github, forgejo, or git forge (issues #6355, #6898) (ADR extending 0032/0033 to github, docs/adr/0034-host-mediated-github-forge-and-issue-access.md); the launcher's own startup gate backstops a runtime override of the backends past what nix already validated. The read-write value was removed in issue #6901: setting it fails at build time, at launch, and in spindrift doctor; see MIGRATING.md";
     choices = [ "read-only" ];
     # A removed value stays in the flake option's enum so mkHarness can throw
-    # this message, instead of the module system's generic enum error naming
-    # no migration. The launcher's value-level rejection is generated from it.
-    # `removedIn` feeds lib/removed-surfaces.nix.
+    # this message, not the module system's generic enum error; the launcher's
+    # rejection is generated from it. `removedIn` feeds removed-surfaces.nix.
     removedChoices = {
       "read-write" = {
         removedIn = "0.33.0";
@@ -811,7 +804,7 @@ withRowKnobs {
     env = "BOX_SIGNAL_CARRIER";
     group = "dispatch";
     default = "socket";
-    doc = "transport for the three mid-run signal channels (comment, PR intent, issue intent) crossing the launcher/Box seam: 'socket' (default) routes those channels over the launcher-owned Signal socket (ADR 0052, docs/adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md); 'log' restores nonce-guarded marker lines in the Box log and remains selectable (removing it is a separate decision, not yet made; see ADR 0052's Rollout section); unset is treated exactly like an explicit 'socket' request, so where the transport cannot work it fails rather than silently falling back to 'log': under NETWORK_MODE=none it fails at launcher startup naming `--box-signal-carrier log` as the remedy, and under no-host-loopback needing TCP it fails when each Dispatch starts, in the transport probe, whose error does not name the remedy -- pass `--box-signal-carrier log` there too. Not a flakeOption: this is a runtime-only knob the launcher itself reads, so it stays out of the Launcher input document's settings map; the daemon lifts it from its own environment into the child's --box-signal-carrier flag and strips it from the child environment (cmd/launcher/internal/daemon/command.go).";
+    doc = "transport for the four mid-run signal channels (comment, PR intent, issue intent, thread reply) crossing the launcher/Box seam: 'socket' (default) routes those channels over the launcher-owned Signal socket (ADR 0052, docs/adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md); 'log' restores nonce-guarded marker lines in the Box log and remains selectable (removing it is a separate decision, not yet made; see ADR 0052's Rollout section); unset is treated exactly like an explicit 'socket' request, so where the transport cannot work it fails rather than silently falling back to 'log': under NETWORK_MODE=none it fails at launcher startup naming `--box-signal-carrier log` as the remedy, and under no-host-loopback needing TCP it fails when each Dispatch starts, in the transport probe, whose error does not name the remedy -- pass `--box-signal-carrier log` there too. Not a flakeOption: this is a runtime-only knob the launcher itself reads, so it stays out of the Launcher input document's settings map; the daemon lifts it from its own environment into the child's --box-signal-carrier flag and strips it from the child environment (cmd/launcher/internal/daemon/command.go).";
     choices = [
       "log"
       "socket"
@@ -858,11 +851,9 @@ withRowKnobs {
     legacySettingsExempt = true;
   };
   maxBudgetUSD = {
-    # The default is a float, not the bare int 0: lib/flakeModule.nix takes the
-    # Consumer-facing option type from flagKind, which infers int from an int
-    # default, and types.int would reject the fractional caps this knob exists
-    # for. Falling through to types.str instead means a Consumer flake sets it
-    # quoted, e.g. "4.44".
+    # A float, not the bare int 0: lib/flakeModule.nix infers the option type
+    # from the default, and types.int would reject fractional caps. It falls
+    # through to types.str, so a Consumer flake sets it quoted, e.g. "4.44".
     env = "MAX_BUDGET_USD";
     group = "dispatch";
     default = 0.0;

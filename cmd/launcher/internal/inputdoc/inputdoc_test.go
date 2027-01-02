@@ -61,11 +61,9 @@ func TestLoad_InvalidJSON(t *testing.T) {
 	}
 }
 
-// The Lookup/Resolve tests below key on SPINDRIFT_TEST_KNOB rather than a
-// real schema knob, and blank it with t.Setenv even where they want no
-// ambient value: these helpers read the process environment, so a knob name
-// the surrounding harness might also export would make the result depend on
-// who ran the test.
+// The Lookup/Resolve tests below key on SPINDRIFT_TEST_KNOB, blanked with
+// t.Setenv: these helpers read the process environment, so a real knob the
+// harness might export would make the result depend on who ran the test.
 func TestLookup_AmbientEnvWinsWithWarningWhenDocumentAlsoHasValue(t *testing.T) {
 	t.Setenv("SPINDRIFT_TEST_KNOB", "from-env")
 	doc := &Document{Settings: map[string]string{"SPINDRIFT_TEST_KNOB": "from-doc"}}

@@ -18,7 +18,7 @@ import (
 const testPrefix = "agent/issue-"
 
 // capsFor resolves forge.Capabilities the same way production's newReadContext
-// does (issue #2946), so no test has to hand-list which optional interfaces its
+// does, so no test has to hand-list which optional interfaces its
 // particular *forge.Fake shape implements.
 func capsFor(it forge.IssueTracker, cf forge.CodeForge) forge.Capabilities {
 	return forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
@@ -380,10 +380,9 @@ func TestRun_ReportsStuckBranchRefInResult(t *testing.T) {
 	}
 }
 
-// Issue #1809's healing behavior for a seam whose post-merge landing upgrade
-// never ran even though the merge succeeded: Reconcile upgrades a
-// LandingBranchRef it confirms already landed to the rich IntegrationRef form
-// and closes the seam through the normal close path.
+// Heals a seam whose post-merge landing upgrade never ran though the merge
+// succeeded: a LandingBranchRef confirmed landed is upgraded to the
+// IntegrationRef form and closed.
 func TestRun_HealsBranchRefLandingWhenAncestorOfIntegration(t *testing.T) {
 	f := forge.NewFake()
 	f.SetIssue(forge.Issue{Number: "42", State: forge.IssueOpen, Landing: "agent/issue-42"})
@@ -435,10 +434,9 @@ func TestRun_UsesInjectedParentResolverForBranchRef(t *testing.T) {
 	}
 }
 
-// Issue #1809 AC2: a landing that parses as a PR URL but reaches the local
-// verification path prints a loud "unverifiable" line rather than passing as
-// "not merged yet". Production never records that shape here, but the seam
-// allows it.
+// A landing that parses as a PR URL but reaches the local verification path
+// prints a loud "unverifiable" line rather than passing as "not merged yet".
+// Production never records that shape here, but the seam allows it.
 func TestRun_PrintsUnverifiableForNonLocalLandingShape(t *testing.T) {
 	f := forge.NewFake()
 	f.SetIssue(forge.Issue{Number: "42", State: forge.IssueOpen, Landing: "https://github.com/o/r/pull/1"})
@@ -458,10 +456,8 @@ func TestRun_PrintsUnverifiableForNonLocalLandingShape(t *testing.T) {
 	}
 }
 
-// Issue #2151: the local-forge discovery path wraps the agent branch as a
-// BranchRef Landing and asks LandingContained. It stays silent when that
-// branch is not yet contained, the common case, since most issues with no
-// recorded landing genuinely have not landed.
+// Local discovery stays silent when the agent branch is not yet contained: most
+// issues with no recorded landing genuinely have not landed.
 func TestRun_SilentlyLeavesLocalIssueOpenWhenDiscoveredBranchNotContained(t *testing.T) {
 	f := forge.NewFake()
 	f.SetIssue(forge.Issue{Number: "42", State: forge.IssueOpen})
@@ -482,10 +478,8 @@ func TestRun_SilentlyLeavesLocalIssueOpenWhenDiscoveredBranchNotContained(t *tes
 	}
 }
 
-// Issue #2151, the no-PR counterpart of
-// TestRun_DiscoversMergedLandingByBranchAndCloses: local discovery closes an
-// issue with no recorded landing once its agent branch is contained in scope's
-// Integration branch, recording the resolved IntegrationTip as the landing.
+// The no-PR counterpart of TestRun_DiscoversMergedLandingByBranchAndCloses: the
+// resolved IntegrationTip is recorded as the landing.
 func TestRun_DiscoversLocalLandingByBranchAndCloses(t *testing.T) {
 	f := forge.NewFake()
 	f.SetIssue(forge.Issue{Number: "42", State: forge.IssueOpen})
@@ -557,10 +551,9 @@ func TestRun_PropagatesLocalLandingContainmentError(t *testing.T) {
 	}
 }
 
-// selfScope is a scopeFor stub for fixture issues with no parent frontmatter
-// field, mirroring local.ResolveParent's own fallback where a parentless seam
-// is its own broad ticket. The SetLandingContained and SetIntegrationTip
-// fixtures keyed on an issue's own number then still match.
+// selfScope is a scopeFor stub mirroring local.ResolveParent's fallback, where
+// a parentless seam is its own broad ticket, so fixtures keyed on an issue's
+// own number still match.
 func selfScope(num string) forge.SeedScope { return forge.NewSeedScope(num, "integration/"+num) }
 
 // fakeLiveness scripts LivenessProbe per issue number. Its zero value never
@@ -794,10 +787,9 @@ func TestRun_ResetIsIdempotent(t *testing.T) {
 	}
 }
 
-// ADR 0039 Slice B: Reconcile leaves a Recoverable issue (a stranded
-// CODE_FORGE=local push-only run) untouched. Against a push-only Code Forge
-// Run skips its only reset mechanism, the tail InProgress sweep (no PRForge),
-// so this covers the local landing path itself.
+// ADR 0039: Reconcile leaves a Recoverable issue untouched. A push-only Code
+// Forge skips the tail InProgress sweep, Run's only reset, so this covers the
+// local landing path itself.
 func TestRun_Local_RecoverableIssueNeverReset(t *testing.T) {
 	labels := forge.DispatchLabels{Dispatchable: "dispatchable", InProgress: "in-progress", Recoverable: "recoverable"}
 	f := forge.NewFake(labels)
@@ -856,9 +848,8 @@ func TestRun_NeverMergesOrPushes(t *testing.T) {
 }
 
 // A bare branch landing (a legacy record, or local's agent-branch placeholder)
-// can name a branch with no PR (issue #5001). One such unresolvable landing must
-// degrade to a loud line, not abort the sweep before later issues close or
-// orphans reset.
+// can name a branch with no PR. It must degrade to a loud line, not abort the
+// sweep.
 func TestRun_BranchLandingWithNoPRDoesNotAbortSweep(t *testing.T) {
 	labels := forge.DispatchLabels{Dispatchable: "dispatchable", InProgress: "in-progress"}
 	f := forge.NewFake(labels)
@@ -959,10 +950,9 @@ func TestRun_BranchLandingResolvesWithoutLandingRecorder(t *testing.T) {
 	}
 }
 
-// A re-dispatch that halted ambiguous opens no new PR, so the bare branch
-// still resolves to a prior attempt's closed-unmerged PR (issue #5006). That
-// stale PR must neither be recorded as this attempt's landing nor flag the
-// issue abandoned.
+// A re-dispatch that halted ambiguous opens no new PR, so the bare branch still
+// resolves to a prior attempt's closed-unmerged PR, which must neither be
+// recorded as this attempt's landing nor flag the issue abandoned.
 func TestRun_BranchLandingWithClosedPRIsUnverifiableAndNotRecorded(t *testing.T) {
 	f := forge.NewFake()
 	f.SetPR("agent/issue-41", forge.PR{URL: "https://github.com/o/r/pull/7"})

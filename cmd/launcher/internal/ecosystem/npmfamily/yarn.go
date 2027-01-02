@@ -66,10 +66,9 @@ func withLoopbackHost(existing string) string {
 }
 
 // parseYarnRegistryConfig takes every "npmRegistryServer: <url>" line,
-// top-level default or under npmScopes, marking the latter Scoped. The only
-// indentation it tracks is whether a column-0 key opened the npmScopes block.
-// That covers the shapes yarn berry emits without a YAML library for one key;
-// adding one is an ADR 0048 promotion trigger, not a prohibition.
+// marking one under npmScopes Scoped. The only indentation it tracks is
+// whether a column-0 key opened that block, which covers what yarn berry
+// emits without a YAML library (an ADR 0048 promotion trigger).
 func parseYarnRegistryConfig(content string) ([]ecosystem.Declaration, bool, error) {
 	indexByURL := make(map[string]int)
 	var out []ecosystem.Declaration
@@ -126,16 +125,10 @@ func isYarnV1Lockfile(content []byte) bool {
 	return false
 }
 
-// npmrcEnvRefs mirrors what yarn 1.x does to .npmrc: npm `ini` 1.3.x parses it,
-// then envReplace runs on each top-level string value only. A ref in a section,
-// an array, a key, or text `ini` drops as an inline comment is never
-// substituted, so exporting it would be noise. Only credential keys (see
-// yarnAuthKeys) count: the placeholder only stands in for a credential the
-// Registry proxy replaces, and one for e.g. `cache=${XDG_CACHE_HOME}/npm` would
-// corrupt that variable Box-wide (issue #7971). Names that aren't shell
-// identifiers (`${A?}`, npm's optional form, which yarn classic lacks) can't be
-// exported and are skipped.
-// Returns names deduped in first-seen order.
+// npmrcEnvRefs mirrors what yarn 1.x does to .npmrc: npm `ini` 1.3.x parses
+// it, then envReplace runs on each top-level string value only. Only
+// credential keys (yarnAuthKeys) count: a placeholder for e.g.
+// `cache=${XDG_CACHE_HOME}` would corrupt that variable Box-wide.
 func npmrcEnvRefs(content string) []string {
 	var names []string
 	seen := map[string]bool{}

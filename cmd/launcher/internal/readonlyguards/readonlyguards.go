@@ -18,9 +18,8 @@ import (
 const enforceGitHook = "git-hook"
 
 // hookNames are the git hook filenames Install writes identical content to:
-// pre-push covers a working checkout's client-side push, pre-receive covers
-// a bare or decoy repo used as a push target. Which one fires depends on how
-// the caller wires RepoDir, so Install writes both unconditionally.
+// pre-push covers a working checkout's push, pre-receive a bare or decoy repo
+// used as a push target.
 var hookNames = []string{"pre-push", "pre-receive"}
 
 // Config is what Install needs to render and install the guards a set of
@@ -30,10 +29,8 @@ type Config struct {
 	// git-hook content. Required only when rows contains a git-hook row.
 	RepoDir string
 	// ExtraRepoDirs names additional repositories that receive the identical
-	// hook content, additive to RepoDir and never a substitute for it. A
-	// decoy repo only sees a plain origin push, since only that resolves
-	// through origin's repointed pushurl; a push to an explicit URL or a
-	// non-origin remote needs $WORK_DIR's own hook (issue #2509 Finding 1).
+	// hook, never a substitute for RepoDir: a decoy repo only sees a plain origin
+	// push, so a push to an explicit URL needs the working copy's own hook.
 	ExtraRepoDirs []string
 }
 
@@ -76,10 +73,8 @@ func filterRows(rows []promptassembly.ForbiddenMarkerRow, enforce string) []prom
 }
 
 // gitHooksDir returns the hooks directory git consults for repoDir:
-// repoDir/.git/hooks for a normal working copy, repoDir/hooks otherwise,
-// since a bare repo has no .git subdirectory and is itself the git
-// directory. Getting this wrong writes a hook git never reads, leaving the
-// guard absent while Result.HookInstalled still reports true.
+// repoDir/.git/hooks for a working copy, repoDir/hooks for a bare repo.
+// Getting this wrong writes a hook git never reads.
 func gitHooksDir(repoDir string) string {
 	if info, err := os.Stat(filepath.Join(repoDir, ".git")); err == nil && info.IsDir() {
 		return filepath.Join(repoDir, ".git", "hooks")
@@ -128,10 +123,8 @@ func installGitHook(hookRows []promptassembly.ForbiddenMarkerRow, repoDir string
 }
 
 // renderGitHookScript renders a POSIX-sh hook body that rejects the
-// invocation unconditionally, printing every row's message. git invokes a
-// pre-push or pre-receive hook with ref data on stdin and no distinguishing
-// argument, so every guarded row fires together; today there is exactly one
-// (forbidden-git-push).
+// invocation unconditionally, printing every row's message: git gives a hook
+// no argument to tell rows apart.
 func renderGitHookScript(hookRows []promptassembly.ForbiddenMarkerRow) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "#!/bin/sh\n")

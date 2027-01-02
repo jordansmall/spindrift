@@ -1,8 +1,7 @@
 // Command scrub redacts credential-shaped strings from a Pass log so it can
-// join the Driver corpus. Run it as
-// `cd cmd/launcher && go run ./internal/driver/corpus/scrub [in [out]]`;
-// in defaults to stdin and out to stdout ("-" also means the standard stream).
-// Per-pattern redaction counts go to stderr, never the secrets themselves.
+// join the Driver corpus:
+// `cd cmd/launcher && go run ./internal/driver/corpus/scrub [in [out]]`.
+// Redaction counts go to stderr, never the secrets themselves.
 package main
 
 import (

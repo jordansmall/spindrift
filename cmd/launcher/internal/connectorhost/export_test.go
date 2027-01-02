@@ -80,10 +80,9 @@ func SetStreamPiece(n int) (restore func()) {
 	return func() { streamPiece = old }
 }
 
-// ReportedError decodes a raw connector_call response body the way Call does
-// and returns the Connector-reported error, or nil when the body holds none. A
-// body that does not decode is an error too, so a test expecting "no error"
-// cannot pass on malformed input.
+// ReportedError decodes a raw connector_call response body the way Call does and
+// returns the Connector-reported error. A body that does not decode is an error
+// too, so a test expecting "no error" cannot pass on malformed input.
 func ReportedError(body string) error {
 	var r response
 	if err := json.Unmarshal([]byte(body), &r); err != nil {
@@ -209,9 +208,8 @@ func SetMemoryCap(n uint64) (restore func()) {
 const ShortCallBudget = 500 * time.Millisecond
 
 // SetCallBudget sets the base call budget every engine's limitsFor starts from
-// and returns the restore. The process and remote engines enforce the budget on
-// the launcher side, so it bounds them too. A process engine's child keeps its
-// own 5 s budget; only the launcher-side budget is lowered.
+// and returns the restore. A process engine's child keeps its own 5 s budget;
+// only the launcher-side budget is lowered.
 func SetCallBudget(d time.Duration) (restore func()) { return CallBudgetForTest(d) }
 
 // SetHTTPTimeCap sets the cap on the time one call spends in http_requests and

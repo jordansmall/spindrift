@@ -1,14 +1,9 @@
 package forge
 
 // Fake is an in-memory IssueTracker, CodeForge, and PRForge for unit tests,
-// safe for concurrent use; the optional host-mediation interfaces are reachable
-// only through its As* wrappers (see HostMediationFake). CheckState pops a
-// scripted RollupState queue, so polling tests need no real sleeps.
-//
-// No two of *core and the four capability slices may declare a name in common:
-// Probe overrides the one collision; a new one breaks the build or silently
-// shadows the promoted field. Every read and write but RelayBundle crosses a
-// network Connector (see fake_connector.go).
+// safe for concurrent use. *core and the four capability slices must share no
+// name: Probe overrides the one collision, and a new one breaks the build or
+// silently shadows the promoted field.
 type Fake struct {
 	// Every capability slice below embeds core too, so Fake embeds it directly
 	// to keep the shallowest unambiguous path to core's fields.

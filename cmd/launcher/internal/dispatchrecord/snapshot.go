@@ -7,10 +7,9 @@ import (
 	"time"
 )
 
-// Snapshot is the digest a records Chore sweep was served (ADR 0070), keyed by
-// the Chore and the sweep's Record ID. It lives only in this host-private
-// store: the Ledger carries just the Record ID and SHA256, because a hosted
-// forge's Ledger ref is readable by anyone who can read the repo.
+// Snapshot is the digest a records Chore sweep was served (ADR 0070). It lives
+// only in this host-private store: the Ledger carries just the Record ID and
+// SHA256, because anyone who can read the repo can read a hosted Ledger ref.
 type Snapshot struct {
 	Chore     string
 	RecordID  string

@@ -15,11 +15,8 @@ import (
 )
 
 // runRegistryDiscover is the testable core of `spindrift registry discover`.
-// Errors go to stderr so a caller piping stdout to a report file still sees
-// them. The report prints on the error and zero-route paths too; only the
-// `route ...` lines mean a file was written. Zero proposed routes writes no
-// file (a header-only file fails registryroutes.Parse), and is a failure unless
-// known public hosts alone explain it and no config was skipped.
+// Zero proposed routes writes no file (a header-only file fails
+// registryroutes.Parse) and fails unless known public hosts alone explain it.
 func runRegistryDiscover(stdout, stderr io.Writer, rows []ecosystem.Strategy, repoDir, outPath string, force bool, stores []registrydiscover.Store, lookup registrydiscover.Lookup, probe registrydiscover.Probe) int {
 	routes, report, err := registrydiscover.Discover(repoDir, rows, stores, lookup, probe)
 	if err != nil {
@@ -122,10 +119,9 @@ func printRegistryDiscoverReport(w io.Writer, report registrydiscover.Report) {
 		}
 	}
 
-	// Listed apart from the sections above: the expression is what the operator
-	// needs to see to write the matching route by hand. It is untrusted repo
-	// text, so it prints quoted: a multi-line expression must not forge report
-	// lines nor carry control characters to the terminal.
+	// The operator needs the expression to write the matching route by hand. It is
+	// untrusted repo text, so it prints quoted: a multi-line expression must not
+	// forge report lines nor carry control characters to the terminal.
 	if slices.ContainsFunc(report.NoRegistry, func(n ecosystem.Note) bool { return len(n.Unreadable) > 0 }) {
 		fmt.Fprintln(w, "registry URLs discovery cannot read literally (declare a [routes.ecosystems.<eco>] path for them):")
 		for _, n := range report.NoRegistry {
@@ -182,10 +178,8 @@ func cmdRegistryDiscover(rows []ecosystem.Strategy, args []string, stdout, stder
 }
 
 // defaultRegistryDiscoverStores names the operator credential stores discovery
-// searches, in the documented order. A missing file is fine: StoreLookup
-// answers not-found and the store is still reported as searched. A failing
-// os.UserHomeDir is not, since zero stores would make every unmatched-host
-// line name no stores searched at all.
+// searches, in the documented order. A failing os.UserHomeDir is an error: zero
+// stores would make every unmatched-host line name no stores searched.
 func defaultRegistryDiscoverStores() ([]registrydiscover.Store, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {

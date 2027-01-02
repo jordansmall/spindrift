@@ -75,10 +75,8 @@ func writeInputDocument(t *testing.T, doc *inputdoc.Document) string {
 	return path
 }
 
-// TestMainRun_BadAwakeWindow pins that a malformed DAEMON_AWAKE_WINDOW from
-// the environment is rejected at startup: exit 1, with stderr naming the
-// knob and quoting the bad value, for both a malformed span and a bad zone
-// name.
+// TestMainRun_BadAwakeWindow pins that a malformed ambient DAEMON_AWAKE_WINDOW
+// (a bad span or zone name) is rejected at startup, naming the knob and value.
 func TestMainRun_BadAwakeWindow(t *testing.T) {
 	tests := []struct {
 		name string
@@ -383,11 +381,9 @@ func TestParseArgs(t *testing.T) {
 	}
 }
 
-// TestGateKinds pins Enablement gating (ADR 0056, issue #3878): a bare
-// invocation drops butler without chores, an explicit `butler` fails instead,
-// and a butler-free kind set never fails on malformed butler knobs (issue
-// #3991). With no chores, malformed BUTLER_EVERY/BUTLER_CHORE_CLASSES are
-// never parsed; with one enabled, a chore.Load error fails startup.
+// TestGateKinds pins Enablement gating (ADR 0056): a bare invocation drops
+// butler without chores, an explicit `butler` fails instead, and malformed
+// butler knobs are parsed only once a chore is enabled.
 func TestGateKinds(t *testing.T) {
 	every := []daemon.Kind{daemon.KindOf(dispatchkind.Work), daemon.KindOf(dispatchkind.Research), daemon.KindOf(dispatchkind.Butler)}
 	recoverKind := daemon.KindOf(dispatchkind.Recover)
@@ -686,10 +682,8 @@ func TestParseIdleFloor(t *testing.T) {
 	}
 }
 
-// TestParseIdleCap pins DAEMON_IDLE_CAP's parse step: strictly positive,
-// and never below the floor it doubles up from — the cross-knob case names
-// both knobs and both values, the shape parseResearchReservation's own
-// cross-knob error already uses.
+// TestParseIdleCap pins that DAEMON_IDLE_CAP is strictly positive and never
+// below the floor it doubles up from; that error names both knobs and values.
 func TestParseIdleCap(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -846,10 +840,9 @@ func TestParseBreakerWindow(t *testing.T) {
 	}
 }
 
-// TestValidateSignalCarrier pins BOX_SIGNAL_CARRIER's startup check: unset is
-// valid (the knob is env-only, so an absent value means "let the child
-// take the schema default"), and the two schema choices are valid; anything
-// else is rejected by name.
+// TestValidateSignalCarrier pins BOX_SIGNAL_CARRIER's startup check: unset
+// (the child takes the schema default) and the schema choices are valid;
+// anything else is rejected by name.
 func TestValidateSignalCarrier(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -902,10 +895,9 @@ func TestMainRun_BadDaemonIdleCapFailsStartup(t *testing.T) {
 	}
 }
 
-// checkOnlyNoNetworkT fails the test if the daemon reaches any process seam
-// (doctor, tip remote, exec, eval) that --check-only must never touch. The gh
-// demand probe and the token-refresh goroutine have no seam, so the early
-// return's position in mainRun (before them) is what keeps them out.
+// checkOnlyNoNetworkT fails if the daemon reaches a process seam --check-only
+// must never touch. The gh demand probe and token-refresh goroutine have no
+// seam: only the early return's place in mainRun excludes them.
 func checkOnlyNoNetworkT(t *testing.T) {
 	t.Helper()
 	origDoctor, origTipRemote := runnerDoctorCommand, runnerTipRemote
@@ -1070,7 +1062,7 @@ func TestNixSystemDouble(t *testing.T) {
 
 // TestAnnounceStop asserts each latch's shutdown event is in the stream
 // before its pool channel closes (read only once the close is observed), and
-// that the first latch cancels the startup context (issue #3626).
+// that the first latch cancels the startup context.
 func TestAnnounceStop(t *testing.T) {
 	stop := make(chan struct{})
 	abort := make(chan struct{})
@@ -1143,7 +1135,7 @@ func TestAnnounceStop(t *testing.T) {
 
 // TestAnnounceStop_QuitBeforeFirstLatch asserts closing quit before any
 // latch unparks announceStop's goroutine; otherwise each mainRun test call
-// would leak one (issues #3546, #3626).
+// would leak one.
 func TestAnnounceStop_QuitBeforeFirstLatch(t *testing.T) {
 	stop := make(chan struct{})
 	abort := make(chan struct{})
@@ -1176,10 +1168,9 @@ func TestAnnounceStop_QuitBeforeFirstLatch(t *testing.T) {
 	}
 }
 
-// TestAnnounceStop_QuitAfterFirstLatch asserts that closing quit after the
-// first latch but before the second still unparks the goroutine, with the
-// first latch's cancel/close/shutdown-event side effects already applied
-// and no escalation.
+// TestAnnounceStop_QuitAfterFirstLatch asserts closing quit between the two
+// latches unparks the goroutine, with the first latch's effects applied and no
+// escalation.
 func TestAnnounceStop_QuitAfterFirstLatch(t *testing.T) {
 	stop := make(chan struct{})
 	abort := make(chan struct{})
@@ -1270,15 +1261,12 @@ func writeInputDocT(t *testing.T, settings map[string]string) string {
 
 // clearKnobEnvT clears every lib/env-schema.nix env name, plus the daemon's
 // literal reads outside it, so an ambient export cannot shadow the document.
-// Clearing a name the daemon never reads is harmless: an empty value counts as
-// unset. Backend knobs are read through the
-// Strategies' Lookup, so they are discovered with a recording Lookup (the
-// generated ReadKnobs reads every row knob whatever the values).
+// Backend knobs are discovered with a recording Lookup.
 func clearKnobEnvT(t *testing.T) {
 	t.Helper()
 	// Names outside lib/env-schema.nix, which schemaKnobEnvNames cannot cover.
 	// Clearing SPINDRIFT_DAEMON_PROGRAM keeps the self-change check off. DRIVER
-	// is an artifact (issue #5050).
+	// is an artifact.
 	keys := append(slices.Clone(schemaKnobEnvNames), "SECRET_CMD", "DRIVER", "SPINDRIFT_DAEMON_PROGRAM")
 	record := func(env string) (string, bool) {
 		keys = append(keys, env)
@@ -1312,10 +1300,9 @@ func TestClearKnobEnvT_ClearsTheRowRefreshFile(t *testing.T) {
 	}
 }
 
-// TestMainRun_WorkOnlyIgnoresExcessiveReservation asserts a `dispatch`
-// daemon never validates RESEARCH_RESERVATION: MAX_PARALLEL=1 with
-// RESEARCH_RESERVATION=5 would fail if checked, so reaching repoRoot's "not
-// a git checkout" proves it was skipped.
+// TestMainRun_WorkOnlyIgnoresExcessiveReservation asserts a `dispatch` daemon
+// never validates RESEARCH_RESERVATION: reaching repoRoot's "not a git
+// checkout" with a reservation above MAX_PARALLEL proves it was skipped.
 func TestMainRun_WorkOnlyIgnoresExcessiveReservation(t *testing.T) {
 	clearKnobEnvT(t)
 	docPath := writeInputDocT(t, map[string]string{
@@ -1339,10 +1326,9 @@ func TestMainRun_WorkOnlyIgnoresExcessiveReservation(t *testing.T) {
 	}
 }
 
-// TestMainRun_BothKindsValidatesReservation is the multi-kind counterpart:
-// the bare selector (butler gated out) must fail at the reservation check
-// before repoRoot. With no seam onto daemon.Config, this is where the
-// document's RESEARCH_RESERVATION is shown to reach it.
+// TestMainRun_BothKindsValidatesReservation is the multi-kind counterpart: the
+// bare selector (butler gated out) must fail at the reservation check before
+// repoRoot.
 func TestMainRun_BothKindsValidatesReservation(t *testing.T) {
 	clearKnobEnvT(t)
 	docPath := writeInputDocT(t, map[string]string{
@@ -1411,10 +1397,8 @@ func TestRepoRoot_ResolvesToplevel(t *testing.T) {
 	}
 }
 
-// TestGitDir_ResolvesAbsoluteGitDir asserts gitDir run from a subdirectory
-// of a checkout resolves to the checkout's own .git dir, not the working
-// tree root — the checkout lock (issue #3543) must land there so it never
-// touches the operator's working tree.
+// TestGitDir_ResolvesAbsoluteGitDir asserts gitDir, run from a subdirectory,
+// resolves to the checkout's .git dir, not the working tree root.
 func TestGitDir_ResolvesAbsoluteGitDir(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -1487,11 +1471,9 @@ func lockedCheckoutT(t *testing.T) string {
 	return inputPath
 }
 
-// TestMainRun_InstanceLockRefusal is the acceptance-criterion test: a
-// second daemon against a checkout whose lock is already held must refuse
-// before ever reaching daemon.Loop (no child, no network, no nix — fully
-// deterministic), reporting the refusal both on stderr (naming the holder)
-// and as a "halt" event on stdout's durable JSON-lines stream (issue #3543).
+// TestMainRun_InstanceLockRefusal asserts a second daemon on a held checkout
+// refuses before daemon.Loop (no child, network or nix), naming the holder on
+// stderr and emitting a "halt" event on stdout.
 func TestMainRun_InstanceLockRefusal(t *testing.T) {
 	inputPath := lockedCheckoutT(t)
 
@@ -1620,7 +1602,7 @@ func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("broken p
 
 // TestMainRun_EventWriteFailureReachesInjectedStderr pins that mainRun hands
 // the emitter its injected stderr, not os.Stderr, so a dead event stream is
-// diagnosable by whoever supplied the writers (issue #3711).
+// diagnosable by whoever supplied the writers.
 func TestMainRun_EventWriteFailureReachesInjectedStderr(t *testing.T) {
 	inputPath := lockedCheckoutT(t)
 
@@ -1633,10 +1615,8 @@ func TestMainRun_EventWriteFailureReachesInjectedStderr(t *testing.T) {
 	}
 }
 
-// TestMainRun_StatusDoesNotRequireInput is the regression the pre-parseArgs
-// dispatch in mainRun exists to prevent: `daemon status` with no --input
-// must never hit parseArgs's "flag --input is required" error, since
-// reading status is not running a daemon.
+// TestMainRun_StatusDoesNotRequireInput asserts `daemon status` with no
+// --input never hits parseArgs's "flag --input is required" error.
 func TestMainRun_StatusDoesNotRequireInput(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -1746,10 +1726,8 @@ func TestCmdStatus_Stale(t *testing.T) {
 	if err := sw.Write(daemon.Status{State: daemon.StateHalted, Reason: "operator stop"}); err != nil {
 		t.Fatalf("StatusWriter.Write: %v", err)
 	}
-	// No lock held: NewStatusWriter does not acquire one, and this test
-	// never calls AcquireCheckoutLock — the published Pid is this test
-	// process's own pid, but with the lock unheld ReadStatus's liveness
-	// probe fails regardless of whose pid is in the file.
+	// No lock is held, so ReadStatus's liveness probe fails even though the
+	// published Pid is this live test process's own.
 
 	var stdout, stderr bytes.Buffer
 	got := cmdStatus(root, &stdout, &stderr)
@@ -1803,7 +1781,7 @@ func TestCmdStatus_GarbageStatusFileStillReportsLiveness(t *testing.T) {
 }
 
 // TestSummarizeSlot covers summarizeSlot's forms, including a butler slot
-// naming its Chore (issue #3923).
+// naming its Chore.
 func TestSummarizeSlot(t *testing.T) {
 	cases := []struct {
 		name string
@@ -1975,10 +1953,9 @@ func TestMainRun_StatusOutsideGitCheckout(t *testing.T) {
 func TestExitSelfChanged_OutsideChildExitBand(t *testing.T) {
 	for exit := 0; exit < 256; exit++ {
 		outcome, action, _ := daemon.Interpret(exit, false)
-		// The band is two things, and neither alone is all of it: the 0-7 span
-		// ExitSelfChanged's doc names (exit 1 is a child's generic failure, which Interpret
-		// leaves unclassified), plus every code Interpret *does* classify, so a
-		// `case 10:` added there later collides here instead of silently.
+		// The band is the 0-7 span ExitSelfChanged's doc names plus every code
+		// Interpret does classify, so a `case 10:` added there later collides
+		// here instead of silently.
 		if exit > 7 && action == daemon.Backoff {
 			continue
 		}
@@ -2045,7 +2022,7 @@ func decodePreflightEvents(t *testing.T, buf *bytes.Buffer) []daemon.Event {
 
 // TestStartupPreflight_Healthy is the "does not conflate looking healthy
 // with doing nothing" positive case: doctor exit 0 lets the daemon proceed
-// and stamps exactly one "preflight" event, no "halt" (issue #3544).
+// and stamps exactly one "preflight" event, no "halt".
 func TestStartupPreflight_Healthy(t *testing.T) {
 	var buf bytes.Buffer
 	em := newTestEmitter(&buf)
@@ -2173,8 +2150,7 @@ func TestStartupPreflight_FetchRevisionFailure(t *testing.T) {
 
 // TestStartupPreflight_FeatureBranchGone pins that a gone --feature-branch
 // refuses startup as HaltPreflight (HaltFeatureBranchGone is Loop's class),
-// naming branch and remote, without RunDoctor, under its own outcome label
-// (issue #3883).
+// naming branch and remote, without RunDoctor, under its own outcome label.
 func TestStartupPreflight_FeatureBranchGone(t *testing.T) {
 	var buf bytes.Buffer
 	em := newTestEmitter(&buf)
@@ -2200,11 +2176,9 @@ func TestStartupPreflight_FeatureBranchGone(t *testing.T) {
 	}
 }
 
-// TestStartupPreflight_NeverEvaluatesSelfPath pins issue #3625:
-// startupPreflight must never reach ResolveTip's self `nix eval`, whose
-// failure hard-refused startup. It drives a real *hostRunner, since only the
-// real ResolveTip has an eval half to wrongly reach; the eval stub fails, and
-// the assertion is zero calls, so a quietly passing stub cannot hide it.
+// TestStartupPreflight_NeverEvaluatesSelfPath pins that startupPreflight never
+// reaches ResolveTip's self `nix eval`. It drives a real *hostRunner, the only
+// one with an eval half, and asserts zero calls to a failing eval stub.
 func TestStartupPreflight_NeverEvaluatesSelfPath(t *testing.T) {
 	origTipRemote, origEval, origDoctor := runnerTipRemote, runnerEvalCommand, runnerDoctorCommand
 	t.Cleanup(func() { runnerTipRemote, runnerEvalCommand, runnerDoctorCommand = origTipRemote, origEval, origDoctor })
@@ -2311,10 +2285,8 @@ func TestStartupPreflight_ContextCancelled(t *testing.T) {
 	}
 }
 
-// TestExitPreflightFailed_DistinctFromOtherExitCodes guards daemon.ExitPreflightFailed
-// against ever colliding with one of this binary's other exit codes, so a
-// later edit cannot make an operator-stop or a self-changed halt
-// indistinguishable from a refused start.
+// TestExitPreflightFailed_DistinctFromOtherExitCodes guards a refused start's
+// exit code against colliding with this binary's other exit codes.
 func TestExitPreflightFailed_DistinctFromOtherExitCodes(t *testing.T) {
 	for _, other := range []int{0, 1, daemon.ExitSelfChanged} {
 		if daemon.ExitPreflightFailed == other {
@@ -2323,11 +2295,9 @@ func TestExitPreflightFailed_DistinctFromOtherExitCodes(t *testing.T) {
 	}
 }
 
-// TestStartupPreflight_SignalKilledDoctorOnCancelledContext is the Ctrl-C-
-// during-doctor path: the child is killed, so RunDoctor's result is no
-// verdict at all (here the worst case, a bare (-1, nil) from a seam that
-// failed to classify it). A cancelled ctx must still read as an operator
-// stop — exit 0 — never as a preflight refusal.
+// TestStartupPreflight_SignalKilledDoctorOnCancelledContext is the
+// Ctrl-C-during-doctor path: whatever the killed doctor returns (here a bare
+// (-1, nil)), a cancelled ctx reads as an operator stop, exit 0.
 func TestStartupPreflight_SignalKilledDoctorOnCancelledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -2359,10 +2329,9 @@ func TestStartupPreflight_SignalKilledDoctorOnCancelledContext(t *testing.T) {
 	}
 }
 
-// TestFinish_OnePathForEveryPreLoopHalt pins finish (issue #3622): each
-// pre-loop halt emits one "halt" event, prints its Diagnostic and returns
-// its class's exit code; the instance-lock refusal (sw == nil) leaves no
-// status file.
+// TestFinish_OnePathForEveryPreLoopHalt pins that each pre-loop halt emits one
+// "halt" event, prints its Diagnostic and returns its class's exit code; the
+// instance-lock refusal (sw == nil) leaves no status file.
 func TestFinish_OnePathForEveryPreLoopHalt(t *testing.T) {
 	countHalts := func(t *testing.T, buf *bytes.Buffer, h daemon.Halt) int {
 		t.Helper()
@@ -2457,10 +2426,8 @@ func TestFinish_OnePathForEveryPreLoopHalt(t *testing.T) {
 	})
 }
 
-// TestStrippedKeys pins strippedKeys' sorted-order contract and its nil
-// handling: a nil doc and a doc with a nil Settings map must both come back
-// as an empty slice rather than panicking (JSON with no "settings" key
-// unmarshals to a nil map, not an empty one).
+// TestStrippedKeys pins strippedKeys' sorted order and that a nil doc or nil
+// Settings map (JSON with no "settings" key) gives an empty slice.
 func TestStrippedKeys(t *testing.T) {
 	if got := strippedKeys(nil); len(got) != 0 {
 		t.Errorf("strippedKeys(nil) = %v, want empty", got)
@@ -2650,10 +2617,9 @@ func TestMainRun_NoKnobsSetNoWarning(t *testing.T) {
 	}
 }
 
-// bareOriginConsumerT sets up a bare origin repo plus a clone with one
-// commit pushed to main, and returns the clone's path. Both
-// TestMainRun_*ChildGetsCapturedEnv tests need a real git remote so
-// ResolveTip's `git fetch` succeeds during mainRun's preflight.
+// bareOriginConsumerT sets up a bare origin plus a clone with one commit
+// pushed to main, and returns the clone's path, so the preflight's `git fetch`
+// has a real remote.
 func bareOriginConsumerT(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -2773,7 +2739,7 @@ func TestMainRun_FeatureBranchPrintsStartupLineAndReachesDoctor(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			path := capturedEnvFixtureT(t, nil)
 			if tt.pushFeatureBranch {
-				// fetchRevision requires the branch on origin (issue #3883).
+				// fetchRevision requires the branch on origin.
 				gitRunT(t, "", "checkout", "-b", "feature-x")
 				gitRunT(t, "", "push", "-u", "origin", "feature-x")
 				gitRunT(t, "", "checkout", "main")
@@ -2812,10 +2778,8 @@ func TestMainRun_FeatureBranchPrintsStartupLineAndReachesDoctor(t *testing.T) {
 	}
 }
 
-// TestMainRun_DocumentBaseBranchBeatsAmbient pins issue #4623: a document
-// BASE_BRANCH is stripped from the child's env, so the child reads the
-// document alone; the daemon must track the same branch, not an ambient
-// override the child never sees.
+// TestMainRun_DocumentBaseBranchBeatsAmbient pins that the daemon tracks the
+// document's BASE_BRANCH, as the child does once the ambient one is stripped.
 func TestMainRun_DocumentBaseBranchBeatsAmbient(t *testing.T) {
 	path := capturedEnvFixtureT(t, nil)
 	t.Setenv("BASE_BRANCH", "dev")
@@ -2837,10 +2801,9 @@ func TestMainRun_DocumentBaseBranchBeatsAmbient(t *testing.T) {
 	}
 }
 
-// TestMainRun_ButlerInPlayReachesDoctorAsButlerFlag pins issue #3920: a
-// butler that survives gateKinds must reach the doctor preflight's
-// argv as --butler, whichever verb form put it in play, and a gated-out or
-// never-selected butler must not.
+// TestMainRun_ButlerInPlayReachesDoctorAsButlerFlag pins that a butler that
+// survives gateKinds reaches the doctor preflight as --butler, whichever verb
+// form put it in play, and a gated-out or unselected one does not.
 func TestMainRun_ButlerInPlayReachesDoctorAsButlerFlag(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -2927,9 +2890,8 @@ func TestMainRun_DoctorChildGetsCapturedEnv(t *testing.T) {
 }
 
 // TestMainRun_DispatchChildGetsCapturedEnv is the dispatch-child sibling of
-// TestMainRun_DoctorChildGetsCapturedEnv. The child exits 1 (unclassified)
-// and DAEMON_BREAKER_THRESHOLD=1 trips the breaker on it, so Loop halts at
-// once instead of backing off forever.
+// TestMainRun_DoctorChildGetsCapturedEnv. The child exits 1 and
+// DAEMON_BREAKER_THRESHOLD=1 trips the breaker, so Loop halts at once.
 func TestMainRun_DispatchChildGetsCapturedEnv(t *testing.T) {
 	path := capturedEnvFixtureT(t, map[string]string{"DAEMON_BREAKER_THRESHOLD": "1"})
 
@@ -2991,11 +2953,8 @@ func waitForFileContains(t *testing.T, path, want string) {
 }
 
 // TestMainRun_EndToEndSignalDrainsThenEscalates is the one test wiring the
-// whole drain/escalate chain (relay, announceStop, Config.Stop/Abort,
-// ChildRequest, forwardSignals) to a real child receiving SIGTERM then SIGINT
-// (issue #3626): a broken link fails it even if every narrower test passes.
-// The latch is driven through installStopSignal, never a real signal to the
-// test binary.
+// whole drain/escalate chain to a real child receiving SIGTERM then SIGINT: a
+// broken link fails it even if every narrower test passes.
 func TestMainRun_EndToEndSignalDrainsThenEscalates(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -3176,10 +3135,9 @@ func mergedEvent(line string) (ev daemon.Event, ok bool) {
 	return ev, true
 }
 
-// assertHaltBeforeDiagnostic asserts the shape an operator's terminal sees
-// when stdout and stderr share one stream: a "halt" event line followed,
-// later, by the "daemon: <stderrLine>" diagnostic (issue #3711). It returns
-// the lines after the diagnostic so a caller can pin what may trail it.
+// assertHaltBeforeDiagnostic asserts that, with stdout and stderr merged, a
+// "halt" event line precedes the "daemon: <stderrLine>" diagnostic. It returns
+// the lines after the diagnostic.
 func assertHaltBeforeDiagnostic(t *testing.T, merged, stderrLine string) []string {
 	t.Helper()
 	lines := strings.Split(strings.TrimSpace(merged), "\n")
@@ -3307,10 +3265,9 @@ func TestMainRun_HaltEventPrecedesStderrDiagnostic(t *testing.T) {
 	}
 }
 
-// TestFinish_StatusWriteWarningTrailsDiagnostic pins issue #3711's other
-// half: a failed status write's warning trails the halt event and
-// diagnostic. It is checked at finish, since mainRun's status file lives in
-// the git dir, which cannot be made unwritable portably.
+// TestFinish_StatusWriteWarningTrailsDiagnostic is checked at finish, not
+// mainRun, whose status file lives in the git dir, which cannot be made
+// unwritable portably.
 func TestFinish_StatusWriteWarningTrailsDiagnostic(t *testing.T) {
 	kinds := []daemon.Kind{daemon.KindOf(dispatchkind.Work)}
 	for _, tt := range []struct {
@@ -3353,11 +3310,9 @@ func TestFinish_StatusWriteWarningTrailsDiagnostic(t *testing.T) {
 	}
 }
 
-// TestInvalidConfigHaltParity pins issue #5207: daemon.Loop's config-invalid
-// rejection and finish both publish the halt through the one shared
-// Emitter.PublishHalted, so for the same Halt they emit the same halt event,
-// write the same halted status, and warn identically when the status write
-// fails. finish's stderr diagnostic is its alone and is not compared.
+// TestInvalidConfigHaltParity pins that daemon.Loop's config-invalid rejection
+// and finish publish the same halt event, halted status and write-failure
+// warning for the same Halt. finish's stderr diagnostic is its alone.
 func TestInvalidConfigHaltParity(t *testing.T) {
 	kinds := []daemon.Kind{daemon.KindOf(dispatchkind.Work)}
 	clock := func() time.Time { return time.Unix(0, 0).UTC() }
@@ -3465,10 +3420,9 @@ func TestStartupPreflight_ExitFourNamesMissingLabels(t *testing.T) {
 	}
 }
 
-// TestDoctorPreflightFlags pins which kind flags the preflight gets, per each
-// kind's Preflight row: a kept butler always carries --butler, but research
-// carries --research only when named, since the bare every-kind default lists
-// it and a dispatch-only repo without the research labels must still start.
+// TestDoctorPreflightFlags pins the preflight's kind flags: a kept butler
+// always carries --butler, but research carries --research only when named,
+// so a repo without the research labels still starts under the bare selector.
 func TestDoctorPreflightFlags(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -3674,8 +3628,7 @@ type selfExecCall struct {
 
 // inPlaceFixture is a mainRun setup in which the first tip fetch finds a newer
 // daemon build, so a --restart-in-place pool prebuilds it, waits for its child
-// to report, and execs it. Every external seam is stubbed: nix eval prints
-// newSelf, nix build and the smoke test succeed, and the exec records its
+// to report, and execs it. Every external seam is stubbed; the exec records its
 // arguments and returns as if it had happened.
 type inPlaceFixture struct {
 	input, gitDir, goFile, newSelf string
@@ -3913,9 +3866,8 @@ func assertLockHeld(t *testing.T, gitDirPath string, want bool) {
 }
 
 // TestMainRun_RestartInPlaceHandsOffAndReattaches drives both images of an
-// in-place restart in one process: the first execs (a stub) the prebuilt
-// daemon with its child still running and the lock still held; the second,
-// started from the exec's own argv, re-attaches that child and drains it.
+// in-place restart in one process: the exec is a stub, and the second image is
+// started from the exec's own argv.
 func TestMainRun_RestartInPlaceHandsOffAndReattaches(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 
@@ -3952,11 +3904,9 @@ func TestMainRun_RestartInPlaceHandsOffAndReattaches(t *testing.T) {
 		t.Fatal("child already saw SIGTERM before the second image started")
 	}
 
-	// A stop delivered between the two runs: the earliest the successor can
-	// catch one is the moment it installs its handler (a signal inside the
-	// execve itself is dropped, see signals_test.go; one landing once the
-	// successor's main has started is latched), so the latch it gets is
-	// already closed.
+	// A stop delivered between the two runs. The earliest the successor can
+	// catch one is when it installs its handler (one inside the execve itself
+	// is dropped, see signals_test.go), so its latch is already closed.
 	f.onInstall = func() <-chan struct{} {
 		stopped := make(chan struct{})
 		close(stopped)
@@ -4033,9 +3983,8 @@ func TestMainRun_ResumeTakesOverBeforeParsingInput(t *testing.T) {
 }
 
 // TestMainRun_ResumeThatFailsStartupStillHonoursStop pins that a successor
-// waiting out the children it inherited, because its startup failed, forwards
-// a stop that arrives during the wait: the operator's Ctrl-C must still reach
-// them rather than sit in a latch nothing reads.
+// waiting out inherited children after a failed startup still forwards a stop
+// that arrives during the wait.
 func TestMainRun_ResumeThatFailsStartupStillHonoursStop(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 	call, _ := f.handOff(t)
@@ -4117,11 +4066,11 @@ func TestMainRun_RestartInPlaceExecFailureKeepsSupervising(t *testing.T) {
 	}
 }
 
-// shutdownStallWriter passes writes through to out, except that once both the
-// self_update built event and the child's first box report are written (the
-// last two before the commit, in either order) it latches stop, and every
-// shutdown event then stalls for hold, as a slow stdout consumer would. The
-// Emitter serializes writes, so the flags need no lock of their own.
+// shutdownStallWriter passes writes through to out until both the self_update
+// built event and the child's first box report are written (the last two before
+// the commit, in either order); it then latches stop and stalls every shutdown
+// event for hold, as a slow stdout consumer would. The Emitter serializes
+// writes, so the flags need no lock.
 type shutdownStallWriter struct {
 	out             *lockedBuffer
 	stop            chan struct{}
@@ -4149,7 +4098,7 @@ func (w *shutdownStallWriter) Write(p []byte) (int, error) {
 
 // A SIGTERM latched just before the exec must refuse it even while the
 // shutdown event is stuck in a stalled Emit, which holds the pool's own Stop
-// open: the pre-exec re-check has to read the raw latch (issue #5279).
+// open: the pre-exec re-check has to read the raw latch.
 func TestMainRun_StopLatchedBeforeExecRefusesWhileShutdownEmitStalls(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 	setSignalSettle(t, 20*time.Millisecond)
@@ -4353,10 +4302,9 @@ func (f *inPlaceFixture) refuseAndRollBack(t *testing.T) selfExecCall {
 }
 
 // TestMainRun_ResumedImageThatRefusesToStartRollsBack drives three images: the
-// first hands off, the second re-attaches but fails its doctor preflight and
-// execs back to the first's build, and the third resumes from that document,
-// records the rollback, keeps the inherited child and does not retry the
-// revision it was rolled back from.
+// first hands off, the second fails its doctor preflight and execs back to the
+// first's build, and the third resumes from that document and must not retry
+// the revision it was rolled back from.
 func TestMainRun_ResumedImageThatRefusesToStartRollsBack(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 	var prebuilds atomic.Int32
@@ -4561,8 +4509,7 @@ func (f *inPlaceFixture) kindMismatchArgv(call selfExecCall) []string {
 
 // TestMainRun_HandoffFitRefusalAfterResumeRollsBack pins that a handoff the
 // new build's config cannot take (here the slot's kind left the selector)
-// refuses like a failed preflight: it rolls back before any halt event, and
-// the previous build keeps supervising the child.
+// rolls back before any halt event, like a failed preflight.
 func TestMainRun_HandoffFitRefusalAfterResumeRollsBack(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 	call, _ := f.handOff(t)
@@ -4884,9 +4831,8 @@ func TestGateKinds_ThirdPartyForgeRow(t *testing.T) {
 }
 
 // TestGateKinds_SecuritySources pins EnabledBySources: the kind is drawn only
-// while its own units knob lists a Security source; the bare selector drops it
-// otherwise, an explicit one fails startup naming the knob, and a source the
-// catalog lacks refuses startup either way.
+// while its own units knob lists a Security source, and a source the catalog
+// lacks refuses startup under either selector.
 func TestGateKinds_SecuritySources(t *testing.T) {
 	sec := daemon.KindOf(dispatchkind.Security)
 	work := daemon.KindOf(dispatchkind.Work)

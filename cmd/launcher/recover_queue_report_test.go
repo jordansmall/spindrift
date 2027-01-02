@@ -185,10 +185,9 @@ func TestRecoverQueueScan_DrainStopDuringFailedSettleReportsOneSettled(t *testin
 	}
 }
 
-// lockAtBox installs a report pipe whose reader probes the per-issue lock as
-// each box record arrives, so the answer is the lock state at record time, not
-// after the run. The returned func waits for the first probe and reports
-// whether the lock was held.
+// lockAtBox probes the per-issue lock as each box record arrives, so the answer
+// is the lock state at record time, not after the run. The returned func waits
+// for the first probe.
 func lockAtBox(t *testing.T, dir, num string) (heldAtBox func() bool) {
 	t.Helper()
 	r, w, err := os.Pipe()

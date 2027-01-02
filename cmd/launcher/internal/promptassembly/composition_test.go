@@ -9,13 +9,9 @@ import (
 
 const cavemanBody = "caveman body"
 
-// composeRegistry is the synthetic cell the Compose tests share: a gated-on
-// and a gated-off fragment plus a template per kind. ${ISSUE_NUMBER} appears
-// twice in the work base and once in the review template, so var attribution
-// is shared across the two bodies. The ungated rows cover the other attribution
-// paths the source-sum reconciliation must hold through: an Inline var spliced
-// mid-sentence by a parent fragment, a Shared axis row read from the root file
-// (no forge folder is staged), and a body interpolating ${FORGE_DISPLAY_NAME}.
+// composeRegistry is the synthetic cell the Compose tests share. Its rows cover
+// each var attribution path: a var shared across bodies, an Inline var, a
+// Shared axis row, and a body interpolating ${FORGE_DISPLAY_NAME}.
 func composeRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,
@@ -236,9 +232,9 @@ func TestComposeAttribution(t *testing.T) {
 			got[s.Source] = s.Bytes
 		}
 		// forge-step.md is read from the root (Shared), so its Source names the
-		// root file, not github/forge-step.md; the interpolated display name is a
-		// var source. The Inline row omits the "\n\n" separator, and its bytes stay
-		// attributed to inline.md even where the parent splices them.
+		// root file, not github/forge-step.md. The Inline row omits the "\n\n"
+		// separator, and its bytes stay attributed to inline.md even where the
+		// parent splices them.
 		want := map[Source]int{
 			{Kind: SourceFragment, Name: "inline.md"}:     len("the tracker"),
 			{Kind: SourceFragment, Name: "parent.md"}:     len("see  now") + len("\n\n"),
@@ -500,9 +496,8 @@ func TestDiffPassesHandConstructed(t *testing.T) {
 }
 
 // Pins two collisions: a carried block named the same as a substituted scalar
-// var (a different SourceKind by construction, issue #3444), and two carried
-// blocks sharing one name, which fold through sourceAggregator instead of
-// appending two rows.
+// var (a different SourceKind), and two carried blocks sharing one name, which
+// fold through sourceAggregator.
 func TestComposeCarriedNoDuplicateSources(t *testing.T) {
 	reg, base := composeRegistry(t)
 	env := base

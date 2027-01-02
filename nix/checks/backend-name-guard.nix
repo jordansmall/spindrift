@@ -1,22 +1,6 @@
-# Fails when core code compares a backend-name literal (`== "github"`,
-# `"jira" !=`, `builtins.elem x [ "github" ]`, ...) or binds a named list of
-# them, ADR 0068 / issue #5645: behavior varies through the row's facts, never
-# a name test.
-# The two Go modules are scanned by their AST tests
-# (cmd/launcher/backend_name_guard_test.go, dashboard/backend_name_guard_test.go);
-# the Go outside them (.github/scripts) is line-scanned here, with _test.go and
-# generated files skipped.
-# A `==`/`!=` is caught there on one line or split across two, while
-# `case "github":` and `slices.Contains(xs, "github")` pass in a `.go` file.
-# A build step over the files it scans, so no source text is read at eval time
-# (ADR 0085). It matches regexes, so it is a tripwire, not a proof: the fixture
-# cases marked "a known miss" pin what it lets through.
-# A named list is an identifier bound to two or more name literals, so a
-# quoted-key table (lib/fragment-paths.nix's `shipped`) is not one.
-# It errs closed on `if elem x xs then [ "github" ]`,
-# a hit though no list holds the needle. Lines starting with `#` (Nix) or `//`
-# (Go) are skipped; inside a Go `/* */` block they are still scanned, so a hit
-# there errs closed.
+# Fails when core code compares a backend-name literal or binds a named list
+# of them (ADR 0068). Go inside the two modules has its own AST tests. A regex
+# tripwire, not a proof: cases marked "a known miss" pin what it lets through.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;
@@ -43,9 +27,7 @@ let
         );
   };
 
-  # The patterns are POSIX ERE ported to Python: `[^[;()]` is `[^\[;()]` and
-  # `[^]]` is `[^\]]`; `^` without re.M matches only at the text's start, as it
-  # did under Nix's builtins.split.
+  # `^` carries no re.M, so it matches only at the text's start.
   scanner = pkgs.writeText "backend-name-scan.py" ''
     import re
     import sys

@@ -24,9 +24,8 @@ import (
 )
 
 // Seam 2: a real Dispatch writes the Pass log, settle appends dispatch_settled
-// to it, and the ingester reads the pair back as one stamped Record. The host's
-// verdict is the Record's outcome; the Box's own self-report stays separate in
-// box_status.
+// to it, and the ingester reads the pair back as one stamped Record. The Box's
+// own self-report stays separate in box_status.
 func TestSettle_DispatchRecordSeam(t *testing.T) {
 	const num = "77"
 	cases := []struct {
@@ -198,9 +197,8 @@ func ingestRecords(t *testing.T, root string) []dispatchrecord.Record {
 }
 
 // An adopt whose CI is red runs a fix pass on a Dispatch that never Ran. The
-// fix log must continue the prior Record, so the dispatch_settled op the adopt
-// appends to the primary log lands on it and the ingester takes the host's
-// outcome from it, rather than leaving the prior run's stale outcome standing.
+// fix log must continue the prior Record, so the adopt's dispatch_settled op
+// lands on it rather than leaving the prior run's stale outcome standing.
 func TestRecoverOpenPR_FixPassContinuesPriorRecord(t *testing.T) {
 	const num = "77"
 	claim := time.Date(2026, 5, 1, 7, 0, 0, 0, time.UTC)

@@ -35,8 +35,7 @@ type file struct {
 
 // File reads path at each Value, trimmed. A read error or empty contents keeps
 // the last good token, so a call in flight never sees a cleared credential;
-// before any good read it yields fallback (nil: ""). The minter replaces the
-// file by rename, so a read sees a whole token.
+// before any good read it yields fallback.
 func File(path string, fallback Source) Source {
 	return &file{path: path, fallback: fallback}
 }

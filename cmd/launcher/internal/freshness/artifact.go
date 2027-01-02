@@ -5,12 +5,9 @@ import (
 	"strings"
 )
 
-// Artifact is the Box artifact seam (ADR 0069 decision 3): what freshness
-// compares, what it calls that thing, how it explains a divergence no rebuild
-// fixes, and whether a Box-only rebuild may be swapped in without draining.
-// Freshness reads it, never the runner family, so a new runner row reuses an
-// existing adapter by naming its artifact. Use OCIImage or StoreClosure; a
-// zero Artifact is not usable.
+// Artifact is the Box artifact seam (ADR 0069 decision 3): freshness reads it,
+// never the runner family. Use OCIImage or StoreClosure; a zero Artifact is
+// not usable.
 type Artifact struct {
 	// Name is the artifact's identifier, as a runner row's Artifact and the run
 	// document's BOX_ARTIFACT spell it.
@@ -107,9 +104,7 @@ func ImageRepo(imageTag string) string {
 }
 
 // hostTaintText assembles the diagnostic around the parts that differ per
-// artifact: what was compared, the likely cause, and an optional filter piped
-// onto the derivation-show command. Keeping the shared sentences here stops the
-// adapters drifting apart.
+// artifact, so the shared sentences cannot drift between adapters.
 func hostTaintText(baseBranch, rev, flakeImageAttr, mismatch, cause, showSuffix string) string {
 	return fmt.Sprintf(
 		"freshness divergence did not converge after rebuilding to %s tip %s: %s\n"+

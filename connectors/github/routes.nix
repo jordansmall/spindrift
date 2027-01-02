@@ -1,52 +1,8 @@
-# Read Route paths are subtree roots (ADR 0047), except the two alert
-# reads; the REST write Routes are exact (ADR 0073's issue #8180 amendment),
-# except `DELETE /git/refs/heads`.
-# `{repo}` stands for the repository's owner/name slug, which core's
-# `connectortracker.Routes` substitutes before the table reaches
-# `connectorhost.LoadNetwork`. Every REST write is pinned to `{repo}`.
-#
-# `GET /search/issues` is not pinned to the repository: a Route restricts no
-# query string, so the path cannot name `{repo}`. It is read-only, and the
-# Connector always sends a `repo:` qualifier, quoting the caller's text so it
-# cannot add one.
-# The alert reads, `GET /dependabot/alerts` and `GET /code-scanning/alerts`,
-# are exact and pinned to `{repo}`; no secret-scanning Route exists.
-#
-# An exact write Route admits only the path the Connector sends, so `POST
-# /pulls` refuses REST review creation and `PUT /pulls/*/merge` refuses
-# update-branch. `DELETE /git/refs/heads` stays a subtree root: a branch such
-# as `agent/issue-N` spans two segments and `*` matches one. A read root admits
-# more than the Connector reads: `GET /issues` also admits `/issues/comments/*`
-# and `/issues/events`.
-# `POST /graphql` admits only the `documents` it declares: the host refuses a
-# body whose `query` is not byte-identical to one of them. Variables stay free,
-# so e.g. the close mutation still reaches any issue the token can, and the
-# Route cannot be pinned to the repository. The Connector sends its rollup,
-# comment, identity, token-grant, draft-flip, auto-merge, label-removal,
-# thread-reply and close documents there (issues #6808, #6881, #6882, #6887,
-# #7566, #8155);
-# routes_test.go pins the texts to the Go `documents` map. Label removal cannot
-# be a REST `DELETE`: the host refuses the escaped `/` in a name such as
-# `agent/ready`. The thread reply is the only review-thread write a document
-# admits: resolving a thread (`resolveReviewThread`) and submitting a review
-# (`addPullRequestReview`, `submitPullRequestReview`) match none.
-#
-# The job-log Route follows one redirect hop (issue #6893): GitHub answers
-# with a 302 to a pre-signed blob URL on a varying host, so no host can be
-# pinned. The second request carries no credential and none of the guest's
-# headers. A log over the response cap arrives as its tail. The hop must dial a
-# public address. The Route is `/actions/jobs/*/logs`, so only a job's log gets
-# the hop and tail mode; the job JSON at `/actions/jobs/{id}` is admitted by no
-# Route.
-#
-# Every Route declares `requestHeaders = apiVersion` (`[ "X-GitHub-Api-Version" ]`): the request
-# helper pins the API version on each request, and the host refuses a header
-# outside its fixed set unless the Route names it. Every Route also declares
-# `responseHeaders = rateLimit` (`[ "X-RateLimit-Remaining" ]`), which the
-# Connector reads to class a GitHub 403 as rate-limited rather than an auth
-# failure; `POST /graphql` adds `X-OAuth-Scopes`, which the token-grant read
-# takes from its answer. routes_test.go pins both lists to what the Connector
-# sends and reads.
+# `GET /search/issues` and `POST /graphql` cannot be pinned to `{repo}`; graphql
+# admits only a body whose `query` is byte-identical to a declared document
+# (routes_test.go pins them to the Go `documents` map). `DELETE /git/refs/heads`
+# stays a subtree root because a branch name spans segments.
+# Per-Route rationale: docs/reference.md, "The github Connector".
 let
   apiVersion = [ "X-GitHub-Api-Version" ];
   rateLimit = [ "X-RateLimit-Remaining" ];

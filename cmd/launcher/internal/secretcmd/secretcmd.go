@@ -1,7 +1,6 @@
 // Package secretcmd resolves a credential's `_CMD` form: run a secret-fetch
-// command and take its trimmed stdout. The Launcher and the Daemon are
-// separate binaries, so the value-free resolution logic lives here and each
-// supplies its own runner.
+// command and take its trimmed stdout. It is value-free so the Launcher and the
+// Daemon, separate binaries, each supply their own runner.
 package secretcmd
 
 import (
@@ -43,10 +42,9 @@ func Template(tmpl, env string) string {
 	return strings.ReplaceAll(tmpl, "{name}", kebab)
 }
 
-// Run runs cmd through the shell and returns its raw stdout, which the caller
-// treats as the secret and never prints. Interactively the command inherits
-// stdin and stderr so a vault tool's unlock prompt reaches the operator;
-// otherwise stdin is /dev/null, so a blocking read fails fast.
+// Run runs cmd through the shell and returns its raw stdout, the secret.
+// Interactively the command inherits stdin and stderr so a vault tool's unlock
+// prompt reaches the operator; otherwise stdin is /dev/null, so a read fails fast.
 func Run(cmd string, interactive bool) (string, error) {
 	c := exec.Command("sh", "-c", cmd)
 	if interactive {

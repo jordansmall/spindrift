@@ -22,10 +22,8 @@ func defaultDoctorConfig() Config {
 		InProgressLabel: "agent-in-progress",
 		FailedLabel:     "agent-failed",
 		CompleteLabel:   "agent-complete",
-		// "manual" keeps the branch-protection row Advisory (issue #2570): most
-		// tests' forge.Fake never scripts SetBranchProtected, so Required would
-		// fail spuriously. Branch-protection tests override MergePolicy and
-		// BaseBranch.
+		// "manual" keeps the branch-protection row Advisory: most tests' forge.Fake
+		// never scripts SetBranchProtected, so Required would fail spuriously.
 		MergePolicy: "manual",
 		BaseBranch:  "main",
 	}
@@ -104,7 +102,7 @@ func TestRun_ConnectivityAndRecoverableIssuesProbesSucceed(t *testing.T) {
 }
 
 // Research labels stay advisory (ADR 0022): the daemon's startup preflight
-// (issue #3544) gates on doctor's exit code, so promoting one to Required
+// gates on doctor's exit code, so promoting one to Required
 // would refuse daemon startups for a family ADR 0022 keeps optional.
 func TestRun_MissingResearchLabelsAreAdvisoryNotFatal(t *testing.T) {
 	f := forge.NewFake()
@@ -162,8 +160,7 @@ func TestRun_IssueTrackerAuthFailure_CodeForgeProbeDoesNotRun(t *testing.T) {
 
 func TestRun_IssueTrackerProbeError_SentinelTextNotDuplicated(t *testing.T) {
 	const detail = "backend detail XYZ"
-	// echo is the phrase a wrapper prefix would repeat; auth's old prefix
-	// "forge auth check failed" echoed its sentinel without matching it verbatim.
+	// echo is the phrase a wrapper prefix would repeat.
 	for _, tc := range []struct {
 		sentinel error
 		echo     string
@@ -195,7 +192,7 @@ func TestRun_IssueTrackerProbeError_SentinelTextNotDuplicated(t *testing.T) {
 	}
 }
 
-// The launcher refuses REPO_SLUG as an env var (#6623), so the default
+// The launcher refuses REPO_SLUG as an env var, so the default
 // repo-not-found hint must name the flag and the config key instead.
 func TestRun_RepoNotFound_DefaultSlugHintNamesFlagAndConfigKey(t *testing.T) {
 	it := forge.NewFake()
@@ -438,7 +435,7 @@ func TestRun_ExtraChecks_FailingAdvisoryRowDoesNotFailRun(t *testing.T) {
 }
 
 // Merge policies "immediate", "auto" and the empty default all map to the
-// Required tier, so an unprotected base branch fails Run (AC1).
+// Required tier, so an unprotected base branch fails Run.
 func TestRun_BranchProtection_RequiredTierUnprotectedFailsRun(t *testing.T) {
 	for _, mergePolicy := range []string{"immediate", "auto", ""} {
 		t.Run(mergePolicy, func(t *testing.T) {
@@ -517,8 +514,8 @@ func TestRun_BranchProtection_NotApplicableForForgeWithoutProtectionAPI(t *testi
 }
 
 // A probe failure, such as a missing token permission, degrades to
-// non-blocking even under a Required merge policy (AC3), while the failure and
-// its remedy line stay visible in the output.
+// non-blocking even under a Required merge policy, while the failure and its
+// remedy line stay visible in the output.
 func TestRun_BranchProtection_ProbeFailureDegradesAndDoesNotFailRun(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -618,7 +615,7 @@ func TestRun_ListLabelsFailure_WrapsErrConnectivity(t *testing.T) {
 }
 
 // Creating a label is itself a connectivity operation against the forge, so a
-// CreateLabel failure carries the same classification (issue #2569).
+// CreateLabel failure carries the same classification.
 func TestRun_CreateLabelFailure_WrapsErrConnectivity(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -641,7 +638,7 @@ func TestRun_CreateLabelFailure_WrapsErrConnectivity(t *testing.T) {
 
 // A CreateLabel failure on an advisory-tier label (here, ambiguous-spec) must
 // not fail Run: accepting the create-labels prompt must never be worse than
-// declining it (issue #2569).
+// declining it.
 func TestRun_CreateLabelFailure_AdvisoryLabelDoesNotFailRun(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -668,7 +665,7 @@ func TestRun_CreateLabelFailure_AdvisoryLabelDoesNotFailRun(t *testing.T) {
 
 // The error must name each missing label rather than say "one or more", so a
 // stderr summary tells an operator exactly which labels to create, and each
-// row must carry the fatal MISSING prefix rather than advisory (issue #2569).
+// row must carry the fatal MISSING prefix rather than advisory.
 func TestRun_NonInteractive_MissingWorkLabels_WrapsErrRequiredLabelsMissing(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -736,9 +733,8 @@ func TestRun_StillMissingAfterCreation_WrapsErrRequiredLabelsMissing(t *testing.
 }
 
 // A blocking branch-protection failure must not short-circuit the rest of Run
-// the way a connectivity-phase failure does (AC3, issue #2798): the later rows
-// and the failing row's own MISSING and remedy lines must all still reach the
-// output.
+// the way a connectivity-phase failure does: the later rows and the failing
+// row's own MISSING and remedy lines must still reach the output.
 func TestRun_BranchProtection_RequiredTierUnprotectedDoesNotSkipLaterRows(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -776,7 +772,7 @@ func TestRun_BranchProtection_RequiredTierUnprotectedDoesNotSkipLaterRows(t *tes
 }
 
 // An unprotected base under a Required merge policy must not suppress the
-// interactive create-missing-labels offer (AC3, issue #2798), and the deferred
+// interactive create-missing-labels offer, and the deferred
 // configuration-phase error still wins over any label error.
 func TestRun_BranchProtection_RequiredTierUnprotected_StillOffersLabelCreation(t *testing.T) {
 	f := forge.NewFake()
@@ -815,8 +811,9 @@ func TestRun_BranchProtection_RequiredTierUnprotected_StillOffersLabelCreation(t
 	}
 }
 
-// The precedence rule (issue #2798): with both an unprotected required base
-// branch and missing work labels in non-interactive mode, Run returns the branch-protection error, not ErrRequiredLabelsMissing.
+// The precedence rule: with both an unprotected required base branch and
+// missing work labels in non-interactive mode, Run returns the
+// branch-protection error, not ErrRequiredLabelsMissing.
 func TestRun_BranchProtection_RequiredTierUnprotected_NonInteractivePrecedence(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -840,9 +837,9 @@ func TestRun_BranchProtection_RequiredTierUnprotected_NonInteractivePrecedence(t
 	}
 }
 
-// The loser of the #2798 precedence rule must not disappear: the deferred
-// branch-protection error still wins Run's return value, but the ListLabels
-// failure it masks must still reach the operator through the report stream.
+// The loser of the precedence rule must not disappear: the ListLabels failure
+// the deferred branch-protection error masks must still reach the operator
+// through the report stream.
 func TestRun_BranchProtection_RequiredTierUnprotected_ListLabelsErrorReportedNotSwallowed(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -905,11 +902,9 @@ func TestRun_BranchProtection_RequiredTierUnprotected_CreateLabelErrorReportedNo
 	}
 }
 
-// The precedence rule for the other repository-state row: a blocking
-// recoverable-issues failure defers the same way a blocking branch-protection
-// failure does (both rows share one FirstRequiredError call), so it also wins
-// over a later ListLabels failure. The passing branch-protection row here
-// proves the deferral is not specific to branch-protection.
+// A blocking recoverable-issues failure defers the same way a blocking
+// branch-protection failure does, so it also wins over a later ListLabels
+// failure. The passing branch-protection row proves the deferral is shared.
 func TestRun_RecoverableIssuesRequiredFailure_PrecedesLaterListLabelsError(t *testing.T) {
 	f := forge.NewFake(forge.DispatchLabels{Recoverable: "needs-recovery"})
 	f.ProbeRepo = "owner/repo"
@@ -946,8 +941,7 @@ func TestRun_RecoverableIssuesRequiredFailure_PrecedesLaterListLabelsError(t *te
 
 // mixedMissingLabelsFake returns a forge.Fake missing two work-tier labels
 // and one label from each of the research, priority, ambiguous-spec, and
-// butler tiers, so a single fixture exercises the recap across every tier at
-// once (issue #3777 AC5, ADR 0056).
+// butler tiers, so one fixture exercises the recap across every tier.
 func mixedMissingLabelsFake() (f *forge.Fake, workMissing, advisoryMissing []string) {
 	f = forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -968,19 +962,17 @@ func mixedMissingLabelsFake() (f *forge.Fake, workMissing, advisoryMissing []str
 	workMissing = []string{"agent-failed", "agent-complete"}
 	advisoryMissing = []string{research[len(research)-1], priority[len(priority)-1], ambiguous[0], ledger[len(ledger)-1]}
 
-	// A second ListLabels read — only reached if the prompt is accepted —
-	// reports every label present, as if CreateLabel had just succeeded for
-	// all six (the fake's CreateLabel is a no-op recorder and never mutates
-	// Labels itself).
+	// The second ListLabels read, reached only if the prompt is accepted, reports
+	// every label present: the fake's CreateLabel never mutates Labels itself.
 	allPresent := append(append(append([]string{}, present...), workMissing...), advisoryMissing...)
 	f.LabelsSeq = [][]string{present, allPresent}
 
 	return f, workMissing, advisoryMissing
 }
 
-// AC5 (issue #3777): quiet mode must never offer to create an advisory label
-// it never showed: the prompt is preceded by an "advisory: label %q missing"
-// recap of each, and the work-tier MISSING rows still print.
+// Quiet mode must never offer to create an advisory label it never showed:
+// the prompt is preceded by an "advisory: label %q missing" recap of each,
+// and the work-tier MISSING rows still print.
 func TestRun_Quiet_Interactive_RecapsAdvisoryLabelsBeforePrompt(t *testing.T) {
 	f, workMissing, advisoryMissing := mixedMissingLabelsFake()
 
@@ -1013,7 +1005,7 @@ func TestRun_Quiet_Interactive_RecapsAdvisoryLabelsBeforePrompt(t *testing.T) {
 }
 
 // Under --verbose each advisory label row appears exactly once: the quiet-only
-// recap (issue #3777 AC5) never fires.
+// recap never fires.
 func TestRun_Verbose_Interactive_NoDuplicateAdvisoryRecap(t *testing.T) {
 	f, _, advisoryMissing := mixedMissingLabelsFake()
 
@@ -1029,8 +1021,8 @@ func TestRun_Verbose_Interactive_NoDuplicateAdvisoryRecap(t *testing.T) {
 	}
 }
 
-// With nothing but work-tier labels missing, there is nothing for the AC5
-// recap to add — quiet output must show no "advisory:" rows at all.
+// With nothing but work-tier labels missing, quiet output must show no
+// "advisory:" rows at all.
 func TestRun_Quiet_Interactive_NoAdvisoryMissing_NoRecap(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -1048,7 +1040,7 @@ func TestRun_Quiet_Interactive_NoAdvisoryMissing_NoRecap(t *testing.T) {
 }
 
 // Accepting the prompt in quiet mode must still emit the same "created:"
-// lines as verbose (issue #3777 AC5's "created: lines ... unchanged").
+// lines as verbose.
 func TestRun_Quiet_Interactive_Accept_CreatedLinesUnchanged(t *testing.T) {
 	f, _, advisoryMissing := mixedMissingLabelsFake()
 
@@ -1072,7 +1064,7 @@ func TestRun_Quiet_Interactive_Accept_CreatedLinesUnchanged(t *testing.T) {
 }
 
 // Declining the prompt in quiet mode must still wrap ErrRequiredLabelsMissing
-// exactly like verbose does (issue #3777 AC5's "exit codes ... unchanged").
+// exactly like verbose does.
 func TestRun_Quiet_Interactive_Decline_SameExitPathAsVerbose(t *testing.T) {
 	f, _, _ := mixedMissingLabelsFake()
 
@@ -1083,9 +1075,9 @@ func TestRun_Quiet_Interactive_Decline_SameExitPathAsVerbose(t *testing.T) {
 	}
 }
 
-// Pins an issue #3777 AC3/AC5 tension on purpose: advisory count summaries
-// print only under --verbose, but the "still missing after creation" lines are
-// always-on passthrough. Do not "fix" it the other way.
+// Pins a tension on purpose: advisory count summaries print only under
+// --verbose, but the "still missing after creation" lines are always-on
+// passthrough. Do not "fix" it the other way.
 func TestRun_Quiet_Interactive_StillMissingAfterCreation_AlwaysOn(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -1113,8 +1105,7 @@ func TestRun_Quiet_Interactive_StillMissingAfterCreation_AlwaysOn(t *testing.T) 
 
 // Appending one advisoryTiers entry, with no other doctor.go edit, is enough
 // for Run to report a new tier like a shipped one. It mutates the
-// package-level table: safe only while no test in this package calls
-// t.Parallel.
+// package-level table: safe only while no test here calls t.Parallel.
 func TestRun_NewAdvisoryTier_OneTableEntryIsEnough(t *testing.T) {
 	cfg := defaultDoctorConfig()
 	f := forge.NewFake()
@@ -1206,8 +1197,8 @@ func TestRun_ResearchTier_UsesConfiguredVerdictLabels(t *testing.T) {
 }
 
 // Verdict labels are operator-chosen, so a set may repeat a label or reuse a
-// fixed research name; each name must still be reported and created once
-// (issue #5461), or a second CreateLabel fails "already exists".
+// fixed research name; each name must still be reported and created once, or
+// a second CreateLabel fails "already exists".
 func TestRun_ResearchTier_DuplicateVerdictLabelsCheckedOnce(t *testing.T) {
 	custom := forge.NewVerdictLabels(
 		forge.VerdictLabel{Verdict: "reject", Label: "research-no"},
@@ -1271,7 +1262,7 @@ func TestRun_ResearchTier_DuplicateVerdictLabelsCheckedOnce(t *testing.T) {
 }
 
 // Required labels' absence fails a non-interactive run naming them; the same
-// labels stay advisory when no caller names them (issue #4400).
+// labels stay advisory when no caller names them.
 func TestRun_RequiredLabels_MissingFailsRun(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -1414,9 +1405,8 @@ func TestLabelMetaFor(t *testing.T) {
 }
 
 // A tracker with no label registry (local, jira) can neither list nor create a
-// label ahead of time, so Run skips the label section whole — the work-tier
-// labels included — instead of requiring labels it could never see (issue
-// #5460).
+// label ahead of time, so Run skips the label section whole, the work-tier
+// labels included.
 func TestRun_NoLabelRegistry_SkipsLabelSection(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -1566,10 +1556,9 @@ func TestRun_AuthFailure_NoCredentialNamesNoVariable(t *testing.T) {
 	}
 }
 
-// agent-recover (queue-mode recover) and agent-recover-trigger (fires the
-// recover workflows) are two separate advisory labels: a missing one is
-// reported, never fails the run, and is created with its own registered color
-// and description rather than the gray fallback.
+// agent-recover and agent-recover-trigger are two separate advisory labels: a
+// missing one is reported, never fails the run, and is created with its own
+// registered color and description rather than the gray fallback.
 func TestRun_RecoverLabels_AdvisoryAndCreatedWithMeta(t *testing.T) {
 	base := slices.Concat(workLabelsOnly, ResearchLabelNames(),
 		PriorityLabelNames(), AmbiguousLabelNames(), LedgerLabelNames(),
@@ -1700,8 +1689,8 @@ func TestLedgerTiers_OnePerLedgerKeyedRowFromItsAxes(t *testing.T) {
 	}
 }
 
-// The ADR citation in a ledger tier's report line is a row axis, so the two
-// shipped ledger rows keep the references their lines carried when hardcoded.
+// The ADR citation in a ledger tier's report line is a row axis; this pins the
+// two shipped ledger rows' references.
 func TestLedgerTiers_ShippedRowRefs(t *testing.T) {
 	got := map[string]string{}
 	for _, tr := range ledgerTiers(dispatchkind.All) {

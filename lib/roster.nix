@@ -1,8 +1,7 @@
-# The agent roster (issue #264) that every Driver renders from. Model
-# precedence per name: `models.<name>` (an explicit `""` opt-out included,
-# issue #2426) beats a legacy positional knob, which beats the
-# lib/env-schema.nix default (issue #2434). lib/mkHarness.nix applies the
-# `reviewEffort` knob (issue #2512) after this function, not through it.
+# The agent roster that every Driver renders from. Model precedence per name:
+# `models.<name>` (an explicit `""` opt-out included) beats a legacy positional
+# knob, which beats the lib/env-schema.nix default. lib/mkHarness.nix applies
+# the `reviewEffort` knob after this function, not through it.
 { lib }:
 let
   rosterHelper = import ./roster-schema-defaults.nix { inherit lib; };
@@ -17,10 +16,9 @@ rec {
   hasInlinePrompt = e: (e.prompt or null) != null && e.prompt != "";
 
   # Validates each entry and injects a promptFile default so no Driver
-  # re-derives one (issue #2152 slice A, issue #2571). It reports the first
-  # violation as `{ ok; value; violation; entryName; message; }` rather than
-  # throwing: builtins.tryEval sees that an eval aborted but cannot recover
-  # the message, so nix/checks/roster.nix could not pin which check fired.
+  # re-derives one. Reports the first violation as a value rather than
+  # throwing: builtins.tryEval cannot recover a thrown message, so
+  # nix/checks/roster.nix could not pin which check fired.
   normalizeRosterResult =
     roster:
     let
@@ -207,11 +205,10 @@ rec {
     in
     if r.ok then r.value else throw r.message;
 
-  # The `""` opt-out (issue #392) drops entries here rather than in
-  # normalizeRoster, which validates and never filters, so a caller applies
-  # it as its own visible step. flake.nix exports this on rosterLib, so a
-  # Consumer can call it on a roster that skipped normalizeRoster: the
-  # assert names the entry instead of Nix's bare `attribute 'model' missing`.
+  # The `""` opt-out drops entries here, not in normalizeRoster, which
+  # validates and never filters. flake.nix exports this on rosterLib, so a
+  # Consumer can call it on a roster that skipped normalizeRoster: the assert
+  # names the entry instead of Nix's bare `attribute 'model' missing`.
   dropOptedOut =
     roster:
     builtins.filter (e: e.model != "") (
@@ -273,10 +270,9 @@ rec {
     in
     if problem == null then byName else throw problem;
 
-  # The legacy positional knobs default to null rather than "", since ""
-  # already means the #392 opt-out. Every entry's `prompt` is null:
-  # cmd/launcher/internal/promptassembly injects each agent's rendered prompt
-  # from `promptFile` at runtime, never at eval time.
+  # The legacy positional knobs default to null, not "", since "" already means
+  # the opt-out. Every `prompt` is null: promptassembly injects each agent's
+  # rendered prompt from `promptFile` at runtime, never at eval time.
   defaultRoster =
     {
       scoutModel ? null,
@@ -293,11 +289,9 @@ rec {
         filer = filerModel;
         worker = workerModel;
       };
-      # review-axis (issue #3447, ADR 0049) has no knob of its own and
-      # tracks the reviewer's resolved model, so the `""` opt-out (issue
-      # #392) drops both entries instead of leaving an orphan fan-out agent
-      # on the schema default. legacyModels stays the four deprecated
-      # positional knobs MIGRATING.md documents.
+      # review-axis (ADR 0049) has no knob of its own and tracks the reviewer's
+      # resolved model, so the `""` opt-out drops both entries instead of
+      # leaving an orphan fan-out agent on the schema default.
       tracksModelOf = {
         "review-axis" = "reviewer";
       };

@@ -2,10 +2,8 @@ package main
 
 import "encoding/json"
 
-// ResultEvent encodes text as one newline-terminated assistant message_end with
-// a single text block, the inverse of the host's last-message reader: a
-// synthetic final result the orchestrator appends to the stream log (issue
-// #4406). It carries no timestamp, so the decoder gives it no message id and it
+// ResultEvent encodes text as the assistant message_end the host appends to
+// the Pass log as a synthetic final result. It carries no timestamp, so it
 // stays the last message, and no usage, so it adds no turn.
 func ResultEvent(text string) ([]byte, error) {
 	type block struct {

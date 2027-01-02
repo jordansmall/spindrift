@@ -102,11 +102,9 @@ type trackerIssueReader struct {
 	warn  io.Writer
 }
 
-// NewTrackerIssueReader reads issues from t, already scoped to the Dispatch's
-// repository ("owner/repo") or Jira project key, named by scope. A ref naming
-// any other scope is refused before t is called. On a Connector-backed t the
-// Route table gates the read as it gates a host read. Failure detail goes to
-// warn, never to the Box.
+// NewTrackerIssueReader reads issues from t within scope, the Dispatch's
+// repository ("owner/repo") or Jira project key. A ref naming any other scope
+// is refused before t is called. Failure detail goes to warn, never the Box.
 func NewTrackerIssueReader(t forge.IssueTracker, scope string, warn io.Writer) IssueReader {
 	if warn == nil {
 		warn = io.Discard

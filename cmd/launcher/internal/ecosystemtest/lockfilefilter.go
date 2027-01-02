@@ -13,12 +13,9 @@ import (
 )
 
 // lockfileFilter runs the git filter's smudge and clean over each tracked
-// identity lockfile of a git copy of repo/, and renders the smudged content
-// and the clean of it under a header naming the lockfile. A lockfile that
-// names no Forwarder URL must round-trip and be clean-stable; a failure is
-// the stage's error, not a golden. A lockfile already naming the Forwarder
-// is the stale case the lockfile scan warns about: clean maps it back to the
-// upstream, so it is rendered but outside the invariant.
+// identity lockfile and renders both. One naming no Forwarder URL must
+// round-trip and be clean-stable, else the stage errors; one already naming
+// it is the stale case the lockfile scan warns about, outside the invariant.
 func (c *replay) lockfileFilter() ([]byte, error) {
 	routes, err := c.manifestRoutes()
 	if err != nil {

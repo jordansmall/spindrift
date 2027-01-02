@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/forge/local"
 )
 
-// relayCapabilityViolations builds each CODE_FORGE-valid row's forge the way
-// production does (newCodeForge) and reports every disagreement between the
-// row's RelayCapable and OutboxRelayCapable bits and the interfaces that forge
-// implements.
+// relayCapabilityViolations builds each CODE_FORGE-valid row's forge as
+// production does and reports every disagreement between the row's relay bits
+// and the interfaces that forge implements.
 func relayCapabilityViolations(t *testing.T, forgejoBase string) []string {
 	var out []string
 	for _, row := range backendkit.Strategies() {
@@ -55,12 +54,8 @@ func relayCapabilityViolations(t *testing.T, forgejoBase string) []string {
 	return out
 }
 
-// TestRelayCapableMatchesForgeInterfaces checks the registry's RelayCapable
-// and OutboxRelayCapable bits against what each row's live forge implements:
-// BundleRelay iff RelayCapable, DraftPRCreator iff BundleCommitSubjects, no PR
-// capability without RelayCapable, and OutboxRelayCapable iff DraftPRCreator.
-// TestStrategiesCoverRegistry plus nix/checks/regen-clean.nix's
-// "regen is clean" check already catch a nix-only row with no Go row.
+// TestRelayCapableMatchesForgeInterfaces checks the registry's relay bits
+// against what each row's live forge implements.
 func TestRelayCapableMatchesForgeInterfaces(t *testing.T) {
 	if v := relayCapabilityViolations(t, useForgejoFixtureRow(t)); len(v) > 0 {
 		t.Errorf("RelayCapable or OutboxRelayCapable disagrees with the forge's interfaces:\n%s", strings.Join(v, "\n"))

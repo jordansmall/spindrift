@@ -1,3 +1,5 @@
+// Package local is the local backend: a file-based issue tracker and a Code
+// Forge that lands onto a bare Accumulation repo (ADR 0013, ADR 0033).
 package local
 
 import (
@@ -39,10 +41,8 @@ type localFrontmatter struct {
 	// Landing is an immutable PR URL or push-only branch ref (ADR 0029), never
 	// a cached merge-state.
 	Landing string
-	// LandingPass and LandingPassKind are advisory provenance for Landing
-	// (issue #2983), zero or empty whenever Landing was recorded without pass
-	// evidence, including when reconcile discovered it (re-keying a branch
-	// landing keeps the pass).
+	// LandingPass and LandingPassKind are advisory provenance for Landing,
+	// zero or empty whenever it was recorded without pass evidence.
 	LandingPass     int
 	LandingPassKind string
 	// Abandoned means the landing PR closed without merging (ADR 0029).
@@ -112,9 +112,8 @@ func parseLocalIssue(data []byte) (localIssue, error) {
 }
 
 // LocalTracker is the file-based forge.IssueTracker adapter (ADR 0013), one
-// Markdown file per issue in a git-ignored directory. labels maps
-// forge.DispatchState values to the frontmatter "state" marker, the way the
-// GitHub adapter maps them to label names.
+// Markdown file per issue in a git-ignored directory. labels maps each
+// forge.DispatchState to the frontmatter "state" marker.
 type LocalTracker struct {
 	dir           string
 	labels        forge.DispatchLabels
@@ -138,21 +137,17 @@ func NewLocalTracker(dir string, labels forge.DispatchLabels, verdictLabels ...f
 	return &LocalTracker{dir: dir, labels: labels, verdictLabels: vl}
 }
 
-// WithRoute narrows ListIssues (and so CountReady) and ListIssuesWithLabels
-// (the findings backlog reads) to issues carrying every route label and
-// stamps them onto issues PostIssue files. ListOpenIssues, AllIssues and Issue
-// stay unrouted: readiness reads the whole scope (ADR 0075). MatchesRoute is
-// the per-issue read of the route.
+// WithRoute narrows ListIssues (and so CountReady) and ListIssuesWithLabels to
+// issues carrying every route label, and stamps them onto issues PostIssue
+// files. Other reads stay unrouted: readiness reads the whole scope (ADR 0075).
 func (lt *LocalTracker) WithRoute(r forge.Route) *LocalTracker {
 	lt.route = r
 	return lt
 }
 
 // slugPath returns the file path for issue num, accepting only a bare filename
-// directly inside lt.dir. Comparing the cleaned path's base against num+".md"
-// rejects any id carrying a separator, escaping ("../x") or not ("a/../b").
-// The "", "." and ".." ids pass that comparison (they name ".md", "..md",
-// "...md"), so the guard also rejects them by name.
+// directly inside lt.dir: an id carrying a separator is rejected, and so are
+// "", "." and "..", which would name ".md", "..md" and "...md".
 func (lt *LocalTracker) slugPath(num string) (string, error) {
 	path := filepath.Clean(filepath.Join(lt.dir, num+".md"))
 	if num == "" || num == "." || num == ".." || filepath.Base(path) != num+".md" {
@@ -188,11 +183,9 @@ func (lt *LocalTracker) writeIssueFile(num string, li localIssue) error {
 	return nil
 }
 
-// toIssue converts a parsed local issue file into the launcher's Issue type.
-// It appends the frontmatter dispatch-state marker to Labels so cross-backend
-// checks for a dispatch label behave as they do against the GitHub adapter,
-// whose Labels already carry the state label. An empty State is skipped, so
-// Labels never gains a stray "" element.
+// toIssue converts a parsed local issue file into a forge.Issue. It appends
+// the dispatch-state marker to Labels, as the GitHub adapter's Labels carry
+// the state label, so cross-backend dispatch-label checks agree.
 func toIssue(num string, li localIssue) forge.Issue {
 	labels := append([]string(nil), li.frontmatter.Labels...)
 	if li.frontmatter.State != "" {
@@ -266,12 +259,9 @@ func (lt *LocalTracker) AllIssues() ([]forge.Issue, error) {
 	return lt.listIssues(func(localIssue) bool { return true })
 }
 
-// ListIssuesWithLabels implements forge.LabeledBacklogLister (issue #3873):
-// state scopes the scan to open or closed issue files, since a closed
-// finding is a durable triage decision the host must not refile. listIssues
-// returns oldest-created first; this reverses it to the promised
-// newest-first. A set route narrows it to that route's issues, so another
-// route's finding at the same site never suppresses this route's.
+// ListIssuesWithLabels implements forge.LabeledBacklogLister, newest first. A
+// set route narrows it, so another route's finding at the same site never
+// suppresses this one's.
 func (lt *LocalTracker) ListIssuesWithLabels(state forge.IssueState, labels []string) ([]forge.Issue, error) {
 	var wantClosed bool
 	switch state {
@@ -356,10 +346,9 @@ func (lt *LocalTracker) MatchesRoute(num string) (bool, error) {
 	return lt.route.MatchesLabels(li.frontmatter.Labels), nil
 }
 
-// TransitionState overwrites issue num's single frontmatter "state" marker
-// with the label for to. A claim (to == InProgress) errors on
-// forge.ErrAlreadyClaimed without touching the file when the state already
-// reads InProgress (#3887); the check is read-then-write, not atomic.
+// TransitionState overwrites issue num's frontmatter "state" marker with the
+// label for to. A claim of an issue already InProgress returns
+// forge.ErrAlreadyClaimed; the check is read-then-write, not atomic.
 func (lt *LocalTracker) TransitionState(num string, from, to forge.DispatchState) error {
 	li, err := lt.readIssueFile(num)
 	if err != nil {
@@ -374,9 +363,7 @@ func (lt *LocalTracker) TransitionState(num string, from, to forge.DispatchState
 
 // CompleteVerdict rewrites issue num's "state" marker to verdict's terminal
 // label. It errors without touching the file when verdict has no configured
-// state (the work-kind construction path) or when num is not InProgress
-// (#701's double-dispatch guard; check-then-write narrows that window without
-// closing it).
+// state or num is not InProgress; that check-then-write is not atomic.
 func (lt *LocalTracker) CompleteVerdict(num string, verdict forge.Verdict) error {
 	state := lt.verdictLabels.Label(verdict)
 	if state == "" {
@@ -435,9 +422,7 @@ func (lt *LocalTracker) RecordLandingPass(num string, pass int, kind string) err
 }
 
 // CloseIssue sets issue num's closed: frontmatter field (forge.IssueCloser,
-// ADR 0029). reconcile is its usual caller; settle's already-resolved arm
-// (issue #4017) also calls it directly, since that outcome has nothing
-// landed for reconcile to observe.
+// ADR 0029).
 func (lt *LocalTracker) CloseIssue(num string) error {
 	li, err := lt.readIssueFile(num)
 	if err != nil {
@@ -463,8 +448,7 @@ func (lt *LocalTracker) FlagAbandoned(num string) error {
 }
 
 // PostIssue implements forge.HostPostedIssueFiler, filing a new issue file
-// slugified from title. State stays empty because an untriaged issue carries
-// no dispatch-state marker until someone applies one. A taken slug gets a
+// slugified from title with no dispatch-state marker. A taken slug gets a
 // "-2", "-3", ... suffix, never an overwrite.
 func (lt *LocalTracker) PostIssue(title, body string, labels []string) (forge.IssueRef, error) {
 	if err := os.MkdirAll(lt.dir, 0o755); err != nil {
@@ -549,10 +533,7 @@ func (lt *LocalTracker) Probe() (string, error) {
 }
 
 // ListLabels returns the dispatch state markers AllLabels names, reported
-// present unconditionally because the local adapter has no label registry to
-// check against. AllLabels omits Recoverable as a local-only frontmatter
-// marker that is never a real GitHub label, so it needs no membership check
-// here (#2254).
+// present unconditionally: the local adapter has no label registry.
 func (lt *LocalTracker) ListLabels() ([]string, error) {
 	return lt.labels.AllLabels(), nil
 }
@@ -569,10 +550,8 @@ func (li localIssue) render() string {
 	b.WriteString(frontmatterDelim + "\n")
 	fmt.Fprintf(&b, "title: %s\n", renderScalar(li.frontmatter.Title))
 	fmt.Fprintf(&b, "state: %s\n", renderScalar(li.frontmatter.State))
-	// A comma, bracket, or newline in a label would fragment the flow-list or
-	// inject extra frontmatter lines, so renderLabel escapes each one first.
-	// PostIssue's labels arg is caller-supplied (issue #2018), so this must
-	// hold for arbitrary label content.
+	// PostIssue's labels are caller-supplied: a comma, bracket, or newline in
+	// one would fragment the flow-list or inject frontmatter lines.
 	renderedLabels := make([]string, len(li.frontmatter.Labels))
 	for i, l := range li.frontmatter.Labels {
 		renderedLabels[i] = renderLabel(l)
@@ -609,10 +588,8 @@ func (li localIssue) render() string {
 }
 
 // scalarNeedsQuoting reports whether s must be double-quoted to render as one
-// YAML "key: value" line. A newline or carriage return would otherwise split
-// into lines parseLocalIssue re-reads as frontmatter, which is the injection
-// this guards against. A colon is quoted because "key: a: b" is invalid YAML,
-// even though parseLocalIssue's own first-colon split happens to survive it.
+// YAML "key: value" line. An unquoted newline would inject lines
+// parseLocalIssue re-reads as frontmatter; "key: a: b" is invalid YAML.
 func scalarNeedsQuoting(s string) bool {
 	return s != strings.TrimSpace(s) ||
 		strings.ContainsAny(s, "\n\r:") ||
@@ -628,11 +605,9 @@ func renderScalar(s string) string {
 	return quoteScalar(s)
 }
 
-// labelNeedsQuoting adds to scalarNeedsQuoting the cases specific to a
-// "labels: [...]" element: a comma, which separates elements, a bracket,
-// which would read as nesting or closing the list, and a quote anywhere
-// (scalarNeedsQuoting covers a leading one), so the file does not depend on
-// every reader agreeing a quote only opens a quoted element at its start.
+// labelNeedsQuoting adds a "labels: [...]" element's own cases: a comma, a
+// bracket, and a quote anywhere, so the file does not depend on every reader
+// agreeing a quote only opens a quoted element at its start.
 func labelNeedsQuoting(s string) bool {
 	return scalarNeedsQuoting(s) || strings.ContainsAny(s, ",[]\"'")
 }
@@ -729,10 +704,8 @@ func parseFlowList(s string) []string {
 	return out
 }
 
-// splitFlowListElements splits s on element-separating commas, skipping commas
-// inside a quoted element so a label like "a,b" round-trips whole. A quote
-// opens a quoted element only at its start, as in YAML flow scalars. A blind
-// strings.Split(s, ",") cannot tell the two kinds of comma apart.
+// splitFlowListElements splits s on commas outside a quoted element, so a
+// label like "a,b" round-trips whole. A quote opens one only at its start.
 func splitFlowListElements(s string) []string {
 	var out []string
 	var cur strings.Builder

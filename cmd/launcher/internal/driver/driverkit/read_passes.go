@@ -36,17 +36,14 @@ type PassTally struct {
 	// Efforts is the sorted, deduped reasoning-effort levels the segment's
 	// usage events observed; empty when its per-call usage events carry none.
 	Efforts []string
-	// Agents is the segment's per-agent breakdown, keyed, deduped and sorted as
+	// Agents is the segment's per-agent breakdown, keyed and deduped as
 	// usageByAgent does the whole log, so rows summed across segments are its
-	// rows. Under SessionTotals the main-loop row's OutputTokens is the
-	// segment's output less its subagent residual, and a non-zero
-	// usage.SubagentsAgent row holds that residual. Nil when the segment saw no
-	// usage event.
+	// rows. Under SessionTotals the main-loop row's OutputTokens excludes the
+	// subagent residual, which a usage.SubagentsAgent row holds.
 	Agents []usage.AgentUsage
-	// Results is each result's text in order: one per result whose totals
-	// decoded under SessionTotals (a NoTotals result contributes nothing), and
-	// under PerCallTotals the segment's last assistant message (see
-	// lastMessageText) once it saw a usage or result event.
+	// Results is each result's text in order: under SessionTotals one per
+	// result whose totals decoded, and under PerCallTotals the segment's last
+	// assistant message once it saw a usage or result event.
 	Results []string
 	// Written is the content of the last write-tool call to the tracked path
 	// whose tool result succeeded; Wrote reports there was one.
@@ -106,13 +103,10 @@ func (s *passState) finish(src TotalsSource) PassTally {
 	return t
 }
 
-// ReadPasses splits the Pass log at path at each pass_start host op and
-// tallies each segment (pass_starts + 1 of them), so Dispatch Records read
-// per-pass figures without parsing a CLI's grammar. visit, when non-nil, sees
-// every non-blank line after its tally is updated. An opts.WriteTool call on
-// trackWrite counts once its tool result arrives without IsError; one still
-// unanswered at a segment boundary is dropped. A missing log is one empty
-// tally.
+// ReadPasses splits the Pass log at each pass_start host op and tallies each
+// segment, so Dispatch Records read per-pass figures without parsing a CLI's
+// grammar. An opts.WriteTool call on trackWrite counts once its result
+// arrives without IsError; one unanswered at a segment boundary is dropped.
 func ReadPasses(path string, opts PassOptions, trackWrite string, visit func(PassLine)) ([]PassTally, error) {
 	l, err := DecodeLog(path, opts.NewDecoder)
 	if err != nil {

@@ -262,7 +262,7 @@ under [Daemon](docs/reference.md#daemon).
 
 ## Optional behaviors
 
-The first three are on by default. The rest are off until you enable them.
+The first four are always on. The rest are off until you enable them.
 [`docs/reference.md`](docs/reference.md) covers each in full.
 
 - **Merge guard.** The launcher never auto-merges a PR that touches

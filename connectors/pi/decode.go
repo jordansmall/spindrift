@@ -13,16 +13,14 @@ import (
 // WriteTool is the pi CLI's file-write tool name.
 const WriteTool = "write"
 
-// NewDecoder returns a pi decoder with fresh state for one scan: it remembers
-// how many of each subagent result's child messages it has emitted, since the
-// extension's tool_execution_updates repeat them cumulatively.
+// NewDecoder returns a pi decoder with fresh state for one scan.
 func NewDecoder(_ time.Time) driver.Decoder {
 	d := &decoder{seen: map[seenKey]int{}}
 	return d.decode
 }
 
-// decoder holds the child messages already emitted, keyed by tool call and
-// result index.
+// decoder counts the child messages already emitted per subagent result: the
+// extension's tool_execution_updates repeat them cumulatively.
 type decoder struct{ seen map[seenKey]int }
 
 type seenKey struct {
@@ -31,22 +29,8 @@ type seenKey struct {
 }
 
 // decode turns one line of a pi `--print --mode json` Pass log into canonical
-// events. Text that does not parse as a JSON object is stderr sharing the log
-// and yields one KindUnparsed; a blank line, a literal `null` or an event type
-// outside the grammar yields none.
-//
-// Only an assistant message_end and a tool_execution_end carry events. pi
-// repeats the same assistant message on message_update, turn_end and agent_end,
-// and its usage with it, so reading any of those too would count a call more
-// than once; the retry events repeat the failed message's errorMessage.
-//
-// A subagent tool_execution_update or tool_execution_end also unpacks
-// details.results[].messages into InSubagent events with the agent as Role,
-// each child message once (see decodeSubagent). Reading the update, not just
-// the end, keeps the usage of a run killed mid-subagent.
-//
-// Every field the readers consume is strict except the tool fields and the
-// error payload, which are lenient (see the driver.Decoder contract).
+// events. pi repeats an assistant message, and its usage, on message_update,
+// turn_end and agent_end, so only its message_end is read.
 func (d *decoder) decode(line string) []event.Event {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -56,8 +40,9 @@ func (d *decoder) decode(line string) []event.Event {
 	if json.Unmarshal([]byte(line), &l) != nil {
 		return []event.Event{{Kind: event.KindUnparsed, Text: line}}
 	}
-	// auto_retry_start/end and agent_end are not decoded: they repeat the failed
-	// message_end's errorMessage, which already classifies the failure.
+	// The retry events only repeat the failed message_end's errorMessage. A
+	// subagent update is read, not just its end, to keep the usage of a run
+	// killed mid-subagent.
 	switch l.Type {
 	case "message_end":
 		if l.Message.Role == "assistant" {
@@ -89,10 +74,9 @@ func (d *decoder) decode(line string) []event.Event {
 // subagentTool is the tool name of pi's official subagent extension.
 const subagentTool = "subagent"
 
-// subagentResult is the part of a subagent result or partialResult
-// decodeSubagent reads. The per-child usage the extension sums beside the
-// messages repeats what the child messages already carry, so reading it too
-// would count the cost twice.
+// subagentResult is the part of a subagent result decodeSubagent reads. The
+// per-child usage summed beside the messages repeats what they already carry,
+// so reading it too would count the cost twice.
 type subagentResult struct {
 	Details subagentDetails `json:"details"`
 }
@@ -106,18 +90,9 @@ type childResult struct {
 	Messages []message `json:"messages"`
 }
 
-// decodeSubagent returns the child events of a subagent result not yet emitted,
-// and the agents it names joined: the model, text, tool calls and usage of a
-// child's assistant messages and its tool results, as InSubagent events with
-// the agent as Role. The caller puts them ahead of the subagent tool's own
-// result, as in claude's log order. The readers keep InSubagent text out of the
-// heartbeat narration and the last-message result. A result with no parsable
-// details yields nothing.
-//
-// A child message is appended only once it ends, so a message seen is complete
-// and the prefix a cumulative update repeats is skipped by count. The final
-// result (the tool_execution_end) forgets the call's counts, so a provider
-// reusing a toolCallId for a later subagent call starts that call from zero.
+// decodeSubagent returns the child events of a subagent result not yet
+// emitted, skipping by count the prefix a cumulative update repeats. The final
+// result forgets the counts, so a reused toolCallId starts from zero.
 func (d *decoder) decodeSubagent(toolCallID string, raw json.RawMessage, final bool) (children []event.Event, agents string) {
 	var res subagentResult
 	if json.Unmarshal(raw, &res) != nil {
@@ -135,8 +110,7 @@ func (d *decoder) decodeSubagent(toolCallID string, raw json.RawMessage, final b
 	return children, agents
 }
 
-// eachChild calls emit for each named result and returns the agents joined, the
-// one place the rule for a result without an agent lives.
+// eachChild calls emit for each named result and returns the agents joined.
 func eachChild(results []childResult, emit func(i int, r childResult)) string {
 	var names []string
 	for i, r := range results {
@@ -149,17 +123,10 @@ func eachChild(results []childResult, emit func(i int, r childResult)) string {
 	return strings.Join(names, ",")
 }
 
-// childEvents decodes result i's messages from index from on. The index keeps a
-// parallel run's children, whose timestamps can collide, and a chain's repeated
-// agent apart in the message ids; parentPrefix extends a grandchild's ids past
-// its parent's, so they cannot collide with the child's at the same timestamp.
-//
-// A child that delegates further holds its own subagent toolResult, whose
-// details carry the grandchildren's messages: they come out ahead of that
-// toolResult event, to any depth. A toolResult is whole once present, so a
-// nested one needs no seen-state. The extension appends a child's message only
-// when it ends, so a grandchild's usage reaches the log once its parent's
-// subagent call completes; a kill during a grandchild's run loses that cost.
+// childEvents decodes result i's messages from index from on. i and
+// parentPrefix keep the message ids of parallel children and grandchildren
+// apart when their timestamps collide. A grandchild's usage reaches the log
+// only with its parent's toolResult, so a kill before that loses it.
 func childEvents(r childResult, i int, parentPrefix string, from int) []event.Event {
 	prefix := parentPrefix + r.Agent + ":" + strconv.Itoa(i) + ":"
 	var events []event.Event
@@ -191,8 +158,7 @@ func childEvents(r childResult, i int, parentPrefix string, from int) []event.Ev
 	return events
 }
 
-// logLine is one Pass-log line. The message's content stays raw because only an
-// assistant's is an array (a system message's is a string).
+// logLine is one Pass-log line.
 type logLine struct {
 	Type       string  `json:"type"`
 	Message    message `json:"message"`
@@ -217,18 +183,16 @@ type message struct {
 	Timestamp     int64           `json:"timestamp"`
 	DurationMs    float64         `json:"durationMs"`
 	ThinkingLevel string          `json:"thinkingLevel"`
-	// ToolCallID, ToolName and IsError are a toolResult message's, which only
-	// a subagent's child messages carry.
+	// A toolResult message's fields, which only a subagent's children carry.
 	ToolCallID string `json:"toolCallId"`
 	ToolName   string `json:"toolName"`
 	IsError    bool   `json:"isError"`
-	// Details is a subagent toolResult's own details, raw so a malformed one
-	// costs only its nested results.
+	// Raw so a malformed one costs only its nested results.
 	Details json.RawMessage `json:"details"`
 }
 
-// scope attributes a decoded assistant message: the zero value is the main
-// loop, and a child's names its agent and keys its message ids.
+// scope attributes a decoded assistant message; the zero value is the main
+// loop.
 type scope struct {
 	role     string
 	idPrefix string
@@ -244,7 +208,7 @@ type usage struct {
 	} `json:"cost"`
 }
 
-// block is one assistant content block. Arguments is raw for the same reason.
+// block is one assistant content block.
 type block struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
@@ -254,15 +218,9 @@ type block struct {
 	Arguments json.RawMessage `json:"arguments"`
 }
 
-// decodeAssistant maps one assistant message_end, pi's one record per model
-// call, to its events: a start, the model in force, the content blocks in
-// order, an error for a failed turn and the call's usage. A failed turn has no
-// content, so it emits no start and recovers nothing: only a later attempt's
-// content shows progress.
-//
-// The message id is its timestamp: pi's responseId is absent on a failed turn
-// and constant across a stub's, so it cannot key the usage dedup or the
-// last-message boundary.
+// decodeAssistant maps one assistant message_end to its events. A failed turn
+// emits no start, so it recovers nothing. The message id is the timestamp:
+// pi's responseId is absent on a failed turn, so it cannot key the usage dedup.
 func decodeAssistant(m message, sc scope) []event.Event {
 	var blocks []block
 	if len(m.Content) > 0 && json.Unmarshal(m.Content, &blocks) != nil {
@@ -324,10 +282,8 @@ func decodeAssistant(m message, sc scope) []event.Event {
 		return events
 	}
 	// A child's failure does not fail the run, so it is dropped. Its reasoning
-	// is kept for the heartbeat: a subagent writes text about once per run and
-	// thinks in between, so thinking is the only narration it has. Transcript,
-	// result and usage readers skip reasoning; the classifier and ResolveExit
-	// count it as progress, as they do a child's text and tool calls.
+	// is kept: a subagent writes text about once per run, so thinking is the
+	// only narration the heartbeat has for it.
 	kept := events[:0]
 	for _, ev := range events {
 		switch ev.Kind {
@@ -339,9 +295,9 @@ func decodeAssistant(m message, sc scope) []event.Event {
 	return kept
 }
 
-// observedModel composes the model id in force as `<provider>/<model>`, the
-// form --model names it. The thinking level rides separately as Event.Effort,
-// so a mid-Pass level change never splits per-model accounting.
+// observedModel composes the model id as `<provider>/<model>`, the form
+// --model names it. The thinking level rides apart as Event.Effort, so a
+// mid-Pass level change never splits per-model accounting.
 func observedModel(m message) string {
 	if m.Model == "" {
 		return ""
@@ -366,7 +322,7 @@ var toolTargetField = map[string]string{
 }
 
 // resultText joins a tool result's text blocks, falling back to the result's
-// compact JSON when it holds none (a structured-only result).
+// compact JSON when it holds none.
 func resultText(raw json.RawMessage) string {
 	var r struct {
 		Content json.RawMessage `json:"content"`

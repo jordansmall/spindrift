@@ -89,11 +89,9 @@ func typeName(e ast.Expr) string {
 	return ""
 }
 
-// probedType names the capability a type expression asserts: a capability or
-// consumer interface by name (a consumer such as butler.PatchForge embeds
-// capabilities, so using it probes them), or an anonymous interface literal
-// declaring a capability method or embedding one of those names. It returns ""
-// for anything else.
+// probedType names the capability a type expression asserts, or "". A consumer
+// interface counts because it embeds capabilities, as does an anonymous
+// interface literal declaring a capability method or embedding one.
 func (c capabilitySet) probedType(e ast.Expr) string {
 	e = ast.Unparen(e)
 	if name := typeName(e); c.types[name] || c.consumers[name] {
@@ -138,13 +136,9 @@ func (c capabilitySet) embeddedType(e ast.Expr) string {
 }
 
 // capabilityProbeSites returns file:line for every probe of a CodeForge
-// capability in src: any AsCodeForge instantiation, a generic call
-// instantiated with a capability (whatever the function is named), a type
-// assertion or type-switch case naming a capability, or a type declaration
-// that names, embeds, or declares a method of one (which would let a probe name
-// it unseen). Probes inside the func named ex.fn (a plain function, not a
-// method) and the declarations named in ex.types are skipped; a use of an
-// ex.types name elsewhere in the file is still a probe.
+// capability in src: a generic instantiation, type assertion or type-switch
+// case naming one, or a type declaration that names or embeds one. The func
+// ex.fn and the declarations in ex.types are skipped.
 func capabilityProbeSites(t *testing.T, filename string, src any, caps capabilitySet, ex fileExemptions) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -213,10 +207,8 @@ var probeExemptions = map[string]string{
 }
 
 // declExemptions maps a file to consumer-side interfaces that declare
-// capability methods but are only ever filled from resolved Capabilities (see
-// hostPatchForge and butlerPatchForge in cmd/launcher/butler.go), never probed.
-// Only the declaration is exempt: asserting to or instantiating one of these
-// anywhere is still a probe of the capabilities it embeds.
+// capability methods but are only ever filled from resolved Capabilities. Only
+// the declaration is exempt: asserting to one anywhere is still a probe.
 var declExemptions = map[string]map[string]bool{
 	"internal/butler/butler.go": {"PatchForge": true, "MergeReader": true},
 	"butler.go":                 {"hostPatchForge": true},
@@ -226,13 +218,9 @@ var declExemptions = map[string]map[string]bool{
 }
 
 // TestNoCapabilityProbeOutsideResolver fails when a CodeForge capability is
-// probed anywhere but ResolveCodeForge. A Connector's handshake capabilities
-// fill the resolver's answer (ADR 0073 decision 5), so a probe elsewhere would
-// bypass them. Tracker-side As[...] probes are out of scope.
-//
-// launcher-go-test copies only the core tree, where package main and the
-// Drivers are absent; launcher-binaries-go-test copies the whole tree and sets
-// SPINDRIFT_PROBE_GUARD_FULL_TREE, where the walk must also reach package main.
+// probed anywhere but ResolveCodeForge, which a Connector's handshake
+// capabilities fill (ADR 0073 decision 5). Only launcher-binaries-go-test,
+// which sets SPINDRIFT_PROBE_GUARD_FULL_TREE, copies package main.
 func TestNoCapabilityProbeOutsideResolver(t *testing.T) {
 	caps := resolverCapabilities(t, "capabilities.go")
 	for _, want := range []string{"BundleRelay", "PRForge"} {

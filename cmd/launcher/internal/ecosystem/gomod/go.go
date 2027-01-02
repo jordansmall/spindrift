@@ -56,9 +56,8 @@ type bindings struct {
 	Warnings []string
 }
 
-// computeBindings points Go's module-fetch tooling at the local Forwarder on
-// 127.0.0.1:port. GOPROXY is route-aware (issue #3260): it renders only when
-// routes[0]'s ecosystems block declares a go path (issue #3404), because a bare
+// computeBindings points Go's module-fetch tooling at the local Forwarder.
+// GOPROXY renders only when routes[0] declares a go path, because a bare
 // route-root URL would point Go at an upstream nothing declared for it. That
 // export also gates GONOPROXY and GOSUMDB; GOTOOLCHAIN=local holds regardless.
 func computeBindings(port int, prefix string, routes []registrymanifest.Route, env bindingInput) bindings {
@@ -75,8 +74,7 @@ func computeBindings(port int, prefix string, routes []registrymanifest.Route, e
 	// The default GOTOOLCHAIN=auto switches toolchains, and Go forces a sumdb
 	// lookup for golang.org/toolchain even under GOSUMDB=off, so a repo naming
 	// a newer toolchain dies on what looks like tampering; pinning local
-	// yields Go's own "go.mod requires go >= X.Y.Z", with or without a GOPROXY
-	// export.
+	// yields Go's own "go.mod requires go >= X.Y.Z".
 	if env.GOTOOLCHAIN != "" && env.GOTOOLCHAIN != goToolchainLocal {
 		result.Warnings = append(result.Warnings, fmt.Sprintf(
 			"==> WARNING: overriding GOTOOLCHAIN=%s with GOTOOLCHAIN=%s — this Box only offers one baked Go toolchain through the Forwarder",
@@ -86,9 +84,8 @@ func computeBindings(port int, prefix string, routes []registrymanifest.Route, e
 	result.Exports = append(result.Exports, ecosystem.EnvExport{Name: "GOTOOLCHAIN", Value: goToolchainLocal})
 
 	// A repo-set GOPRIVATE defaults GONOPROXY to itself, bypassing GOPROXY,
-	// and Go reads "" as unset; "none" matches nothing (`go help private`).
-	// Without goProxyBound, "none" would push private paths to Go's public
-	// proxy.
+	// and Go reads "" as unset, so "none" (`go help private`). Unbound, "none"
+	// would push private paths to Go's public proxy.
 	if goProxyBound {
 		if env.GONOPROXY != "" || env.GOPRIVATE != "" {
 			result.Warnings = append(result.Warnings, "==> WARNING: overriding pre-existing GONOPROXY/GOPRIVATE with GONOPROXY=none — every module path, private or not, now routes through the Forwarder")

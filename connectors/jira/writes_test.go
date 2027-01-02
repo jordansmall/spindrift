@@ -21,7 +21,6 @@ const transitionsBody = `{"transitions":[
 		"customfield_3":{"required":false,"name":"Notes"}}},
 	{"id":"51","to":{"name":"Blocked"},"fields":{"customfield_1":{"required":true}}}]}`
 
-// transitionServer answers the transitions GET and 204s the POST.
 func transitionServer(t *testing.T) *[]connector.Request {
 	return script(t, func(r connector.Request, u *url.URL) (int, string) {
 		switch {
@@ -34,12 +33,10 @@ func transitionServer(t *testing.T) *[]connector.Request {
 	})
 }
 
-// req builds a request for state against a mapping of state to status.
 func req(state string, mapping map[string]tracker.StatusTarget) tracker.TransitionRequest {
 	return tracker.TransitionRequest{State: state, Mapping: mapping}
 }
 
-// to maps one state to a status and resolution.
 func to(state, status, resolution string) tracker.TransitionRequest {
 	return req(state, map[string]tracker.StatusTarget{state: {Status: status, Resolution: resolution}})
 }

@@ -222,10 +222,9 @@ func TestDriverStreamFilterFlushWaitsForAnInFlightWrite(t *testing.T) {
 	}
 }
 
-// The flood is compiled because under the interpreter writing it takes most of
-// the 5 s call budget. Even compiled, encoding the over-cap output is ~150 ms
-// of guest work, which a starved runner stretched past 5 s, so the test runs
-// serially under roomyCallBudget: the budget only guards it against a hang.
+// The flood is compiled because the interpreter takes most of the 5 s call
+// budget to write it. Even compiled, a starved runner stretches it past 5 s, so
+// the test runs serially under roomyCallBudget.
 func TestDriverStreamFilterFailsClosedOnOversizedOutput(t *testing.T) {
 	t.Cleanup(connectorhost.SetCallBudget(roomyCallBudget))
 	c, err := connectorhost.LoadCompiled(context.Background(), fixture(t, "driver.wasm"), sharedCache)
@@ -263,9 +262,8 @@ func TestFloodFixtureStaysOverTheOutputCap(t *testing.T) {
 }
 
 // failsClosedOn drives the hostile line through a fresh filter and checks it
-// fails with want, then stays failed on every later Write and Flush. A non-nil
-// limit applies only once the filter exists, so the handshake, describe, and
-// newStreamFilter calls never run under it.
+// fails with want, then stays failed. A non-nil limit applies only once the
+// filter exists, so the setup calls never run under it.
 func failsClosedOn(t *testing.T, line string, want error, limit func() (restore func())) {
 	t.Helper()
 	s := strategy(t, "driver.wasm")

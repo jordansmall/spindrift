@@ -40,9 +40,8 @@ let
   flakeOptionEntries = lib.filterAttrs (_: e: e.flakeOption or false) schema;
 
   # Frozen snapshot (ADR 0037 Pass 2) of each flakeOption knob's original
-  # ADR-0015-era `settings.<section>` attr name. It lives in its own file so
-  # nix/checks/schema-drift.nix's legacy-settings-section-coverage check
-  # (issue #2522) can import it standalone.
+  # `settings.<section>` attr name, in its own file so
+  # nix/checks/schema-drift.nix can import it standalone.
   legacySettingsSection = import ./legacy-settings-section.nix;
   # Single source of truth for the byName path, so
   # nix/checks/schema-drift.nix's flake-nixpath-exhaustive-disjoint check
@@ -56,10 +55,9 @@ let
   driversPath = driverMap.optionPaths.drivers;
   defaultDriverPath = driverMap.optionPaths.defaultDriver;
 
-  # The Connectors registered as data, keyed by name. The option type already
-  # refuses a second registration of a name, but an override of the list would
-  # discard other registrations before that check runs, so it is refused here,
-  # where every row reads it.
+  # The Connectors registered as data, keyed by name. The option type refuses a
+  # second registration of a name, but an override of the list would discard
+  # other registrations before that check runs, so it is refused here.
   dataByName =
     let
       registered = config.spindrift.connectorData;
@@ -69,31 +67,16 @@ let
     else
       lib.listToAttrs (map (d: lib.nameValuePair d.name d) registered);
 
-  # The Driver rows Connectors register, keyed by Connector name: the names
-  # are already unique, and mkHarness refuses a row whose Driver name differs
-  # from its key. Read from the flake-level `config` here: the perSystem
-  # lambda below shadows it.
+  # The Driver rows Connectors register, keyed by Connector name. Read from the
+  # flake-level `config` here: the perSystem lambda below shadows it.
   connectorDriverRows = lib.mapAttrs (_: r: r.driver) (
     lib.filterAttrs (_: r: r.driver != null) config.spindrift.connectors
   );
-  # The backend rows network Connectors register (ADR 0073, issue #6805), keyed
-  # by Connector name. `credential` (first-party rows only: forwarded here, but
-  # mkHarness refuses a third-party row's, see `derivedCredentialEnv`) names one
-  # of the row's `knobs`, or its own backend's core token (github's ghToken,
-  # forgejo's forgejoToken), resolved to its env var here; any other core knob
-  # or a Box-visible one is refused, since the host attaches it to the
-  # Connector's routes and a core secret would leak to it.
-  # The env is read through `envSchema`, whose collision fold refuses a knob
-  # aliasing a core env var. `identity` (the Basic username) follows the same
-  # rule but is no secret; `base` (the URL `{base}` route hosts resolve from) is
-  # no secret either, so any env-schema knob may carry it.
-  #
-  # `acceptedRoutes` and `acceptedGrant` are the Consumer's reviewed baseline of
-  # a Connector's whole grant (Routes, credential, scheme, base, Git remote,
-  # axes), read from its own tree, never an option: a Connector's module cannot
-  # set its own, and a lock bump that widens a grant leaves it untouched so
-  # doctor shows the diff. The path is built by concatenation, not "${self}", which
-  # would copy a fixture's whole repo path into the store.
+  # The backend rows network Connectors register (ADR 0073). `credential` names
+  # one of the row's `knobs` or its own backend's core token; any other core
+  # knob is refused, since a core secret would leak to the Connector's routes.
+  # The accepted baseline is read from the Consumer's own tree, never an option,
+  # so a Connector cannot set its own.
   acceptedRoutesFile = self.outPath + "/spindrift-connector-routes.json";
   acceptedRoutesBaseline =
     if builtins.pathExists acceptedRoutesFile then
@@ -233,15 +216,9 @@ let
   ) { } (lib.attrNames flakeOptionEntries);
 
   # Every type is nullOr so unset knobs fall through to mkHarness's schema
-  # defaults. `choices` (issue #2519) is checked first so an out-of-enum value
-  # fails at the option, naming its path and the valid choices. Int follows
-  # flagKind, so `kind = "int"` types a knob with no default (issue #4420); bool
-  # still infers from the default: every `kind = "bool"` entry carries one, so
-  # honouring that kind would change no option type.
-  # ISSUE_TRACKER and CODE_FORGE also take a registered Connector (issues #7649,
-  # #7650). The registered names live in config.spindrift.connectors, which an
-  # option type cannot read without recursing, so they stay a plain string and
-  # mkHarness's choice check (the direct path's too) decides the set.
+  # defaults. ISSUE_TRACKER and CODE_FORGE stay plain strings: an option type
+  # cannot read the registered Connector names without recursing, so mkHarness's
+  # choice check decides the set.
   mkKnobOption =
     key: entry:
     mkOption {
@@ -285,10 +262,9 @@ let
     };
 
   # Builds the domain-tree options from a flat list of { path; opt; } entries
-  # (ADR 0037 Pass 1, issue #2179). Derived flake paths (lib/nixpath.nix) are
-  # prefix-disjoint, enforced by nix/checks/schema-drift.nix's
-  # flake-nixpath-exhaustive-disjoint check, so no segment is ever both a leaf
-  # and a namespace.
+  # (ADR 0037 Pass 1). Derived flake paths are prefix-disjoint
+  # (flake-nixpath-exhaustive-disjoint), so no segment is both a leaf and a
+  # namespace.
   buildTree =
     entries:
     let
@@ -328,11 +304,9 @@ let
 
   removedKnobTreeEntries = removedKnobFlake.treeEntries removedKnobOption;
 
-  # The one hand-written mkOption per structural knob (issue #2522), keyed by
-  # its flat legacy name, which is also the mkHarness arg name and the key set
-  # of structuralPlacements below. Both the domain-tree leaf
-  # (structuralTreeEntries) and the flat shim (oldFlatShims) are generated
-  # from it, so the two paths cannot drift apart.
+  # The one hand-written mkOption per structural knob, keyed by its flat legacy
+  # name, which is also the mkHarness arg name. The domain-tree leaf and the
+  # flat shim are both generated from it, so the two paths cannot drift.
   structuralOptions = {
     driver = mkOption {
       # A plain string, not `types.enum`, so the lib/drivers/ registry stays
@@ -438,10 +412,9 @@ let
     };
   };
 
-  # Name-keyed model/effort shorthand (issue #2560). It has no pre-existing
-  # flat spelling, so it is declared outside structuralOptions, whose keys
-  # drive the oldFlatShims legacy-migration machinery below. That keeps it
-  # from growing a fabricated "old" alias or emitting a deprecation warning.
+  # Name-keyed model/effort shorthand. It has no pre-existing flat spelling, so
+  # it is declared outside structuralOptions, whose keys drive the oldFlatShims
+  # machinery: that keeps it from growing a fabricated "old" alias.
   byNameOption = mkOption {
     type = types.nullOr (
       types.attrsOf (
@@ -465,11 +438,9 @@ let
     description = structuralOptionsDoc.byName.doc;
   };
 
-  # Kept standalone because byNameOption skips the legacy-migration machinery
-  # the other two entry lists carry. The assert guards byNamePaths' key set: a
-  # stray key there would silently inflate the
-  # flake-nixpath-exhaustive-disjoint check's path set (issue #2731) with a
-  # path no option occupies.
+  # Standalone because byNameOption skips the legacy-migration machinery. The
+  # assert guards byNamePaths' key set: a stray key would inflate
+  # flake-nixpath-exhaustive-disjoint's path set with a path no option occupies.
   byNameTreeEntries =
     assert lib.assertMsg (lib.attrNames byNamePaths == [ "byName" ])
       "lib/flakeModule.nix: lib/byname-paths.nix (byNamePaths) must have exactly the key set wired into byNameTreeEntries below";
@@ -542,11 +513,9 @@ let
   # config.perSystem reads it to resolve the new-wins-old precedence.
   structuralPlacements = import ./structural-paths.nix;
 
-  # Deprecation shims for the old flat structural options (ADR 0037 Pass 1,
-  # issue #2522). The null default lets config.perSystem below tell unset from
-  # set, and reusing each structuralOptions type keeps errors on old paths
-  # precise. These stay declared rather than removed so a typo on an old path
-  # still throws instead of silently doing nothing.
+  # Deprecation shims for the old flat structural options (ADR 0037 Pass 1). The
+  # null default lets config.perSystem tell unset from set. They stay declared
+  # so a typo on an old path still throws instead of doing nothing.
   oldFlatShims = lib.mapAttrs (
     flatName: opt:
     mkOption (
@@ -878,10 +847,9 @@ in
   options.perSystem = flake-parts-lib.mkPerSystemOption {
     options.spindrift =
       let
-        # Deprecation shim for the legacy `settings.<section>.<knob>` paths
-        # (ADR 0037). Section names come from the frozen map in
-        # lib/legacy-settings-section.nix; which knobs exist is still
-        # env-schema.nix's flakeOption subset. A set value forwards to the
+        # Deprecation shim for the legacy `settings.<section>.<knob>` paths (ADR
+        # 0037). Section names come from the frozen map in
+        # lib/legacy-settings-section.nix; a set value forwards to the
         # domain-tree path via `lib.warn`.
         settingsOption = {
           settings = mkOption {
@@ -923,11 +891,9 @@ in
     let
       cfg = config.spindrift;
 
-      # New domain-tree path wins, old settings.<section>.<knob> path is the
-      # fallback (ADR 0037 Pass 1, issue #2179). `lib.warn` returns the value
-      # unchanged, so a Consumer entirely on old paths still gets
-      # byte-identical mkHarness `defaults`. Keyed by schema key, matching
-      # mkHarness's flat `defaults` shape.
+      # The domain-tree path wins; the old settings.<section>.<knob> path is the
+      # fallback (ADR 0037 Pass 1). `lib.warn` returns the value unchanged, so a
+      # Consumer on old paths still gets byte-identical mkHarness `defaults`.
       runDefaults = lib.filterAttrs (_: v: v != null) (
         lib.mapAttrs (
           key: entry:
@@ -970,10 +936,9 @@ in
       resolvedNixpkgs =
         if structuralResolved.nixpkgs != null then structuralResolved.nixpkgs else inputs.nixpkgs;
 
-      # Derived from `structuralPlacements` so adding a structural knob there
-      # and in structuralOptions needs no edit here (issue #2522 slice 2).
-      # `nixpkgs` is excluded because resolvedNixpkgs above already resolved
-      # it and the args below forward it unconditionally.
+      # Derived from `structuralPlacements`, so a new structural knob needs no
+      # edit here. `nixpkgs` is excluded because the args below forward the
+      # resolved one unconditionally.
       structuralArgs = lib.foldl' (
         acc: flatName:
         acc
@@ -1170,9 +1135,8 @@ in
       };
       defaultOutputs = driverOutputs defaultDriverName harness imageAttrName;
       # A non-default Driver's Harness contributes only its image/closure
-      # package and two apps; its base packages stay the default's. It names
-      # its own image attribute and Daemon apps so its freshness probe and
-      # child dispatch never point at the default's.
+      # package and two apps. It names its own image attribute and Daemon apps
+      # so its freshness probe and child dispatch never point at the default's.
       otherDrivers = lib.filter (n: n != defaultDriverName) (lib.attrNames cfg.agents.drivers);
       otherHarness = name: mkHarness driverArgs.${name};
       otherOutputs =

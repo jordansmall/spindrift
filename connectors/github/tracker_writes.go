@@ -16,11 +16,9 @@ const (
 	dedupSeparator = "\n\n"
 )
 
-// trackerTransition always answers unmapped: GitHub has no statuses, and a
-// Connector has no config channel to name the lifecycle labels, so core falls
-// back to the label swap through editLabels. Registering it is what makes core
-// attempt transitions at all; unmapped is right because a GitHub Mapping can
-// name no status.
+// trackerTransition always answers unmapped: GitHub has no statuses, so core
+// falls back to the label swap through editLabels. Registering it is what makes
+// core attempt transitions at all.
 func trackerTransition(tracker.Target, string, tracker.TransitionRequest) (tracker.TransitionResult, error) {
 	return tracker.TransitionResult{Outcome: tracker.TransitionUnmapped}, nil
 }
@@ -35,16 +33,9 @@ func nonEmpty(names []string) []string {
 	return out
 }
 
-// editLabels adds then removes labels, skipping empty names. GitHub has no
-// single combined edit, so this is a REST POST for the adds, then the removals:
-// a REST read of the issue's labels (unless known supplies them), a GraphQL
-// query for each carried label's id and one mutation, or neither query nor
-// mutation when no listed label is carried. A failure after the add leaves the
-// add applied.
-//
-// Removal rides GraphQL (as `gh issue edit --remove-label` does) because REST
-// removes by `DELETE .../labels/{name}`, and an escaped "/" in a name such as
-// agent/ready fails the host's canonical-path check.
+// editLabels adds then removes; a failure after the add leaves it applied.
+// Removal rides GraphQL because REST removes by `DELETE .../labels/{name}`, and
+// an escaped "/" in a name such as agent/ready fails the host's path check.
 func editLabels(t tracker.Target, number string, add, remove, known []string) error {
 	base, err := numberPath(t, number)
 	if err != nil {
@@ -85,13 +76,9 @@ func errNoIssue(t tracker.Target, number string) error {
 	return connector.Errorf(connector.NotFound, "POST /graphql: no issue %s in %s", number, t.Repo)
 }
 
-// removeLabels resolves the node id of each label the issue carries, one fixed
-// lookup per name, then removes them in one mutation. A label the issue lacks
-// is already absent, the state asked for, and costs no lookup. A label the
-// repository lacks is likewise already absent. A missing issue is an error. The
-// carried set is read before the mutation, so a label added in between is kept.
-// A non-nil known is the labels the issue is known to carry (the caller's
-// read plus any just added), and no read is made.
+// removeLabels looks up the node id of each label the issue carries, then
+// removes them in one mutation; a label it lacks costs no lookup. A non-nil
+// known is the carried set, and no read is made.
 func removeLabels(t tracker.Target, number string, remove, known []string) error {
 	names := nonEmpty(remove)
 	if len(names) == 0 {
@@ -229,7 +216,6 @@ func closeIssue(t tracker.Target, number string) error {
 
 func labelsPath(t tracker.Target) string { return "/repos/" + t.Repo + "/labels" }
 
-// listLabels returns every label name in the repository.
 func listLabels(t tracker.Target) ([]string, error) {
 	names := []string{}
 	path := labelsPath(t) + "?per_page=" + strconv.Itoa(pageSize)

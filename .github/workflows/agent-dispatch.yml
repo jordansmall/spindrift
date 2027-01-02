@@ -1,18 +1,15 @@
 name: Agent dispatch
 
 # Adding the `agent-trigger` label to an issue fires one dispatch run against
-# it: claim the issue (swap `agent-trigger` -> `agent-in-progress` up front),
-# build the image, then drain that single issue (open PR, poll checks,
-# rebase-merge on green). The claim clears `agent-trigger` before any build
-# work, so the label self-clears and will not re-fire.
+# it: claim the issue, build the image, then drain that single issue. The claim
+# clears `agent-trigger` before any build work, so the label will not re-fire.
 on:
   issues:
     types: [labeled]
 
-# Serialise per issue only: two labelings of the SAME issue queue behind each
-# other (no double-dispatch), but different issues run concurrently. Agent boxes
-# share one Claude rate-limit window — with repo-wide serialisation removed, the
-# operator is responsible for not triggering more issues than that window allows.
+# Serialise per issue only: two labelings of the same issue queue behind each
+# other, but different issues run concurrently. Boxes share one Claude
+# rate-limit window, so the operator must not trigger more than it allows.
 concurrency:
   group: agent-dispatch-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -30,18 +27,9 @@ jobs:
       # ./.github/actions/agent-setup from the checked-out tree.
       - uses: actions/checkout@v4
 
-      # Claim (agent-trigger -> agent-in-progress, up front so ownership is
-      # atomic before the ~2m40s build), Install Nix, and build — plus the
-      # plumbing env (RUNTIME + tokens) written to $GITHUB_ENV and the bot
-      # identity surfaced as step outputs for the dispatch flags below. Auth is
-      # the worker GitHub App (SPINDRIFT_AGENT_WORKER_APP_*), granted Issues RW,
-      # Contents RW, Pull requests RW, Workflows RW, Checks R, Commit statuses
-      # R, Metadata R — the default GITHUB_TOKEN is not enough (the launcher
-      # merges PRs). Minting the App below yields a short-lived installation
-      # token on a per-installation rate-limit bucket, isolated from any
-      # personal PAT. The token expires ~1h after minting; the refresher step
-      # below re-mints it in the background so a run that outlives that
-      # lifetime doesn't 401 at merge (#1027).
+      # The default GITHUB_TOKEN is not enough because the launcher merges
+      # PRs. The App's installation token expires after about an hour, so the
+      # refresher step below re-mints it.
       - name: Mint worker App token
         id: app-token
         uses: actions/create-github-app-token@v1
@@ -49,13 +37,9 @@ jobs:
           app-id: ${{ vars.SPINDRIFT_AGENT_WORKER_APP_ID }}
           private-key: ${{ secrets.SPINDRIFT_AGENT_WORKER_APP_PRIVATE_KEY }}
 
-      # Keeps the token file current for the rest of the job: the App private
-      # key stays in this backgrounded loop's memory and a runner-temp file
-      # (umask 077) removed when the loop exits, neither reaching the launcher
-      # nor the Box; the minted short-lived tokens land on disk at the path
-      # exported as GH_APP_TOKEN_FILE below. It cannot update the GH_TOKEN
-      # agent-setup froze, so later shell gh steps re-read that file
-      # themselves.
+      # The App private key never reaches the launcher or the Box. The
+      # refresher cannot update the GH_TOKEN agent-setup froze, so later shell
+      # gh steps re-read GH_APP_TOKEN_FILE themselves.
       - name: GH token refresher
         uses: ./.github/actions/gh-token-refresher
         with:
@@ -73,21 +57,14 @@ jobs:
           issue-number: ${{ github.event.issue.number }}
           repo: ${{ github.repository }}
           claim-add-label: agent-in-progress
-          # Strip every other lifecycle label, not just the trigger and
-          # ready-for-agent: a re-triggered issue may still carry a stale
-          # terminal label (agent-complete / agent-failed), a stale
-          # agent-ambiguous-spec, or a leftover agent-recover-trigger, and the
-          # claim must land it cleanly on agent-in-progress regardless of
-          # what it was wearing before.
+          # Every other lifecycle label is stripped because a re-triggered
+          # issue may still carry a stale one.
           claim-remove-labels: agent-trigger ready-for-agent agent-recover-trigger agent-complete agent-failed agent-ambiguous-spec
           git-user-name: ${{ vars.AGENT_GIT_USER_NAME }}
           git-user-email: ${{ vars.AGENT_GIT_USER_EMAIL }}
 
-      # The claim step (inside agent-setup) already swapped the issue onto
-      # agent-in-progress, so --issue-number targets it by number rather than a
-      # label query. --label still names the in-progress label: the launcher
-      # claims the issue again, and forge.DispatchLabels.AlreadyClaimed exempts
-      # that claim from the tracker's ErrAlreadyClaimed refusal.
+      # --label still names the in-progress label: the launcher claims again,
+      # and forge.DispatchLabels.AlreadyClaimed exempts that from the refusal.
       - name: Dispatch the labeled issue
         run: |
           nix run . -- dispatch \
@@ -100,12 +77,9 @@ jobs:
             --git-user-email "${{ steps.setup.outputs.git-user-email }}" \
             --gh-token-refresh-file "$GH_APP_TOKEN_FILE"
 
-      # When the launcher will not work this claimed issue (an unmet dependency,
-      # an overlap with an in-progress issue, or a blocker check that failed
-      # transiently) it drops .spindrift/logs/blocked.txt holding a one-line
-      # reason. Undo the up-front claim (back to ready-for-agent) and post that
-      # reason. No recovery — the operator re-triggers. always() so a failed
-      # build (no marker) is a no-op.
+      # A launcher that will not work this claimed issue writes a one-line
+      # reason to .spindrift/logs/blocked.txt. always() so a failed build,
+      # which leaves no marker, is a no-op.
       - name: Release the claim if blocked
         if: always()
         run: |

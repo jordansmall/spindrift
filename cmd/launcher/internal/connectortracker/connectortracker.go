@@ -1,11 +1,6 @@
 // Package connectortracker builds core's forge.IssueTracker, and each optional
-// read capability the Connector advertises, from a tracker Connector over the
-// sdk/tracker primitives. A Connector advertising transition and label-edit
-// performs the writes while core keeps every lifecycle decision (claim checks,
-// the settled-label strip, fallback and refusal, verdicts). The result is a
-// stack of forge.Unwrapper layers, one per advertised capability: a core method
-// the Connector does not serve fails with connectorhost.ErrProtocolUnsupported,
-// and an optional capability it omits is absent from forge.As.
+// read capability the Connector advertises, from a tracker Connector. The
+// Connector performs the writes while core keeps every lifecycle decision.
 package connectortracker
 
 import (
@@ -49,10 +44,8 @@ type Target struct {
 	Dialect string `json:"dialect"`
 }
 
-// Lifecycle resolves a Dispatch state to the selectors a Connector lists by.
-// A state may have a label, a native status, both, or neither. Statuses and
-// IssueType feed doctor's check capabilities; IssueType is also what
-// tracker.fileIssue files under.
+// Lifecycle resolves a Dispatch state to the selectors a Connector lists by. A
+// state may have a label, a native status, both, or neither.
 type Lifecycle struct {
 	Labels   forge.DispatchLabels
 	Statuses map[forge.DispatchState]string
@@ -60,11 +53,8 @@ type Lifecycle struct {
 	// the createMeta check measures the project against.
 	IssueType string
 	// IssueURL is the URL template a filed issue's URL must match: {repo} stands
-	// for Target.Repo and {n} for the trailing issue id, last. Its host and path
-	// are matched, the default https port implied (GitHub's web host differs
-	// from its API host, and a base subpath counts); its scheme is not, as a
-	// filed URL must be https regardless. Empty refuses every filed URL; New
-	// rejects a non-empty template with no host or no trailing {n}.
+	// for Target.Repo and {n} for the trailing issue id, last. The scheme is not
+	// matched, as a filed URL must be https. Empty refuses every filed URL.
 	IssueURL string
 	// VerdictLabels names the label each research verdict lands as.
 	VerdictLabels forge.VerdictLabels
@@ -81,9 +71,8 @@ type Lifecycle struct {
 }
 
 // Routes returns a copy of a tracker Connector's Route table with the
-// repository named in each path. A table spells the repository as "{repo}"
-// because the slug is runtime config, not something a Connector's package can
-// know; the result goes to connectorhost.LoadNetwork, which validates it.
+// repository named in each path. A table spells it "{repo}" because the slug is
+// runtime config, not something a Connector's package can know.
 func Routes(table []connectorhost.Route, repo string) []connectorhost.Route {
 	out := slices.Clone(table)
 	for i := range out {
@@ -92,11 +81,9 @@ func Routes(table []connectorhost.Route, repo string) []connectorhost.Route {
 	return out
 }
 
-// ReadRoutes is Routes for a session on a repository other than the Target:
-// only the table's GET routes survive, and repo must be a plain owner/repo
-// slug. The slug comes from an issue body, so the session must not hold a write
-// route to a repository the operator never named, and the slug must not
-// reshape a path ("../") on its way into one.
+// ReadRoutes is Routes for a session on a repository other than the Target,
+// keeping only GET routes. The slug comes from an issue body, so the session
+// must hold no write route to it and the slug must not reshape a path ("../").
 func ReadRoutes(table []connectorhost.Route, repo string) ([]connectorhost.Route, error) {
 	if !qualifiedRepo.MatchString(repo) {
 		return nil, fmt.Errorf("%q is not an owner/repo slug", repo)
@@ -260,17 +247,15 @@ const (
 	// pull request served under an issue number.
 	CapPullRequest = "tracker.pullRequest"
 	// CapComments: the Connector serves tracker.comments and attests that each
-	// comment's minimized and minimizedReason are faithful. forge.IssueText
-	// drops minimized comments on that flag, and some trackers (GitHub REST)
-	// cannot report it, so core trusts no Connector's comments without it.
+	// comment's minimized flag is faithful. forge.IssueText drops minimized comments
+	// on that flag, so core trusts no Connector's comments without it.
 	CapComments = "tracker.comments"
 	// CapProjectKeyIDs: every id the Connector returns is a project key and a
 	// number ("ENG-12"). Absent, ids are decimal integers.
 	CapProjectKeyIDs = "tracker.ids.projectKey"
-	// CapRoute: the Connector ANDs a route into every routed read and stamps it
-	// on the issue it files. Absent, core refuses a route unsent, since a
-	// Connector without it would drop the field and answer the whole scope.
-	// It also serves tracker.matchesRoute, the one-issue form of the route.
+	// CapRoute: the Connector ANDs a route into every routed read and stamps it on
+	// the issue it files. Absent, core refuses a route unsent, since a Connector
+	// without it would drop the field and answer the whole scope.
 	CapRoute = "tracker.route"
 	// CapProbe: the Connector serves tracker.probe, one authenticated read whose
 	// HTTP status core maps to a Probe result.
@@ -403,9 +388,8 @@ func (t *reads) StateLabels() forge.DispatchLabels { return t.lifecycle.Labels }
 func (t *reads) TargetRepo() string { return t.target.Repo }
 
 // TrackerHost implements forge.TrackerHostNamer: the host of the tracker's API
-// URL, taken as its web host (Forgejo serves both from one). Where they differ
-// (api.github.com) an own-host issue URL only holds instead of resolving, the
-// safe direction.
+// URL, taken as its web host. Where they differ (api.github.com) an own-host
+// issue URL holds instead of resolving, the safe direction.
 func (t *reads) TrackerHost() string {
 	if u, err := url.Parse(t.target.API); err == nil {
 		return u.Host
@@ -636,11 +620,8 @@ func (l countLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 func (l countLayer) ProbeInterval() time.Duration { return l.interval }
 
 // CountReady counts the set ListIssues(Dispatchable) selects, but clamps at
-// forge.ResultPageLimit, not the wider DispatchablePoolLimit read (issue
-// #7819). The Connector gets it as limit and may stop early, core clamps
-// regardless. fresh is forwarded so the Connector can bypass a
-// conditional-request cache. A state with no
-// selector is empty, not every open issue.
+// forge.ResultPageLimit, not the wider DispatchablePoolLimit read. A state with
+// no selector is empty, not every open issue.
 func (l countLayer) CountReady(fresh bool) (int, error) {
 	label, status := l.r.lifecycle.Labels.Label(forge.Dispatchable), l.r.lifecycle.Statuses[forge.Dispatchable]
 	if label == "" && status == "" {
@@ -691,9 +672,8 @@ func (l priorClaimLayer) PriorClaimState(num string) (forge.DispatchState, bool,
 }
 
 // readCountInterval reads the Connector's demand-probe cadence once, at
-// construction; a sub-second cadence would hammer the tracker, and a cadence
-// past maxCountInterval is an implausible answer (and would overflow a
-// time.Duration).
+// construction. A sub-second cadence would hammer the tracker, and one past
+// maxCountInterval would overflow a time.Duration.
 func readCountInterval(call guestCall) (time.Duration, error) {
 	var res wireInterval
 	if err := call(context.Background(), CapCountInterval, struct{}{}, &res); err != nil {
@@ -739,19 +719,17 @@ type labeledLayer struct {
 
 func (l labeledLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 
-// labeledMaxPages bounds one label's cursor walk so a guest minting fresh
-// cursors forever cannot hold the scan open; labeledMaxBytes bounds what the
-// walk may hold, as the host's output cap only bounds one page. Variables so a
-// test can lower them.
+// labeledMaxPages bounds one label's cursor walk against a guest minting fresh
+// cursors forever; labeledMaxBytes bounds what the walk may hold, as the host's
+// output cap only bounds one page. Variables so a test can lower them.
 var (
 	labeledMaxPages = 1000
 	labeledMaxBytes = 64 << 20
 )
 
 // labeledAnswer is a tracker.labeled reply. It decodes inside the call, so a
-// malformed one passes through the Connector runtime's failure note like any
-// other Connector failure, and records the answer's size for the walk's byte
-// budget.
+// malformed one reaches the Connector runtime's failure note, and records the
+// answer's size for the walk's byte budget.
 type labeledAnswer struct {
 	Issues []wireIssue `json:"issues"`
 	Next   string      `json:"next"`
@@ -779,11 +757,10 @@ func (l labeledLayer) ListIssuesWithLabels(state forge.IssueState, labels []stri
 	})
 }
 
-// walkLabeled walks one label by cursor until next is empty, so a Connector
-// that predates paging gets one call. A page is kept whole whatever the limit.
-// A repeated cursor, or a page of only already-read issues, fails the label
-// closed rather than loop; passing the page or byte bound keeps what was read
-// and warns, as an error would drop the whole label.
+// walkLabeled walks one label by cursor until next is empty. A repeated cursor,
+// or a page of only already-read issues, fails the label closed rather than
+// loop; passing the page or byte bound keeps what was read and warns, as an
+// error would drop the whole label.
 func (l labeledLayer) walkLabeled(state forge.IssueState, source, label string) ([]forge.Issue, error) {
 	route, err := l.r.routeParam()
 	if err != nil {
@@ -869,16 +846,9 @@ var (
 	_ forge.LabeledBacklogLister   = labeledLayer{}
 )
 
-// New builds core's tracker from a tracker Connector. A core IssueTracker method
-// whose capability the Connector does not advertise fails with
-// connectorhost.ErrProtocolUnsupported (transitions and verdicts need both
-// CapTransition and CapEditLabels; the label registry CapLabels; comments
-// CapComment; Probe CapProbe), so a caller first checks the Connector
-// advertises every capability it uses. Every optional capability it omits is
-// absent from forge.As. Calls run under context.Background() because
-// IssueTracker methods carry no context.
-//
-// clock paces the retry backoff; the zero value sleeps for real.
+// New builds core's tracker from a tracker Connector. An unadvertised
+// capability's methods fail with connectorhost.ErrProtocolUnsupported. Calls
+// run under context.Background() because IssueTracker methods carry no context.
 func New(c *connectorhost.Connector, lifecycle Lifecycle, target Target, clock retry.Clock) (forge.IssueTracker, error) {
 	return NewCalling(c, c.Call, lifecycle, target, clock)
 }
@@ -1054,9 +1024,8 @@ type idGrammar struct {
 	name  string
 	valid func(string) bool
 	// less is a stable id order standing in for creation order: decimal ids
-	// numerically; project keys by project, then number. A key's number
-	// reflects when it was keyed, so a moved issue sorts away from where
-	// its creation time would put it.
+	// numerically; project keys by project, then number. A moved issue is re-keyed,
+	// so it sorts away from where its creation time would put it.
 	less func(a, b string) bool
 }
 
@@ -1118,9 +1087,8 @@ func (w wireIssue) check(g idGrammar, read readKind) error {
 }
 
 // listedIssue converts a wire issue from a list reply, folding the dedup marker
-// only into a non-empty body. An empty listed body means the Connector omitted
-// it, and forge.DepsOfListed reads the issue only on an empty body: a folded
-// marker-only body would hide the body-grammar blockers.
+// only into a non-empty body. forge.DepsOfListed reads the issue only on an
+// empty body, so a marker-only body would hide the body-grammar blockers.
 func (w wireIssue) listedIssue() forge.Issue {
 	if w.Body == "" {
 		w.DedupMarker = ""

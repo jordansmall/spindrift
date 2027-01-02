@@ -5,10 +5,9 @@ import (
 	"testing"
 )
 
-// The injected issue text must be resolved once and reused for every Box of
-// a dispatch: it sits inside the assembled prompt's stable prefix (issue
-// #3445), so text that shifted between two Boxes of the same run would move
-// every byte after it and forfeit the prefix-cache hit the injection buys.
+// The injected issue text sits inside the prompt's stable prefix, so text
+// that shifted between two Boxes of one run would forfeit the prefix-cache
+// hit the injection buys.
 func TestMemoize_ResolvesOnce(t *testing.T) {
 	calls := 0
 	resolve := memoize(func(number string) (string, error) {

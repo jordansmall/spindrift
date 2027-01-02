@@ -16,17 +16,12 @@ import (
 const WriteTool = "write"
 
 // newDecoder returns an opencode decoder with fresh state for one scan. Real
-// opencode never puts modelID on step_finish, so the decoder attributes each
-// untagged step_finish to the model and effort of the last pass_model op until
-// the next pass_start, and stamps the pass_start role on the events it tags.
-// The host decodes spindrift_op lines itself and discards this decoder's
-// output for them, but still hands them over so this state can follow passes;
-// Event.HostOp is unpublished, so the op is read from the scanned line.
+// opencode never puts modelID on step_finish, so an untagged one takes the
+// model and effort of the last pass_model op and the pass_start role.
 func newDecoder(time.Time) driver.Decoder {
 	var model, effort, role string
-	// lastEmitted is the (model, effort, role) the last KindModel carried, so
-	// only a change re-emits one; pass_start and pass_model clear it so a new
-	// pass re-emits.
+	// lastEmitted is what the last KindModel carried, so only a change
+	// re-emits one; a new pass clears it.
 	type modelTag struct{ model, effort, role string }
 	var lastEmitted modelTag
 	return func(line string) []event.Event {
@@ -73,10 +68,9 @@ func unparsed(line string) []event.Event {
 	return []event.Event{{Kind: event.KindUnparsed, Text: line}}
 }
 
-// readPassOp reads op, model and effort from a host line's payload as
-// driver.HostLineOf reads op and role, so a payload it accepted merges the same
-// way. ok is false when model or effort is mistyped, which the host's own
-// decode rejects as a whole.
+// readPassOp reads op, model and effort from a host line's payload, merging
+// repeated keys as driver.HostLineOf does. ok is false when model or effort is
+// mistyped, which the host's own decode rejects as a whole.
 func readPassOp(root driver.Value) (op, model, effort string, ok bool) {
 	for k, m := range root.Members() {
 		if !driver.KeyMatches(k, "spindrift_op") {
@@ -105,12 +99,7 @@ func readPassOp(root driver.Value) (op, model, effort string, ok bool) {
 
 // decodeLine turns one scanned, non-host line of an opencode `--format json`
 // Pass log into canonical events. A line that fails to decode as a whole is
-// KindUnparsed, as is stderr sharing the log; a literal `null` or an unknown
-// event type yields none.
-//
-// Every field the readers consume is strict except the tool fields and the
-// error payload, which are lenient (see the event vocabulary's Decoder
-// contract).
+// KindUnparsed; a literal `null` or an unknown event type yields none.
 func decodeLine(line string, root driver.Value) []event.Event {
 	evs, ok := decodeRoot(root)
 	if !ok {
@@ -119,9 +108,8 @@ func decodeLine(line string, root driver.Value) []event.Event {
 	return evs
 }
 
-// decodeRoot decodes root into canonical events; ok is false when the line
-// fails to decode as a whole, for a caller that has no line to hand back as
-// KindUnparsed.
+// decodeRoot is decodeLine for a caller with no line to hand back as
+// KindUnparsed: ok is false when the line fails to decode as a whole.
 func decodeRoot(root driver.Value) (evs []event.Event, ok bool) {
 	if !objectOrNull(root) {
 		return nil, false
@@ -182,8 +170,7 @@ type logPart struct {
 }
 
 // readLine reads root, an object or null, as json.Unmarshal would fill a
-// logLine: keys match case-insensitively, a repeated key overwrites or merges,
-// and a mistyped field fails the line (ok false).
+// logLine; a mistyped field fails the line.
 func readLine(root driver.Value) (l logLine, ok bool) {
 	for k, v := range root.Members() {
 		ok := true
@@ -287,8 +274,8 @@ var toolTargetField = map[string]string{
 	subagentSpawnTool: "subagent_type",
 }
 
-// toolTarget is driver.ToolTarget over a scanned input, so a large tool input
-// is not parsed a second time. The key is matched exactly, as a map key is.
+// toolTarget is driver.ToolTarget over a scanned input. The key is matched
+// exactly, as a map key is.
 func toolTarget(tool string, input driver.Value) string {
 	name, ok := toolTargetField[tool]
 	if !ok {
@@ -312,7 +299,6 @@ func rawOf(v driver.Value) json.RawMessage {
 }
 
 func decodeToolUse(part logPart, ts int64) []event.Event {
-	// The tool fields are lenient: a mistyped member costs only itself.
 	var status string
 	var input, output, errValue driver.Value
 	for k, v := range part.State.Members() {
@@ -361,7 +347,7 @@ func decodeToolUse(part logPart, ts int64) []event.Event {
 }
 
 // outputText decodes a tool's output or error, falling back to the raw JSON
-// when it is not a string, as the claude Driver's transcript does.
+// when it is not a string.
 func outputText(v driver.Value) string {
 	switch v.Kind() {
 	case driver.Invalid, driver.Null:
@@ -374,10 +360,9 @@ func outputText(v driver.Value) string {
 	return v.Raw()
 }
 
-// decodeStepFinish maps one step_finish to its usage tally and, when the line
-// names a model, a KindModel. Each step_finish is one call's own tally, not a
-// running total. Reasoning tokens bill as output; opencode's cache.write has
-// no TTL split, so it all lands in the 5m bucket, the Anthropic default TTL.
+// decodeStepFinish maps one step_finish, one call's own tally, to its usage
+// and, when it names a model, a KindModel. Reasoning tokens bill as output;
+// cache.write has no TTL split, so it lands in the 5m bucket, the default TTL.
 func decodeStepFinish(part logPart, ts int64) []event.Event {
 	id, model := part.MessageID, part.ModelID
 	events := []event.Event{{
@@ -399,12 +384,9 @@ func decodeStepFinish(part logPart, ts int64) []event.Event {
 	return events
 }
 
-// resetFrom derives the rate-limit reset time from the response headers of a
-// NamedError payload, in opencode's session/retry.ts order: retry-after-ms,
-// then retry-after as seconds, then as an HTTP date. A relative delay is
-// anchored to the event timestamp, not a wall clock, so the result is
-// deterministic; a relative delay with no timestamp, or unreadable headers,
-// yields nil.
+// resetFrom derives the rate-limit reset time from a NamedError payload's
+// response headers, in opencode's session/retry.ts order. A relative delay is
+// anchored to the event timestamp, not a wall clock.
 func resetFrom(payload driver.Value, timestampMs int64) *time.Time {
 	headers := map[string]string{}
 	if !readHeaders(payload, headers) {
@@ -433,8 +415,7 @@ func resetFrom(payload driver.Value, timestampMs int64) *time.Time {
 }
 
 // readHeaders fills headers with the lower-cased, trimmed response headers of
-// an error payload, as json.Unmarshal would fill a struct holding a
-// map[string]string; it reports false when any level is mistyped.
+// an error payload; it reports false when any level is mistyped.
 func readHeaders(payload driver.Value, headers map[string]string) bool {
 	if !objectOrNull(payload) {
 		return false

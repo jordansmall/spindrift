@@ -83,10 +83,9 @@ func TestConnectorRow_TrackerWritesGoThroughTheConnector(t *testing.T) {
 }
 
 // A host-filed finding lands in the Connector's backend with its labels, and
-// the backlog read through the Connector returns the dedup marker the launcher
-// appended, so finding dedup and butler promotion see it as a gh-filed one.
-// settle's own sweep is not driven here: the backend go-test fileset leaves
-// settle out (nix/checks/go.nix backendGoTestShared).
+// the backlog read returns the dedup marker the launcher appended, so finding
+// dedup and butler promotion see it as gh-filed. settle's own sweep is not
+// driven: the backend go-test fileset leaves settle out (backendGoTestShared).
 func TestConnectorRow_PostedIssueKeepsItsMarkerAndLabels(t *testing.T) {
 	h, _, _ := routedLogHarness(t, withGithubRowAt)
 	c := connectorWriteClient(t)

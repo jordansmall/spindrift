@@ -45,9 +45,8 @@ type ValidateMarkerRow struct {
 	// the nix registry.
 	Message string `json:"message"`
 	// SocketMarker is the verb substring (e.g. "driver-exec signal comment")
-	// this row scans for instead of Marker when BOX_SIGNAL_CARRIER=socket.
-	// Empty for a row that never crosses the Signal socket (reviewer-verdict),
-	// which stays Marker-only in both carrier modes.
+	// this row scans for instead of Marker under the socket carrier. Empty for
+	// a row that never crosses the Signal socket (reviewer-verdict).
 	SocketMarker string `json:"socketMarker,omitempty"`
 	// SocketMessage is SocketMarker's diagnostic prose, the socket-mode
 	// counterpart to Message. Empty exactly when SocketMarker is.
@@ -78,13 +77,9 @@ func LoadValidateMarkersFile(path string) ([]ValidateMarkerRow, error) {
 	return rows, nil
 }
 
-// Validate runs the reject/warn marker matrix after every fragment is
-// rendered and before the Driver is invoked (issues #2249, #2356). It reads
-// gates from one Gates(e) call so it cannot drift from Assemble's gating, and
-// dispatches on row data rather than id (#2318). It first reports the removed
-// fragment variable Assemble deferred to it, so that error is a
-// *ValidateError and a caller that skips Validate never sees it;
-// deprecated-variable warnings precede the matrix's.
+// Validate runs the reject/warn marker matrix after every fragment is rendered.
+// It reads gates from one Gates(e) call so it cannot drift from Assemble's
+// gating, and first reports the removed variable Assemble deferred to it.
 func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string, err error) {
 	if result.removedVarErr != nil {
 		return nil, result.removedVarErr
@@ -92,10 +87,8 @@ func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string
 	warnings = append(warnings, result.deprecatedVarWarnings...)
 	gates := Gates(e)
 	d := e.descriptor()
-	// SIGNAL_CARRIER_SOCKET picks the verb (SocketMarker) over the marker for
-	// any row that has one; a row with no SocketMarker (reviewer-verdict,
-	// which never crosses the Signal socket) is carrier-blind and always
-	// scans for Marker (issue #3726).
+	// A row with no SocketMarker (reviewer-verdict, which never crosses the
+	// Signal socket) is carrier-blind and always scans for Marker.
 	socketCarrier := gates["SIGNAL_CARRIER_SOCKET"]
 
 	for _, row := range rows {
@@ -111,7 +104,7 @@ func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string
 			haystack = result.Prompt
 		case whenReviewPrompt:
 			// ReviewPromptText, not Handoff.ReviewPromptFile, which holds a
-			// path rather than rendered text (#2975).
+			// path rather than rendered text.
 			gateActive = result.ReviewPromptText != ""
 			haystack = result.ReviewPromptText
 		case whenNotAdviseOnly:

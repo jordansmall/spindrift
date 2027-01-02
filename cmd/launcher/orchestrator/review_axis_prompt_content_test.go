@@ -2,11 +2,9 @@ package main
 
 import "testing"
 
-// TestReviewAxisPromptOperativeContract guards review-axis-prompt.md's content
-// (issue #3447): each axis agent must stay a single-axis reporter that never
-// emits a verdict, because verdict grammar here would collide with ADR 0035's
-// scanPassLog parse. The read-only-what-the-brief-names and targeted-diff rules
-// keep an axis agent from reading the whole diff or the whole standards document.
+// TestReviewAxisPromptOperativeContract guards that each axis agent stays a
+// single-axis reporter that never emits a verdict: verdict grammar here would
+// collide with ADR 0035's scanPassLog parse.
 func TestReviewAxisPromptOperativeContract(t *testing.T) {
 	assertPromptClauses(t, "review-axis-prompt.md", []promptClause{
 		{

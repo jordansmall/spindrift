@@ -1,19 +1,7 @@
-# ADR 0073 decision 11: a Connector's Nix must not reach outside its own
-# directory. First-party Connectors reach core only through the `core`
-# argument, as a third-party Connector must. Their one privilege is the
-# first-party mark, which only lets the Box load a Driver Connector in-process;
-# the Launcher has no first-party exception (ADR 0073, #7019). Fails when any
-# *.nix under connectors/<name>/ (or the fixture or a scaffold Connector) holds a relative
-# path literal that resolves above that root.
-# Known limits: text-based, so comments and strings are matched too (an
-# over-report, the safe direction). Blind to absolute paths (an absolute
-# flake `path:/…` input included) and <nixpkgs> lookups, a path after `/` or
-# `}` (an interpolation tail or URL), paths built by `+`, symlinks (a linked
-# file or Connector directory pointing outside), and anything that is not
-# *.nix.
-# Not default.nix's commentReadersFindings `refRe`: that matches only `./` and
-# repo-root-depth `../` prefixes, so it misses bare `x/../y` and escapes of
-# any other depth.
+# ADR 0073 decision 11: a Connector's Nix reaches core only through the `core`
+# argument, so a relative path literal resolving above the Connector root
+# fails. Text-based: comments and strings match too, while absolute paths,
+# `<nixpkgs>`, paths built by `+`, and symlinks go unseen.
 {
   pkgs,
   dotDotPath,
@@ -46,11 +34,9 @@ let
     ;
   inherit (pkgs.lib.filesystem) listFilesRecursive;
 
-  # Path-like text, a superset of Nix's relative paths: a segment, then one or
-  # more `/`-led segments (the last may be empty, so a trailing `../` counts,
-  # and so do `a//b` and a trailing `/`, which Nix rejects). The leading char
-  # excludes `/` and path chars, so the tail of a URL or `${x}/..` never starts
-  # a match.
+  # Path-like text, a superset of Nix's relative paths (a trailing `../` and
+  # `a//b` count). The leading char excludes `/` and path chars, so the tail of
+  # a URL or `${x}/..` never starts a match.
   pathLiteralRe = "(^|[^A-Za-z0-9._+/-])([A-Za-z0-9._+-]+(/[A-Za-z0-9._+-]*)+)";
 
   # True when `ref`, resolved from the directory components `dir`, pops past
@@ -147,7 +133,7 @@ let
     builtins.attrNames selfTests
   );
 
-  # Written as `+` so the tree need not hold connectors/ yet (#6751 adds it).
+  # Built with `+`, so evaluation does not need connectors/ to exist.
   connectorsDir = ../.. + "/connectors";
   fixtureDir = ../fixtures/connector;
   scaffoldDirs = {

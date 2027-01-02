@@ -12,7 +12,7 @@ import (
 )
 
 // syntheticKind is a second Ledger-keyed kind: the engine must take its ref
-// namespace from the row, never from a literal (issue #8310).
+// namespace from the row, never from a literal.
 var syntheticKind = &dispatchkind.Descriptor{
 	Name:               "synthetic",
 	Keying:             dispatchkind.ByChore,

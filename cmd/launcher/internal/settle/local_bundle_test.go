@@ -8,11 +8,10 @@ import (
 	"spindrift.dev/launcher/internal/outcome"
 )
 
-// A local Dispatch's blocked status posts the outcome's note as a comment via
-// Comment(num, note), the host-mediated substitute for the gh issue comment
-// call the Box's issue-prompt runs under github (ADR 0032, issue #1692). The
-// tracker's LandingRecorder-implementing shape (plain forge.NewFake()) is this
-// suite's "local" convention (see AsLocal/AsNoLandingRecorder).
+// A local Dispatch's blocked status posts the outcome's note via Comment(num,
+// note), the host-mediated substitute for the Box's gh issue comment under
+// github (ADR 0032). Plain forge.NewFake(), which implements LandingRecorder,
+// is this suite's "local" convention.
 func TestSettle_LocalForge_BlockedPostsNoteAsComment(t *testing.T) {
 	const issNum = "42"
 	fc := forge.NewFake(testDispatchLabels)

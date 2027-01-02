@@ -48,10 +48,9 @@ func TestRealizeTip_EmptyRevNoOp(t *testing.T) {
 	}
 }
 
-// Probe's eval-error and tag-derive-error branches both produce this shape,
-// having bailed before deriving a tag. A nix build here would only repeat the
-// failure Probe's nix eval already hit. A guard that checks res.Rev == ""
-// wrongly admits this case, so the guard checks res.TipTag == "" instead.
+// Probe's eval-error and tag-derive-error branches both produce this shape. A
+// nix build here would only repeat the failure, and a guard on res.Rev == ""
+// would wrongly admit it, so the guard checks res.TipTag == "".
 func TestRealizeTip_NonEmptyRevEmptyTipTagNoOp(t *testing.T) {
 	rf := NewRealizerFake()
 	res := Result{Applicable: true, Fresh: false, Rev: "somerev", TipTag: ""}
@@ -65,10 +64,8 @@ func TestRealizeTip_NonEmptyRevEmptyTipTagNoOp(t *testing.T) {
 	}
 }
 
-// Regression test for the launcher-only-stale bug (issue #1364): when the image
-// matches but the launcher does not, RealizeTip must not kick off a background
-// nix build of a tip image that is already loaded and fresh. It duplicates the
-// empty-TipTag cases above so the launcher scenario has its own named test.
+// When the image matches but the launcher does not, RealizeTip must not kick
+// off a background nix build of a tip image that is already loaded and fresh.
 func TestRealizeTip_LauncherOnlyStaleNoOp(t *testing.T) {
 	rf := NewRealizerFake()
 	res := Result{Applicable: true, Fresh: false, ImageFresh: true, LauncherFresh: false, Rev: "revA", TipTag: ""}

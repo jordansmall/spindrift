@@ -83,7 +83,7 @@ func TestWalkGateRegistry_SkipsInapplicableGateEntirely(t *testing.T) {
 }
 
 // A failing gate must never leave the report silent, whether or not the walk
-// then stops (issue #2942). The row format follows doctor/registry.go and
+// then stops. The row format follows doctor/registry.go and
 // docs/reference.md's stdout convention.
 func TestWalkGateRegistry_FailingGateWritesMissingReportLine(t *testing.T) {
 	wantErr := errors.New("first gate failed")
@@ -184,11 +184,9 @@ func TestWalkGateRegistry_CollectAllFalseSingleErrorTextUnchanged(t *testing.T) 
 	}
 }
 
-// AC4 goes through the two real entry points, newGatedContext and runDoctor,
-// so enforcement and reporting each build their own order instead of both
-// reading the raw gateRegistry slice. The appended Network probe precedes the
-// non-Network one, so only a walk that partitions by Network puts them in
-// the other order.
+// Goes through the real entry points, newGatedContext and runDoctor. The
+// appended Network probe precedes the non-Network one, so only a walk that
+// partitions by Network puts them in the other order.
 func TestGateRegistry_EnforceOrderEqualsReportOrder(t *testing.T) {
 	originalRegistry := gateRegistry
 	gateRegistry = append(append([]launchGate{}, originalRegistry...),
@@ -322,10 +320,9 @@ func gateNames(gates []launchGate) []string {
 	return names
 }
 
-// No network gate scope-checks a forge token: the registry's network gates are
-// the Connector write gate, the Forgejo version floor (which reads only the
-// server's public version), and the auto-merge check (which reads the repo's
-// auto-merge setting with the launcher's own host credential).
+// No network gate scope-checks a forge token: they are the Connector write
+// gate, the Forgejo version floor, and the auto-merge check, which uses the
+// launcher's own host credential.
 func TestGateRegistry_NetworkGates(t *testing.T) {
 	_, network := splitGateRegistryByNetwork(gateRegistry)
 	// The literals pin the user-visible gate ids, not the constants.
@@ -337,7 +334,7 @@ func TestGateRegistry_NetworkGates(t *testing.T) {
 
 // Both real entry points hand every gate, network or not, the capabilities
 // their readContext resolved, so a gate can read a forge seam without
-// asserting for itself (issue #8662).
+// asserting for itself.
 func TestGateEntryPoints_HandGatesTheReadContextCapabilities(t *testing.T) {
 	var got []forge.Capabilities
 	observe := func(_ config, caps forge.Capabilities, _ io.Writer) error {

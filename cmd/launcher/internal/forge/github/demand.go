@@ -9,10 +9,9 @@ import (
 
 var _ forge.DemandCounter = (*execClient)(nil)
 
-// demandProbeInterval is how often the daemon re-counts GitHub demand. The
-// Connector answers an unchanged page with a conditional request that costs no
-// primary rate limit, but a changed one costs a request, so the cadence stays
-// relaxed.
+// demandProbeInterval is how often the daemon re-counts GitHub demand. An
+// unchanged page costs no primary rate limit but a changed one costs a request,
+// so the cadence stays relaxed.
 const demandProbeInterval = 60 * time.Second
 
 // CountReady implements forge.DemandCounter through the Connector, which owns

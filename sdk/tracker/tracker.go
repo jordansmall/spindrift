@@ -1,14 +1,7 @@
-// Package tracker is the Connector author's side of the tracker primitives:
-// the reads of Connector protocol 0.2 (a Reader, exported by Register) and the
-// write primitives (a Writer, exported by RegisterWrites).
-//
-// Core decides every lifecycle policy: transition fallback, refusal, claim
-// checks and verdicts. A Connector only validates the status mapping it is
-// handed (no two states other than failed and ambiguous may share a status),
-// returns raw data, and performs the one write it is asked for. A Connector
-// whose tracker keeps the dedup or research marker in a side store returns it
-// as a field (Issue.DedupMarker, Comment.ResearchMarker), never in a body;
-// core restores it.
+// Package tracker is the Connector author's side of the tracker primitives.
+// Core decides every lifecycle policy; a Connector returns raw data and
+// performs the one write it is asked for. A dedup or research marker kept in
+// a side store is returned as a field, never in a body.
 package tracker
 
 import (
@@ -30,11 +23,9 @@ type Status struct {
 	Category string
 }
 
-// Query selects the open issues a ListIssues call returns. They are the
-// selectors core resolved from a Dispatch state: a Connector matches an open
-// issue carrying Label OR in Status, ignoring an empty one. Both empty means
-// every open issue. Route then narrows that set: an issue must also match
-// every Route selector (AND), and an empty Route narrows nothing.
+// Query selects the open issues a ListIssues call returns: those carrying
+// Label OR in Status, an empty one ignored and both empty meaning every open
+// issue. Route then narrows that set: an issue must match every selector.
 type Query struct {
 	Label  string     `json:"label"`
 	Status string     `json:"status"`
@@ -42,10 +33,9 @@ type Query struct {
 }
 
 // RouteLabels is label (when set) followed by every route label: the set an
-// issue must carry in full. A comma-joined labels filter cannot tell a label
-// holding a comma from two, so one is refused under a route, never split. A
-// non-label selector fails closed, because ignoring it would list the whole
-// scope.
+// issue must carry in full. A label holding a comma is refused, since a
+// comma-joined filter would split it, and a non-label selector fails closed,
+// because ignoring it would list the whole scope.
 func RouteLabels(label string, route []Selector) ([]string, error) {
 	var all []string
 	if label != "" {
@@ -118,18 +108,13 @@ type Reader struct {
 	// IDs declares the grammar of every issue number and dependency id the
 	// Connector returns. The zero value is DecimalIDs.
 	IDs IDGrammar
-	// Routes declares that ListIssues, Count and LabeledPage AND every selector
-	// of a route into their read, that the Writer's FileIssue stamps it on the
-	// issue it files, that MatchesRoute answers one issue's match, and that
-	// each errors on a kind it cannot honour. It advertises "tracker.route".
-	// Core sends a route only to a Connector advertising it, because an older
-	// one drops the unknown route field and answers the whole scope.
+	// Routes advertises "tracker.route": the list reads AND every selector of a
+	// route into their read and FileIssue stamps it. Core sends a route only to a
+	// Connector advertising it, because an older one would answer the whole scope.
 	Routes bool
 	// MatchesRoute is required with Routes: it reports whether issue number
-	// matches every selector of route (an empty route matches). A Connector
-	// answers it however its tracker allows, e.g. Jira ANDs the issue key into
-	// the route's JQL. It errors on a kind it cannot
-	// honour rather than answering false. Served as "tracker.matchesRoute".
+	// matches every selector of route, and errors on a kind it cannot honour
+	// rather than answering false.
 	MatchesRoute func(t Target, number string, route []Selector) (bool, error)
 
 	// ListIssues returns up to limit open issues matching q.
@@ -139,11 +124,9 @@ type Reader struct {
 	Issue func(t Target, number string) (Issue, error)
 
 	// Comments is optional: it returns an issue's comments, oldest first.
-	// Setting it advertises "tracker.comments", which attests that each
-	// comment's Minimized and MinimizedReason are reported faithfully; core
-	// drops minimized comments on that flag. A Connector whose API cannot
-	// report minimized state leaves it nil, and core reads no comments
-	// through it; no native adapter answers in its place.
+	// Setting it attests that Minimized and MinimizedReason are reported
+	// faithfully, since core drops minimized comments on that flag; a Connector
+	// whose API cannot report minimized state leaves it nil.
 	Comments func(t Target, number string) ([]Comment, error)
 
 	// NativeDeps is optional: it returns the ids of the issues number blocks
@@ -156,23 +139,19 @@ type Reader struct {
 	// "tracker.blocks" capability.
 	Blocks func(t Target, number string) ([]string, error)
 
-	// SubIssues is optional: it returns number's native parent and that
-	// parent's other native sub-issues, as the issues Issue returns. An issue
-	// with no parent is not an error: it returns the zero SubIssues. Leaving it
-	// nil advertises no "tracker.subIssues" capability.
+	// SubIssues is optional: it returns number's native parent and that parent's
+	// other native sub-issues. An issue with no parent is not an error: it
+	// returns the zero SubIssues.
 	SubIssues func(t Target, number string) (SubIssues, error)
 
-	// PullRequest is optional: it returns the state of the pull request served
-	// under issue number, "open", "closed" (without merging) or "merged", and
-	// errors when number is not a pull request. Only the state is returned, so
-	// a pull request's body never reaches core. Setting it advertises
-	// "tracker.pullRequest".
+	// PullRequest is optional: it returns "open", "closed" or "merged" for the
+	// pull request served under issue number, and errors when number is not
+	// one. Only the state is returned, so a body never reaches core.
 	PullRequest func(t Target, number string) (state string, err error)
 
-	// Probe is optional: one authenticated read that checks the credential and
-	// that the tracker is reachable. It returns the HTTP status rather than
-	// failing on a non-2xx, so core decides what an auth failure is; err is for
-	// a transport failure only. Setting it advertises "tracker.probe".
+	// Probe is optional: one authenticated read. It returns the HTTP status
+	// rather than failing on a non-2xx, so core decides what an auth failure is;
+	// err is for a transport failure only.
 	Probe func(t Target) (status int, err error)
 
 	// Statuses is optional: it returns every status in the project's
@@ -184,50 +163,36 @@ type Reader struct {
 	// issueType. Setting it advertises "tracker.createMeta".
 	CreateMeta func(t Target, issueType string) (CreateMeta, error)
 
-	// Count is optional: it returns how many open issues match q, the same set
-	// ListIssues(q) would return, without walking them, approximate where the
-	// API is (a demand probe tolerates lag). Setting it advertises
-	// "tracker.count" and requires CountInterval. limit clamps the answer, so
-	// a count need not walk past it (0 when core sent none). fresh bypasses any
-	// conditional-request cache; core sets it after a child contradicted a
-	// count (ADR 0059).
+	// Count is optional and requires CountInterval: it returns how many open
+	// issues match q, approximate where the API is. limit clamps the answer (0
+	// when core sent none). fresh bypasses any conditional-request cache; core
+	// sets it after a child contradicted a count (ADR 0059).
 	Count func(t Target, q Query, limit int, fresh bool) (int, error)
 
 	// CountInterval is how often core re-asks Count, chosen for the API's rate
 	// limits. It is required, at least one second, when Count is set.
 	CountInterval time.Duration
 
-	// RemovedLabels is optional: it returns the names of the labels removed
-	// from the issue, oldest removal first, one entry per removal. Core
-	// decides which of them is a lifecycle state; the Connector knows
-	// nothing of that. Setting it advertises "tracker.removedLabels".
+	// RemovedLabels is optional: it returns the names of the labels removed from
+	// the issue, oldest removal first, one entry per removal. Core decides which
+	// of them is a lifecycle state.
 	RemovedLabels func(t Target, number string) ([]string, error)
 
 	// Search is optional: it returns up to limit issues matching the free text
 	// text, narrowed to state ("open" or "closed") and, when label is not "",
-	// to issues carrying it. Leaving it nil advertises no
-	// "tracker.searchIssues" capability, and no native adapter searches in its
-	// place.
+	// to issues carrying it. Setting it advertises "tracker.searchIssues".
 	Search func(t Target, text, state, label string, limit int) ([]Issue, error)
 
-	// Labeled is optional: it returns up to limit issues in state ("open" or
-	// "closed") carrying label, newest first, and must fill ClosedAt and
-	// ClosedNotPlanned for closed ones: core's dedup scan reads both. Setting
-	// it advertises "tracker.labeled", which that scan needs: no native
-	// adapter scans in its place, and core's jira and forgejo trackers refuse
-	// a Connector without it.
+	// Labeled is optional: it returns up to limit issues in state carrying
+	// label, newest first, filling ClosedAt and ClosedNotPlanned for closed ones.
 	//
 	// Deprecated: use LabeledPage. Labeled answers one page, so core's scan of
 	// a large label stops at limit.
 	Labeled func(t Target, label, state string, limit int) ([]Issue, error)
 
-	// LabeledPage is the paged Labeled: it returns up to limit issues
-	// starting at cursor ("" for the first page) and next, the opaque cursor
-	// of the following page, or "" at the end. Core repeats the call with
-	// next as cursor until next is "". Setting it advertises
-	// "tracker.labeled" and takes precedence over Labeled. route narrows like
-	// Query.Route: an issue must match every selector, and an empty route
-	// narrows nothing.
+	// LabeledPage is the paged Labeled: it returns up to limit issues starting
+	// at cursor ("" for the first page) and the opaque cursor of the next page,
+	// "" at the end. It takes precedence over Labeled.
 	LabeledPage func(t Target, label string, route []Selector, state, cursor string, limit int) (issues []Issue, next string, err error)
 }
 
@@ -269,7 +234,6 @@ func targetOnly(params json.RawMessage) (Target, error) {
 	return p.Target, err
 }
 
-// handlers builds the capability list and method table for r.
 func handlers(r Reader) ([]string, map[string]method) {
 	switch {
 	case r.ListIssues == nil:
@@ -577,7 +541,6 @@ func handlers(r Reader) ([]string, map[string]method) {
 	return caps, m
 }
 
-// idList serves an {ids} method over fn.
 func idList(fn func(Target, string) ([]string, error)) method {
 	return func(params json.RawMessage) (any, error) {
 		t, n, err := numbered(params)

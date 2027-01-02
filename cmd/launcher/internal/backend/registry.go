@@ -1,8 +1,6 @@
 // Package backend holds the config-independent metadata for the launcher's
 // registered backends, so a pre-CLI consumer such as Quickstart can read it
-// without pulling in the launcher's full config machinery. The
-// config-dependent constructor closures stay in package main
-// (cmd/launcher/backend.go).
+// without the launcher's config machinery.
 package backend
 
 import (
@@ -19,10 +17,8 @@ type QuickstartBlock struct {
 }
 
 // Registry and its named per-backend vars are generated into registry_gen.go
-// from lib/backends/default.nix (issue #2521). Its order (github, git, local,
-// jira, forgejo) is load-bearing: env-schema.nix derives issueTracker.choices
-// and codeForge.choices from that same Nix list as an order-preserving filter,
-// so each axis's pinned choice order falls out of one filter.
+// from lib/backends/default.nix. Its order is load-bearing: env-schema.nix
+// derives each axis's pinned choice order from that list.
 
 // ByName looks up the descriptor for name (an ISSUE_TRACKER or CODE_FORGE knob
 // value). ok is false for an unregistered name.
@@ -42,13 +38,9 @@ func ThirdPartySignal(name string) string {
 	return strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
 }
 
-// TrackerAxisSignals reads the tracker-axis facts off the matching Registry
-// entry rather than a name switch, so nix and Go can never drift (issue
-// #2533). renderBackendRegistryGo rejects a row that sets write/filer without
-// read, so the early return never drops a declared axis (issue #4183), and
-// read without write, so past it "" is a declared empty write axis (issue
-// #2673). An empty name is github; a non-empty name no row owns is a
-// third-party backend and takes ThirdPartySignal on every axis.
+// TrackerAxisSignals reads the tracker-axis facts off the Registry row rather
+// than a name switch, so nix and Go cannot drift. renderBackendRegistryGo
+// rejects write or filer without read, so the early return drops no axis.
 func TrackerAxisSignals(issueTracker string) (read, write, filer string) {
 	if issueTracker == "" {
 		return "GITHUB", "GITHUB", "GH"
@@ -70,10 +62,9 @@ func TrackerAxisSignals(issueTracker string) (read, write, filer string) {
 	return row.TrackerAxisRead, row.TrackerAxisWrite, filer
 }
 
-// ForgeBackendSignal mirrors lib/backends/default.nix's registry rows, the
-// same registry-driven shape as TrackerAxisSignals (issue #2533). An empty or
-// registered-without-signal name rides "GH"; an unregistered one takes
-// ThirdPartySignal.
+// ForgeBackendSignal reads the forge signal off the Registry row, as
+// TrackerAxisSignals does. An empty or registered-without-signal name rides
+// "GH"; an unregistered one takes ThirdPartySignal.
 func ForgeBackendSignal(codeForge string) string {
 	if codeForge == "" {
 		return "GH"
@@ -89,13 +80,8 @@ func ForgeBackendSignal(codeForge string) string {
 }
 
 // ClosesRef reports whether a `Closes #N` in a PR body on forge auto-closes
-// tracker's issue N: forge has pull requests and is the same backend as the
-// tracker, so the two share an issue namespace. Any other pairing names a
-// foreign tracker's number, or a key the forge never parses. An unknown
-// name's zero row is false, and so is a third-party row: core cannot know
-// whether its forge parses `Closes #N`. Settle's host append
-// (closeOnlyOwnIssue), the prompt's PR_BODY_CLOSES gate, and the
-// closing-keyword defuse of the Box-authored PR body (#7079) all read it.
+// tracker's issue N: the two must be the same backend, sharing an issue
+// namespace. A third-party row is false, since core cannot know it parses.
 func ClosesRef(forge, tracker Descriptor) bool {
 	_, firstParty := ByName(forge.Name)
 	return firstParty && forge.OutboxRelayCapable && tracker.ValidAsTracker && forge.Name == tracker.Name
@@ -116,20 +102,15 @@ func OutboxRelayBackends() []string {
 }
 
 // RelaysBundle reports whether a Box on forge d hands its finished branch back
-// as an outbox bundle the host relays (ADR 0033, issues #1918, #6898). The
-// launcher's outbox mount and the Box's relay, push guard, and outcome
-// backstop all decide through this.
+// as an outbox bundle the host relays (ADR 0033). The launcher's outbox mount
+// and the Box's relay, push guard, and outcome backstop all decide through this.
 func RelaysBundle(d Descriptor) bool {
 	return d.HostMediatedRemote || d.RelayCapable
 }
 
-// ThirdPartyTracker is the one descriptor core gives a tracker Connector no
-// first-party row owns, the Go mirror of lib/connector-names.nix's
-// thirdPartyTrackerRow: host-mediated like jira, every axis the derived signal,
-// and no route kinds (core cannot know which a third-party Route translates).
-// HostPostingCapable is earned by backendkit requiring comment and fileIssue at
-// load. IssuesWearLabels stays false although the row requires editLabels: body
-// markers still count, so a labelless read errs safe.
+// ThirdPartyTracker describes a tracker Connector no first-party row owns,
+// mirroring lib/connector-names.nix's thirdPartyTrackerRow. IssuesWearLabels
+// stays false: body markers still count, so a labelless read errs safe.
 func ThirdPartyTracker(name, displayName string) Descriptor {
 	s := ThirdPartySignal(name)
 	return Descriptor{
@@ -140,9 +121,8 @@ func ThirdPartyTracker(name, displayName string) Descriptor {
 }
 
 // ThirdPartyForge is the one descriptor core gives a Code Forge Connector no
-// first-party row owns, the Go mirror of lib/connector-names.nix's
-// thirdPartyForgeRow: relay-capable like forgejo, so a read-only Box's finished
-// branch hands off through the host, and its signal the derived one.
+// first-party row owns, mirroring lib/connector-names.nix's
+// thirdPartyForgeRow.
 func ThirdPartyForge(name, displayName string) Descriptor {
 	s := ThirdPartySignal(name)
 	return Descriptor{

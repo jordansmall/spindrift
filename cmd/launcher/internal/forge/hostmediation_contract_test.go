@@ -10,10 +10,8 @@ import (
 )
 
 // fakeHostMediationHarness adapts forge.Fake to forgetest.HostMediationHarness
-// and forgetest.IssueFilerHarness -- the Fake models every adapter's shape at
-// once here since AsGithub()/AsIssueFiler() both wrap the same
-// underlying scripted fields the github/forgejo real-backend harnesses drive
-// through git/HTTP instead.
+// and forgetest.IssueFilerHarness; AsGithub() and AsIssueFiler() wrap the same
+// scripted fields.
 type fakeHostMediationHarness struct {
 	f  *forge.Fake
 	cf forge.CodeForge

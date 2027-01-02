@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# PreToolUse hook (#1609, widened by #1620): denies a Bash call that
-# backgrounds, via run_in_background or in the shell. run_in_background is a
-# tool parameter, not a tool name, so --disallowedTools cannot strip it, and a
-# headless Box run exits without waiting for the backgrounded work (#1542).
+# PreToolUse hook: denies a Bash call that backgrounds, via run_in_background
+# or in the shell. --disallowedTools cannot strip a tool parameter, and a
+# headless Box run exits without waiting for the backgrounded work.
 set -euo pipefail
 
-# Reads one heredoc opener's delimiter word, from just after the <<, into
-# mask_command's hd_recs. Not standalone: through bash dynamic scoping it reads
-# mask_command's cmd, len and backslash, advances i, appends to masked and
-# hd_recs, and sets bad_delim. Each record is "<quoted><dash><delim>": two 0/1
-# flag chars, then the word.
+# Reads one heredoc opener's delimiter word into mask_command's hd_recs. Not
+# standalone: dynamically scoped to mask_command's locals. Each record is
+# "<quoted><dash><delim>": two 0/1 flag chars, then the word.
 heredoc_read_delim() {
   local -i dash=0 quoted=0 ansi=0 closed
   local word="" c rest inner
@@ -123,12 +120,9 @@ heredoc_read_delim() {
   fi
 }
 
-# Consumes the bodies of the heredocs opened on the line just ended, through
-# each terminator, masking a quoted-delimiter body and joining an unquoted
-# one's backslash-continued lines for the terminator test. Dynamically scoped
-# to mask_command's locals: reads cmd and len, advances i and masked, and
-# clears hd_recs. An unquoted body is copied through raw, not stack-scanned, so its
-# substitutions stay visible to the caller's match.
+# Consumes the bodies of the heredocs opened on the line just ended. An
+# unquoted body is copied through raw so its substitutions stay visible to the
+# caller's match. Dynamically scoped to mask_command's locals.
 heredoc_read_bodies() {
   local -i n found
   local rec delim line cmp rest raw trail
@@ -178,32 +172,18 @@ heredoc_read_bodies() {
   hd_recs=()
 }
 
-# Masks quoted and backslash-escaped characters with 'x' so the caller can
-# match operators like & without tripping on a quoted or escaped literal such
-# as "foo & bar" or foo\&bar. Command substitution inside double quotes runs in
-# bash, so $(...) and backticks there are scanned live, and $'...' honours \'.
-# Returns 1 (after printing what it masked) when an open substitution,
-# backtick, $'...', ${...} or arithmetic remains anywhere on the stack at end
-# of input, or a heredoc delimiter word is unreadable (an unclosed quote, a
-# $'...' escape, a backslash-newline), so the caller can fail closed. A lone '
-# or " outside any substitution does not.
-# A heredoc body with a quoted delimiter is masked; an unquoted one stays
-# visible: bash expands $(...) and backticks there, so the body is copied raw
-# rather than stack-scanned, and an & or keyword in its prose denies (accepted
-# false positive). A << in a # comment, ${...} or arithmetic opens no
-# heredoc, so the lines after it stay scanned. Unmodeled fail-open: inside
-# $(...) any ) closes the substitution, including a case pattern's a) or a )
-# in a # comment, so what follows up to the closing " is masked.
+# Masks quoted and escaped characters with 'x', leaving what bash would run
+# (substitutions in double quotes, unquoted heredoc bodies) visible. Returns 1
+# on an unclosed context or an unreadable heredoc delimiter. Unmodeled
+# fail-open: inside $(...) any ) closes it.
 mask_command() {
   local cmd="$1"
   local -i i=0
   local -i len=${#cmd}
-  # One char per open context, top last: p paren (from $( or a bare "("),
-  # b backtick, s single quote, a ANSI-C $'...', d double quote, v ${...},
-  # m arithmetic ($((, ((, $[, and a [ inside m). An empty stack, p, b, v and m
-  # are scanned as code; v and m skip the # and << rules, and m also handles
-  # [ and ] and pushes no nested m for a bare ((. A lone ) that ends any m
-  # turns it into p: $(( or (( with no )) was $( or ( plus a subshell.
+  # One char per open context, top last: p paren, b backtick, s single quote,
+  # a ANSI-C $'...', d double quote, v ${...}, m arithmetic. An empty stack, p,
+  # b, v and m are scanned as code; v and m skip the # and << rules. A lone )
+  # that ends any m turns it into p: $(( with no )) was $( plus a subshell.
   local stack="" top
   # Set by a # comment, cleared at the next newline; no heredoc opens meanwhile.
   local -i in_comment=0
@@ -272,11 +252,9 @@ mask_command() {
     esac
 
     if [[ "$ch" == "$backslash" ]]; then
-      # Before a metacharacter the backslash neutralizes the operator, so mask
-      # both characters. Before an ordinary letter or digit it is a no-op
-      # (\setsid really invokes setsid), and masking it would hide the keyword
-      # from command_backgrounds, so keep the literal character there. The
-      # masked string is then shorter than the input.
+      # A backslash neutralizes a metacharacter, so both are masked. Before
+      # a letter or digit it is a no-op (\setsid really invokes setsid), and
+      # masking it would hide the keyword from command_backgrounds.
       local next="${cmd:i+1:1}"
       if [[ "$next" =~ [[:alnum:]] ]]; then
         masked+="$next"
@@ -413,13 +391,9 @@ mask_command() {
   [[ "$stack" != *[pbamv]* ]] && (( bad_delim == 0 ))
 }
 
-# True if the command backgrounds a process at the shell level. The strip below
-# removes &&, >&, <&, &> and |&, which are foreground fd juggling. Three accepted
-# false positives: a bitwise & in $((...)) reads as the background operator
-# because arithmetic is scanned as code, an & or keyword in an unquoted
-# heredoc body does too (bash expands it, so it is scanned), and a redirect
-# to a file named after a keyword (cmd >&nohup) reads as that keyword. All
-# deny a safe call, which is the fail-closed direction.
+# Accepted false positives, all failing closed: a bitwise & in $((...)), an &
+# or keyword in an unquoted heredoc body, and a redirect to a file named after
+# a keyword.
 command_backgrounds() {
   local cmd="$1"
   local masked
@@ -437,11 +411,11 @@ command_backgrounds() {
 
   # A keyword counts only at a command boundary. & and ` are in the class
   # because the keyword checks run on the unstripped string, where a glued &&
-  # or a backtick substitution sits right before the keyword (#6215).
+  # or a backtick substitution sits right before the keyword.
   local kw_lead='(^|[[:space:];|(&`])'
 
   # nohup and setsid survive the calling shell exiting even without an &;
-  # coproc is a background job. #1635 added setsid and coproc.
+  # coproc is a background job.
   local nohup_re="${kw_lead}nohup([[:space:]]|$)"
   [[ "$masked" =~ $nohup_re ]] && return 0
 

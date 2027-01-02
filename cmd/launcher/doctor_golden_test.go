@@ -10,36 +10,10 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// TestRunDoctor_HealthyReport_Golden pins the full, in-order text runDoctor
-// writes for an all-green run against cmd/launcher/testdata/golden/doctor-healthy-report.txt.
-// It is the byte-identity anchor for issue #3776's reporter prefactor: this
-// slice's job was only to lock in that output. It now pins the --verbose report
-// (issue #3777): now that the default run is quiet, this golden is what
-// proves `spindrift doctor --verbose`/`-v` still reproduces it byte-for-byte.
-//
-// Every knob below is chosen to make the report deterministic on any machine:
-//   - c.runtime is cleared, so the runtime row takes the fixed
-//     "advisory: RUNTIME not set — skipping runtime check" line
-//     doctor.Run emits (cmd/launcher/internal/doctor/doctor.go) rather than a
-//     PATH-dependent "ok: runtime ... found on PATH" one.
-//   - c.BoxForgeAndIssueAccess stays "read-only" (minimalValidConfig's
-//     default), so the report carries no Box token row.
-//   - f.Labels carries every triage and advisory-tier label name
-//     (doctor.AdvisoryLabelNames) the doctor.Run label check enumerates, so
-//     every label row reads "ok:" and the run ends on the single all-present
-//     summary line instead of a MISSING/advisory row whose count could drift
-//     with the label sets those helpers return.
-//   - f.SetBranchProtected pins the branch-protection probe to "protected",
-//     so that row is also a fixed "ok:" line rather than depending on the
-//     fake's zero-value map.
-//   - the fake tracker has no Recoverable state label wired (NewFake called
-//     with no DispatchLabels), so doctor.Run's recoverable-issues probe skips
-//     its ListIssues call entirely and reports the fixed "0 recoverable
-//     issue(s)" line rather than depending on f.Issues content.
-//   - extraChecks is nil: going through doctorReport/doctorCheckSets would
-//     pull in the report half of doctorCheckSets
-//     (rc.validation().reportChecks), whose probes read the real environment
-//     (PATH, filesystem) and make the report machine-dependent.
+// TestRunDoctor_HealthyReport_Golden pins the full, in-order text
+// `spindrift doctor --verbose` writes for an all-green run. The fixture fixes
+// every machine-dependent row and passes no extraChecks, whose probes read
+// the real environment.
 func TestRunDoctor_HealthyReport_Golden(t *testing.T) {
 	f, c := healthyGoldenFixture()
 
@@ -82,11 +56,9 @@ func TestRunDoctor_ReadOnlyForgejo_Golden(t *testing.T) {
 	assertDoctorGolden(t, f, c, "testdata/golden/doctor-readonly-forgejo-report.txt")
 }
 
-// TestRunDoctor_AutoMerge_Golden pins the healthy report under MERGE_MODE=auto
-// on a repo that allows auto-merge: the healthy golden plus the auto-merge gate
-// row, which that golden (MERGE_MODE=manual) must not carry. The gate is last
-// in gateRegistry, so its row is the report's final line. It reuses the
-// healthy golden rather than adding a file because testdata is byte-budgeted
+// TestRunDoctor_AutoMerge_Golden pins the healthy report under MERGE_MODE=auto:
+// the healthy golden plus the auto-merge gate's row, last in gateRegistry. It
+// reuses that golden because testdata is byte-budgeted
 // (nix/checks/testdata-budget.nix).
 func TestRunDoctor_AutoMerge_Golden(t *testing.T) {
 	f, c := healthyGoldenFixture()
@@ -128,7 +100,7 @@ func doctorGoldenOutput(t *testing.T, f *forge.Fake, caps forge.Capabilities, c 
 }
 
 // TestRunDoctor_HealthyReport_Quiet_PrintsNothing is the golden test's quiet
-// sibling (issue #3777): the identical all-green fixture through a quiet
+// sibling: the identical all-green fixture through a quiet
 // Reporter prints nothing, since every row is an ok: success row.
 func TestRunDoctor_HealthyReport_Quiet_PrintsNothing(t *testing.T) {
 	f, c := healthyGoldenFixture()

@@ -12,8 +12,8 @@ import (
 )
 
 // The reference guide's per-Driver credential list is hand-written prose over
-// the credential rules each Driver row declares in lib/drivers/<name>.nix
-// (issue #5505). Parsing it here keeps the two from drifting.
+// the credential rules each Driver row declares in lib/drivers/<name>.nix.
+// Parsing it here keeps the two from drifting.
 func TestReferenceGuide_DriverCredentialListMatchesRules(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference.md"))
 	if err != nil {

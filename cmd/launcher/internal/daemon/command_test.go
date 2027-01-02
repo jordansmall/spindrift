@@ -428,10 +428,8 @@ func TestDoctorCommandReturnsChildEnv(t *testing.T) {
 	}
 }
 
-// TestChildCommandSetsReportFD pins the host seam's half of issue #3627: a
-// dispatch or research child gets SPINDRIFT_REPORT_FD=3, doctor gets
-// neither the variable nor (elsewhere, at the exec.Cmd level) the
-// descriptor.
+// TestChildCommandSetsReportFD pins the host seam's half of the report pipe: a
+// dispatch or research child gets SPINDRIFT_REPORT_FD=3, doctor does not.
 func TestChildCommandSetsReportFD(t *testing.T) {
 	for _, kind := range []Kind{KindOf(dispatchkind.Work), KindOf(dispatchkind.Research)} {
 		spec := ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Kind: kind, Env: []string{"PATH=/bin"}}
@@ -461,7 +459,7 @@ func TestChildCommandStripsAmbientReportFD(t *testing.T) {
 	}
 }
 
-// TestChildCommandMarksPoolChild pins issue #7342's marker: a pool child
+// TestChildCommandMarksPoolChild pins the marker: a pool child
 // carries exactly one SPINDRIFT_DAEMON_POOL_CHILD=1 (an ambient copy is
 // replaced), and the doctor preflight carries none, even from an ambient copy.
 func TestChildCommandMarksPoolChild(t *testing.T) {
@@ -490,11 +488,9 @@ func TestChildCommandMarksPoolChild(t *testing.T) {
 	}
 }
 
-// TestSignalCarrierRidesArgvNotEnv pins the lift for both commands: the
-// launcher exits config-invalid on a non-secret knob in its environment, so
-// BOX_SIGNAL_CARRIER is stripped from the child env and carried as
-// --box-signal-carrier instead. Absent and empty both mean unset: neither
-// the env entry nor the flag appears, and the child takes the schema default.
+// TestSignalCarrierRidesArgvNotEnv: BOX_SIGNAL_CARRIER leaves the child env for
+// --box-signal-carrier. Absent and empty both mean unset, so the child takes
+// the schema default.
 func TestSignalCarrierRidesArgvNotEnv(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -582,7 +578,7 @@ func TestDoctorCommandOmitsReportFD(t *testing.T) {
 }
 
 // TestDoctorCommandStripsAmbientReportFD is TestChildCommandStripsAmbientReportFD's
-// other half (issue #3627): DoctorCommand never re-adds SPINDRIFT_REPORT_FD,
+// other half: DoctorCommand never re-adds SPINDRIFT_REPORT_FD,
 // so an ambient one must still be stripped.
 func TestDoctorCommandStripsAmbientReportFD(t *testing.T) {
 	spec := DoctorSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Env: []string{"PATH=/bin", "SPINDRIFT_REPORT_FD=9"}}
@@ -653,7 +649,7 @@ func TestSelfRootCommand(t *testing.T) {
 
 // TestLateMergeSweepCommand pins the daemon's own late-merge sweep exec: the
 // same pinned flakeref as a child, the hidden verb, and an env that names no
-// pool child, no report fd and no Knob (issue #7342).
+// pool child, no report fd and no Knob.
 func TestLateMergeSweepCommand(t *testing.T) {
 	base := "git+file:///home/op/repo?rev=abc123&allRefs=1"
 	got, err := LateMergeSweepCommand(LateMergeSweepSpec{

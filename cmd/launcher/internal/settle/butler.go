@@ -34,22 +34,16 @@ func (in issueIntent) finding() Finding {
 }
 
 // Decoration is what a plan's per-finding callback adds to one finding's
-// filing: host-authored Backlink text appended to its body, ExtraLabels
-// beyond the provenance label, and OnFiled, run once the issue exists on the
-// tracker, never on a failed or skipped intent (see
-// fileIssueIntentsDetailedFunc), so a callback spending shared state (like
-// promotion room) commits the spend only once the filing is real. The ref is
-// zero when the tracker filed the issue but returned an unusable URL.
+// filing. OnFiled runs only once the issue exists on the tracker, so a
+// callback spending shared state commits the spend only for a real filing.
 type Decoration struct {
 	Backlink    string
 	ExtraLabels []string
 	OnFiled     func(ref forge.IssueRef)
 }
 
-// ButlerFiling is FileButlerFindings's tally: the URLs of the findings that
-// filed in payload order, plus how many the per-sweep cap dropped, how many
-// failed to post, and how many the tracker filed but reported an unusable URL
-// for (Unusable: on the tracker, so neither Failed nor Filed).
+// ButlerFiling is FileButlerFindings's tally. Unusable counts findings the
+// tracker filed but gave an unusable URL for: neither Failed nor Filed.
 type ButlerFiling struct {
 	Filed           []string
 	Dropped, Failed int
@@ -57,11 +51,8 @@ type ButlerFiling struct {
 }
 
 // FileButlerFindings caps result's issue-intent findings at maxPerSweep (0 is
-// no cap), hands the kept well-formed findings to plan before filing anything,
-// then files them under findingLabel with the Decoration plan's callback
-// returns per finding. Failed counts PostIssue failures only (a dedup skip or
-// malformed payload is neither failed nor filed), so a caller can tell a
-// sweep whose every filing failed from one that found nothing.
+// no cap), hands the kept ones to plan before filing anything, then files them
+// under findingLabel. Failed counts PostIssue failures only.
 func FileButlerFindings(progress Progress, it forge.IssueTracker, num string, result dispatch.Result, maxPerSweep int, findingLabel string, dedup DedupPolicy, plan func(kept []Finding) func(Finding) Decoration) ButlerFiling {
 	kept, dropped := capIntents(result.IssueIntents, maxPerSweep)
 	capped := result

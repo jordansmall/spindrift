@@ -1,8 +1,6 @@
 // Package ledger holds a Chore's Ledger (ADR 0056): one ref under its kind's
 // Ledger ref namespace pointing at a chain of commits on no branch, each
-// tree holding one state.json. The chain records claim/done handoffs, detects
-// a claim left stale by a crashed run, and totals a local day's usage and
-// filings, never touching refs/heads/.
+// tree holding one state.json. It never touches refs/heads/.
 package ledger
 
 import (
@@ -21,10 +19,9 @@ const (
 	Claimed Phase = "claimed"
 	// Done marks a state committed by Finish: the claim is over.
 	Done Phase = "done"
-	// Recorded marks a state committed by Record: a not-due sweep kept a
-	// scope source's per-unit state current; or by Release: a stopped run gave
-	// its claim back. It is neither a claim nor a Done, so it counts toward no
-	// total and does not restart the Chore's interval.
+	// Recorded marks a state committed by Record or Release. It is neither a
+	// claim nor a Done, so it counts toward no total and does not restart the
+	// Chore's interval.
 	Recorded Phase = "recorded"
 )
 
@@ -88,7 +85,7 @@ type State struct {
 	// digest itself stays in the host's Dispatch Records store, since a hosted
 	// forge's Ledger ref is readable by anyone who can read the repo.
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
-	// Drops are the findings settle refused to file, and why (issue #4952);
+	// Drops are the findings settle refused to file, and why;
 	// each is also counted in Dropped.
 	Drops []Drop `json:"drops,omitempty"`
 	// AlertDispositions keys the alerts scope source's per-alert record by alert
@@ -102,10 +99,8 @@ type State struct {
 	ReservedPatches int `json:"reservedPatches,omitempty"`
 }
 
-// StaleClaim reports whether s is a claim old enough that the worker holding
-// it likely crashed, so the next reader should take it over rather than wait.
-// A claim is stale only strictly past timeout, never at exactly timeout; a
-// Done state is never stale.
+// StaleClaim reports whether s is a claim old enough that its worker likely
+// crashed: strictly past timeout, never at exactly timeout.
 func (s State) StaleClaim(now time.Time, timeout time.Duration) bool {
 	return s.Phase == Claimed && s.ClaimedBy != nil && now.Sub(s.ClaimedBy.Start) > timeout
 }
@@ -146,24 +141,19 @@ type Reader interface {
 	History(chore string, since time.Time) ([]Entry, error)
 }
 
-// Backend is the storage adapter a Chore's Ledger is built on. The local
-// forge implements it directly against its own bare Accumulation repo
-// (Local); a hosted forge implements it against a client's working clone,
-// pushed to the remote (Remote).
+// Backend is the storage adapter a Chore's Ledger is built on: Local for the
+// local forge, Remote for a hosted one.
 type Backend interface {
 	Reader
-	// Append commits s as chore's new tip, parented on old (no parent if old
-	// == ""), and moves chore's ref from old to the new commit only if the
-	// ref still equals old (old == "" requires the ref not to exist yet). at
-	// becomes the commit's author and committer date. Returns ErrLostRace
-	// (wrapped or bare; test with errors.Is) if the compare-and-swap loses.
+	// Append commits s as chore's new tip, parented on old, and moves chore's ref
+	// only if it still equals old (old == "" requires the ref not to exist yet).
+	// It returns ErrLostRace, possibly wrapped, if that compare-and-swap loses.
 	Append(chore, old string, s State, at time.Time) (string, error)
 }
 
-// Claim appends a Claimed state on top of tip, conditional on tip being
-// unchanged, carrying LastSwept, Cursor and AlertDispositions forward so a takeover
-// of a crashed claim resumes rather than restarts a sweep. Refusing to claim
-// over a live claim is the caller's check.
+// Claim appends a Claimed state on top of tip, carrying the sweep position
+// forward so a takeover of a crashed claim resumes rather than restarts.
+// Refusing to claim over a live claim is the caller's check.
 func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
 	s := carried(tip.State)
 	s.Phase = Claimed
@@ -175,8 +165,7 @@ func Claim(b Backend, chore string, tip Tip, by ClaimedBy) (Tip, error) {
 	return Tip{Commit: commit, State: s}, nil
 }
 
-// Record appends a Recorded state on top of tip, conditional on tip being
-// unchanged, carrying LastSwept and Cursor forward and replacing AlertDispositions.
+// Record appends a Recorded state on top of tip, replacing AlertDispositions.
 // It refuses a Claimed tip with ErrClaimed: a live claim's Finish would lose
 // its compare-and-swap.
 func Record(b Backend, chore string, tip Tip, dispositions map[string]AlertDisposition, at time.Time) (Tip, error) {
@@ -193,10 +182,9 @@ func Record(b Backend, chore string, tip Tip, dispositions map[string]AlertDispo
 	return Tip{Commit: commit, State: s}, nil
 }
 
-// Release appends a Recorded state on top of claim, conditional on claim being
-// unchanged, carrying everything forward and dropping the claimant. A stopped
-// run uses it rather than Finish: a Done would restart the Chore's interval,
-// holding the unit although it swept nothing.
+// Release appends a Recorded state on top of claim, dropping the claimant. A
+// stopped run uses it rather than Finish: a Done would restart the Chore's
+// interval although the run swept nothing.
 func Release(b Backend, chore string, claim Tip, at time.Time) (Tip, error) {
 	s := carried(claim.State)
 	s.Phase = Recorded
@@ -234,11 +222,9 @@ type Reservation struct {
 	Patches    int
 }
 
-// Reserve appends a copy of claim.State with Reserved and ReservedPatches set
-// from r, conditional on claim being unchanged; the rest is kept so StaleClaim
-// and a live-claim check still see a normal claim. settle reserves before
-// promoting or patching, so DayTotals counts the slots even if the Finish on
-// top never lands (a CAS loss or a push error).
+// Reserve appends a copy of claim.State with its reservation fields set from
+// r. settle reserves before promoting or patching, so DayTotals counts the
+// slots even if the Finish on top never lands.
 func Reserve(b Backend, chore string, claim Tip, r Reservation, at time.Time) (Tip, error) {
 	s := claim.State
 	s.Reserved = r.Promotions
@@ -251,9 +237,8 @@ func Reserve(b Backend, chore string, claim Tip, r Reservation, at time.Time) (T
 }
 
 // Totals sums a Chore's Ledger activity over a local day. Budgets (ADR 0056)
-// gate starting only, so they check Claims (runs started); the rest is the
-// day's completed work, with Promoted and Patched also counting any
-// in-flight or lost-race reservation.
+// gate starting only, so they check Claims; Promoted and Patched also count
+// any in-flight or lost-race reservation.
 type Totals struct {
 	Claims   int
 	Filed    int
@@ -263,17 +248,9 @@ type Totals struct {
 	Usage    usage.Usage
 }
 
-// DayTotals totals chore's Ledger over the local day containing now (see
-// DayBounds), walking History rather than keeping a running total. A run
+// DayTotals totals chore's Ledger over the local day containing now. A run
 // spanning midnight counts toward Claims on its Claimed commit's day and
 // toward the rest on its Done commit's day.
-//
-// A reservation (see Reserve: a Claimed entry with Reserved or
-// ReservedPatches > 0) never adds to Claims. Its slots count unless
-// its child in the chain is a Done, whose own Promoted/Patched is the
-// accurate count; with no child yet, or a takeover Claim as child (its Finish
-// lost), they count. One finding may hold both kinds: a patch candidate keeps
-// a promotion slot for its fallback.
 func DayTotals(b Reader, chore string, now time.Time) (Totals, error) {
 	midnight, next := DayBounds(now)
 
@@ -339,9 +316,8 @@ func DayTotalsAll(b Reader, chores []string, now time.Time) (Totals, error) {
 }
 
 // DayBounds returns the [midnight, next) window of the local calendar day
-// containing now, in now's Location, not a rolling 24h window. Every consumer
-// of the day boundary (DayTotals, chore.NextDue) must agree on it. Where a DST
-// jump skips 00:00, the day starts at the first instant that exists.
+// containing now, not a rolling 24h window. Where a DST jump skips 00:00, the
+// day starts at the first instant that exists.
 func DayBounds(now time.Time) (midnight, next time.Time) {
 	y, m, d := now.Date()
 	loc := now.Location()

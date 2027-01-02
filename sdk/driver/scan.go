@@ -34,8 +34,7 @@ const (
 )
 
 // node is one tape entry: the raw span [start, end) of a value in the line and
-// the index just past its subtree. An object's children are alternating key and
-// value nodes.
+// the index just past its subtree. An object's children alternate key, value.
 type node struct {
 	start, end, next int32
 	kind             Kind
@@ -54,12 +53,9 @@ type Value struct {
 	i int32
 }
 
-// Scan validates line as one JSON value and records it as a flat tape, in a
-// single pass over its bytes and without unescaping strings. ok is false
-// exactly when json.Valid([]byte(line)) is false. The Driver Connectors run
-// under an interpreter where encoding/json costs ~20 µs per byte, so they scan a
-// line once and walk the tape rather than decode it repeatedly (#7107). Lines
-// of 2 GiB or more are rejected.
+// Scan validates line as one JSON value and records it as a flat tape. ok is
+// false exactly when json.Valid is, or for a line of 2 GiB or more. Decoding
+// with encoding/json is slow under the Connector host's interpreter.
 func Scan(line string) (Value, bool) {
 	n := len(line)
 	if n >= math.MaxInt32 {
@@ -325,9 +321,8 @@ func (v Value) Elems() iter.Seq[Value] {
 	}
 }
 
-// DecodeString stores a string value into *dst as json.Unmarshal would. A null
-// leaves *dst unchanged and reports true; any other kind leaves it unchanged
-// and reports false, where json.Unmarshal would return an error.
+// DecodeString stores a string value into *dst as json.Unmarshal would: a null
+// leaves it unchanged and reports true, any other kind reports false.
 func (v Value) DecodeString(dst *string) bool {
 	switch v.Kind() {
 	case String:
@@ -397,8 +392,7 @@ func (t *tape) str(k int32) string {
 }
 
 // unquote unescapes a validated JSON string body as encoding/json's
-// unquoteBytes does, coercing each invalid UTF-8 byte to U+FFFD and an
-// unpaired surrogate escape to U+FFFD without consuming the escape after it.
+// unquoteBytes does, invalid UTF-8 and unpaired surrogates included.
 func unquote(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -478,8 +472,7 @@ func getu4(s string) rune {
 
 // KeyMatches reports whether an unescaped object key selects the struct field
 // tagged name, by encoding/json's rule: the exact name, else equal after its
-// name folding (ASCII upper-casing, other runes to the smallest of their
-// unicode.SimpleFold orbit). That is not strings.EqualFold's rule.
+// name folding, which is not strings.EqualFold's rule.
 func KeyMatches(key, name string) bool {
 	if key == name {
 		return true
@@ -542,8 +535,7 @@ func foldRune(r rune) rune {
 	}
 }
 
-// skipSpace returns the index of the first byte of s at or after i that is
-// not JSON whitespace. It stays small enough to inline: the scan runs under an
+// skipSpace must stay small enough to inline: the scan runs under an
 // interpreter, where a call per byte is costly.
 func skipSpace(s string, i int) int {
 	for i < len(s) && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r') {

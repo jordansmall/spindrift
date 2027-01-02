@@ -61,8 +61,6 @@ func TestReadContext_ReconcileLivenessProbe_GithubTracker_ReturnsNil(t *testing.
 	}
 }
 
-// newReadContext is the read prefix cmdDoctor and cmdReconcile share (issue
-// #2941).
 func TestNewReadContext_FullyLocal_ConstructsClean(t *testing.T) {
 	setKnob(t, "ISSUE_TRACKER", "local")
 	setKnob(t, "CODE_FORGE", "local")
@@ -117,10 +115,8 @@ func TestNewReadContext_FullyLocal_ResolvesCapabilities(t *testing.T) {
 	}
 }
 
-// readContext also builds straight from forge.NewFake(), the fake-based half of
-// #2920's Testing Decisions ("each tier constructible against the forge fake
-// and env fixtures") that newReadContext's env-fixture test above doesn't
-// cover (issue #2941 AC4).
+// readContext also builds straight from forge.NewFake(), which
+// newReadContext's env-fixture test above does not cover.
 func TestReadContext_ConstructibleAgainstForgeFake(t *testing.T) {
 	c := baseConfig()
 	c.IssueTracker = "local"
@@ -137,10 +133,9 @@ func TestReadContext_ConstructibleAgainstForgeFake(t *testing.T) {
 	}
 }
 
-// newReadContext never validates at construction (issue #2992): a config
-// validateConfigChecks would reject still comes back as a usable readContext
-// rather than failing or panicking on the broken knob. Only a later
-// rc.validation() call reports that the config is invalid.
+// newReadContext never validates at construction: a config validateConfigChecks
+// would reject still comes back usable, and only a later rc.validation()
+// reports it invalid.
 func TestNewReadContext_InvalidConfig_ConstructsCleanly(t *testing.T) {
 	setFullyLocalEnv(t)
 	setKnob(t, "GIT_USER_NAME", "")
@@ -158,9 +153,6 @@ func TestNewReadContext_InvalidConfig_ConstructsCleanly(t *testing.T) {
 	}
 }
 
-// validation() runs cmdDoctor's full-report classification
-// (validateConfigChecks) against rc.config and reports a broken Required row's
-// remedy, naming the knob to fix (issue #2992).
 func TestReadContext_Validation_InvalidConfig_ReturnsConfigErrNamingBrokenKnob(t *testing.T) {
 	c := minimalValidConfig()
 	c.GitUserName = ""
@@ -176,8 +168,6 @@ func TestReadContext_Validation_InvalidConfig_ReturnsConfigErrNamingBrokenKnob(t
 	}
 }
 
-// A config that already passes cmdDoctor's full-report classification gets a
-// nil configErr (issue #2992).
 func TestReadContext_Validation_ValidConfig_ReturnsNilConfigErr(t *testing.T) {
 	rc := readContext{config: minimalValidConfig()}
 
@@ -188,10 +178,9 @@ func TestReadContext_Validation_ValidConfig_ReturnsNilConfigErr(t *testing.T) {
 	}
 }
 
-// validation() calls doctorCheckSets(c) exactly once, so a route-credential
-// Probe shared with reportChecks Peeks at most once (issues #3144, #2992). A
-// second call would give reportChecks its own unmemoized Probe, which would
-// re-Peek and notice the unset env var.
+// validation() calls doctorCheckSets(c) exactly once: a second call would give
+// reportChecks its own unmemoized Probe, which would re-Peek and notice the
+// unset env var.
 func TestReadContext_Validation_ReportSharesClassifyMemoizedProbe(t *testing.T) {
 	const envName = "SPINDRIFT_TEST_READCONTEXT_VALIDATION_SHARED_PROBE"
 	t.Setenv(envName, "resolvable")

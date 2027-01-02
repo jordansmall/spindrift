@@ -1,7 +1,6 @@
-# Eval-level pins for the Gate vocabulary (issue #6589): mkHarness throws when
-# a fragment row names a gate outside lib/gate-vocabulary.nix, so a typo'd gate
-# cannot silently render nothing. mkHarnessWith forces only
-# `.spindrift.drvPath`, which walks the assert chain without a real build.
+# Pins the Gate vocabulary: mkHarness throws when a fragment row names a gate
+# outside lib/gate-vocabulary.nix, so a typo'd gate cannot silently render
+# nothing. Forcing `.spindrift.drvPath` walks the assert chain without a build.
 {
   pkgs,
   nixpkgs,

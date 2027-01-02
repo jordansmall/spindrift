@@ -117,10 +117,9 @@ func TestInternalSeam_TransitionState_SecondTerminalCallOverwritesLatch(t *testi
 	}
 }
 
-// Even a failed tracker write still reports what the host decided (issue
-// #3627): the record is an operator-visible statement of intent, not a
-// confirmation the label landed. The warning names the tracker's error, so a
-// stuck issue is diagnosable from the log (issue #6067).
+// Even a failed tracker write still reports what the host decided: the record
+// is a statement of intent, not a confirmation the label landed. The warning
+// names the tracker's error, so a stuck issue is diagnosable from the log.
 // Internal seam: the injected tracker error is read back from the latch, not from a Settle outcome.
 func TestInternalSeam_TransitionState_Terminal_EmitsRecordEvenOnTrackerError(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
@@ -319,10 +318,9 @@ func TestInternalSeam_FlushSettled_UnsettledLatchedPRDoesNotLeak(t *testing.T) {
 	}
 }
 
-// noRelayRecords settles a run on a forge with no outbox relay for issue 77
+// noRelayRecords settles a run for issue 77 on a forge with no outbox relay,
 // whose Box printed status and claimed landing, and returns the settled
-// records. setup seeds the forge; the agent branch is
-// forge.AgentBranchName(testBranchPrefix, "77").
+// records.
 func noRelayRecords(t *testing.T, status, landing string, setup func(fc *forge.Fake)) []report.Record {
 	t.Helper()
 	readRecords := testutil.InstallPipeReporter(t)

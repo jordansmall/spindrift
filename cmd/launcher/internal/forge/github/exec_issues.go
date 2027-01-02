@@ -25,10 +25,8 @@ func (e *execClient) ListOpenIssues() ([]forge.Issue, error) {
 	return viaTracker(e, coreTracker, "list open issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListOpenIssues() })
 }
 
-// ListIssuesWithLabels implements forge.LabeledBacklogLister (issues #3873,
-// #3609). state scopes the scan to open or closed issues -- a closed finding
-// is a durable triage decision the host must not refile. The Connector scans
-// one label at a time and merges them (forge.MergeLabeledIssues).
+// ListIssuesWithLabels implements forge.LabeledBacklogLister. The Connector
+// scans one label at a time and merges them (forge.MergeLabeledIssues).
 func (e *execClient) ListIssuesWithLabels(state forge.IssueState, labels []string) ([]forge.Issue, error) {
 	return viaTrackerCap(e, connectortracker.CapLabeled, "scan labeled issues", func(l forge.LabeledBacklogLister) ([]forge.Issue, error) {
 		return l.ListIssuesWithLabels(state, labels)
@@ -39,10 +37,9 @@ func (e *execClient) Issue(num string) (forge.Issue, error) {
 	return viaTracker(e, coreTracker, "read an issue", func(tr forge.IssueTracker) (forge.Issue, error) { return tr.Issue(num) })
 }
 
-// Comments returns issue num's comments oldest-first, the order
-// forge.IssueText assumes when it windows to the last 10. It keeps the
-// Connector's attestation that each comment's minimized state is faithful; the
-// tracker view serves no comments without it.
+// Comments returns issue num's comments oldest-first. It keeps the Connector's
+// attestation that each comment's minimized state is faithful; the tracker view
+// serves no comments without it.
 func (e *execClient) Comments(num string) ([]forge.Comment, error) {
 	return viaTrackerCap(e, connectortracker.CapComments, "read an issue's comments", func(cl forge.CommentLister) ([]forge.Comment, error) { return cl.Comments(num) })
 }
@@ -56,13 +53,9 @@ func (e *execClient) StateLabels() forge.DispatchLabels {
 }
 
 // TransitionState swaps the from-state label for the to-state label on issue
-// num, also removing forge.TransitionRemoveLabels: a claim strips stale
-// terminal and research verdict labels, as the dispatch workflow does
-// (#1985), so a re-triggered or recovered issue cannot run still wearing a
-// prior run's terminal label; a landing strips a stale Failed (#4651). A
-// claim errors with forge.ErrAlreadyClaimed, editing nothing, when InProgress
-// is already present (#3887); the check is read-then-edit, not atomic. It needs
-// the label-edit primitive for the stale-label strip, as CompleteVerdict does.
+// num, also removing forge.TransitionRemoveLabels. A claim returns
+// forge.ErrAlreadyClaimed, editing nothing, when InProgress is already present;
+// the check is read-then-edit, not atomic.
 func (e *execClient) TransitionState(num string, from, to forge.DispatchState) error {
 	return e.trackerOp(connectortracker.CapTransition, "transition an issue", func(tr forge.IssueTracker) error {
 		return tr.TransitionState(num, from, to)
@@ -88,10 +81,8 @@ func (e *execClient) RemoveLabels(num string, labels []string) error {
 var _ forge.IssueUnlabeler = (*execClient)(nil)
 
 // CompleteVerdict swaps the InProgress label on issue num for verdict's
-// terminal label, resolved from verdictLabels rather than DispatchLabels.
-// It first asserts num carries InProgress, so a double-dispatched issue errors
-// instead of silently keeping InProgress alongside the verdict label. The check
-// is not atomic: another process can flip the label between the read and edit.
+// terminal label. It first asserts num carries InProgress, so a
+// double-dispatched issue errors; the check is read-then-edit, not atomic.
 func (e *execClient) CompleteVerdict(num string, verdict forge.Verdict) error {
 	return e.trackerOp(connectortracker.CapTransition, "settle a research verdict", func(tr forge.IssueTracker) error {
 		return tr.CompleteVerdict(num, verdict)
@@ -148,19 +139,16 @@ func (e *execClient) PullRequestState(num string) (forge.PRState, error) {
 	return viaTrackerCap(e, connectortracker.CapPullRequest, "read a pull request's state", func(pr forge.PullRequestReader) (forge.PRState, error) { return pr.PullRequestState(num) })
 }
 
-// MatchesRoute reports whether issue num is in the client's Issue route, the
-// per-issue read of the route Issue itself leaves unnarrowed (ADR 0075). It
-// gates on the route, not the handshake: an unrouted client matches every issue
-// even on a Connector that lacks tracker.route, and a routed one is refused by
-// the tracker view itself.
+// MatchesRoute reports whether issue num is in the client's Issue route (ADR
+// 0075). It gates on the route, not the handshake: an unrouted client matches
+// every issue even on a Connector that lacks tracker.route.
 func (e *execClient) MatchesRoute(num string) (bool, error) {
 	return viaTrackerCap(e, coreTracker, "match an issue against the route", func(rm forge.RouteMatcher) (bool, error) { return rm.MatchesRoute(num) })
 }
 
 // BlocksOf returns the issues num blocks, read from GitHub's native
 // issue-dependencies API. No prose grammar declares a forward "blocks"
-// relationship, so unlike DepsOf there is no body-text fallback and a lookup
-// failure is returned directly (issue #1744).
+// relationship, so there is no body-text fallback.
 func (e *execClient) BlocksOf(num string) ([]forge.Dependency, error) {
 	return viaTrackerCap(e, connectortracker.CapBlocks, "read the issues an issue blocks", func(bl forge.BlockersLister) ([]forge.Dependency, error) { return bl.BlocksOf(num) })
 }
@@ -177,9 +165,8 @@ func (e *execClient) SubIssuesOf(num string) (forge.SubIssues, error) {
 }
 
 // PriorClaimState reads issue num's timeline for the most recent "unlabeled"
-// event naming the Complete or Failed label (issue #2477). A claim's
-// TransitionState(_, InProgress) strips that label before the recovery Taker runs,
-// so the timeline is the only route back to it.
+// event naming the Complete or Failed label: a claim strips that label before
+// the recovery Taker runs, so the timeline is the only route back to it.
 func (e *execClient) PriorClaimState(num string) (state forge.DispatchState, found bool, err error) {
 	err = trackerCapOp(e, connectortracker.CapRemovedLabels, "read an issue's removed labels", func(pr forge.PriorClaimStateReader) error {
 		var rerr error
@@ -190,9 +177,8 @@ func (e *execClient) PriorClaimState(num string) (state forge.DispatchState, fou
 }
 
 // CloseMergedIssue closes issue num as a backstop for a merged agent PR whose
-// Closes #<N> keyword GitHub's auto-close missed (issue #1892), and as the
-// close for a status=already-resolved outcome (issue #4015), which must never
-// read as "not planned". An already-closed issue is a no-op.
+// Closes #<N> keyword GitHub's auto-close missed, and for an already-resolved
+// outcome, which must never read as "not planned".
 func (e *execClient) CloseMergedIssue(num string) error {
 	return trackerCapOp(e, connectortracker.CapCloseIssue, "close a merged issue", func(c forge.MergeCloser) error {
 		return c.CloseMergedIssue(num)

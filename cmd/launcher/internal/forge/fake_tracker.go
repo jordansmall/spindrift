@@ -46,15 +46,13 @@ type IssueTrackerFake struct {
 	Foreign    map[string]Issue
 	ForeignErr map[string]error
 	// PullRequests and PullRequestErr, keyed by number, script
-	// PullRequestState: the state of a pull request served under an issue
-	// number, or the error reading it. Issue refuses a number in PullRequests,
-	// as a Connector does.
+	// PullRequestState. Issue refuses a number in PullRequests, as a Connector
+	// does.
 	PullRequests   map[string]PRState
 	PullRequestErr map[string]error
 
-	// IssueErrByNum, keyed by issue number, is returned by Issue for that
-	// number alone, scripting a failed raw issue read. Per-number, because one
-	// overlap-gate check reads both issues and a blanket IssueErr hides which
+	// IssueErrByNum is returned by Issue for that number alone: one
+	// overlap-gate check reads both issues, and a blanket IssueErr hides which
 	// side failed.
 	IssueErrByNum map[string]error
 
@@ -77,9 +75,8 @@ type IssueTrackerFake struct {
 	// call count directly instead of inferring it (#1098).
 	IssueCalls []string
 	// IssueErr, if non-nil, is returned by every Issue call once IssueErrs is
-	// drained. ListOpenIssues and ListIssues read the same issues map but never
-	// consult it, so a body-fetch failure can be simulated independently (issue
-	// #1632).
+	// drained. ListOpenIssues and ListIssues never consult it, so a body-fetch
+	// failure can be simulated independently.
 	IssueErr error
 
 	// IssueErrs is a per-call queue drained before IssueErr is checked. A nil
@@ -137,9 +134,8 @@ type IssueTrackerFake struct {
 	CommentsErr map[string]error
 
 	// PriorClaimStates, keyed by issue number, scripts the terminal label a
-	// claim stripped immediately before, ahead of the claims TransitionState
-	// itself observed. An absent key with no observed claim means not found
-	// (ok=false), like a fresh dispatch carrying no prior terminal label.
+	// claim stripped, ahead of the claims TransitionState itself observed. An
+	// absent key with no observed claim is not found, like a fresh dispatch.
 	PriorClaimStates   map[string]DispatchState
 	PriorClaimStateErr error
 	// priorClaims is the terminal state the latest claim that stripped one
@@ -206,10 +202,9 @@ func (tf *IssueTrackerFake) ListIssues(state DispatchState) ([]Issue, error) {
 	return out, err
 }
 
-// CountReady implements DemandCounter. It shares ListIssuesErr with
-// ListIssues (a failing tracker fails both) but, unlike ListIssues, is not
-// recorded in ListIssuesCalls, so a demand probe never perturbs a test that
-// asserts which states the dispatch loop listed.
+// CountReady implements DemandCounter. It shares ListIssuesErr with ListIssues
+// but is not recorded in ListIssuesCalls, so a demand probe never perturbs a
+// test that asserts which states the dispatch loop listed.
 func (tf *IssueTrackerFake) CountReady(_ bool) (int, error) {
 	var n int
 	err := tf.read(kindCountReady, &n, func() (any, error) {
@@ -278,11 +273,9 @@ func (tf *IssueTrackerFake) ListOpenIssues() ([]Issue, error) {
 	return out, err
 }
 
-// listIssuesWithLabels returns the issues in state carrying at least one of
-// labels, newest (highest number) first, Body included. It stays lowercase so
-// a bare *IssueTrackerFake never satisfies LabeledBacklogLister; only
-// labeledBacklogIssueTracker promotes it to the exported name. Unlike listState
-// it ignores Route, as the real listers do.
+// listIssuesWithLabels is lowercase so a bare *IssueTrackerFake never satisfies
+// LabeledBacklogLister. Unlike listState it ignores Route, as the real listers
+// do.
 func (tf *IssueTrackerFake) listIssuesWithLabels(state IssueState, labels []string) ([]Issue, error) {
 	var out []Issue
 	err := tf.read(pathLabeledIssues, &out, func() (any, error) {
@@ -349,19 +342,9 @@ func (tf *IssueTrackerFake) Issue(num string) (Issue, error) {
 	return out, err
 }
 
-// TransitionState swaps the from-state label for the to-state label on issue
-// num, and errors on a missing issue, as every adapter does. The Fake wraps
-// ErrNotFound there; adapters are not pinned to the sentinel. It mirrors the
-// real adapters so a test on the Fake cannot pass while they misbehave: a claim
-// strips the TransitionRemoveLabels set (#1985) and any verdict label, and
-// errors on ErrAlreadyClaimed without mutating labels when num already carries
-// InProgress (#3887, not atomic, as for the adapters); a landing strips a stale
-// Failed (#4651); a target state with no label is refused, as connectortracker
-// does (#6995).
-//
-// That policy runs here in core, as for every Connector-backed tracker: the
-// backend only answers the transition primitive, the issue read, and
-// editLabels.
+// TransitionState swaps the from-state label for the to-state label on num. It
+// runs core's claim policy, as every Connector-backed tracker does, and refuses
+// a target state with no label.
 func (tf *IssueTrackerFake) TransitionState(num string, from, to DispatchState) error {
 	tf.Fire("TransitionState")
 	// The transition primitive is a no-op carrying only the spy and scripted
@@ -423,12 +406,8 @@ func (tf *IssueTrackerFake) labelSets() (DispatchLabels, VerdictLabels) {
 }
 
 // CompleteVerdict swaps the InProgress label for verdict's terminal label on
-// issue num, erroring on a missing issue like TransitionState. It first errors
-// without mutating labels unless num carries InProgress, the double-dispatch
-// guard forgetest.RunTrackerContract pins (#701). CompleteVerdictErr rides the
-// editLabels pre hook, so it is consulted only after the missing-issue,
-// no-verdict-label and not-in-progress checks: scripting it on an unseeded
-// issue yields ErrNotFound, not the scripted error.
+// issue num, erroring unless num carries InProgress. CompleteVerdictErr runs
+// after those checks: on an unseeded issue the result is ErrNotFound.
 func (tf *IssueTrackerFake) CompleteVerdict(num string, verdict Verdict) error {
 	tf.mu.Lock()
 	tf.CompleteVerdictCalls = append(tf.CompleteVerdictCalls, CompleteVerdictCall{num, verdict})
@@ -495,10 +474,9 @@ func (tf *IssueTrackerFake) existingLabels(num string) ([]string, error) {
 	return labels, nil
 }
 
-// editLabels is the editLabels primitive: it strips remove from num's labels,
-// then appends each add not already present. It holds no policy. pre, if
-// non-nil, runs first in the backend, outside the Fake's lock, and may refuse the
-// write, the seam for a caller's spy and scripted error.
+// editLabels strips remove from num's labels, then appends each add not
+// already present. pre, if non-nil, runs first in the backend, outside the
+// Fake's lock, and may refuse the write: the seam for a spy or scripted error.
 func (tf *IssueTrackerFake) editLabels(num string, add, remove []string, pre func() error) error {
 	return tf.call(http.MethodPost, pathEditLabels, nil, func() (any, error) {
 		if pre != nil {
@@ -544,9 +522,8 @@ func (tf *IssueTrackerFake) NativeDepsOf(num string) ([]string, error) {
 }
 
 // BlocksOf returns every issue number keyed in NativeDeps whose own deps name
-// num as a blocker, the reverse of DepsOf (issue #1744), always
-// DepSourceNative. It sorts numerically only for deterministic assertions; a
-// real adapter may order the set its way.
+// num as a blocker, always DepSourceNative. It sorts numerically only for
+// deterministic assertions.
 func (tf *IssueTrackerFake) BlocksOf(num string) ([]Dependency, error) {
 	var out []Dependency
 	err := tf.read(pathBlocks, &out, func() (any, error) {
@@ -713,11 +690,9 @@ func (tf *IssueTrackerFake) StateLabels() DispatchLabels {
 
 var _ IssueSearcher = (*IssueTrackerFake)(nil)
 
-// SearchIssues filters the fake store by state (an unset stored State counts
-// as open; a searched state other than IssueOpen or IssueClosed is an error),
-// exact label, and case-insensitive substring of any term in title or body,
-// newest (highest number) first, capped at limit (a negative limit is zero, as
-// in the Connector path).
+// SearchIssues filters the fake store by state (unset counts as open), exact
+// label, and case-insensitive substring of any term in title or body, newest
+// first, capped at limit (a negative limit is zero, as in the Connector path).
 func (tf *IssueTrackerFake) SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error) {
 	var out []Issue
 	// Reads on pathListIssues's Route on purpose: an error injected for

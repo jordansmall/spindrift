@@ -87,10 +87,9 @@ type scriptedSteps struct {
 	TotalCount int `json:"totalCount"`
 }
 
-// restPR is one pull request in the scripted backend. rollups is the queue of
-// states successive rollup reads return; once it is drained the rollup is null
-// (no checks reported) unless contexts are scripted, which are served whatever
-// the queue holds.
+// restPR is one pull request in the scripted backend. rollups queues the states
+// successive rollup reads return; once drained the rollup is null unless
+// contexts are scripted, which are served whatever the queue holds.
 type restPR struct {
 	num    int
 	branch string
@@ -119,13 +118,8 @@ type restPR struct {
 }
 
 // restBackend serves exactly the REST and GraphQL requests the github Connector
-// makes and records any other request, so one outside the Route table's
-// subtree fails the test instead of passing silently.
-// jobLogs is the Actions job logs by job id: a read answers 302 to a blob path
-// on the same server, as GitHub redirects to pre-signed storage.
-// The server's own host stands in for github.com: the repository's URL and
-// every PR's html_url name it, and git is pointed at repo, the real bare
-// repository behind branches and merges.
+// makes and records any other, so one outside the Route table's subtree fails
+// the test. Its host stands in for github.com, and git is pointed at repo.
 type restBackend struct {
 	*httptest.Server
 	mu     sync.Mutex
@@ -321,9 +315,8 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// A plain 404, not reject: the single-issue GET, the blocked_by GET and
-		// the label POST are the requests the contract declares on an unknown
-		// issue, which the Connector answers. The other per-issue reads still
-		// reject: the contract makes none on an unknown issue.
+		// the label POST are what the contract makes on an unknown issue, and
+		// the Connector answers them. The other per-issue reads still reject.
 		writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 	case len(parts) == 3 && parts[1] == "dependencies" && parts[2] == "blocked_by":
 		i := b.find(parts[0])
@@ -498,10 +491,9 @@ func (b *restBackend) pulls(w http.ResponseWriter, r *http.Request, rest string,
 	}
 }
 
-// graphql serves the repository-identity query, the pull-request mutations, and
-// the statusCheckRollup query for one PR, popping its next scripted rollup
-// state, and an issue's comment thread (the one read that reports minimized
-// state), served commentPageSize at a time.
+// graphql serves the repository-identity query, the pull-request mutations, the
+// statusCheckRollup query for one PR (popping its next scripted state), and an
+// issue's comment thread, commentPageSize at a time.
 func (b *restBackend) graphql(w http.ResponseWriter, r *http.Request, reject func(string)) {
 	if r.Method != http.MethodPost {
 		reject("graphql is POST only")
@@ -715,10 +707,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// connectorHarness drives the compiled github Connector, through the
-// Connector host, against the scripted REST backend.
-// cf and caps are the Code Forge composed from the Connector alone, whose
-// PRForge is caps.PRForge.
+// connectorHarness drives the compiled github Connector, through the Connector
+// host, against the scripted REST backend. cf and caps are the Code Forge
+// composed from the Connector alone.
 type connectorHarness struct {
 	t       *testing.T
 	backend *restBackend
@@ -995,9 +986,8 @@ var (
 )
 
 // TestConnector_Contracts runs the shared contracts against the compiled
-// Connector: the tracker and PR reads (through the PRForge), and
-// the whole Code Forge composed from the Connector. A route no request in either
-// run used is broader than the Connector needs, so coverage is judged over both.
+// Connector. A route no request in either run used is broader than the
+// Connector needs, so coverage is judged over both.
 func TestConnector_Contracts(t *testing.T) {
 	var cov routeCoverage
 	t.Run("Reads", func(t *testing.T) {
@@ -1404,10 +1394,9 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 	})
 }
 
-// connectorGaps are the contract cases the scripted backend cannot host. It
-// serves no removed-label timeline, no reverse links and no closed-state search.
-// A search limit below 1 is refused by the Connector before any request, so it
-// is not a gap.
+// connectorGaps are the contract cases the scripted backend cannot host. A
+// search limit below 1 is refused by the Connector before any request, so it is
+// not a gap.
 var connectorGaps = map[string]string{
 	"BlocksOf/ReverseOfNativeDeps":                 "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; testBlocksAndSearch seeds reverse links",
 	"PriorClaimState/ReclaimedComplete":            noRemovedLabels,

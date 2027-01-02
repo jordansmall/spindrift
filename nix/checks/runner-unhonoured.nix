@@ -1,7 +1,6 @@
-# Pins the runner rows' `unhonoured` declaration (issue #8445): what a family
-# ignores is derived from the registry, never hand-copied, and every
-# hand-declared entry names something real. Reads rows only, so no family or
-# runtime name is quoted (runner-names-guard).
+# Pins the runner rows' `unhonoured` declaration: what a family ignores is
+# derived from the registry, and every hand-declared entry names something
+# real. Reads rows only, so no name is quoted (runner-names-guard).
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

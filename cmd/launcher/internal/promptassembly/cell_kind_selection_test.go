@@ -23,11 +23,10 @@ func stagedBases() map[string]string {
 	}
 }
 
-// The kind picks the base template (a research kind's own base prompt before
-// FixPass, SelfContained only within a kind that has a sub-mode), and
-// the base alone fixes the session mode: ResumeAfterHold moves only the
-// default work cell. Only a fresh work dispatch populates the review prompt,
-// while the reviewer's model is extracted from the roster for every cell.
+// The kind picks the base template and the base alone fixes the session mode:
+// ResumeAfterHold moves only the default work cell. Only a fresh work dispatch
+// populates the review prompt, while the reviewer's model is extracted for
+// every cell.
 func TestAssembleBaseTemplateSelection(t *testing.T) {
 	reg, env := syntheticRegistry(t, nil, stagedBases())
 	env.AgentsJSONTemplate = `{"reviewer":{"model":"review-model-x"}}`
@@ -78,12 +77,9 @@ func TestAssembleBaseTemplateSelection(t *testing.T) {
 	}
 }
 
-// DispatchKind is the one axis checkCoveredCell still validates (issue #2540);
-// a self-contained run of a kind with a base prompt but no self-contained
-// base has nothing to render and is rejected up front, rather than falling
-// through to an empty baseName that reads PromptsDir itself; and a Descriptor
-// with no prompt contract fails loudly rather than injecting no block. The
-// synthetic Descriptors stand in for kinds no real row declares.
+// A self-contained run of a kind with no self-contained base is rejected up
+// front rather than reading PromptsDir itself through an empty baseName, and a
+// Descriptor with no prompt contract fails loudly.
 func TestAssembleRejectsUnsupportedCells(t *testing.T) {
 	// Mutates package global dispatchkind.All, so no test in this package may call t.Parallel.
 	withKind := func(t *testing.T, name string) {
@@ -135,10 +131,9 @@ func TestAssembleRejectsUnsupportedCells(t *testing.T) {
 	}
 }
 
-// Axis resolution lives in nix (issue #2533) and upstream validation, so
-// checkCoveredCell accepts a bogus tracker or forge (issue #2540) and every
-// CodeForge cell renders. Re-adding allowlist validation here must be a
-// deliberate edit to this test.
+// Axis resolution lives in nix and upstream validation, so checkCoveredCell
+// accepts a bogus tracker or forge. Re-adding allowlist validation here must be
+// a deliberate edit to this test.
 func TestAssembleAxisValuesAreNotRejected(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -162,10 +157,9 @@ func TestAssembleAxisValuesAreNotRejected(t *testing.T) {
 	}
 }
 
-// Each of the four skills is baked independently (issue #2354), matching
-// Gates() and lib/image.nix's per-skill baking, so a real Consumer can bake
-// any subset: a partial combination renders exactly the arms its own flags
-// select, and the skill preamble follows SkillsFound alone.
+// Each skill is baked independently, matching Gates() and lib/image.nix, so a
+// partial combination renders exactly the arms its own flags select, and the
+// skill preamble follows SkillsFound alone.
 func TestAssembleSkillArmsAreIndependent(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{

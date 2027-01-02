@@ -14,9 +14,8 @@ import (
 )
 
 // BwrapConfig is the bwrap fake's JSON config. Every invocation is a Box run
-// scripted by Runs in order, except the overlay probe (bwrap.ValidateOverlay),
-// which exits 0, and a Connector sandbox run, which execs ConnectorHost;
-// neither consumes a Run.
+// scripted by Runs in order, except the overlay probe and a Connector sandbox
+// run, neither of which consumes a Run.
 type BwrapConfig struct {
 	// Record is the file every invocation's argv is appended to.
 	Record string `json:"record"`
@@ -105,13 +104,9 @@ func bwrapSandboxRun(cfg BwrapConfig, host string, args []string, stderr io.Writ
 }
 
 // UseBwrap makes `bwrap` on PATH this fake, scripted by cfg, until the test
-// ends, and returns the file its argvs are recorded to (cfg.Record, or a fresh
-// one). The test binary must run seamtest.Main in TestMain. An empty
-// cfg.ConnectorHost is filled with the connector-host fixturebuild resolves.
-//
-// The launcher starts bwrap with a scrubbed env, so the fake reads its config
-// from the working directory: UseBwrap changes into a fresh directory holding
-// it, and relative test paths no longer resolve.
+// ends. The launcher starts bwrap with a scrubbed env, so the fake reads its
+// config from the working directory: UseBwrap changes into a fresh one, which
+// breaks relative test paths.
 func UseBwrap(t testing.TB, cfg BwrapConfig) (record string) {
 	t.Helper()
 	dir := t.TempDir()

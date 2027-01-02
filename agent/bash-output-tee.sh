@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PreToolUse hook (issue #1988): rewrites a Bash call's command through
-# updatedInput so stdout and stderr are teed to a log that
-# bash-output-summary.sh tails, for every command and not just the
-# BASH_MAX_OUTPUT_LENGTH overflow case (issue #1987).
+# PreToolUse hook: rewrites a Bash call's command through updatedInput so
+# stdout and stderr are teed to a log that bash-output-summary.sh tails, for
+# every command and not just the BASH_MAX_OUTPUT_LENGTH overflow case.
 set -euo pipefail
 
 input="$(cat)"

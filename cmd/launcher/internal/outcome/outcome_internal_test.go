@@ -7,7 +7,7 @@ import (
 )
 
 // This file is package outcome, not outcome_test, only because lastInLog and
-// lastSelfReportInLog are unexported (issue #2260); Resolve's tier policy is
+// lastSelfReportInLog are unexported; Resolve's tier policy is
 // covered by outcome_test.go.
 
 func writeLog(t *testing.T, lines ...string) string {
@@ -338,7 +338,7 @@ func TestLastSelfReportInLog_NoOutcome(t *testing.T) {
 	}
 }
 
-// Issue #2343: an unreadable log (a directory: os.Open succeeds, the read
+// An unreadable log (a directory: os.Open succeeds, the read
 // fails) is skipped without aborting the walk, but its error is returned.
 func TestLastSelfReportAcrossLogs_SkipsBadLogButReturnsError(t *testing.T) {
 	badDir := t.TempDir()

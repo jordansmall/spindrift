@@ -22,9 +22,8 @@ import (
 
 var allKinds = []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent, signalwire.KindThreadReply}
 
-// newSocketDispatch builds a Dispatch configured for BOX_SIGNAL_CARRIER=socket,
-// mirroring newTestDispatch but with the knob set and no listener actually
-// started -- tests wire buf onto d.signalBuffer directly, the way
+// newSocketDispatch builds a Dispatch for BOX_SIGNAL_CARRIER=socket with no
+// listener started: tests wire buf onto d.signalBuffer directly, the way
 // startSignalSocket does at runtime.
 func newSocketDispatch(t *testing.T) *Dispatch {
 	t.Helper()
@@ -82,10 +81,9 @@ func markerLines(d *Dispatch, comment *signalwire.Comment, prIntent *signalwire.
 	return b.String()
 }
 
-// bufferWith builds a Buffer pre-loaded with comment/prIntent/issueIntents/
-// threadReplies, nil-skipping whichever channel a case leaves absent. It
-// returns how many thread replies the Buffer refused (the distinct-target
-// cap); any other refusal is a fixture bug.
+// bufferWith builds a pre-loaded Buffer, skipping nil channels. It returns
+// how many thread replies the Buffer refused (the distinct-target cap); any
+// other refusal is a fixture bug.
 func bufferWith(t *testing.T, comment *signalwire.Comment, prIntent *signalwire.PRIntent, issueIntents []signalwire.IssueIntent, threadReplies []signalwire.ThreadReply) (buf *signalsocket.Buffer, threadRejected int) {
 	t.Helper()
 	buf = signalsocket.New(signalsocket.Config{Consumes: allKinds})
@@ -112,12 +110,9 @@ func bufferWith(t *testing.T, comment *signalwire.Comment, prIntent *signalwire.
 	return buf, threadRejected
 }
 
-// TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines pins the carrier
-// contract (issue #3725): a socket-carrier Result must equal the log-carrier
-// Result built from equivalent marker lines, field for field, whichever of
-// the four channels are present. The socket carrier reports no rejections (the
-// Buffer refuses at accept time), so the thread-reply cap case asserts the log
-// scan rejected exactly what the Buffer refused.
+// A socket-carrier Result equals the log-carrier Result built from equivalent
+// marker lines, except that it reports no rejections: the Buffer refuses at
+// accept time.
 func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 	comment := &signalwire.Comment{Body: "verdict body"}
 	prIntent := &signalwire.PRIntent{Title: "feat: widget", Body: "Adds a widget."}
@@ -203,10 +198,8 @@ func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 	}
 }
 
-// TestSignalResultFromBuffer_DedupTermsRoundTrip pins that DedupTerms
-// (issue #3609) survives the socket buffer into Result.IssueIntents: the
-// marshalled string settle's parseIssueIntent later decodes still carries
-// the terms, in order.
+// DedupTerms survives the socket buffer into Result.IssueIntents: the string
+// settle's parseIssueIntent later decodes still carries the terms, in order.
 func TestSignalResultFromBuffer_DedupTermsRoundTrip(t *testing.T) {
 	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
 	intent := signalwire.IssueIntent{
@@ -237,7 +230,7 @@ func TestSignalResultFromBuffer_DedupTermsRoundTrip(t *testing.T) {
 }
 
 // TestSignalResultFromBuffer_ClassAndConcurrenceRoundTrip pins that Class and
-// Concurrence (issue #3880) survive the socket buffer into
+// Concurrence survive the socket buffer into
 // Result.IssueIntents the same way DedupTerms does above.
 func TestSignalResultFromBuffer_ClassAndConcurrenceRoundTrip(t *testing.T) {
 	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
@@ -271,7 +264,7 @@ func TestSignalResultFromBuffer_ClassAndConcurrenceRoundTrip(t *testing.T) {
 
 // TestSignalResultFromBuffer_ReplaceSemantics pins that a second comment and
 // a second PR intent through the buffer leave only the last, the same
-// last-line-wins the log carrier's scanners give (issue #3725).
+// last-line-wins the log carrier's scanners give.
 func TestSignalResultFromBuffer_ReplaceSemantics(t *testing.T) {
 	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
 	if _, rej := buf.AcceptComment(signalwire.Comment{Body: "first"}); rej != nil {
@@ -297,9 +290,8 @@ func TestSignalResultFromBuffer_ReplaceSemantics(t *testing.T) {
 	}
 }
 
-// TestSignalResultFromBuffer_AppendWithDedup pins that a repeated
-// byte-identical issue intent appears once while a different one appends, in
-// order -- logic that lives in signalsocket.Buffer and must not be
+// A repeated byte-identical issue intent appears once while a different one
+// appends: logic that lives in signalsocket.Buffer and must not be
 // reimplemented here.
 func TestSignalResultFromBuffer_AppendWithDedup(t *testing.T) {
 	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
@@ -334,10 +326,9 @@ func TestSignalResultFromBuffer_AppendWithDedup(t *testing.T) {
 	}
 }
 
-// TestOutcomeResult_SocketModeWarnsOnStaleLogMarkerLines: in socket mode a
-// log marker line warns naming its channel and contributes no data.
-// d.signalBuffer is left nil, which must degrade to empty signals rather
-// than panic.
+// In socket mode a log marker line warns naming its channel and contributes
+// no data. d.signalBuffer is left nil, which must degrade to empty signals
+// rather than panic.
 func TestOutcomeResult_SocketModeWarnsOnStaleLogMarkerLines(t *testing.T) {
 	d := newSocketDispatch(t)
 	comment := &signalwire.Comment{Body: "verdict body"}

@@ -5,10 +5,9 @@ import (
 	"testing"
 )
 
-// trackerArmRegistry carries the tracker-axis rows the work prompt wires
-// (issue-read, IF BLOCKED comment relay, PR-body ticket reference) with the real
-// gate and var names and one marker body per backend folder, so each case
-// reads which arm a tracker selected from the markers alone.
+// trackerArmRegistry carries the tracker-axis rows the work prompt wires with
+// the real gate and var names and one marker body per backend folder, so each
+// case reads which arm a tracker selected from the markers alone.
 func trackerArmRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,
@@ -36,14 +35,9 @@ func trackerArmRegistry(t *testing.T) (Registry, Env) {
 		})
 }
 
-// Issue #2352, #2533, #5647, #6344, #6894: the tracker and carrier pick each
-// step's arm. local reads its own folder and relays its comment from it;
-// forgejo and jira take the shared issue-read and relay files, github its own
-// folder's relay. Under the log carrier no tracker but local can read a linked
-// issue (unreadable arm).
-// The PR-body ref pair keys on LocalIssueReference, and only local carries
-// files for it. PR_BODY_CLOSES needs the forge to share the tracker's issue
-// namespace: github on github and forgejo on forgejo close, the rest do not.
+// The tracker and carrier pick each step's arm. Under the log carrier only
+// local can read a linked issue; PR_BODY_CLOSES needs the forge to share the
+// tracker's issue namespace.
 func TestAssembleTrackerArmSelectsBackendFolder(t *testing.T) {
 	forgejo := func(e *Env) {
 		e.IssueTracker, e.TrackerAxisRead, e.TrackerAxisWrite, e.TrackerAxisFiler = "forgejo", "FORGEJO", "FORGEJO", "FORGEJO"

@@ -51,15 +51,10 @@ func connectorSession(row backendrows.Row, s backendkit.Shared, k Knobs) (backen
 	return row, sessionSpec(s, k)
 }
 
-// newConnectorCodeForge composes the Code Forge from row's Connector and the
-// capabilities its handshake advertises, with core's own git doing every git
-// operation. Every failure is returned as is: the forge never falls back to a
-// native adapter. The Connector and core's git both read FORGEJO_TOKEN at each
-// use, so a token rotated mid-run reaches the next request and the next push.
-// The runtime reloads a dead Connector, so the forge may live as long as a
-// daemon, and it shares the Connector with the tracker of the same row. A
-// failed load or compose, and each failed Connector call of the built forge,
-// is recorded in the connectorrecord .log.
+// newConnectorCodeForge composes the Code Forge from row's Connector, with
+// core's own git and no fallback to a native adapter. Both read FORGEJO_TOKEN
+// at each use, so a token rotated mid-run reaches the next request and push.
+// The Connector is shared with the row's tracker.
 func newConnectorCodeForge(row backendrows.Row, s backendkit.Shared, k Knobs) (forge.CodeForge, error) {
 	if s.MergeMethod != "" && s.MergeMethod != "rebase" {
 		return nil, fmt.Errorf("%w (got %q)", ErrMergeMethod, s.MergeMethod)
@@ -75,10 +70,9 @@ func newConnectorCodeForge(row backendrows.Row, s backendkit.Shared, k Knobs) (f
 	})
 }
 
-// serverVersion is the Strategy's ServerVersion: the instance's version read
-// through the row's Connector, in the session the forge and the version read
-// share so it loads no second Connector. A Connector that does not declare
-// forge.serverVersion returns connectorforge.ErrNoServerVersion.
+// serverVersion is the Strategy's ServerVersion, read through the row's
+// Connector in the session the forge shares, so it loads no second Connector.
+// Without forge.serverVersion declared it is connectorforge.ErrNoServerVersion.
 func serverVersion(s backendkit.Shared, l backendkit.Lookup) (forge.ServerVersion, error) {
 	k, err := ReadKnobs(l)
 	if err != nil {

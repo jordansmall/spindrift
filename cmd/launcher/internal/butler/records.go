@@ -94,11 +94,9 @@ func (p Policy) loadSnapshot(chore, recordID string) (snap dispatchrecord.Snapsh
 	return snap, ok, nil
 }
 
-// recordsSettle is a records-scoped sweep's part of settle: it holds the
-// digest's stored snapshot, vets the Box's findings against it, and puts the
-// snapshot ref on the done commit. chore and ref.Sweep key the stored row;
-// rendered is filled by validate; knobs are the values digest read, so Render
-// and Validate see the same sample floor.
+// recordsSettle is a records-scoped sweep's part of settle. rendered is filled
+// by validate; knobs are the values digest read, so Render and Validate see
+// the same sample floor.
 type recordsSettle struct {
 	chore    string
 	ref      ledger.Snapshot
@@ -112,10 +110,9 @@ type recordsSettle struct {
 	now      func() time.Time
 }
 
-// load fills rendered from the stored snapshot rather than the digest the Box
-// was handed, so validation holds the Box to what the store says it was served.
-// A missing row, or one whose text no longer hashes to ref.SHA256, is an error:
-// the settle fails and the claim stands.
+// load fills rendered from the stored snapshot, not the digest the Box was
+// handed, so validation holds the Box to what the store says it was served. A
+// missing row or a hash mismatch fails the settle and the claim stands.
 func (r *recordsSettle) load() error {
 	snap, ok, err := r.policy.loadSnapshot(r.chore, r.ref.Sweep)
 	if err != nil {
@@ -176,11 +173,9 @@ func (r *recordsSettle) trailer(f settle.Finding) string {
 	return strings.TrimRight(r.digest.Evidence(r.rendered, f.Cites), "\n")
 }
 
-// dedup keys a finding on the pattern it names and sets the cutoff from the
-// Digest's cooldown knob, but only this Chore's own findings expire on it;
-// other Chores' site keys never do. The cutoff must stay now-cooldown: a zero
-// NotPlannedBefore never expires, but a zero cooldown would expire every
-// not-planned close.
+// dedup expires only this Chore's own findings on the Digest's cooldown. The
+// cutoff must stay now-cooldown: a zero NotPlannedBefore never expires, but a
+// zero cooldown would expire every not-planned close.
 func (r *recordsSettle) dedup() settle.DedupPolicy {
 	return settle.DedupPolicy{Chore: r.chore, Terms: r.digest.DedupTerms, NotPlannedBefore: r.now().Add(-r.knobs.Cooldown)}
 }

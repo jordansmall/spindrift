@@ -160,7 +160,6 @@ func TestTrackerListIssuesStatusOnlyState(t *testing.T) {
 	}
 }
 
-// A state with no selector must not widen to every open issue.
 func TestTrackerListIssuesWithoutSelectorIsEmpty(t *testing.T) {
 	call, calls := stubGuest(t, map[string]string{"tracker.listIssues": `{"issues":[{"number":"1","state":"open"}]}`})
 	tr := mustTracker(t, call, Lifecycle{}, testTarget, nil)

@@ -35,10 +35,8 @@ var referenceSpans = []docSpan{
 	{"REGISTRY RESPONSE REWRITES", renderRegistryResponseRewrites},
 }
 
-// renderLockfileClassification merges consecutive registered Strategies sharing a
-// Classification (npm, yarn and pnpm report one ecosystem). Only adjacent Strategies
-// merge, so the rendered order is always first-match precedence, i.e. registration
-// order.
+// renderLockfileClassification merges adjacent Strategies sharing a Classification
+// (npm, yarn and pnpm), so the rendered order stays registration order.
 func renderLockfileClassification() string {
 	type group struct {
 		class string

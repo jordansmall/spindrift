@@ -23,10 +23,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// countingForge wraps a *forge.Fake and counts InProgress transitions
-// atomically. It embeds the concrete *Fake rather than an interface so that one
-// value satisfies whichever of IssueTracker, CodeForge and PRForge a call site
-// needs.
+// countingForge counts InProgress transitions atomically. It embeds the
+// concrete *Fake rather than an interface so one value satisfies whichever of
+// IssueTracker, CodeForge and PRForge a call site needs.
 type countingForge struct {
 	*forge.Fake
 	claimCount *int32
@@ -149,10 +148,8 @@ func TestDispatchWave_FailingContainerReleasesSemaphoreForLaterClaim(t *testing.
 
 	fr := runner.NewFake()
 	// The succeeding box must still report an outcome, because an empty log
-	// also demotes to failedLabel (since #1605) and would muddy this test's
-	// target of semaphore release. The line lands in both boxes' logs, but the
-	// failing box returns a non-nil Run error, which routes through
-	// classification instead of outcome parsing, so the line is inert there.
+	// also demotes to failedLabel. The line is inert in the failing box, whose
+	// non-nil Run error routes through classification instead.
 	var calls int32
 	fr.RunFunc = func(box runner.Box) error {
 		n := atomic.AddInt32(&calls, 1)
@@ -199,17 +196,16 @@ func TestDispatchWave_FailingContainerReleasesSemaphoreForLaterClaim(t *testing.
 // TestDispatchWave_AlreadyInFlightSkipsWithoutFailedTransition pins that when
 // the runner reports the container is already running, dispatchWave skips the
 // issue without a failed transition or a settle attempt, leaves the live run's
-// in-progress claim alone, and prints a line naming the issue (issue #562).
+// in-progress claim alone, and prints a line naming the issue.
 func TestDispatchWave_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
 	label := "" // empty: this test never sets a Dispatchable label
 
 	fc := forge.NewFake(dispatchLabels(c, label))
-	// No pre-existing InProgress label: Claim must be a genuine first claim
-	// here, not a second claim on an already-claimed issue, which now errors
-	// distinctly (#3887) rather than reaching the orphaned-container check
-	// below this exercises.
+	// No pre-existing InProgress label: a second claim on an already-claimed issue
+	// errors distinctly and never reaches the orphaned-container check this
+	// exercises.
 	fc.SetIssue(forge.Issue{Number: "1"})
 
 	fr := runner.NewFake()
@@ -248,10 +244,9 @@ func TestDispatchWave_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T) 
 	}
 }
 
-// TestDispatchWave_AlreadyClaimedSkipsWithoutDispatch pins that a claim
-// racing another claimant (ErrAlreadyClaimed, #3887) prints the dedicated
-// skip line, never launches the runner, and never marks the issue Failed --
-// the caller has no basis to call this a failure, only someone else's claim.
+// TestDispatchWave_AlreadyClaimedSkipsWithoutDispatch pins that a claim racing
+// another claimant (ErrAlreadyClaimed) prints the dedicated skip line, never
+// launches the runner, and never marks the issue Failed.
 func TestDispatchWave_AlreadyClaimedSkipsWithoutDispatch(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
@@ -259,7 +254,7 @@ func TestDispatchWave_AlreadyClaimedSkipsWithoutDispatch(t *testing.T) {
 
 	fc := forge.NewFake(dispatchLabels(c, label))
 	// Seeded already InProgress: the fake's TransitionState now returns
-	// ErrAlreadyClaimed for this issue instead of re-swapping labels (#3887).
+	// ErrAlreadyClaimed for this issue instead of re-swapping labels.
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{testInProgressLabel}})
 
 	fr := runner.NewFake()
@@ -288,9 +283,8 @@ func TestDispatchWave_AlreadyClaimedSkipsWithoutDispatch(t *testing.T) {
 }
 
 // TestDispatchWave_FailedBoxWithEmptyLogPrintsErrToStderr pins that a box which
-// never launched (RunErr with no log output, so Result.Err is populated) has
-// its reason printed on stderr next to the terse FAILED line, matching
-// retry.go's "?? #N: %v" convention (issue #3119).
+// never launched (Result.Err populated) has its reason printed on stderr next
+// to the terse FAILED line, matching retry.go's "?? #N: %v" convention.
 func TestDispatchWave_FailedBoxWithEmptyLogPrintsErrToStderr(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
@@ -317,9 +311,8 @@ func TestDispatchWave_FailedBoxWithEmptyLogPrintsErrToStderr(t *testing.T) {
 }
 
 // TestDispatchWave_FailedBoxWithLogOutputPrintsNoExtraStderr pins that a box
-// which ran and genuinely failed (leaving content in its log) leaves Result.Err
-// nil, so dispatchWave prints no extra "??" diagnostic beyond the terse FAILED
-// line (issue #3119).
+// which ran and genuinely failed leaves Result.Err nil, so dispatchWave prints
+// no extra "??" diagnostic.
 func TestDispatchWave_FailedBoxWithLogOutputPrintsNoExtraStderr(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
@@ -347,9 +340,8 @@ func TestDispatchWave_FailedBoxWithLogOutputPrintsNoExtraStderr(t *testing.T) {
 }
 
 // TestDispatchWave_GatesEachIssueAfterBoxCompletes pins that the merge gate
-// runs inside each goroutine right after its own box exits, so an issue with a
-// "ready" outcome and green CI reaches completeLabel without waiting for
-// sibling boxes.
+// runs inside each goroutine right after its own box exits, so a ready issue
+// with green CI completes without waiting for sibling boxes.
 func TestDispatchWave_GatesEachIssueAfterBoxCompletes(t *testing.T) {
 	const prURL = "https://github.com/owner/repo/pull/10"
 
@@ -388,9 +380,8 @@ func TestDispatchWave_GatesEachIssueAfterBoxCompletes(t *testing.T) {
 }
 
 // TestDispatchWave_GitForge_ImmediateLandsWithoutVerifyingAPR pins that a
-// CODE_FORGE=git outcome carrying a branch ref instead of a PR URL still lands
-// through the dispatchWave and settle.Settle path: the issue reaches
-// agent-complete and no PR-shaped post-merge check demotes it to agent-failed.
+// CODE_FORGE=git outcome carrying a branch ref instead of a PR URL still lands:
+// no PR-shaped post-merge check demotes it to agent-failed.
 func TestDispatchWave_GitForge_ImmediateLandsWithoutVerifyingAPR(t *testing.T) {
 	const branch = "agent/issue-1"
 
@@ -435,11 +426,9 @@ func TestDispatchWave_GitForge_ImmediateLandsWithoutVerifyingAPR(t *testing.T) {
 	}
 }
 
-// TestDispatchWave_GitForge_MergedStatusDoesNotDemoteToFailed pins that a
-// CODE_FORGE=git outcome carrying status=merged (valid per the grammar in
-// outcome.go) never reaches verifyMerged's PR-state check: the git Code Forge's
-// PRState always errors, so an unguarded call would demote a healthy issue to
-// agent-failed.
+// A CODE_FORGE=git outcome carrying status=merged never reaches verifyMerged's
+// PR-state check: the git Code Forge's PRState always errors, so an unguarded
+// call would demote a healthy issue to agent-failed.
 func TestDispatchWave_GitForge_MergedStatusDoesNotDemoteToFailed(t *testing.T) {
 	const branch = "agent/issue-1"
 

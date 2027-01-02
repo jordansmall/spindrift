@@ -1,7 +1,6 @@
-// Package registrymanifest is the shared handoff type for the registry
-// proxy's Box-facing contract (ADR 0045). The launcher mints a Manifest and
-// encodes it into one environment variable, box parses it
-// back, and both import this package so the shape cannot drift.
+// Package registrymanifest is the shared handoff type for the registry proxy's
+// Box-facing contract (ADR 0045): the launcher encodes a Manifest into one
+// environment variable and box parses it back.
 package registrymanifest
 
 import (
@@ -19,12 +18,12 @@ import (
 const EnvVar = "REGISTRY_PROXY_MANIFEST"
 
 // TCPSecretHeader carries the per-run TCP secret on every Box request when
-// the proxy is served over its every-interface TCP fallback (issue #3111). A
+// the proxy is served over its every-interface TCP fallback. A
 // unix socket needs none: its file permissions already gate access.
 const TCPSecretHeader = "X-Spindrift-Registry-Proxy-Secret"
 
 // endpointScheme is one of the two ADR-0045 forms, "unix://<path>" or
-// "tcp://<host>:<port>". The transport probe (issue #3111) always picks one,
+// "tcp://<host>:<port>". The transport probe always picks one,
 // so the zero value exists only before a constructor has run.
 type endpointScheme string
 
@@ -141,17 +140,14 @@ type Route struct {
 	Prefix       string `json:"prefix"`
 	UpstreamHost string `json:"upstreamHost"`
 	// UpstreamScheme is the scheme of the route's upstream origin, so a Box-side
-	// consumer can rebuild the upstream base URL (issue #7965).
+	// consumer can rebuild the upstream base URL.
 	UpstreamScheme string `json:"upstreamScheme,omitempty"`
-	// EnforcedPaths copies registryproxy.Route's EnforcedSubtrees (issue
-	// #3259), tagged by declaring ecosystem so a client-side binding renderer
-	// can pick out its own paths before a Box has a checkout to re-derive
-	// them from.
+	// EnforcedPaths copies registryproxy.Route's EnforcedSubtrees, tagged by
+	// declaring ecosystem so a client-side binding renderer can pick out its own
+	// paths before a Box has a checkout to re-derive them from.
 	EnforcedPaths []registryvocab.Subtree `json:"enforcedPaths,omitempty"`
-	// Ecosystems carries the route's [routes.ecosystems.<name>] blocks (issue
-	// #3403), which each Box-side binding renderer reads its own entry out of
-	// (issue #3404). A route declaring none omits the field, never emits it
-	// empty.
+	// Ecosystems carries the route's [routes.ecosystems.<name>] blocks, which
+	// each Box-side binding renderer reads its own entry out of.
 	Ecosystems registryvocab.RouteEcosystems `json:"ecosystems,omitempty"`
 }
 
@@ -178,10 +174,9 @@ func Encode(m Manifest) (string, error) {
 	return string(b), nil
 }
 
-// validPrefixCharset reports whether prefix contains only [a-z0-9-], the
-// charset registryproxy.isValidPrefix already mints within. An empty prefix
-// passes: Parse treats "" as its own legal no-prefix case, which callers
-// such as bindings mode's warn-and-skip depend on.
+// validPrefixCharset reports whether prefix contains only [a-z0-9-]. An empty
+// prefix passes: it is Parse's legal no-prefix case, which bindings mode's
+// warn-and-skip depends on.
 func validPrefixCharset(prefix string) bool {
 	for i := 0; i < len(prefix); i++ {
 		c := prefix[i]
@@ -192,11 +187,10 @@ func validPrefixCharset(prefix string) bool {
 	return true
 }
 
-// Parse decodes the REGISTRY_PROXY_MANIFEST value into a Manifest. An empty
-// raw returns ErrAbsent; other failures wrap with %w, so errors.As still
-// reaches an *EndpointError. The Prefix charset check is defense in depth: the
-// Box interpolates Prefix into a shell-sourced `export GOPROXY="…"` line and
-// a Groovy double-quoted GString, where an unchecked character would execute.
+// Parse decodes the REGISTRY_PROXY_MANIFEST value; an empty raw returns
+// ErrAbsent. The Prefix charset check is defense in depth: the Box interpolates
+// Prefix into a shell-sourced export line and a Groovy GString, where an
+// unchecked character would execute.
 func Parse(raw string) (Manifest, error) {
 	if raw == "" {
 		return Manifest{}, ErrAbsent

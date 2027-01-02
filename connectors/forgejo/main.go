@@ -1,10 +1,6 @@
 // Command forgejo is the Forgejo Code Forge and issue tracker as a Connector
-// (ADR 0073, #7122): branch primitives, PR and commit-status reads, PR writes,
-// and the tracker's reads, probe, count, scan, search and writes, over REST
-// through the host's http_request Host call, which attaches the credential.
-// Forgejo has no statuses, so a transition always answers unmapped and core
-// swaps labels. The Connector returns raw fields only; core makes every
-// policy decision.
+// (ADR 0073). Forgejo has no statuses, so a transition always answers unmapped
+// and core swaps labels.
 package main
 
 import (
@@ -24,8 +20,8 @@ func init() {
 		DeleteBranch: deleteBranch,
 		Probe:        probe,
 	})
-	// CIRun and TokenGrant are left unset: the Connector declares only what it
-	// implements.
+	// CIRun, RerunFailedCI and TokenGrant are left unset: the Connector declares
+	// only what it implements.
 	forge.RegisterPRs(forge.PRs{
 		Open:             open,
 		Behind:           behind,

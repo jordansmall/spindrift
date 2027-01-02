@@ -56,11 +56,9 @@ func discoverAlwaysMatch(registrydiscover.Store, ecosystem.Declaration) (bool, e
 	return true, nil
 }
 
-// Pins the 2026-09-04 field shape (ADR 0047 / spec #3253): one Artifactory
-// host fronting two registries collapses to a single route, and the written
-// file carries only match-host, auth-scheme and credential. No upstream-origin
-// (Artifactory's plain-https default-port URL derives it) and none of the
-// declared index paths.
+// Pins the field shape (ADR 0047): one Artifactory host fronting two
+// registries collapses to a single route carrying only match-host, auth-scheme
+// and credential, with no upstream-origin and no declared index paths.
 func TestRunRegistryDiscover_ArtifactoryFieldShape_OneRouteNoPathKeys(t *testing.T) {
 	repoDir := t.TempDir()
 	const host = "artifactory.example.com"
@@ -265,10 +263,8 @@ func TestRunRegistryDiscover_ExistingFile_RefusesWithoutForce_OverwritesWithForc
 }
 
 // Uses the real registrydiscover.StoreLookup, not a stub, so the sentinel
-// password has a genuine channel into the pipeline: StoreLookup reads it off
-// disk, matches the fixture repo's registry host, and the route it produces
-// flows through Discover and WriteFile as any real match would. A writer
-// embedding resolved values instead of store references would leak it.
+// password has a genuine channel into the pipeline: a writer embedding
+// resolved values instead of store references would leak it.
 func TestRunRegistryDiscover_NeverWritesCredentialValue(t *testing.T) {
 	repoDir := t.TempDir()
 	writeDiscoverDeclarations(t, repoDir, synthetic.Strategy, "main = https://registry.example.com/index")
@@ -469,16 +465,13 @@ func TestRunRegistryDiscover_ReportNamesMatchedUnmatchedAndEmptyConfigSections(t
 	}
 }
 
-// On a disambiguation-bound error, runRegistryDiscover must still print the
-// report Discover had already built, not just the bare error: an operator
-// needs to see which hosts went unmatched even though the collision means no
-// routes file gets written. Issue #3508.
+// The report Discover had already built must still print: an operator needs to
+// see which hosts went unmatched even though the collision means no routes file
+// gets written.
 func TestRunRegistryDiscover_DisambiguationBoundExhausted_StillPrintsReport(t *testing.T) {
-	// Same brute-forced colliding-host fixture as
-	// TestDiscover_BoundExhaustedPropagatesErrorAndReturnsNilRoutes: both hosts
-	// fold to one envPlaceholder and collide under hostHash too, so the bound
-	// trips for real. Only that test has the premise guards (they need
-	// unexported helpers): a code == 0 failure here means the fixture went stale.
+	// The colliding-host fixture of
+	// TestDiscover_BoundExhaustedPropagatesErrorAndReturnsNilRoutes, which alone
+	// holds the premise guards: a code == 0 failure here means it went stale.
 	const host1 = "a.a-a.a.a-a.a-a.a-a-a.a-a.a-a-a-a.a.a.example.com"
 	const host2 = "a.a.a.a.a-a.a.a.a.a.a.a-a-a.a.a-a-a.a.example.com"
 
@@ -660,7 +653,6 @@ func TestRunRegistryDiscover_PublicBesideRealRoute_CommentsLandInFile(t *testing
 	}
 }
 
-// The route line names the nested config the host was declared in.
 func TestRunRegistryDiscover_RouteLineNamesNestedConfig(t *testing.T) {
 	repoDir := t.TempDir()
 	testutil.GitRun(t, repoDir, "init", "-q")

@@ -36,10 +36,9 @@ func setLabels(t tracker.Target, number string, names []string) error {
 	return send("PUT", t.API, path, map[string][]string{"labels": append([]string{}, names...)}, nil)
 }
 
-// editLabels reads the current set and writes it back with the edit applied:
-// Forgejo has no additive edit by name, and a DELETE by name would carry the
-// escaped "/" of a name like agent/ready, which the Connector host refuses.
-// The read-then-write is not atomic.
+// editLabels reads the current set and writes it back edited: Forgejo has no
+// additive edit by name, and a DELETE by name would carry an escaped "/", which
+// the host refuses. The read-then-write is not atomic.
 func editLabels(t tracker.Target, number string, add, remove []string) error {
 	if len(add) == 0 && len(remove) == 0 {
 		return nil
@@ -142,12 +141,10 @@ func createLabel(t tracker.Target, name, description, color string) error {
 		map[string]string{"name": name, "description": description, "color": "#" + color}, nil)
 }
 
-// fileIssue creates the issue and returns its html_url; r.IssueType is ignored,
-// as Forgejo has no native issue types. Forgejo's create takes label IDs, so
-// names resolve against the label union first. With the org lookup unreadable,
-// an unresolved name files anyway and every name is then applied by name; that
-// apply failing still answers the URL, since core reads ("", err) as nothing
-// filed and would refile (#4459).
+// fileIssue resolves label names against the label union first, as Forgejo's
+// create takes IDs. With the org lookup unreadable every name is applied by
+// name afterwards; that apply failing still answers the URL, since core reads
+// ("", err) as nothing filed and would refile.
 func fileIssue(t tracker.Target, r tracker.IssueRequest) (string, error) {
 	labels, err := tracker.StampRouteLabels(r.Labels, r.Route)
 	if err != nil {

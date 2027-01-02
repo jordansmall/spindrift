@@ -23,11 +23,9 @@ import (
 // lives here, not in that linux-only test, so TestMain builds on every platform.
 const nonblockStderrEnv = "DRIVER_EXEC_TEST_NONBLOCK_STDERR"
 
-// TestMain points defaultHeartbeatLog off /tmp: a handoff without a
-// HeartbeatLog would otherwise write the Box's /tmp/heartbeat.log, which a
-// macOS Nix host shares across builds. A re-exec'd helper child skips the temp
-// dir, since it may never reach RemoveAll; add each new helper's env var to
-// the check below.
+// TestMain points defaultHeartbeatLog off the shared /tmp/heartbeat.log. A
+// re-exec'd helper child skips the temp dir, since it may never reach
+// RemoveAll; add each new helper's env var to the check below.
 func TestMain(m *testing.M) {
 	if os.Getenv(nonblockStderrEnv) != "" {
 		os.Exit(m.Run())
@@ -42,7 +40,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// writeHandoffFile builds the -handoff-file fixture (issue #2975 slice 3).
+// writeHandoffFile builds the -handoff-file fixture.
 func writeHandoffFile(t *testing.T, h promptassembly.Handoff) string {
 	t.Helper()
 	if h.DriverRowsFile == "" {
@@ -79,7 +77,7 @@ var opencodeArgvShape = promptassembly.ArgvShape{
 	Order:          []string{"driverFlags", "model", "effort", "session", "prompt"},
 }
 
-// TestMainRunHandoffFileReproducesClaudeShape pins issue #2975 slice 3: the
+// TestMainRunHandoffFileReproducesClaudeShape: the
 // handoff's ArgvShape, not driver-exec, decides the driver's argv shape.
 func TestMainRunHandoffFileReproducesClaudeShape(t *testing.T) {
 	dir := t.TempDir()
@@ -128,7 +126,7 @@ func TestMainRunHandoffFileReproducesClaudeShape(t *testing.T) {
 }
 
 // TestMainRunRoleAwareModelEffort pins the reviewer-role override semantics
-// (issue #2975 slice 3) plus the fallback and partial-override cases proving
+// plus the fallback and partial-override cases proving
 // the two guards act independently (slice 6).
 func TestMainRunRoleAwareModelEffort(t *testing.T) {
 	dir := t.TempDir()
@@ -157,7 +155,7 @@ func TestMainRunRoleAwareModelEffort(t *testing.T) {
 		{"implementor", "", handoff.ReviewModel, handoff.ReviewEffort, "opus", "high"},
 		{"reviewer", driverkit.ReviewerRole, handoff.ReviewModel, handoff.ReviewEffort, "sonnet", "low"},
 		// With both review overrides empty the fallback to Model/Effort is
-		// role-independent (issue #2975 slice 6).
+		// role-independent.
 		{"reviewer-no-review-overrides", driverkit.ReviewerRole, "", "", "opus", "high"},
 		{"reviewer-model-only", driverkit.ReviewerRole, handoff.ReviewModel, "", "sonnet", "high"},
 		{"reviewer-effort-only", driverkit.ReviewerRole, "", handoff.ReviewEffort, "opus", "low"},
@@ -202,7 +200,7 @@ func TestMainRunRoleAwareModelEffort(t *testing.T) {
 	}
 }
 
-// TestMainRunAnnouncesPassModel pins issue #6270: the pass's resolved model and
+// TestMainRunAnnouncesPassModel: the pass's resolved model and
 // effort reach stdout as a pass_model op, never the per-pass log (a log line
 // would defeat run.go's empty-log check for a Driver that never started).
 func TestMainRunAnnouncesPassModel(t *testing.T) {
@@ -257,7 +255,7 @@ func TestMainRunAnnouncesPassModel(t *testing.T) {
 	}
 }
 
-// TestMainRunReviewerEffortOpencodeShape pins issue #5350's driver-exec half:
+// TestMainRunReviewerEffortOpencodeShape:
 // the reviewer role carries ReviewEffort through opencode's `--variant`.
 func TestMainRunReviewerEffortOpencodeShape(t *testing.T) {
 	dir := t.TempDir()
@@ -299,7 +297,7 @@ func TestMainRunReviewerEffortOpencodeShape(t *testing.T) {
 	}
 }
 
-// TestMainRunPromptFileFallsBackToHandoff pins issue #2975 slice 3:
+// TestMainRunPromptFileFallsBackToHandoff:
 // -prompt-file still overrides the handoff, but is not required when the
 // handoff carries a PromptFile.
 func TestMainRunPromptFileFallsBackToHandoff(t *testing.T) {
@@ -354,7 +352,7 @@ func TestMainRunPromptFileRequiredWhenBothEmpty(t *testing.T) {
 	}
 }
 
-// TestResolveExitAppliesOpencodeErrorEvent pins issue #2263: opencode exits 0
+// TestResolveExitAppliesOpencodeErrorEvent: opencode exits 0
 // after a mid-run error, so driver-exec must apply the Driver's ResolveExit
 // result after run returns.
 func TestResolveExitAppliesOpencodeErrorEvent(t *testing.T) {
@@ -408,7 +406,7 @@ func TestResolveExitDegradesToRCOnDriverError(t *testing.T) {
 }
 
 // A handoff without a HeartbeatLog still gets the coarse heartbeat at
-// /tmp/heartbeat.log, the path a human tails inside the Box (issue #183).
+// /tmp/heartbeat.log, the path a human tails inside the Box.
 // The run writes defaultHeartbeatLog, which TestMain points off /tmp.
 func TestMainRunHeartbeatLogDefaultsToTmp(t *testing.T) {
 	if boxHeartbeatLog != "/tmp/heartbeat.log" {
@@ -447,7 +445,7 @@ func TestMainRunHeartbeatLogDefaultsToTmp(t *testing.T) {
 	}
 }
 
-// TestMainRunRoutesVerbs pins issue #6439: every verb reaches its own handler
+// TestMainRunRoutesVerbs: every verb reaches its own handler
 // through mainRun's switch, and a verb word given only as a flag value does not.
 func TestMainRunRoutesVerbs(t *testing.T) {
 	cases := []struct {
@@ -517,11 +515,9 @@ func TestMainRunRoutesVerbs(t *testing.T) {
 	}
 }
 
-// TestMainRunRefusesThirdPartyHandoffDriverRows pins, for an inline unmarked
-// row and the rows file the Nix renders for the fixture Driver Connector (a
-// third-party row, so unmarked), that driver-exec loads no Connector the
-// batteries flake does not ship: selecting it exits non-zero naming the
-// refusal, and the fixture Driver never runs.
+// TestMainRunRefusesThirdPartyHandoffDriverRows: driver-exec loads no
+// Connector the batteries flake does not ship, whether the unmarked row is
+// inline or in a rows file, and the fixture Driver never runs.
 func TestMainRunRefusesThirdPartyHandoffDriverRows(t *testing.T) {
 	t.Run("inline row", func(t *testing.T) {
 		rows := filepath.Join(t.TempDir(), "rows.json")

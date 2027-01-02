@@ -154,7 +154,7 @@ func TestLauncherChecks_RepoSlug_SelfContainedResearchGithubTrackerStillFails(t 
 }
 
 // The butler is advise-only like research but files onto the work tracker,
-// so it must not take research's repo-slug exemption (issue #3989).
+// so it must not take research's repo-slug exemption.
 func TestLauncherCheckConfig_ResearchDispatch_TracksResearchTracker(t *testing.T) {
 	cases := []struct {
 		name string
@@ -228,7 +228,7 @@ func TestLauncherChecks_BackendCredential_Passes(t *testing.T) {
 
 // Each selected row's credential reaches the row through launcherCredentials:
 // GH_TOKEN from the core field, FORGEJO_TOKEN and JIRA_TOKEN from row knobs.
-// Only the unset variable may be named; local rows need none (#3325).
+// Only the unset variable may be named; local rows need none.
 func TestLauncherChecks_BackendCredential_ByPairing(t *testing.T) {
 	for _, tc := range []struct {
 		issueTracker string
@@ -294,9 +294,8 @@ func TestLauncherChecks_BackendCredential_FullyLocalExempt(t *testing.T) {
 }
 
 // These cases prove every driver-related config field reaches the shared
-// driver-credentials row through launcherCheckConfig: a knob the adapter
-// drops flips one of these verdicts. The row's own arms and their exact
-// error text belong to internal/launcherchecks, which tests them.
+// driver-credentials row through launcherCheckConfig. The row's own arms and
+// error text are internal/launcherchecks' to test.
 func TestLauncherChecks_DriverCredentials_AdapterFeedsConfig(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -397,7 +396,7 @@ func TestDoctorExtraChecks_StripsRuntimeRowOnly(t *testing.T) {
 }
 
 // validate()'s fail-fast set ends with the runner family's runtime
-// prerequisite, where the retired hard-wired runtime row used to sit.
+// prerequisite.
 func TestLauncherRequiredKnobChecks_EndsWithRuntimePrerequisite(t *testing.T) {
 	c := minimalValidConfig()
 	rows := launcherRequiredKnobChecks(c)
@@ -436,10 +435,9 @@ func TestDoctorCheckSets_BwrapRowsGatedOnRunnerKind(t *testing.T) {
 	}
 }
 
-// validateConfig (main.go) consumes this row set to classify exit 2
-// "configuration invalid", and a bwrap host-capability gap such as missing
-// pasta is an installation problem, not a configuration fault. Folding these
-// rows in here once made `spindrift doctor` wrongly exit 2 (issue #2671).
+// validateConfig classifies exit 2 from this row set, and a bwrap
+// host-capability gap such as missing pasta is an installation problem, not a
+// configuration fault.
 func TestDoctorExtraChecks_NeverIncludesBwrapCapabilityRows(t *testing.T) {
 	bwrapRowNames := []string{"bwrap-overlay-support", "bwrap-network-isolation", "bwrap-cgroup-delegation"}
 
@@ -678,8 +676,7 @@ credential = { env = "`+envVar+`" }
 	}
 }
 
-// An exec credential goes through the same Peek seam as every other source
-// (issue #3140 slice 6).
+// An exec credential goes through the same Peek seam as every other source.
 func TestLauncherChecks_RegistryProxyRoutes_ExecResolvingPasses(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
@@ -697,10 +694,9 @@ credential = { exec = ["/bin/sh", "-c", "echo tok-exec"] }
 	}
 }
 
-// credresolver's execResolver never interpolates a failing command's
-// stdout/stderr into its error (resolver.go). The script writes a fake
-// secret to both streams before exiting non-zero, pinning that guarantee all
-// the way through the doctor row.
+// credresolver never interpolates a failing command's output into its error.
+// The script writes a fake secret to both streams before exiting non-zero,
+// pinning that all the way through the doctor row.
 func TestLauncherChecks_RegistryProxyRoutes_ExecFailingNamesRouteAndNeverLeaksSecret(t *testing.T) {
 	const secret = "s3kr3t-exec-do-not-leak"
 	script := filepath.Join(t.TempDir(), "cred.sh")
@@ -828,7 +824,7 @@ func TestLauncherChecks_DriverCredentials_AdapterFeedsPerTierModels(t *testing.T
 }
 
 // A blank REPO_SLUG on a slug-keyed tracker is one root cause, so exactly one
-// row reports it: repo-slug (issue #5759).
+// row reports it: repo-slug.
 func TestLauncherChecks_BlankRepoSlugFailsOnlyRepoSlugRow(t *testing.T) {
 	for _, name := range []string{"github", "forgejo"} {
 		t.Run(name, func(t *testing.T) {

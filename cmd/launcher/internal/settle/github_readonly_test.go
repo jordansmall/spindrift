@@ -9,10 +9,9 @@ import (
 )
 
 // Mirrors TestSettle_LocalForge_BlockedPostsNoteAsComment for a github-shaped
-// tracker (AsNoLandingRecorder) under BOX_FORGE_AND_ISSUE_ACCESS=read-only
-// (issue #1917): the Box holds no write token, so it reports its blocked note
-// in the outcome note= field, as the local path always has. The note is posted
-// host-side whether or not the tracker implements LandingRecorder.
+// tracker (AsNoLandingRecorder) under BOX_FORGE_AND_ISSUE_ACCESS=read-only: the
+// Box holds no write token, so its blocked note arrives in the outcome note=
+// field and is posted host-side.
 func TestSettle_GithubReadOnly_BlockedPostsNoteAsComment(t *testing.T) {
 	const issNum = "42"
 	fc := forge.NewFake(testDispatchLabels)

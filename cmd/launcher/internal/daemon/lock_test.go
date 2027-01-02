@@ -16,11 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/flock"
 )
 
-// TestAcquireCheckoutLock_SucceedsThroughMomentarySharedProbe pins issue
-// #3545: a daemon starting while a status reader's LOCK_SH probe is held
-// must not mistake it for a second daemon. The simulated probe is released
-// from the first between-retry sleep, so the first attempt fails and the
-// retry wins with no wall-clock race a loaded CI runner can lose.
+// TestAcquireCheckoutLock_SucceedsThroughMomentarySharedProbe: a status
+// reader's LOCK_SH probe must not read as a second daemon. Releasing it from
+// the first between-retry sleep lets the retry win with no wall-clock race.
 func TestAcquireCheckoutLock_SucceedsThroughMomentarySharedProbe(t *testing.T) {
 	dir := t.TempDir()
 	lockPath := filepath.Join(dir, checkoutLockFileName)
@@ -84,11 +82,9 @@ func TestAcquireCheckoutLock_SecondAcquireInSameProcessRefused(t *testing.T) {
 	}
 	defer first.Release()
 
-	// first genuinely holds LOCK_EX for the rest of the test, so the
-	// second acquire must exhaust the retry added for issue #3545 and
-	// still refuse. Bound the retries by count, not wall clock: each sleep
-	// lasts at least acquireGraceStep, so a loaded CI runner can only
-	// lower the count, never push it past the bound.
+	// first holds LOCK_EX throughout, so the second acquire must exhaust the
+	// grace retry and still refuse. Bound retries by count, not wall clock: a
+	// loaded runner can only lower the count.
 	sleeps := 0
 	acquireSleep = func(d time.Duration) {
 		sleeps++
@@ -136,11 +132,9 @@ func TestCheckoutLock_ReleaseAllowsFreshAcquireSameProcess(t *testing.T) {
 // to act as the standalone lock-holding subprocess rather than a no-op.
 const checkoutLockHolderHelperEnv = "SPINDRIFT_LOCK_HOLDER_HELPER_DIR"
 
-// TestCheckoutLockHolderHelper is not a real test: it is re-executed as a
-// subprocess (via os.Args[0]) by
-// TestAcquireCheckoutLock_ReleasedAfterHolderKilled to hold a CheckoutLock
-// until killed. It returns immediately as a no-op under a normal `go test`
-// run, since the sentinel env var is unset.
+// TestCheckoutLockHolderHelper is not a real test:
+// TestAcquireCheckoutLock_ReleasedAfterHolderKilled re-executes it to hold a
+// CheckoutLock until killed. Without the sentinel env var it is a no-op.
 func TestCheckoutLockHolderHelper(t *testing.T) {
 	dir := os.Getenv(checkoutLockHolderHelperEnv)
 	if dir == "" {

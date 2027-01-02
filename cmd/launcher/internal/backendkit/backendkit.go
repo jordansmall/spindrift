@@ -1,10 +1,6 @@
-// Package backendkit is the type a backend author fills in and the registry
-// of those fillings (ADR 0068 decision 1), mirroring driverkit. The registry
-// lives here rather than in internal/backend because backendkit imports
-// internal/forge, which imports internal/backend.
-//
-// backendkit must not import internal/butler or internal/ledger: their
-// closure would bloat every backend's per-package Nix test derivation.
+// Package backendkit is the type a backend author fills in and its registry
+// (ADR 0068 decision 1). It must not import internal/butler or internal/ledger:
+// their closure would bloat every backend's Nix test derivation.
 package backendkit
 
 import (
@@ -43,7 +39,7 @@ type Shared struct {
 	MergeMethod   string
 	SyncMethod    string
 	// Tracker is the tracker instance being built: the research instance rides
-	// the label lifecycle only (jira's status mapping is work-only, issue #4919).
+	// the label lifecycle only (jira's status mapping is work-only).
 	Tracker dispatchkind.Tracker
 	// Connectors hosts the Connectors a backend factory builds its trackers on.
 	Connectors *connectorruntime.Runtime
@@ -53,10 +49,9 @@ type Shared struct {
 	GitPlumbing func(cloneURL string, cred gitexec.Credential) forge.CodeForge
 }
 
-// LedgerSite is where a butler Ledger lives. A hosted forge names a URL the
-// Ledger fetches into a scratch clone; a host-mediated forge names a Repo read
-// in place. The caller builds the ledger.Backend and butler.Tree from it, so
-// backend packages never import butler.
+// LedgerSite is where a butler Ledger lives: a URL a hosted forge fetches into
+// a scratch clone, or a Repo a host-mediated forge reads in place. The caller
+// builds the Ledger from it, so backend packages never import butler.
 type LedgerSite struct {
 	URL string
 	// Credential is read for every git call core makes against URL, which
@@ -83,10 +78,8 @@ type Strategy struct {
 	// Connector. Without it a row stays registered but unused.
 	ConnectorRouted bool
 	// RowGate drops the backend's row at decode, after validating it, when its
-	// Routes cannot serve the run's settings, so no later reader sees a row it
-	// would send a credential to a host it never targeted. Nil keeps the row. It
-	// is a pure function of the lookup, fixed in the strategy table, so the gate
-	// is immutable package data and no process-wide row state is held.
+	// Routes cannot serve the run's settings, so no reader sends a credential to
+	// a host the run never targeted. Nil keeps the row.
 	RowGate backendrows.Gate
 	// LandedBanner is the clause the all-delivered banner puts after "==> all
 	// agents finished — ", for a backend that is a Code Forge. Nil on a
@@ -95,15 +88,13 @@ type Strategy struct {
 	// IssueScope names where the tracker's issues live, for the discovery
 	// lines. Nil means the scope is the Code Forge repo slug.
 	IssueScope func(Shared, Lookup) string
-	// IssueReadScope is the scope the Signal socket's issue read verb
-	// accepts refs under: the repo slug, or a Jira project key. Nil or ""
-	// means this Dispatch has no host issue reader; it is never guessed from
+	// IssueReadScope is the scope the Signal socket's issue read verb accepts
+	// refs under. Nil or "" means no host issue reader; it is never guessed from
 	// the repo slug, which a tracker with its own scope would misname.
 	IssueReadScope func(Shared, Lookup) string
 	// RecordSandboxTotals writes the run's Connector sandbox cost to wherever
-	// the backend keeps it. The Connector runtime's setup calls it once when
-	// the runtime closes, after its sandboxes stopped, so the totals are final.
-	// It receives the sandbox's Stats and is called only when one served.
+	// the backend keeps it. It is called once, when the runtime closes and its
+	// sandboxes have stopped, so the totals are final.
 	RecordSandboxTotals func(*connectorruntime.Runtime, connectorsandbox.Stats)
 	// AutoMergeRemedy is the fix to name when the repo does not allow
 	// auto-merge. Nil means the backend has no native auto-merge, so the
@@ -111,9 +102,7 @@ type Strategy struct {
 	AutoMergeRemedy func(Shared) string
 
 	// Remote identity (ADR 0068 decision 1) is logic, not Descriptor data:
-	// forgejo's web URL defaults to codeberg. WebURL is the repo's browser URL,
-	// or "" when unknown. RemoteMatch reports whether a git remote URL names
-	// this backend's Target repo.
+	// forgejo's web URL defaults to codeberg. WebURL is "" when unknown.
 	WebURL      func(Shared, Lookup) string
 	RemoteMatch func(Shared, Lookup, string) bool
 
@@ -123,29 +112,22 @@ type Strategy struct {
 	HostRepoDir func(Shared, Lookup) (string, error)
 
 	// SeedMirror makes dir the host-seeded mirror a Box clones from, as the
-	// base branch stands now: local pushes pwd's checkout into its
-	// Accumulation repo, git fetches the remote with the host credential. Nil
-	// unless the Descriptor sets HostSeededMirror.
+	// base branch stands now. Nil unless the Descriptor sets HostSeededMirror.
 	SeedMirror func(s Shared, l Lookup, pwd, dir string) error
 
 	// HostAnswersOpenPR is set when the host answers the Box's open-PR
-	// question through BOX_HOST_OPEN_PR: the Box has no client or token to
-	// ask the forge itself. False means the Box is not asked this forge: it
-	// has no PRs at all (local, git; ADR 0033, ADR 0013) or the host does not
-	// answer for it (forgejo, issue #3942).
+	// question through BOX_HOST_OPEN_PR, the Box having no client or token to
+	// ask the forge itself. False means the Box is not asked at all.
 	HostAnswersOpenPR bool
 
-	// Quickstart hooks (ADR 0068 decision 8). KnobsFromRemote returns the
-	// backend's own knob values (env name -> value) implied by a git remote
-	// URL, or nil. AcquireToken prompts for (or reuses an ambient) bearer
-	// token and validates it however the backend requires.
+	// Quickstart hooks (ADR 0068 decision 8). KnobsFromRemote returns the knob
+	// values a git remote URL implies, or nil. AcquireToken prompts for (or
+	// reuses an ambient) token and validates it.
 	KnobsFromRemote func(remote string) map[string]string
 	AcquireToken    func(Shared, Lookup, TokenPrompt) (string, error)
 
-	// IntrospectToken probes the launcher's own forge token for write capability,
-	// scoped to repoSlug where the probe itself is repo-scoped. Nil means the
-	// backend cannot introspect it, and the Connector write gate warns
-	// instead of refusing.
+	// IntrospectToken probes the launcher's own forge token for write capability.
+	// Nil means the Connector write gate warns instead of refusing.
 	IntrospectToken TokenIntrospector
 
 	// ServerVersion reads the forge server's version through the backend's
@@ -258,11 +240,9 @@ func RowGates() map[string]backendrows.Gate {
 	return gates
 }
 
-// ErrUnsupported marks a probe error that names a capability the backend's
-// Connector does not offer, as distinct from a check that ran and failed;
-// doctor never counts it a failure. It lives here, not in doctor or runner, so
-// a backend adapter the Box links can wrap it without pulling either into the
-// Box binary.
+// ErrUnsupported marks a probe error naming a capability the backend's
+// Connector does not offer; doctor never counts it a failure. It lives here so
+// a backend adapter the Box links can wrap it without pulling in doctor.
 var ErrUnsupported = errors.New("check unsupported: the backend's connector does not offer the capability")
 
 // ErrRepoSlugRequired is the blank-repo-slug failure RequireRepoSlug wraps.

@@ -46,7 +46,7 @@ func usageByAgentAt(path string, nd func() Decoder, src TotalsSource) ([]usage.A
 }
 
 // extractUsageAt takes its own byModel and byAgent so a test can fail one
-// breakdown (issue #674).
+// breakdown.
 func extractUsageAt(
 	path string,
 	nd func() Decoder,

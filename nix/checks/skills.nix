@@ -1,6 +1,6 @@
-# Eval-level checks for lib/skills.nix's skill-name validation (issue #5022):
-# a `{ name; src; }` entry's name is spliced into the bake scripts, so it must
-# be one safe path component.
+# Eval-level checks for lib/skills.nix's skill-name validation: a `{ name; src;
+# }` entry's name is spliced into the bake scripts, so it must be one safe path
+# component.
 {
   pkgs,
   nixpkgs,

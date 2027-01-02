@@ -41,10 +41,9 @@ type Sessions struct {
 
 var errSessionKilled = errors.New("session ended by the launcher")
 
-// NewSessions waits for the hello of a host whose stdout is r and stdin is w,
-// and returns the Sessions over it. kill stops the host without waiting, and
-// wait returns once it has exited. If ctx ends or the stream ends before the
-// hello, the host is killed and waited for, and the error says why.
+// NewSessions waits for the hello of a host whose stdout is r and stdin is w.
+// kill stops the host without waiting and wait returns once it has exited. If
+// ctx or the stream ends before the hello, the host is killed and waited for.
 func NewSessions(ctx context.Context, r io.Reader, w io.WriteCloser, kill func(), wait func() error) (*Sessions, error) {
 	s := newSessions(w, kill, wait)
 	hello := make(chan struct{})
@@ -117,9 +116,8 @@ func streamError(err error) error {
 }
 
 // deliver hands body to session id. A session that has ended is dropped
-// silently, since a Connector may abort; one the Launcher never issued on this
-// stream is refused, so a frame can address nothing but this host's own
-// sessions. An error is the host's to answer for.
+// silently, since a Connector may abort; one the Launcher never issued is
+// refused, so a frame can address nothing but this host's own sessions.
 func (s *Sessions) deliver(id uint32, body []byte) error {
 	s.mu.Lock()
 	ss := s.open[id]

@@ -12,10 +12,9 @@ import (
 )
 
 // TestImportGraphExcludesEcosystemDiscoveryAndPathSet pins ADR 0047's boundary:
-// registryproxy runs only the registryvocab.RewriteRow table its caller hands
-// New, so its shipped code must never transitively import internal/ecosystem,
-// internal/registrydiscover, or internal/registrypathset. The walk skips
-// _test.go files, which do import internal/ecosystem for the round-trip tests.
+// registryproxy's shipped code never transitively imports internal/ecosystem,
+// internal/registrydiscover, or internal/registrypathset; its _test.go files
+// may.
 func TestImportGraphExcludesEcosystemDiscoveryAndPathSet(t *testing.T) {
 	// go.mod lives two directories up, at the module root.
 	const moduleRoot = "../.."

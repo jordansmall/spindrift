@@ -35,11 +35,9 @@ func githubRow() backendrows.Row {
 	return backendrows.Row{Name: "github", Module: "/x/github.wasm", CredentialEnv: ghTokenEnv, Routes: []connectorhost.Route{fixtureGetRepos}}
 }
 
-// githubRowRuntimeWithEnv is a runtime over a github row whose credential
-// source is chosen from env as a github-forge launch chooses it. The explicit
-// Lookup keeps an ambient GH_TOKEN / GH_TOKEN_REFRESH_FILE (a CI token
-// refresher's) out of the test; a GH_TOKEN_CMD of "echo x" yields "x". It
-// swaps the github token hook for f.
+// githubRowRuntimeWithEnv builds a runtime over a github row with token hook f.
+// The explicit Lookup keeps an ambient GH_TOKEN / GH_TOKEN_REFRESH_FILE out of
+// the test.
 func githubRowRuntimeWithEnv(t *testing.T, env map[string]string, f backendkit.TokenIntrospector) *connectorruntime.Runtime {
 	t.Helper()
 	row := githubRow()
@@ -384,9 +382,8 @@ func TestConnectorWriteGate_DoctorReportsWriteCapability(t *testing.T) {
 }
 
 // Under a GH_HOST other than github.com the github row is not applied (its
-// Routes pin api.github.com; the gate itself is pinned by the github package),
-// so the runtime holds no github row, the write gate does not apply and the
-// connector credential is not needed this run.
+// Routes pin api.github.com), so there is no write gate and no connector
+// credential.
 func TestConnectorWriteGate_NoGitHubRowAppliesNoGate(t *testing.T) {
 	c := minimalValidConfig()
 	c.connectors = rowsRuntime(t, noKnobs)

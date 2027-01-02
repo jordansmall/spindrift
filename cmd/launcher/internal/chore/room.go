@@ -3,17 +3,14 @@ package chore
 import "spindrift.dev/launcher/internal/ledger"
 
 // Room is a day's remaining budget headroom, snapshotted once per Sweep. A
-// concurrent run landing after the snapshot (two Chores on separate slots,
-// two runs settling at once) is not seen, so every field is a soft cap
-// (ADR 0056).
+// concurrent run landing after the snapshot is not seen, so every field is a
+// soft cap (ADR 0056).
 type Room struct {
 	// Sweeps is how many more claims today may still make. Zero with
 	// Reason == Due means MaxSweepsPerDay is 0 (unlimited).
 	Sweeps int
-	// Findings is how many findings this sweep may file: the smaller of the
-	// positive limits among MaxFindingsPerSweep and today's remaining
-	// MaxFindingsPerDay headroom. Zero with Reason == Due means neither
-	// budget limits findings.
+	// Findings is how many findings this sweep may file. Zero with Reason ==
+	// Due means neither budget limits findings.
 	Findings int
 	// Promotions is how many more findings today may still auto-promote.
 	// Zero means promotion is off, not unlimited; it never sets Reason.
@@ -29,10 +26,9 @@ type Room struct {
 	Reason NotDue
 }
 
-// Room computes today's headroom from b and today's totals. A full sweep could
-// file MaxFindingsPerSweep, so when the day's remaining headroom is less, the
-// sweep isn't started at all (SweepFindingsExceedHeadroom) rather than file a
-// partial batch.
+// Room computes today's headroom from b and today's totals. When the day's
+// remaining headroom is less than MaxFindingsPerSweep, the sweep isn't started
+// at all (SweepFindingsExceedHeadroom) rather than file a partial batch.
 func (b Budgets) Room(today ledger.Totals) Room {
 	r := Room{Reason: Due}
 

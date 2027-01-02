@@ -18,18 +18,13 @@ import (
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
-// integrationTestImage is a throwaway probe image. It never runs the real
-// spindrift entrypoint, so it needs no digest pin the way the production
-// nixBuilderImage does (oci.go isDigestPinned). requireRealOCI gates this file
-// on a reachable daemon, so the runtime only pulls it where real container
-// tooling and network access already exist.
+// integrationTestImage is a throwaway probe image that never runs the real
+// entrypoint, so it needs no digest pin.
 const integrationTestImage = "docker.io/library/busybox:stable"
 
-// runProbeAttemptTimeout bounds a single runProbe attempt, including the
-// implicit image pull, so the deadline kills a registry hang well inside the
-// 10m default go test timeout instead of reaching the panic (issue #2015).
-// Four tests call runProbe, each retrying up to runProbeMaxAttempts times, so
-// keep 4 * runProbeMaxAttempts * runProbeAttemptTimeout plus backoff under 10m.
+// runProbeAttemptTimeout bounds a single runProbe attempt, image pull included.
+// Four tests call runProbe, so keep 4 * runProbeMaxAttempts *
+// runProbeAttemptTimeout plus backoff under go test's 10m default.
 const runProbeAttemptTimeout = 45 * time.Second
 
 // runProbeMaxAttempts bounds how many times runProbe retries a transient
@@ -80,11 +75,9 @@ func ociProbeArgs(a *ociAdapter, box runner.Box, script string) []string {
 	return append(args, a.boxImg.tag, "sh", "-c", script)
 }
 
-// runProbe returns only the container's stdout: the runtime writes image-pull
-// progress and warnings to stderr, so CombinedOutput would fold that into the
-// parse and break whichever probe runs first. A transient registry failure or
-// a blown deadline retries up to runProbeMaxAttempts and then skips, while a
-// genuine failure such as bad args fails on the first attempt (issue #2015).
+// runProbe returns only stdout: the runtime writes pull progress to stderr. A
+// transient registry failure or a blown deadline retries and then skips; a
+// genuine failure fails on the first attempt.
 func runProbe(t *testing.T, cli string, args []string) []byte {
 	t.Helper()
 	var lastErr error
@@ -164,9 +157,7 @@ func TestOCIIntegration_NoNewPrivileges(t *testing.T) {
 }
 
 // TestOCIIntegration_SecretNotOnContainerProcessArgv reads the container
-// process's own /proc/self/cmdline. Env vars reach the container via envp
-// (-e), not argv, so a regression that interpolated a secret into the command
-// line would show up here (issue #576).
+// process's own /proc/self/cmdline: env vars reach it via envp, not argv.
 func TestOCIIntegration_SecretNotOnContainerProcessArgv(t *testing.T) {
 	cli := requireRealOCI(t)
 	const marker = "spindrift-integration-secret-9f3c2a"
@@ -182,10 +173,7 @@ func TestOCIIntegration_SecretNotOnContainerProcessArgv(t *testing.T) {
 }
 
 // TestOCIIntegration_InterceptRendersHostsFloorAndBundle asserts from inside a
-// real container what Intercept Binding renders: the route host mapped to
-// loopback by --add-host, the unprivileged-port floor lowered by --sysctl with
-// no capability added back, and the bundle mounted read-only at
-// runner.TrustBundleTarget.
+// real container what Intercept Binding renders, with no capability added back.
 func TestOCIIntegration_InterceptRendersHostsFloorAndBundle(t *testing.T) {
 	cli := requireRealOCI(t)
 	const routeHost = "registry.intercept.test"

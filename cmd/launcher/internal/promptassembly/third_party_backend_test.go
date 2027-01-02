@@ -19,7 +19,7 @@ func githubShapedForward(e *Env) {
 }
 
 // A third-party tracker and forge take the one fixed host-mediated arm; no
-// gate keyed on a first-party backend may fire for it (issue #7648).
+// gate keyed on a first-party backend may fire for it.
 func TestGatesThirdPartyBackendTakesHostMediatedArm(t *testing.T) {
 	for _, forwarded := range []bool{true, false} {
 		env := coveredEnv()

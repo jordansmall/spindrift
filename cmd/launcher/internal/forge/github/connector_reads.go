@@ -29,9 +29,8 @@ func routedRow(rt *connectorruntime.Runtime) (backendrows.Row, bool) {
 }
 
 // ErrNoRoute is wrapped by every call that has no Connector row to go through,
-// and by NewLedger at construction (the tracker and Code Forge build without a
-// row and fail per call). The Connector is github's only implementation, so
-// the call fails rather than falling back to gh.
+// and by NewLedger at construction. The Connector is github's only
+// implementation, so there is no fallback.
 var ErrNoRoute = errors.New("github has no Connector route")
 
 // routeRow is routedRow for a call that needs one: the routed row, or
@@ -52,13 +51,9 @@ func noteRouted(op string, err error) error {
 	return connectorrecord.Note(backend.GitHub.Name, op, err)
 }
 
-// connectorOp resolves the routed row itself, returning ErrNoRoute unrecorded
-// when there is none, then runs fn over e's session with it and records a
-// failure. A Connector lacking what the operation needs (the
-// missing sentinel, or a capability fn names through errNoCapability) is
-// unsupported, never a reason to fall back to gh. A viaRead, or trackerOp's
-// capability check, can hold a Connector another call then kills and see
-// connectorhost.ErrUnusable from it; the next call reloads.
+// connectorOp runs fn over e's session on the routed row and records a failure;
+// ErrNoRoute goes unrecorded. A call can see connectorhost.ErrUnusable after
+// another kills the Connector; the next reloads.
 func (e *execClient) connectorOp(missing error, verb string, fn func(row backendrows.Row, spec connectorruntime.SessionSpec) error) error {
 	row, err := routeRow(e.connectors)
 	if err != nil {
@@ -98,10 +93,8 @@ func targetSession(target connectortracker.Target) connectorruntime.SessionSpec 
 }
 
 // requireRemoteOnGHHost returns the host of the row's gitRemote, failing closed
-// when that host is not GH_HOST's. Core derives the clone URL and PR web host
-// from the remote, but the row's Routes and gate see only GH_HOST, so a remote
-// elsewhere would send git and the GH_TOKEN credential where the reads do not
-// look; this runs before any credential read.
+// when it is not GH_HOST's: the row's Routes and gate see only GH_HOST, so a
+// remote elsewhere would send git and the credential where the reads do not look.
 func requireRemoteOnGHHost(row backendrows.Row) (string, error) {
 	u, err := url.Parse(row.GitRemote)
 	if err != nil || u.Host == "" {
@@ -294,10 +287,9 @@ func classifyProbeErr(err error, repoSlug string) error {
 	return fmt.Errorf("%w: probe of %s: %w", forge.ErrRepoNotFound, repoSlug, err)
 }
 
-// unsupportedWithout maps an err matching any of missing, the sentinels of a
-// Connector that does not declare the capability a read needs, to
-// backendkit.ErrUnsupported, and passes any other error through: a refused read is
-// a failed one, not an unsupported one.
+// unsupportedWithout maps an err matching any of missing (a Connector that does
+// not declare the capability) to backendkit.ErrUnsupported. Any other error
+// passes through: a refused read is a failed one, not an unsupported one.
 func unsupportedWithout(err error, verb string, missing ...error) error {
 	for _, m := range missing {
 		if errors.Is(err, m) {
@@ -320,17 +312,13 @@ func mergeCommitFrom(caps forge.Capabilities, prURL string) (string, error) {
 func issueURL(host string) string { return "https://" + host + "/{repo}/issues/{n}" }
 
 // maxForeignRepos caps the other repos one process opens: each is a live
-// Connector instance in the github row's shared sandbox
-// (runner.SandboxMemoryLimit) for the rest of the run, growing toward
-// connectorhost's memoryCapBytes, and a body editor chooses the slugs.
-// docs/reference.md (cross-repo blockers) names this value.
+// Connector instance in the github row's shared sandbox for the rest of the
+// run, and a body editor chooses the slugs. docs/reference.md names this value.
 const maxForeignRepos = 6
 
 // foreignTracker is the tracker over a read-only session on repo, another
 // repository on the same host, built once per repo. The row keeps only its GET
-// routes bound to repo, so the session cannot write to a repository the
-// operator never named; its Target is repo, so the runtime opens it apart from
-// the Target repo's session.
+// routes, so the session cannot write to a repository the operator never named.
 func (e *execClient) foreignTracker(row backendrows.Row, repo string) (forge.IssueTracker, error) {
 	if e.connectors == nil {
 		return nil, connectorruntime.ErrNoRuntime

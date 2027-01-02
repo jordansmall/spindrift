@@ -1,8 +1,6 @@
 // Package schematest validates JSON against protocol.schema.json, for tests
-// only: no JSON Schema validator is a dependency of the launcher, so this
-// implements exactly the keywords lib/connector-protocol/render.nix emits and
-// refuses any other, which keeps a schema that grows a keyword from being
-// silently under-checked. Only _test.go files import it.
+// only. It implements exactly the keywords lib/connector-protocol/render.nix
+// emits and refuses any other, so a new keyword is not silently under-checked.
 package schematest
 
 import (
@@ -257,9 +255,8 @@ func checkType(t string, v any, path string) error {
 }
 
 // unsupported lists what the validator would silently misjudge: a keyword it
-// does not implement, or an enum with a non-string value, which it could not
-// match (a number decodes as json.Number, the schema's as float64). A keyword
-// whose value has the wrong shape is reported too, not walked.
+// does not implement, or an enum with a non-string value (a number decodes as
+// json.Number, the schema's as float64).
 func (d document) unsupported() []string {
 	var bad []string
 	var walk func(node any, where string)
@@ -332,8 +329,7 @@ type Call struct {
 }
 
 // RequireConforms checks every recorded call's params, and the reply the stub
-// gave it, against the schema. The replies are passed in because a recorded
-// call holds only the params. It fails a test that recorded no calls, which
+// gave it, against the schema. It fails a test that recorded no calls, which
 // would otherwise validate nothing.
 func RequireConforms(t testing.TB, calls []Call, replies map[string]string) {
 	t.Helper()

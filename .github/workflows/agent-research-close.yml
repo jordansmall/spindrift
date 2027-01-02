@@ -1,23 +1,8 @@
 name: Agent research close
 
-# `agent-research-reject` is a terminal research verdict (ADR 0022): the issue
-# is a false positive, not worth doing, or a duplicate named in the verdict
-# comment, and the lifecycle's next step is to close it. This workflow performs
-# that close — as **not planned**, never as completed, since research lands no
-# code and nothing was built — so the verdict label and the issue state cannot
-# drift apart.
-#
-# The close is load-bearing beyond tidiness: the Filer treats a *closed* issue
-# carrying `agent-research-reject` as a suppressing match and never refiles a
-# finding matching one (see docs/reference.md, "Filer"). While closing depended
-# on a human remembering, every still-open rejection left the same false
-# positive free to be filed again.
-#
-# The trust boundary is the label, not the labeler (see CLAUDE.md, "Comment
-# injection trust boundary"): whoever can apply `agent-research-reject` — a
-# triage-role human, or the research App token writing the verdict — gets the
-# close. The other research verdicts are untouched; only `reject` has a
-# mechanical next step.
+# Closes an issue labeled `agent-research-reject` (ADR 0022) as not planned:
+# the Filer only suppresses a refile against a *closed* rejected issue. The
+# trust boundary is the label, not the labeler.
 on:
   issues:
     types: [labeled]
@@ -29,10 +14,8 @@ concurrency:
   group: agent-research-close-${{ github.event.issue.number }}
   cancel-in-progress: false
 
-# One `gh issue close` is the whole job, so the built-in GITHUB_TOKEN suffices:
-# no worker App mint, no SPINDRIFT_GH_TOKEN, no agent-setup, no image build.
-# That token also cannot loop this workflow — events it raises never trigger
-# further workflow runs.
+# The built-in GITHUB_TOKEN suffices for one `gh issue close`, and cannot loop
+# this workflow: events it raises never trigger further runs.
 permissions:
   issues: write
 

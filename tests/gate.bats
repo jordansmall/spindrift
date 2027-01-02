@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
-# Issue #5862: nix/gate.sh streams nix-eval-jobs output into builds. The
-# nix-eval-jobs, nix and nix-store binaries are PATH stubs; only the script's
-# own decisions (worker count, failure attribution, exit code) are under test.
-# nix-hash is a stub too, and NIX_STORE_DIR/NIX_STATE_DIR point at temp dirs so
-# the stale-source pre-step (issue #6095) never touches the real store or DB.
+# The nix binaries are PATH stubs, so only nix/gate.sh's own decisions are under
+# test, and NIX_STORE_DIR/NIX_STATE_DIR point at temp dirs so the stale-source
+# pre-step never touches the real store.
 
 bats_require_minimum_version 1.5.0
 
@@ -50,9 +48,8 @@ STUB
 printf '%s\n' "$*" >>"$NIX_ARGV"
 [ -z "${STUB_NIX_STDERR:-}" ] || printf '%s\n' "$STUB_NIX_STDERR" >&2
 # With STUB_FAIL_DRVS set, a lone-drv rebuild (the gate's per-job fallback)
-# fails only for the drvs listed; every other call exits STUB_NIX_STATUS. A
-# rebuild is a call with one `^*` whose drv an earlier call already named (each
-# drv is in exactly one batch), so a single-job batch is not mistaken for one.
+# fails only for the drvs listed. A rebuild is a call with one `^*` whose drv
+# an earlier call already named, so a single-job batch is not mistaken for one.
 if [ -n "${STUB_FAIL_DRVS+x}" ] && [ "$(grep -o -- '\^\*' <<<"$*" | wc -l)" -eq 1 ]; then
   drv=${*: -1}
   if head -n -1 "$NIX_ARGV" | grep -qF -- "$drv"; then
@@ -380,10 +377,9 @@ workers_for() {
   done
 }
 
-# The liveness probe must be sampled before the line count. Reversed, an eval
-# that writes its last line and exits between the two reads reports "dead" with
-# that line unread, and the gate drops the job. A wc shim lands exactly that
-# write+exit between the probe and the count.
+# The liveness probe must be sampled before the line count: reversed, an eval
+# that writes its last line and exits between the two reads is reported dead
+# with that line unread. A wc shim lands exactly that write and exit.
 @test "a job written just before eval exits is still built" {
   job a
   job b

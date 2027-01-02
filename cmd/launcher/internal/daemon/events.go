@@ -11,9 +11,8 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkey"
 )
 
-// eventVersion is every event line's "v". Bump it only on a breaking change
-// — a rename, a removal, or a changed meaning; adding a field never bumps it
-// (issue #4713).
+// eventVersion is every event line's "v". Bump it only on a breaking change (a
+// rename, a removal, or a changed meaning); adding a field never bumps it.
 const eventVersion = 1
 
 // Event is one JSON-lines record in the daemon's event stream: the durable,
@@ -24,22 +23,16 @@ type Event struct {
 	Time  string `json:"time"`
 	Event string `json:"event"`
 	Kind  Kind   `json:"kind,omitempty"`
-	// Kinds is tip_moved's own field, naming the kinds whose backoff the
-	// reset ended (noteTipMoved): a moved tip is evidence for every jammed
-	// kind at once.
+	// Kinds is tip_moved's own field: the kinds the moved tip lifted
+	// (noteTipMoved).
 	Kinds []Kind `json:"kinds,omitempty"`
-	// Key is a box/settled/child_finish event's Dispatch key — a tracker
-	// issue for an ordinary Dispatch, a butler Chore for a butler run (ADR
-	// 0056, issue #3878) — and zero for every other event. It marshals onto
-	// the wire's unchanged "issue"/"chore" fields (see MarshalJSON/
-	// UnmarshalJSON, issue #3988), never as "key" itself.
+	// Key is a box/settled/child_finish event's Dispatch key (a tracker issue, or
+	// a butler Chore, ADR 0056), zero for every other event. It marshals as the
+	// wire's "issue"/"chore" fields, never as "key".
 	Key dispatchkey.Key `json:"-"`
-	// Phase is the box event's own field — "initial", "fix-pass-N",
-	// "conflict-resolve" or "recover" (report.PhaseRecover, a recover
-	// take's claim) — carried straight from the child's report.Record
-	// (issue #3627); and the self_update event's, "built", "blocked" or
-	// "handoff" or "rolled-back" (issues #5012, #5016, #5017). No other event
-	// sets it.
+	// Phase is the box event's Pass label ("initial", "fix-pass-N",
+	// "conflict-resolve" or "recover") and the self_update event's "built",
+	// "blocked", "handoff" or "rolled-back".
 	Phase    string `json:"phase,omitempty"`
 	Revision string `json:"revision,omitempty"`
 	// FromPath, ToPath and Slots are the self_update handoff and rolled-back
@@ -66,18 +59,15 @@ type Event struct {
 	Outcome   string `json:"outcome,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 	Wait      string `json:"wait,omitempty"`
-	// State and Note are the settled event's own fields, carried straight
-	// from the child's report.Record — issue's terminal outcome
-	// (complete/failed/recoverable/ambiguous) and any free-text detail. State
-	// is also the keyless image_build event's: "started" or "finished".
+	// State and Note are the settled event's terminal outcome
+	// (complete/failed/recoverable/ambiguous) and free-text detail. State is
+	// also the keyless image_build event's "started" or "finished".
 	State string `json:"state,omitempty"`
 	Note  string `json:"note,omitempty"`
 	// PRURL is the settled event's PR link when the issue opened one, carried
 	// unchanged from the child's record.
 	PRURL string `json:"pr_url,omitempty"`
-	// Failures is the breaker's failure count, stamped on breaker_trip so
-	// the event names the transition without cross-referencing an earlier
-	// backoff event.
+	// Failures is the breaker's failure count, stamped on breaker_trip.
 	Failures *int `json:"failures,omitempty"`
 	// Ready is demand_appeared/demand_drained/demand_rose's count of startable
 	// items the probe found. A pointer so a drained event's 0 survives omitempty.
@@ -134,8 +124,8 @@ func (ev *Event) UnmarshalJSON(data []byte) error {
 const ShutdownDrain = "signalled stop: forwarding a drain request to every running child"
 
 // ShutdownEscalate is the reason on the shutdown event for the second stop
-// signal, which the daemon forwards to every running child (issue #3521).
-// Documented like ShutdownDrain.
+// signal, which the daemon forwards to every running child. Documented like
+// ShutdownDrain.
 const ShutdownEscalate = "second signal: forwarding the escalation so every child reaps and releases"
 
 // Emitter writes Events as JSON-lines to an injected io.Writer and reports
@@ -175,9 +165,8 @@ func (e *Emitter) warnStatusWrite(err error) {
 }
 
 // PublishHalted writes a StateHalted status naming reason directly to sw, for
-// a caller with no pool to snapshot through. A nil sw is a silent no-op: the
-// instance-lock refusal must not stomp the live holder's status file. A write
-// failure is advisory only.
+// a caller with no pool. A nil sw is a no-op: the instance-lock refusal must
+// not stomp the live holder's status file. A write failure is advisory.
 func (e *Emitter) PublishHalted(sw *StatusWriter, kinds []Kind, reason string) {
 	if sw == nil {
 		return
@@ -187,10 +176,8 @@ func (e *Emitter) PublishHalted(sw *StatusWriter, kinds []Kind, reason string) {
 	}
 }
 
-// Emit writes ev as one JSON line. It is safe to call concurrently — each slot
-// goroutine emits from its child's OnRecord callback while other slots and
-// the loop goroutine emit their own events. A caller-preset ev.Time is kept;
-// otherwise now() stamps it.
+// Emit writes ev as one JSON line; it is safe to call concurrently. A
+// caller-preset ev.Time is kept; otherwise now() stamps it.
 func (e *Emitter) Emit(ev Event) {
 	ev.V = eventVersion
 	if ev.Time == "" {
@@ -199,9 +186,8 @@ func (e *Emitter) Emit(ev Event) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var line bytes.Buffer
-	// Encode appends the JSON-lines newline. A marshal failure is
-	// unreachable, but report it rather than silently drop a record from the
-	// durable stream.
+	// Encode appends the JSON-lines newline. A marshal failure is unreachable,
+	// but is reported rather than silently dropping a record.
 	if err := json.NewEncoder(&line).Encode(ev); err != nil {
 		fmt.Fprintf(e.errW, "daemon: event encode failed: %v\n", err)
 		return

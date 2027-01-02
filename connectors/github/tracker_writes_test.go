@@ -33,11 +33,9 @@ func TestTrackerTransitionIsAlwaysUnmapped(t *testing.T) {
 	}
 }
 
-// labelFake answers the label add and the issue read over REST and the GraphQL
-// documents editLabels sends, telling them apart by content. The issue carries
-// have, plus whatever an add POST names. Each label lookup consumes the next of
-// lookups (the last repeats). The fake host refuses a GraphQL query that is not
-// a declared document.
+// labelFake answers the label add, the issue read and editLabels' GraphQL
+// documents, telling them apart by content. The issue carries have plus
+// whatever an add names; each label lookup consumes the next of lookups.
 func labelFake(t *testing.T, have []string, lookups ...string) *[]connector.Request {
 	t.Helper()
 	n := 0
@@ -470,8 +468,6 @@ func TestCreateLabelFailsOnExisting(t *testing.T) {
 	}
 }
 
-// closeFake answers the issue-id query with lookup and the close mutation
-// with an empty success.
 func closeFake(t *testing.T, lookup string) *[]connector.Request {
 	t.Helper()
 	return host.Serve(t, func(r connector.Request) (connector.Response, error) {

@@ -146,8 +146,6 @@ func TestRun_ScriptedDialectConnectorPassesOnlyWithItsScript(t *testing.T) {
 	}
 }
 
-// A Connector that declares a capability it registers no handler for fails the
-// declared-capability check, naming the capability.
 func TestRun_UndeclaredCapabilityFailsDeclaredCapabilities(t *testing.T) {
 	out, err := conformanceChild(t, nil, "tracker-undeclared.wasm", "tracker.example", http.MethodGet)
 	if err == nil {

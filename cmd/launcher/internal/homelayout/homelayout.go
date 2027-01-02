@@ -1,9 +1,6 @@
-// Package homelayout lays out what the Driver finds in HOME (ADR 0058, issue
-// #4296): its skills directory and the baked home-agent files.
-//
-// Both copies mirror `cp -r src/. dst/` without -p over read-only sources
-// (bwrap ro-binds /agent from the Nix store), so every copy is followed by a
-// u+w pass or the next copy over the same tree fails (issue #3941).
+// Package homelayout lays out what the Driver finds in HOME (ADR 0058). Its
+// sources are read-only (the Nix store), so every copy is followed by a u+w
+// pass or the next copy over the same tree fails.
 package homelayout
 
 import (
@@ -17,9 +14,8 @@ import (
 )
 
 // PopulateSkills copies each src into dst in order, so a later src (the
-// operator's skill) wins a name collision. A src that is absent or not a
-// directory is skipped. Everything under dst ends owner-writable; that
-// blanket chmod is safe because nothing is bind-mounted under dst.
+// operator's skill) wins a name collision. The blanket u+w under dst is safe
+// because nothing is bind-mounted there.
 func PopulateSkills(dst string, srcs ...string) error {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return fmt.Errorf("create %s: %w", dst, err)
@@ -46,15 +42,9 @@ func PopulateSkills(dst string, srcs ...string) error {
 	return nil
 }
 
-// PopulateHome copies the staged home-agent tree into home and makes every
-// copied non-symlink entry owner-writable. It is a no-op when staged is absent
-// or not a directory (under OCI the image bakes /home/agent directly).
-//
-// sessionCacheDir ("" for none) is not chmod'd when it exists before the copy
-// (checked before copyTree, which would create it): it is then the bwrap bind
-// target, and a chmod would mutate the live host directory (issue #2845). An
-// unmounted one is our copy of the store's and is made writable so the
-// Driver runs cold (issue #5388).
+// PopulateHome copies the staged home-agent tree into home and makes it
+// owner-writable. A sessionCacheDir that exists before the copy is the bwrap
+// bind target and is not chmod'd: that would mutate the live host directory.
 func PopulateHome(home, staged, sessionCacheDir string) error {
 	if ok, err := isDir(staged); err != nil {
 		return err
@@ -141,10 +131,8 @@ func makeUserWritable(path string, d fs.DirEntry) error {
 }
 
 // copyTree copies the contents of src into the existing directory dst the way
-// `cp -r src/. dst/` does: an existing destination directory keeps its mode,
-// a new one takes the source's, files are truncated in place and keep an
-// existing destination's mode (a read-only one fails, as with cp), and
-// symlinks are copied as symlinks.
+// `cp -r src/. dst/` does: existing destinations keep their mode and symlinks
+// are copied as symlinks.
 func copyTree(src, dst string) error {
 	type newDir struct {
 		path string
@@ -241,10 +229,8 @@ func ParseEnvFiles(s string) ([]EnvFile, error) {
 }
 
 // WriteEnvFiles writes each file's environment value to its path under home,
-// owner-only (0600 in a 0700 parent), for a Driver CLI that reads a secret
-// only from a file. An unset or empty value is skipped: preflight owns
-// requiring it. A path that is absolute or leaves home is refused. Errors name
-// the path, never the value.
+// owner-only, for a Driver CLI that reads a secret only from a file. An empty
+// value is skipped: preflight owns requiring it. Errors never name the value.
 func WriteEnvFiles(home string, files []EnvFile, getenv func(string) string) error {
 	for _, f := range files {
 		value := getenv(f.Env)

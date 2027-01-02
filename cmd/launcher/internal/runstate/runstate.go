@@ -9,19 +9,15 @@ import (
 	"path/filepath"
 )
 
-// RunState is the run-state handoff artifact the orchestrator owns (issue
-// #1997, parent #1627), written to a tmp file outside the repo so it survives
-// context compaction. Anything not recorded here is lost between passes, so
-// raw driver output, prompt text, and reviewer prose beyond the verdict word
-// must be re-derived or re-scoped into a new prompt instead.
+// RunState is the run-state handoff artifact the orchestrator owns, written
+// to a tmp file outside the repo so it survives context compaction. Anything
+// not recorded here is lost between passes.
 type RunState struct {
-	// DoneSlices names each implementor slice that has already landed, in
-	// completion order. Nothing reads it; it stays on the wire because
-	// released handoff artifacts carry it. Never rendered into a seeded prompt
-	// (issue #2549).
+	// DoneSlices names each implementor slice that has already landed. Nothing
+	// reads it; it stays on the wire because released handoff artifacts carry it.
 	DoneSlices []string `json:"done_slices"`
 	// RemainingSlices names each implementor slice still to run, in loop
-	// order; like DoneSlices, nothing reads it (issue #2549).
+	// order; like DoneSlices, nothing reads it.
 	RemainingSlices []string `json:"remaining_slices"`
 	// LastVerdict is the most recent reviewer verdict word (e.g. "APPROVE"
 	// or "BLOCK"), empty when no review has run yet.
@@ -31,74 +27,53 @@ type RunState struct {
 	// stays small and the brief stays the single source of scout findings.
 	ScoutBriefPath string `json:"scout_brief_path"`
 	// PassSummaryPath is the path to the most recent implement/fix pass's
-	// free-form summary of what it did and what remains (issue #2549).
+	// free-form summary of what it did and what remains.
 	PassSummaryPath string `json:"pass_summary_path"`
 	// DispositionsPath is the path to the fix pass's per-finding dispositions
-	// file (issue #2550), one terse line per finding. Deliberately separate
-	// from PassSummaryPath so review-prompt seeding never has to parse
-	// narrative out of a summary file to find dispositions.
+	// file, kept apart from PassSummaryPath so review seeding never parses
+	// narrative to find dispositions.
 	DispositionsPath string `json:"dispositions_path"`
 	// ThreadDispositionsPath is the path to the box-local record of Thread
-	// dispositions (issue #8154), appended to across implement/fix passes. The
-	// Box cannot read dispositions back from Status, so the in-Box
-	// orchestrator records the path here for seedblock.Review to hand the
-	// reviewer. Excluded from IsEmpty: only seedblock.Review reads it.
+	// dispositions, appended to across implement/fix passes. The Box cannot read
+	// dispositions back from Status, so seedblock.Review reads this instead.
 	ThreadDispositionsPath string `json:"thread_dispositions_path,omitempty"`
-	// DispositionsLogPath is the path to the per-run, append-only
-	// dispositions log (issue #2550): each fix pass's DispositionsPath
-	// content appended as one "## Round N" section, so
-	// seedReviewPrompt sees every round. Entries must stay terse,
-	// since the log grows for the life of the run.
+	// DispositionsLogPath is the path to the per-run, append-only dispositions
+	// log, one "## Round N" section per fix pass, so seedblock.Review sees every
+	// round. Entries must stay terse: the log grows for the whole run.
 	DispositionsLogPath string `json:"dispositions_log_path,omitempty"`
-	// ReviewedCommitAnchor is the commit SHA the repo workdir was at when the
-	// most recent review pass finished (issue #2551);
-	// seedReviewPrompt focuses a later round on the range since that
-	// commit. A missing or invalid value degrades to a full review, never an
-	// error.
+	// ReviewedCommitAnchor is the commit the repo workdir was at when the most
+	// recent review pass finished; seedblock.Review focuses a later round on
+	// the range since it. A missing or invalid value degrades to a full review.
 	ReviewedCommitAnchor string `json:"reviewed_commit_anchor,omitempty"`
-	// DecisionsPath is the path to the implement/fix pass's per-decision file
-	// (issue #2695), terse lines naming what was chosen, what was rejected,
+	// DecisionsPath is the path to the implement/fix pass's per-decision file,
+	// terse lines naming what was chosen, what was rejected,
 	// and the constraint that drove it.
 	DecisionsPath string `json:"decisions_path"`
-	// DecisionsLogPath is the path to the per-run, append-only decisions
-	// log (issue #2695): each implement/fix pass's DecisionsPath content
-	// appended as one "## Round N" section, under the same terse-entry
-	// contract as DispositionsLogPath. Excluded from IsEmpty below because
-	// seedPromptFromState does its own fresh read of this file.
+	// DecisionsLogPath is the path to the per-run, append-only decisions log,
+	// under the same terse-entry contract as DispositionsLogPath.
 	DecisionsLogPath string `json:"decisions_log_path,omitempty"`
-	// ReviewFindings is the review pass's final message verbatim, the
-	// "VERDICT: ..." line plus its Blocking/Non-blocking sections, so the
-	// next fix pass's seeded prompt carries the findings themselves rather
-	// than only the bare LastVerdict word (issue #2037).
+	// ReviewFindings is the review pass's final message verbatim, so the next fix
+	// pass's seeded prompt carries the findings rather than only LastVerdict.
 	ReviewFindings string `json:"review_findings"`
 	// TerminalLand is true once the run has committed to its one allowed
-	// terminal land pass, set when a cap (maxSlices, maxReviewRounds, or a
-	// review pass producing no verdict) would otherwise stop the loop with no
-	// terminal outcome, so the run still lands (issue #2457).
+	// terminal land pass, set when a cap would otherwise stop the loop with no
+	// terminal outcome.
 	TerminalLand bool `json:"terminal_land"`
 	// CapFired names which cap triggered TerminalLand (e.g. "no verdict"), so
 	// the terminal pass can say why it is running; empty when TerminalLand is
-	// false (issue #2457).
+	// false.
 	CapFired string `json:"cap_fired"`
-	// FindingsLogPath is the path to the per-run findings log (issue #2552):
-	// each review round's findings appended as one "## Round N" section, so a
-	// later pass can dedupe and file the union across rounds. ReviewFindings
-	// still carries only the last round's.
+	// FindingsLogPath is the path to the per-run findings log, one "## Round N"
+	// section per review round; ReviewFindings carries only the last round's.
 	FindingsLogPath string `json:"findings_log_path,omitempty"`
 }
 
 // IsEmpty reports whether s carries nothing worth seeding into a fresh pass's
-// prompt. Not an all-fields-empty check: the fields the body excludes are
-// either dispatch-internal or read by a different seeding path, and counting
-// them would render a "Run-state handoff" section with no bullets in it.
+// prompt. Not an all-fields-empty check: counting fields seedblock.Handoff
+// never renders would produce a "Run-state handoff" section with no bullets.
 func (s RunState) IsEmpty() bool {
-	// DoneSlices/RemainingSlices are dispatch-internal bookkeeping (issue
-	// #2059) that seedPromptFromState never renders (issue #2549).
-	// DispositionsPath and ReviewedCommitAnchor are read only by
-	// seedReviewPrompt's narrower check (issue #2550), and
-	// seedPromptFromState freshly reads the decisions files (issue #2695).
-	// DispositionsLogPath is only appended after a pass has written its
-	// summary, by which point PassSummaryPath is already set (issue #4108).
+	// DispositionsLogPath needs no clause: it is appended only after a pass
+	// wrote its summary, so PassSummaryPath is already set.
 	return s.LastVerdict == "" &&
 		s.ScoutBriefPath == "" &&
 		s.PassSummaryPath == "" &&
@@ -134,11 +109,9 @@ func ReadRunStateFound(path string) (s RunState, found bool, err error) {
 	return s, true, nil
 }
 
-// WriteRunState writes s to path as indented JSON. A no-op when path is empty.
-// It writes a temp file in path's directory and renames it into place: a kill
-// mid-write (OOM, SIGKILL, host preemption) against an in-place truncate would
-// leave invalid JSON at path and silently discard a prior pass's progress. The
-// rename leaves the old valid file or an orphan temp, never a half-written one.
+// WriteRunState writes s to path as indented JSON; a no-op when path is empty.
+// It renames a temp file into place, so a kill mid-write leaves the old valid
+// file, never a half-written one that discards a prior pass's progress.
 func WriteRunState(path string, s RunState) error {
 	if path == "" {
 		return nil

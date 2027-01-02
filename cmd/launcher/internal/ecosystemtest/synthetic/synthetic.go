@@ -16,11 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// Strategy is a test-only Ecosystem Strategy exercising each stage's generic behaviour
-// without naming a real ecosystem. It reads `name = <url>` lines from
-// .synthetic/registries, binds through an env export, a home config and an
-// in-tree rewrite of that file, and rewrites the "download" URL of an
-// index.json response.
+// Strategy is a test-only Ecosystem Strategy exercising each stage's generic
+// behaviour without naming a real ecosystem: it declares every hook, over
+// `name = <url>` lines in .synthetic/registries.
 var Strategy = ecosystem.Strategy{
 	Name:             "synthetic",
 	LockfileNames:    []string{"synthetic.lock"},

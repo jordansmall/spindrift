@@ -550,11 +550,9 @@ func TestNew_ExecResolvesFromTrimmedStdout(t *testing.T) {
 	}
 }
 
-// The two secrets sit where each can only leak one way. The stdout secret
-// lives in the script body, not argv, so it reaches the error only through a
-// stdout or stderr interpolation. The argv secret is an argument to the
-// script, so it reaches the error only through a full-argv interpolation
-// rather than the argv[0] rendering.
+// Each secret can leak only one way: the stdout secret lives in the script
+// body, so only a stdout or stderr interpolation reaches it; the argv secret
+// only through a full-argv interpolation rather than argv[0].
 func TestNew_ExecNonZeroExitIsErrorNamingRouteAndCommandNeverStdout(t *testing.T) {
 	const stdoutSecret = "s3kr3t-do-not-echo"
 	const argvSecret = "--token=sekrit-arg"
@@ -755,7 +753,7 @@ func TestResolveUnsetsEnv(t *testing.T) {
 }
 
 // Peek must not leak the launcher's ambient environment into the credential
-// helper (issue #3151).
+// helper.
 func TestExecResolver_PeekDoesNotLeakUndeclaredAmbientVariable(t *testing.T) {
 	t.Setenv("SPINDRIFT_TEST_SECRET_LEAK", "leaked-value")
 	r := execResolver{argv: []string{"/bin/sh", "-c", "printf 'SPINDRIFT_TEST_SECRET_LEAK=%s\\n' \"${SPINDRIFT_TEST_SECRET_LEAK:-absent}\""}, matchHost: "x"}

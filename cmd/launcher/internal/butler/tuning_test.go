@@ -39,10 +39,9 @@ import (
 
 var tuningNow = time.Date(2026, 10, 9, 12, 0, 0, 0, time.UTC)
 
-// seedRecords ingests n settled work Records into root's Dispatch Records
-// store, each with an implement and a review pass, claimed one hour apart
-// starting at first. keys are unique per call through keyBase, and the
-// returned IDs are in claim order.
+// seedRecords ingests n settled work Records, claimed one hour apart from
+// first, and returns their IDs in claim order. keyBase keeps keys unique per
+// call.
 func seedRecords(t *testing.T, root string, keyBase, n int, first time.Time) []string {
 	return seedRecordsCost(t, root, keyBase, n, first, 2)
 }
@@ -686,10 +685,8 @@ func resultLine(ts string, cost float64, text string) string {
 		DurationMs: 1000, DurationAPIMs: 800, Models: []string{"opus"}})
 }
 
-// A window with a blocked Record, an ambiguous Record and a Record whose
-// review blocked and whose fix pass wrote dispositions: the Chore input lists
-// the failures as Outliers and carries the Box-written text fenced, even text
-// that tries to close the fence.
+// The Chore input lists failed Records as Outliers and fences the Box-written
+// text, even text that tries to close the fence.
 func TestSweep_Tuning_InputCarriesOutliersAndFencedEvidence(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

@@ -1,26 +1,8 @@
-# Update-mode regenerator for the Go-test goldens (issue #2951): prompt
-# assembly, `spindrift stats`, the Digest corpora (the digestkit's own and
-# each Chore's), the Ecosystem corpora, the Jira wiki-markup goldens, the
-# daemon contract and report pipe fixtures, the demand record and golden
-# queues, and the doctor runtime-only fixture. It runs the Go golden tests
-# (cmd/launcher/internal/promptassembly/golden_integration_test.go,
-# cmd/launcher/stats_test.go, cmd/launcher/stats_by_test.go,
-# cmd/launcher/stats_reverts_test.go, cmd/launcher/stats_churn_test.go,
-# cmd/launcher/internal/driver/bundle/referencedocs_test.go,
-# cmd/launcher/internal/daemon/contract_fixture_test.go,
-# cmd/launcher/internal/report/pipe_fixture_test.go,
-# cmd/launcher/demand_fixture_test.go, cmd/launcher/demand_golden_test.go,
-# cmd/launcher/doctor_runtime_only_fixture_test.go,
-# cmd/launcher/internal/ecosystem/<ecosystem>/corpus_test.go,
-# cmd/launcher/internal/ecosystemtest/ecosystemtest_test.go,
-# cmd/launcher/internal/digestkit/digestkit_test.go,
-# connectors/jira/wikimarkup_test.go,
-# cmd/launcher/internal/<chore>/digest_corpus_test.go) with
-# UPDATE_GOLDENS=1 (no Driver's Pass-log corpus is regenerated: each
-# Driver's Connector owns its corpus and refuses UPDATE_GOLDENS), which flips
-# their compare helpers from fail to overwrite. Separate from nix/regen.nix's
-# regen verb because these goldens are the output of running the test, not a
-# pure render of a Nix value.
+# Update-mode regenerator for the Go-test goldens: it runs the golden tests with
+# UPDATE_GOLDENS=1, which flips their compare helpers from fail to overwrite.
+# Separate from nix/regen.nix because these goldens are the output of running a
+# test, not a pure render of a Nix value. No Driver's Pass-log corpus is
+# regenerated: its Connector owns it.
 { pkgs, fixtures }:
 let
   buildConstants = import ../lib/build-constants.nix;
@@ -53,16 +35,10 @@ pkgs.writeShellApplication {
     trap 'chmod -R +w "$scratch"; rm -rf "$scratch"' EXIT
     export TMPDIR="$scratch"
 
-    # The vendor tree has to sit inside the module, and the invoking checkout
-    # has none, so run the test from a copy of the module. The tests read
-    # ../../templates, ../../docs, ../../dashboard and ../../contracts relative to the module,
-    # so those four are symlinks back into the checkout. So are the module's
-    # own testdata/golden, the promptassembly goldens
-    # (internal/promptassembly/testdata/prompt-assembly-golden), each Digest corpus
-    # (internal/*/testdata/digest, plus the digestkit's own testdata/corpus),
-    # every Ecosystem corpus (internal/ecosystem{/*,test}/testdata/corpus),
-    # and the Jira Connector's wiki-markup goldens (connectors/jira/testdata/wikimarkup),
-    # so goldens written through them land in the repo.
+    # The vendor tree has to sit inside the module and the checkout has none, so
+    # run the tests from a copy of the module. The sibling trees the tests read
+    # and every golden directory are symlinks back into the checkout, so goldens
+    # written through them land in the repo.
     mkdir -p "$scratch/src/cmd"
     cp -r "$root/cmd/launcher" "$scratch/src/cmd/launcher"
     chmod -R +w "$scratch/src"

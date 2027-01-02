@@ -7,10 +7,8 @@ import (
 	"testing"
 )
 
-// readMasked must only attempt to disable terminal echo for a real TTY file
-// descriptor; every other stdin shape falls back to the plain scanner so the
-// wizard's existing strings.NewReader-driven tests, and real non-interactive
-// input (pipes, redirected files), keep working unchanged.
+// readMasked must disable terminal echo only for a real TTY; every other stdin
+// shape (a strings.Reader, a pipe, a redirected file) falls back to the scanner.
 
 func TestReadMasked_NonFileStdin_FallsBackToScanner(t *testing.T) {
 	stdin := strings.NewReader("secret-value\n")

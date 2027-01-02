@@ -1,7 +1,6 @@
-// Package dispatchkind declares each Dispatch kind once (issue #3872), one
-// Descriptor field per kind fact. It must stay a leaf importing no other
-// spindrift internal package: forge → outcome → dispatchkind, so importing
-// forge back would cycle.
+// Package dispatchkind declares each Dispatch kind once, one Descriptor field
+// per kind fact. It must stay a leaf importing no other spindrift internal
+// package: forge → outcome → dispatchkind, so importing forge would cycle.
 package dispatchkind
 
 // AnnouncePrefix begins the Box start line that stats inference reads back.
@@ -15,7 +14,7 @@ const (
 	ByChore               // the butler (ADR 0056, #3870) carries one Ledger Chore
 )
 
-// String is the DISPATCH_KEYING wire value (issue #3996).
+// String is the DISPATCH_KEYING wire value.
 func (k Keying) String() string {
 	if k == ByChore {
 		return "chore"
@@ -66,10 +65,9 @@ const (
 	TrackerResearch                    // the separate tracker instance carrying the research label family (issue #1708)
 )
 
-// DaemonPriority is a kind's standing in the daemon's slotOrder preference.
-// The values name tiers, not ranks (PriorityNormal must stay the zero value), so
-// never compare them with <; slotOrder in internal/daemon/pool.go is the only
-// ordering.
+// DaemonPriority is a kind's standing in the daemon's slotOrder preference. The
+// values name tiers, not ranks (PriorityNormal must stay the zero value), so
+// never compare them with <.
 type DaemonPriority int
 
 const (
@@ -125,10 +123,9 @@ const (
 	preflightWhenNamed                          // only when the operator's selector names the kind: the bare every-kind default lists it unconditionally, and a repo without its labels must still start (research)
 )
 
-// DoctorPreflight is how the daemon's startup preflight treats a kind: when it
-// passes the kind's doctor flag, and which flag. It is a struct so a mode and
-// its flag cannot drift apart; only the constructors below build one. The zero
-// value is unset, and Flag panics on it.
+// DoctorPreflight is how the daemon's startup preflight treats a kind. It is a
+// struct so a mode and its flag cannot drift apart; the zero value is unset,
+// and Flag panics on it.
 type DoctorPreflight struct {
 	when preflightWhen
 	flag string
@@ -176,8 +173,7 @@ func (p DoctorPreflight) Flag(explicitSelector bool) string {
 
 // Prompts names the kind's prompt templates. A kind owns its prompt (Base
 // set), selects between Issue and Fix by pass (Base empty, both set), or has
-// none (all empty: recover runs no Box). SelfContainedBase is "" for a
-// kind with no --self-contained sub-mode.
+// none (all empty).
 type Prompts struct {
 	Base              string // "" = the kind has no prompt of its own; Issue/Fix apply, or none at all
 	Issue             string // landing kind's initial-pass prompt; "" for a kind with its own Base

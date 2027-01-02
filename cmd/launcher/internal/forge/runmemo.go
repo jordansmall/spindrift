@@ -8,14 +8,9 @@ import (
 	"sync/atomic"
 )
 
-// RunMemo holds the tracker reads one launcher run has already made, keyed by
-// the object read, so a later step of the same run reuses the answer instead of
-// crossing to the tracker again. Only successes are kept. It sits above the
-// Connectors and serves every Issue Tracker alike. Build one per read-only phase
-// (a run's Demand probe, or one dispatch selection pass) and drop it with that
-// phase: it is never a package global, so nothing it holds outlives the phase.
-// Nothing invalidates an entry on a write, so it must not serve a read that
-// follows a write.
+// RunMemo holds the successful tracker reads one launcher run has made, so a
+// later step reuses the answer. Build one per read-only phase and drop it with
+// that phase: nothing invalidates an entry on a write.
 type RunMemo struct {
 	mu    sync.Mutex
 	lists map[string][]Issue // issues carrying a label -> the list read
@@ -38,8 +33,7 @@ func NewRunMemo() *RunMemo {
 
 // Tracker wraps it so its reads are served from m. labels names the tracker:
 // work and research trackers share one memo, and their distinct in-progress
-// labels keep their lists and same-numbered issues apart. Writes and every
-// other read pass through.
+// labels keep their lists and same-numbered issues apart.
 func (m *RunMemo) Tracker(it IssueTracker, labels DispatchLabels) IssueTracker {
 	return memoTracker{IssueTracker: it, memo: m, inProgress: labels.Label(InProgress)}
 }
@@ -47,10 +41,9 @@ func (m *RunMemo) Tracker(it IssueTracker, labels DispatchLabels) IssueTracker {
 // objKey names one object read; scope is the tracker's in-progress label.
 type objKey struct{ scope, ref string }
 
-// objectCache holds the successful reads of one kind. Unlike the lists, its
-// lock is not held across a read: NewReadiness fans DepsOf out over several
-// goroutines, and holding it would serialize them. Two racing first reads of
-// one object may both cross; the answers are equal and the later store wins.
+// objectCache holds the successful reads of one kind. Its lock is not held
+// across a read, which would serialize NewReadiness's DepsOf fan-out; two
+// racing first reads may both cross, with equal answers.
 type objectCache[V any] struct {
 	mu sync.Mutex
 	m  map[objKey]V
@@ -86,10 +79,8 @@ func (c *objectCache[V]) has(k objKey) bool {
 }
 
 // memoTracker implements Unwrap so optional capabilities still resolve through
-// it with As; embedding IssueTracker alone would hide them. It does not
-// implement those capabilities itself, which would make every wrapped tracker
-// claim them: As resolves each below it and hands the result to decorate, which
-// swaps in a memoized wrapper for the ones that read an object.
+// it with As. It implements none itself, which would make every wrapped tracker
+// claim them: decorate swaps in a memoized wrapper for what As found below.
 type memoTracker struct {
 	IssueTracker
 	memo       *RunMemo
@@ -220,8 +211,7 @@ var (
 
 // CodeForge wraps cf so its PR lookups (PRForBranch, PRState) are served from
 // m. Every call gets its own scope: the work and research code forges may be
-// different repos, where one branch name or PR URL means different PRs, and the
-// wrapper cannot tell. Writes and every other read pass through.
+// different repos, where one branch name or PR URL means different PRs.
 func (m *RunMemo) CodeForge(cf CodeForge) CodeForge {
 	return memoCodeForge{CodeForge: cf, memo: m, scope: strconv.FormatInt(m.codeForges.Add(1), 10)}
 }

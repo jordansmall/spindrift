@@ -140,11 +140,9 @@ func trackSymlink(t *testing.T, dir, relPath, target string) {
 	runGit(t, dir, "commit", "-m", "track symlink "+relPath)
 }
 
-// A tracked config or lockfile that is a symlink to a non-regular file reads
-// as absent: a directory errors with EISDIR and a fifo with no writer blocks
-// forever (issue #2933), and a self-referencing symlink fails with ELOOP, which
-// a hostile repo must not turn into a bind failure. The call runs under a timeout so a regression fails
-// rather than hangs the suite.
+// A tracked config or lockfile that is a symlink to a directory, a fifo, or
+// itself reads as absent, so a hostile repo cannot fail the bind. The call
+// runs under a timeout so a regression fails rather than hangs the suite.
 func TestEnvRefPlaceholderExports_NonRegularTrackedFileReadsAsAbsent(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("named pipes need syscall.Mkfifo, gated to linux like the other fifo tests")

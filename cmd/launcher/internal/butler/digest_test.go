@@ -183,9 +183,7 @@ func TestRecordsSourcePrepareFindsPriorFindingsByMarker(t *testing.T) {
 }
 
 // A Digest that registers no Validate or DedupTerms gets neither tuning's
-// settle rules nor its pattern keys: an untracked-target finding files, and
-// findings on one site dedup on their own DedupTerms rather than
-// class:file:metric.
+// settle rules nor its pattern keys.
 func TestRecordsChoreWithoutValidateOrDedupTermsSettlesWithoutTuningRules(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

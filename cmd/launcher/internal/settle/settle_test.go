@@ -14,10 +14,9 @@ func TestNew_ImplementsSettler(t *testing.T) {
 	var _ Settler = New(Config{}, fc, fc)
 }
 
-// New reads pr/landing straight out of cfg.Capabilities (issue #2945) instead
-// of re-deriving them from cf/it with its own type assertion. A zero-value
-// Capabilities therefore yields nil pr/landing even though the fakes passed in
-// do implement forge.PRForge and forge.LandingRecorder.
+// New reads pr/landing straight out of cfg.Capabilities instead of re-deriving
+// them by type assertion, so a zero-value Capabilities yields nil pr/landing
+// even though the fakes implement forge.PRForge and forge.LandingRecorder.
 func TestNew_ReadsPRForgeAndLandingRecorderFromConfigCapabilities(t *testing.T) {
 	fc := forge.NewFake()
 	cf := fc.AsGithub()
@@ -41,11 +40,9 @@ func TestNew_ReadsPRForgeAndLandingRecorderFromConfigCapabilities(t *testing.T) 
 	}
 }
 
-// newTestSettle derives cfg.Capabilities through the same
-// forge.ResolveCapabilities call production code uses, so tests that only care
-// about pr/landing behavior need not wire Capabilities by hand. A bare *Fake
-// is wrapped to the host-mediating shape every PR Lander forge has, since the
-// Box never opens its own PR.
+// newTestSettle derives cfg.Capabilities through the forge.ResolveCapabilities
+// call production uses. A bare *Fake is wrapped to the host-mediating shape
+// every PR Lander forge has, since the Box never opens its own PR.
 func newTestSettle(cfg Config, it forge.IssueTracker, cf forge.CodeForge) *Settle {
 	if f, ok := cf.(*forge.Fake); ok {
 		cf = f.AsGithub()

@@ -1,7 +1,6 @@
-// Package connlimit caps concurrent connections on a net.Listener. The
-// launcher's Box-facing listeners (the signal socket and the registry proxy)
-// share it as a file-descriptor guard against a connection flood, so neither
-// has to import the other for it.
+// Package connlimit caps concurrent connections on a net.Listener, a
+// file-descriptor guard against a connection flood that the launcher's
+// Box-facing listeners share.
 package connlimit
 
 import (

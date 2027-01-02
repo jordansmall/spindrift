@@ -51,16 +51,14 @@ var _ engine = (*wasmEngine)(nil)
 // Host calls it is granted, nil for none.
 type engineFactory func(ctx context.Context, wasm []byte, host hostCalls) (engine, error)
 
-// interpreterCache holds one compiled form per module for the life of the
-// process, keyed by the module's hash; recompiling a multi-megabyte Go-built
-// Connector on every load costs about as much as the work it then does. It
-// holds no instance state: memory and its cap are per instantiation. It
-// outlives each load, so no engine owns or closes it.
+// interpreterCache holds one compiled form per module hash for the life of the
+// process, since recompiling a Go-built Connector costs about as much as the
+// work it then does. It holds no instance state and no engine closes it.
 var interpreterCache = wazero.NewCompilationCache()
 
 // interpretedEngine is the engine under wazero's interpreter, not its
 // compiler: its per-line cost is well inside the heartbeat's line rate (ADR
-// 0073, amendment for #6798).
+// 0073).
 func interpretedEngine() engineFactory {
 	return func(ctx context.Context, wasm []byte, host hostCalls) (engine, error) {
 		cfg := wazero.NewRuntimeConfigInterpreter().WithCompilationCache(interpreterCache)
@@ -97,12 +95,9 @@ func compiledConfig(cacheDir string) (wazero.RuntimeConfig, wazero.CompilationCa
 // takes ownership of cache, which may be nil, and releases it with the runtime
 // on failure.
 func newWasmEngine(ctx context.Context, wasm []byte, cfg wazero.RuntimeConfig, cache wazero.CompilationCache, host hostCalls) (*wasmEngine, error) {
-	// Reference types are off because table.grow is uncapped and one
-	// uninterruptible host operation. SIMD and multi-value are off so every value
-	// and block type takes one slot, which lets checkDeclaredSizes bound a frame's
-	// operand stack from the binary; the interpreter's stack has no ceiling of its
-	// own. Bulk memory stays on, Go's wasm backend emits memory.copy and
-	// memory.fill.
+	// Reference types are off because table.grow is uncapped and uninterruptible.
+	// SIMD and multi-value are off so every value takes one slot, which lets
+	// checkDeclaredSizes bound a frame's operand stack.
 	cfg = cfg.WithCloseOnContextDone(true).
 		WithCoreFeatures(api.CoreFeaturesV2 &^ (api.CoreFeatureReferenceTypes | api.CoreFeatureSIMD | api.CoreFeatureMultiValue))
 	e := &wasmEngine{
@@ -230,10 +225,8 @@ func (e *wasmEngine) invoke(ctx context.Context, fn api.Function, name string, a
 		return nil, fmt.Errorf("%s: %w", name, e.hostErr)
 	}
 	// With WithCloseOnContextDone a call cut off by its context surfaces as a
-	// sys.ExitError and closes the module, so the context is checked before the
-	// error is taken for a trap. A memory-cap refusal is a trap too (Go's runtime
-	// throws "out of memory" -> proc_exit(2)) and is told apart by the allocator.
-	// wazero's text carries a stack trace named by the guest's own name section.
+	// sys.ExitError, so the context is checked before the error is taken for a
+	// trap. A memory-cap refusal is a trap too and is told apart by the allocator.
 	text := capText(err.Error())
 	switch {
 	case errors.Is(context.Cause(ctx), ErrBudget):
@@ -270,12 +263,10 @@ func signature(params, results []api.ValueType) string {
 	return "(" + names(params) + ") -> (" + names(results) + ")"
 }
 
-// capAllocator backs module memory with a hard byte cap. wazero checks a grow
-// against the module's declared maximum before it reaches the allocator and Go
-// modules declare none, so the cap lives here, and hit is how a refusal is told
-// from an ordinary trap. ceiling is the highest any call so far was allowed;
-// the guest's memory never shrinks, so a lower one would refuse a small call
-// even one page of growth after a large call.
+// capAllocator backs module memory with a hard byte cap, since wazero checks a
+// grow only against the module's declared maximum and Go modules declare none.
+// ceiling is the highest any call so far was allowed: memory never shrinks, so
+// a lower one would refuse a small call after a large one.
 type capAllocator struct {
 	hit     bool
 	ceiling uint64
@@ -386,11 +377,9 @@ func checkOutputJSON(name string, raw []byte) error {
 // refuses a start section, so none is left), so a link failure is told from a
 // trap; _initialize runs separately, under a budget.
 func (e *wasmEngine) instantiate(ctx context.Context, compiled wazero.CompiledModule) (api.Module, error) {
-	// Checked on the compiled module because an over-cap initial size reaching
-	// the allocator makes wazero panic with a slice-bounds error. A module has at
-	// most one memory (wazero's binary decoder rejects more), so requiring it
-	// exported leaves no unexported one for the allocator to see; an imported
-	// memory cannot link, WASI exporting none.
+	// Checked on the compiled module because an over-cap initial size reaching the
+	// allocator makes wazero panic. A module has at most one memory, so requiring
+	// it exported leaves no unexported one for the allocator to see.
 	def, ok := compiled.ExportedMemories()["memory"]
 	if !ok {
 		return nil, fmt.Errorf("%w: module does not export memory", ErrExport)
@@ -423,27 +412,8 @@ const (
 )
 
 // instantiateNetwork links spindrift.http_request and
-// spindrift.http_response_header, so a module importing either links; Load
-// never calls them, which keeps a Driver granted no Host calls.
-//
-// The ABI is http_request(reqPtr, reqLen, respPtr, respCap i32) -> i64. The
-// guest points at a JSON httpRequest and at a buffer for the answer; the result
-// is status<<32 | n, with the n body bytes at respPtr. Status 0 means the request
-// did not complete (no credential, a transport failure, or a body that could not
-// be read) and the buffer holds a fixed reason, a failure the guest may handle.
-// Every other failure (a refused route, an oversized response, a pointer outside
-// memory) is fatal: the call is aborted and the Connector closed.
-//
-// http_response_header(namePtr, nameLen, outPtr, outCap i32) -> i64 reads one
-// header of the last http_request's response, so a guest that never imports it
-// is unchanged. The result is found<<32 | n: found is 1 for a present header
-// (an empty value is present) and 0 for an absent one, n is the value's full
-// length, and min(n, outCap) bytes of it are written at outPtr, so a guest
-// whose buffer was short asks again with a bigger one. Repeated values are
-// joined with ", " and the name is case-insensitive. Set-Cookie is never
-// served, and no request leaves a header behind: a refused, failed or oversized
-// one makes every name absent. A pointer outside memory or a name over
-// maxHeaderName is fatal, as for http_request.
+// spindrift.http_response_header (ABI in docs/reference.md, Connector
+// protocol). Load never calls it, which keeps a Driver granted no Host calls.
 func (e *wasmEngine) instantiateNetwork(ctx context.Context) error {
 	i32, i64 := api.ValueTypeI32, api.ValueTypeI64
 	_, err := e.rt.NewHostModuleBuilder(hostModule).NewFunctionBuilder().

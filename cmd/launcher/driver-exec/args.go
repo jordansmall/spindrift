@@ -10,8 +10,8 @@ import (
 )
 
 // driverInput holds the pieces of a Driver's argv (ADR 0009). The prompt,
-// --agents JSON, and session pin/resume flags reach this process as files
-// (issue #626); shape carries the argv layout as data (issue #2534).
+// --agents JSON, and session pin/resume flags reach this process as files;
+// shape carries the argv layout as data.
 type driverInput struct {
 	shape       promptassembly.ArgvShape
 	promptFile  string
@@ -22,11 +22,9 @@ type driverInput struct {
 	driverFlags string
 }
 
-// buildDriverArgs reads promptFile (and, when set, agentsFile/sessionFile) and
-// assembles the Driver's argv by walking in.shape.Order. No driver-name
-// conditional appears here: a new Driver's argv shape is a new
-// promptassembly.ArgvShape data row, not a change to this function (issue
-// #2534).
+// buildDriverArgs assembles the Driver's argv by walking in.shape.Order. A new
+// Driver's argv shape is a new promptassembly.ArgvShape data row, never a
+// driver-name conditional here.
 func buildDriverArgs(in driverInput) ([]string, error) {
 	if in.shape.PromptStyle != "flag" && in.shape.PromptStyle != "positional" {
 		return nil, fmt.Errorf("buildDriverArgs: invalid promptStyle %q, want \"flag\" or \"positional\"", in.shape.PromptStyle)

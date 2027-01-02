@@ -1,10 +1,7 @@
 #!/usr/bin/env bash
 # Classifies the stderr of the narrowed `go mod vendor -e` (nix/checks/go.nix
-# vendorFor). -e exits 0 even when a module download fails, so the exit code
-# cannot gate: the one expected complaint is a trimmed-away spindrift.dev/launcher
-# package, and every other non-empty line fails the build and is printed.
-# An allowlist, not a denylist, so an unrecognised go message fails closed.
-# Usage: go-vendor-errors.sh STDERR_FILE
+# vendorFor), which exits 0 even when a module download fails. An allowlist:
+# only a trimmed-away spindrift.dev/launcher package is expected.
 set -euo pipefail
 
 file=$1

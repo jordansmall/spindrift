@@ -1,9 +1,6 @@
 // Package corpus is the credential guard and scrubber for the per-Driver
-// Pass-log corpus (issue #5180). Find reports credential-shaped strings,
-// emails, host home paths and the GIT_USER_NAME knob's value in a corpus
-// file; Scrub redacts them, and also
-// blanks the tool output, file bodies, inline code and agent prose that hold
-// repo content (issue #5181), so a maintainer can prepare an entry.
+// Pass-log corpus: Find reports credential-shaped strings and personal
+// identifiers, and Scrub redacts them and blanks the bodies holding repo content.
 package corpus
 
 import (
@@ -35,14 +32,10 @@ type pattern struct {
 	valid func(match []byte) bool
 }
 
-// patterns is the single source of truth for what the guard rejects:
-// credentials, plus emails, host home paths and the commit identity name.
-// No pattern is anchored (\b) or fixed-length: a match depends on no byte
-// outside itself, and every unbounded body class is greedy (private-key-block
-// ends at its END line or end of input), so a neighbouring credential can
-// never hide one, and over-redacting trailing text is the safe error.
-// Overlapping matches merge under the earliest-starting one's name; table
-// order only breaks same-start ties (sk-ant- keys also fit the OpenAI shape).
+// patterns is what the guard rejects. No pattern is anchored (\b) or
+// fixed-length and every unbounded body class is greedy, so a neighbouring
+// credential cannot hide one; over-redacting trailing text is the safe error.
+// Overlapping matches merge under the earliest-starting one's name.
 var patterns = []pattern{
 	{name: "github-token", re: regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}`)},
 	{name: "github-fine-grained", re: regexp.MustCompile(`github_pat_[A-Za-z0-9_]{22,}`)},
@@ -69,10 +62,8 @@ func notBoxHome(match []byte) bool {
 	return string(user) != "agent"
 }
 
-// hasDigitOrUpper rejects kebab-case prose that fits the OpenAI shape: a real
-// random body lacks both digits and capitals with probability about (26/62)^32,
-// a lowercase slug never has either. The greedy match is the whole class run,
-// so rejecting it hides no shorter match inside it.
+// hasDigitOrUpper rejects kebab-case prose that fits the OpenAI shape: a random
+// body almost never lacks both digits and capitals, a lowercase slug always does.
 func hasDigitOrUpper(match []byte) bool {
 	return bytes.ContainsAny(match[len("sk-"):], "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 }
@@ -88,8 +79,6 @@ func spans(data []byte) []span {
 	for _, p := range patterns {
 		// Resume one byte past each match's start, not at its end: a credential
 		// swallowed by a greedy neighbour of the same shape must still be found.
-		// Worst case is quadratic in a long run holding many prefixes (sk-sk-sk-...),
-		// which is fine at corpus and Pass-log sizes.
 		for from := 0; from < len(data); {
 			m := p.re.FindSubmatchIndex(data[from:])
 			if m == nil {
@@ -133,11 +122,8 @@ func Find(data []byte) []Finding {
 // left to blank, so Scrub is idempotent.
 func Scrub(data []byte) []byte {
 	data, _ = redactBodies(data)
-	// One round already redacts every span; the loop keeps idempotence true by
-	// construction should a pattern ever regain context dependence. It ends
-	// because "[", ":" and "]" sit in no pattern's character class (the
-	// git-user-name value stops at "["), so a placeholder never forms a new
-	// match.
+	// One round redacts every span; the loop only guards idempotence. It ends
+	// because no pattern's character class holds "[", ":" or "]".
 	for {
 		ss := spans(data)
 		if len(ss) == 0 {

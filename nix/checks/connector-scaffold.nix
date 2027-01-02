@@ -1,14 +1,6 @@
-# The Connector scaffolds (templates/connector-tracker, templates/connector-driver,
-# templates/connector-forge) must keep the layout of a first-party Connector of
-# their kind (connectors/jira, connectors/opencode, connectors/forgejo): the
-# same skeleton file set and, per file, the same shape, so `nix run
-# .#new-connector` hands out what a first-party Connector looks like. A
-# template is a valid Connector named `connectorname`; mapping that token to
-# the reference's name lines the two trees up. Compared at evaluation, with
-# attr names only (no IFD, nothing built), so the reference gaining a skeleton
-# file or a module attr fails here until the scaffold follows. Also refuses the
-# word "example" anywhere in a template: a generated Connector carries no
-# residue.
+# The Connector scaffolds must keep the file set and per-file shape of a
+# first-party Connector of their kind. Compared at evaluation by attr names
+# (no IFD), mapping the template's `connectorname` token to the reference's.
 {
   pkgs,
   nixpkgs,
@@ -110,7 +102,7 @@ let
     (connectorData.rowsOf lib ((load dir "default.nix").lib.connector { inherit core; })).${name};
   argNames = v: attrNames (builtins.functionArgs v);
   expect = ok: msg: if ok then [ ] else [ msg ];
-  # The Connector templates hand out data, not a flake-parts module (#7561).
+  # The Connector templates hand out data, not a flake-parts module.
   dataFormProblems =
     {
       dir,
@@ -128,14 +120,8 @@ let
 
   hasCorpusCase = any (r: match "testdata/corpus/[^/]+/pass\\.jsonl" r != null);
 
-  # What a template of one kind must keep from its reference `ref`. `tmplFiles`
-  # narrows the template's file set before the compare (a driver template
-  # carries a starter corpus the reference's own testdata outgrows);
-  # `omitsFragments` names the reference `shipped` fragments the template
-  # deliberately leaves out and `addsFragments` the `shipped` entries it carries
-  # beyond the reference's. `mainCalls` are SDK calls main.go must make beyond
-  # `<sdkPackage>.Register(`; `extra` adds the kind's own pins, given the
-  # trees and `outputs`.
+  # What a template of one kind must keep from its reference `ref`. `mainCalls`
+  # are the SDK calls main.go must make beyond `<sdkPackage>.Register(`.
   scaffold =
     {
       tmplDir,
@@ -307,16 +293,14 @@ let
       )
       "a Consumer registering the template's data does not register spindrift.connectors.${token} with the data's row"
     ++
-      # A first-party reference may name its own backend's core credential and
-      # declare no knobs (issues #7500 and #7501); a third-party row cannot name a core
-      # knob, and names no `credential` at all (core derives `<NAME>_TOKEN`, issue
-      # #7560), so the template always declares its own `<NAME>_TOKEN` knob.
+      # A first-party reference may name its backend's core credential and declare
+      # no knobs. A third-party row cannot: core derives `<NAME>_TOKEN`, so the
+      # template always declares its own `<NAME>_TOKEN` knob.
       sameNames "registered row attrs" (subtractLists [ "knobs" ] (attrNames rows.ref)) (
         subtractLists [ "knobs" ] (attrNames rows.tmpl)
       )
-    # The template's backend and knobs may use fewer of the reference's options
-    # (token auth, not Basic), never one it does not. The template is
-    # third-party, so it also carries `axes` and `displayName`, which a
+    # The template may use fewer of the reference's options, never one it lacks.
+    # Being third-party, it also carries `axes` and `displayName`, which a
     # first-party reference leaves to core's backend rows.
     ++
       namesProblems "registered row backend"
@@ -364,10 +348,8 @@ let
     );
 
   # opencode's row is core's own entry plus `module`; the template's is the
-  # whole row, so it is held to the registry's own validators and its closed
-  # attribute set (the registry's knownAttrs), not to opencode's.
-  # `firstParty` is in no row: mkHarness derives that mark from the batteries
-  # wasm, so a row naming it falls outside the set.
+  # whole row, so it is held to the registry's validators and closed attribute
+  # set. `firstParty` is outside that set: mkHarness alone derives the mark.
   driverExtra =
     { tmplDir, consumed, ... }:
     let
@@ -389,7 +371,7 @@ let
     tmplDir = ../../templates/connector-tracker;
     ref = "jira";
     # A third-party tracker owes the three tracker-axis fragments core ships for
-    # its own trackers only (lib/fragment-paths.nix, issue #7647).
+    # its own trackers only (lib/fragment-paths.nix).
     addsFragments = {
       "filer-dedup.md" = [ token ];
       "pr-body-issue-ref.md" = [ token ];
@@ -422,12 +404,9 @@ let
     extra = driverExtra;
   };
 
-  # A scaffold's data and fragments through mkHarness's own validation, as a
-  # Consumer registering them hits it (issue #7647): the registration checks
-  # fire as the row is read and the fragment validation as the image's prompt
-  # dir is derived, so forcing every image's derivation path is the whole test,
-  # with nothing built. The template-to-reference comparison above cannot see a
-  # fragment folder mkHarness would refuse.
+  # mkHarness validates a scaffold's data and fragments as it derives the
+  # image's prompt dir, so forcing every image's derivation path is the whole
+  # test. The comparison above cannot see a fragment folder it would refuse.
   harnessAccepts =
     baseline: data:
     let

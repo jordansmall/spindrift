@@ -11,11 +11,9 @@ import (
 
 var errEvalBoom = errors.New("nix eval boom")
 
-// Probe does not special-case a store-closure artifact into always reporting
-// not-applicable. It runs the same fetch-base-tip and eval logic as any
-// other artifact and reports not-applicable only for the same underlying
-// reasons, naming that reason rather than stale closure-specific wording.
-// Mirrors TestProbe_NotAGitRepo.
+// Probe does not special-case a store-closure artifact: it reports
+// not-applicable only for the same underlying reasons as any other artifact,
+// naming that reason.
 func TestProbe_Bwrap_NotApplicable_WhenNotAGitRepo(t *testing.T) {
 	pwd := t.TempDir()
 	eval := &Fake{OutPath: "/nix/store/" + testutil.SameHash + "-agent-closure"}
@@ -262,7 +260,7 @@ func TestProbe_RebuildNeededWhenImageHashDiffers(t *testing.T) {
 }
 
 // TipTag carries the tag a rebuild would load, so the non-convergence
-// diagnostic (issue #2113) can name it alongside the loaded tag.
+// diagnostic can name it alongside the loaded tag.
 func TestProbe_RebuildNeededSetsTipTag(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 	eval := &Fake{OutPath: "/nix/store/" + testutil.DiffHash + "-agent-image"}
@@ -281,11 +279,9 @@ func TestProbe_RebuildNeededSetsTipTag(t *testing.T) {
 	}
 }
 
-// Reproduces the #587 livelock: a loaded image whose content-hash tag
-// matches the base tip is fresh even when the full store path text differs,
-// for example a differing derivation name suffix. The tag is what
-// `build` and EnsureReady gate on, not the raw drvPath a stale baked
-// IMAGE_DRV could desync from with no way to re-sync.
+// A loaded image whose content-hash tag matches the base tip is fresh even
+// when the full store path text differs (a differing derivation name suffix,
+// say): the tag is what `build` and EnsureReady gate on.
 func TestProbe_LivelockRegression_FreshWhenTagMatchesDespiteOutPathNameDrift(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 	hash := "abcdefghijklmnopqrstuvwxyz012345"
@@ -310,7 +306,7 @@ func TestProbe_LivelockRegression_FreshWhenTagMatchesDespiteOutPathNameDrift(t *
 
 // An image tagged under a driver-scoped repo such as "spindrift-opencode"
 // makes Probe derive its tip tag under that same repo. An opencode image
-// must never compare against a hardcoded "spindrift:" tip tag (#262).
+// must never compare against a hardcoded "spindrift:" tip tag.
 func TestProbe_DriverScopedRepo_FreshWhenImageHashMatches(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 	eval := &Fake{OutPath: "/nix/store/" + testutil.SameHash + "-agent-image"}
@@ -565,9 +561,8 @@ func TestProbe_LauncherEvalFailure_TipTagEmptyImageFresh(t *testing.T) {
 }
 
 // A launcher outPath that is not a valid nix store path makes storeHash
-// error. That is the same stuck-failure shape as the eval-failure case, so
-// TipTag stays empty and a repeat at the same rev stays Rebuild under
-// Guard.Classify.
+// error: the same stuck-failure shape as the eval-failure case, so TipTag
+// stays empty and a repeat at the same rev stays Rebuild.
 func TestProbe_LauncherHashDeriveFailure_TipTagEmptyImageFresh(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 	eval := &Fake{
@@ -674,10 +669,8 @@ func TestProbe_EvalFailureFailsClosed(t *testing.T) {
 }
 
 // A fetch error against a configured origin, such as a transient network
-// failure, fails closed without calling the evaluator. That is distinct from
-// the definitive not-applicable cases (TestProbe_NotAGitRepo,
-// TestProbe_MissingRemoteRefNotApplicable, and
-// TestProbe_NoOriginRemoteNotApplicable) where proceeding is safe.
+// failure, fails closed without calling the evaluator, unlike the definitive
+// not-applicable cases where proceeding is safe.
 func TestProbe_FetchFailureFailsClosed(t *testing.T) {
 	pwd := t.TempDir()
 	testutil.GitRun(t, pwd, "init")
@@ -703,10 +696,8 @@ func TestProbe_FetchFailureFailsClosed(t *testing.T) {
 	}
 }
 
-// A pwd outside any git repository is not-applicable, distinct from a
-// transient fetch failure inside a real repo
-// (TestProbe_FetchFailureFailsClosed), so the launcher does not hold launches
-// on a rebuild that would fail the same way.
+// A pwd outside any git repository is not-applicable, so the launcher does
+// not hold launches on a rebuild that would fail the same way.
 func TestProbe_NotAGitRepo(t *testing.T) {
 	pwd := t.TempDir()
 	eval := &Fake{OutPath: "/nix/store/" + testutil.SameHash + "-agent-image"}
@@ -735,7 +726,7 @@ func TestProbe_NotAGitRepo(t *testing.T) {
 
 // A base branch missing from origin (git's own "couldn't find remote ref")
 // is not-applicable rather than fail-closed: freshness cannot be checked
-// here, and continuous dispatch must not treat it as rebuild-needed (#1753).
+// here, and continuous dispatch must not treat it as rebuild-needed.
 func TestProbe_MissingRemoteRefNotApplicable(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 	eval := &Fake{OutPath: "/nix/store/" + testutil.SameHash + "-agent-image"}
@@ -764,7 +755,7 @@ func TestProbe_MissingRemoteRefNotApplicable(t *testing.T) {
 
 // A fully local repo with no origin remote (CODE_FORGE=local, say) has
 // nothing to fetch, so freshness cannot be checked here and continuous
-// dispatch must not treat it as rebuild-needed (#2034).
+// dispatch must not treat it as rebuild-needed.
 func TestProbe_NoOriginRemoteNotApplicable(t *testing.T) {
 	pwd := t.TempDir()
 	testutil.GitRun(t, pwd, "init")
@@ -792,10 +783,9 @@ func TestProbe_NoOriginRemoteNotApplicable(t *testing.T) {
 	}
 }
 
-// A flake that does not define flakeImageAttr (nix's own "does not provide
-// attribute") means pwd is not the spindrift image-source flake, so
-// freshness cannot be checked here and continuous dispatch must not treat
-// it as rebuild-needed (#1754).
+// A flake that does not define flakeImageAttr means pwd is not the spindrift
+// image-source flake, so freshness cannot be checked here and continuous
+// dispatch must not treat it as rebuild-needed.
 func TestProbe_ImageAttrMissingNotApplicable(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 	attrErr := errors.New(`nix eval git+file:///tmp/target#packages.x86_64-linux.agent-image.outPath: exit status 1: error: flake 'git+file:///tmp/target' does not provide attribute 'packages.x86_64-linux.agent-image', 'legacyPackages.x86_64-linux.agent-image' or 'packages.x86_64-linux.default'`)
@@ -926,7 +916,6 @@ func TestProbe_StalledFetchIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
 	testutil.RequireChildKilled(t, pidFile)
 }
 
-// A credential in git's stderr never reaches the operator-visible message.
 // Real git strips a URL's password itself, so a shim echoes one unredacted.
 //
 // Serial: it puts a git shim on PATH via t.Setenv.

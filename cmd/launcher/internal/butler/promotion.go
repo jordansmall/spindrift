@@ -12,13 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// promotion is the host-side auto-promotion gate for one Chore's findings
-// (issue #3880, ADR 0056, issue #3993). classes, the host-side allow-list
-// (BUTLER_CHORE_CLASSES), is the only trust gate; reviewer concurrence and
-// the file count are quality filters on an already-trusted class. A Box's
-// issue-intent payload is only ever an input to decide, so a Box cannot
-// widen its own allow-list, raise its own file limit, or grant itself more
-// of the day's promotion room.
+// promotion is the host-side auto-promotion gate for one Chore's findings (ADR
+// 0056). classes (BUTLER_CHORE_CLASSES) is the only trust gate; the rest are
+// quality filters, so a Box cannot widen its own allow-list, limit or room.
 type promotion struct {
 	enabled bool
 	// Empty classes means no class is promotable: an unconfigured Chore reads
@@ -28,7 +24,7 @@ type promotion struct {
 	// (scope unknown).
 	maxFiles int
 	// label is the work kind's dispatch label (LABEL), carried on a promoted
-	// finding so the work path picks it up (issue #3880).
+	// finding so the work path picks it up.
 	label        string
 	patchEnabled bool
 	// patchClasses (BUTLER_PATCH_CLASSES) alone gates the patch branch (ADR
@@ -54,11 +50,9 @@ type patchPolicy struct {
 // not enabled; keep it in step with the enabled predicate in newPromotion.
 const promotionOffNote = "promotion off for this Chore (needs a daily budget, a label, and a class allow-list)"
 
-// newPromotion builds a promotion. enabled requires a positive per-day
-// budget, a label, and at least one allow-listed class: any one unset reads
-// as "promotion off", never as "trust whatever the unset one happens to be".
-// patchEnabled applies the same rule to the patch rung, off patch.classes and
-// patch.perDay alone; the bounds gate individual findings in patchBlocker.
+// newPromotion builds a promotion. A per-day budget, label or class list left
+// unset reads as "promotion off", never as trust; patchEnabled applies the
+// same rule to patch.classes and patch.perDay.
 func newPromotion(classes []string, maxFiles, perDay int, label string, patch patchPolicy) promotion {
 	allow, deny := parsePatchPaths(patch.paths)
 	return promotion{
@@ -76,7 +70,7 @@ func newPromotion(classes []string, maxFiles, perDay int, label string, patch pa
 }
 
 // parsePatchPaths splits BUTLER_PATCH_PATHS' comma-separated glob list into
-// its plain (allow) and "!"-prefixed (deny) entries (issue #4075).
+// its plain (allow) and "!"-prefixed (deny) entries.
 func parsePatchPaths(paths string) (allow, deny []string) {
 	for _, entry := range strings.Split(paths, ",") {
 		entry = strings.TrimSpace(entry)
@@ -110,16 +104,13 @@ type decision struct {
 	files  int      // file count off the finding's dedup terms; only set when kind is promote
 	// patchSkip is the first patch gate patchBlocker found failing, set only
 	// when the rung was on and f.Patch was non-blank so a never-eligible
-	// finding produces no skip noise (ADR 0057, issue #4075).
+	// finding produces no skip noise (ADR 0057).
 	patchSkip string
 }
 
-// decide is the promotion gate for one finding. With the rung on and f.Patch
-// non-blank, patchBlocker is checked first and in full; patching needs no
-// promotion.enabled and no promotion file limit. Any patch gate failing falls
-// through to decidePromote, so an unusable Patch is judged as if it had none,
-// with patchSkip naming the failing gate. room is the sweep's shared budget,
-// which the settle step spends across findings.
+// decide is the promotion gate for one finding. patchBlocker is checked first
+// and needs no promotion.enabled; any patch gate failing falls through to
+// decidePromote, so an unusable Patch is judged as if it had none.
 func (p promotion) decide(f settle.Finding, room chore.Room) decision {
 	if p.patchEnabled && f.Patch != "" {
 		blocker := p.patchBlocker(f, room)
@@ -133,10 +124,8 @@ func (p promotion) decide(f settle.Finding, room chore.Room) decision {
 	return p.decidePromote(f, room.Promotions)
 }
 
-// patchBlocker runs the patch rung's gate chain and returns the first failing
-// gate's reason, or "" once every gate clears. Every diff file must be a
-// plain modification (no add, delete, rename, mode change, or binary
-// content). decide has already confirmed the rung is on and f.Patch is
+// patchBlocker returns the first failing patch gate's reason, or "" once every
+// gate clears. decide has already confirmed the rung is on and f.Patch is
 // non-blank.
 func (p promotion) patchBlocker(f settle.Finding, room chore.Room) string {
 	if !p.patchClassListed(f) {
@@ -207,12 +196,9 @@ func (p promotion) patchPathAdmitted(path string) bool {
 	return true
 }
 
-// workflowPathGlob is the path the push credential cannot write: GitHub
-// refuses a push touching it without the Workflows permission (see
-// forge.ErrWorkflowPermissionDenied). Fixed, unlike the operator-tunable
-// patchPathDeny. A finding naming a workflow file is never promoted, but the
-// gate is best-effort: it sees only the Box-supplied dedup-term paths, so a
-// worker editing an unnamed workflow file still hits the refusal.
+// workflowPathGlob is the path the push credential cannot write without the
+// Workflows permission (forge.ErrWorkflowPermissionDenied). The gate is
+// best-effort: it sees only the Box-supplied dedup-term paths.
 const workflowPathGlob = ".github/workflows/**"
 
 // decidePromote is the promote/skip gate: on/off, the trust gate, the
@@ -275,12 +261,9 @@ func (p promotion) concurred(f settle.Finding) bool {
 	return strings.TrimSpace(f.Concurrence) != ""
 }
 
-// promotionNote renders the visible note appended to a promoted finding's
-// body, quoting the reviewer's own words (issue #3880) so a reader can check
-// the claim rather than trust that agreement happened.
-//
-// The actor and the unit's noun come from kind, so a Security finding never
-// names the butler or a Chore.
+// promotionNote renders the note appended to a promoted finding's body,
+// quoting the reviewer's own words so a reader can check the claim. The actor
+// and noun come from kind, so a Security finding never names the butler.
 func promotionNote(kind *dispatchkind.Descriptor, choreName string, f settle.Finding, policy promotion, nFiles int) string {
 	concurrence := oneLine(f.Concurrence)
 	noun := kind.Enablement.UnitNoun()
@@ -291,7 +274,7 @@ func promotionNote(kind *dispatchkind.Descriptor, choreName string, f settle.Fin
 }
 
 // oneLine collapses s's whitespace to single spaces: Box-supplied prose
-// (issue #3880) must render as one line in host-authored note text.
+// must render as one line in host-authored note text.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
@@ -300,8 +283,8 @@ func oneLine(s string) string {
 var butlerFooter = butlerBacklink
 
 // butlerBacklink renders the per-intent backlink appended to a filed
-// finding's body: which Chore filed it, the Box-claimed class if any
-// (issues #3870, #3880), and which files it concerns.
+// finding's body: which Chore filed it, the Box-claimed class if any,
+// and which files it concerns.
 func butlerBacklink(choreName string, f settle.Finding) string {
 	lead := fmt.Sprintf("Filed by the butler's `%s` Chore.", choreName)
 	if f.Class != "" {

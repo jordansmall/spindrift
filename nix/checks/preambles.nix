@@ -1,6 +1,5 @@
-# Eval-level pins for lib/preambles.nix (issue #513), on top of the
-# byte-identity equivalence checks in equivalence.nix that already cover
-# mkHarness.nix's generated output.
+# Eval-level pins for lib/preambles.nix, on top of the byte-identity equivalence
+# checks in equivalence.nix that already cover mkHarness.nix's generated output.
 { pkgs, fixtures, ... }:
 let
   preambles = import ../../lib/preambles.nix;
@@ -44,8 +43,8 @@ let
 
   stubRow = import ../fixtures/stub-runner-row.nix;
 
-  # Base args for the runArtifacts checks below; each overrides only the
-  # fields it exercises (issue #2664).
+  # Base args for the runArtifacts checks below; each overrides only the fields
+  # it exercises.
   bwrapRunArtifactsBase = {
     row = bwrapRow;
     driverEntry = {
@@ -172,10 +171,8 @@ runArtifactsRowChecks allRows
     pkgs.runCommand "preambles-defaults-shape" { } "touch $out";
 
   # Bool knobs reach the Box set-but-empty for explicit off, so the baked
-  # default must use the colon-less `${VAR-<baked>}`; `:-` re-defaults the
-  # empty to on (issue #4290). A non-bool knob keeps `:-`, so its empty
-  # value re-defaults. mergedDefaults carries a real bool, as in
-  # lib/mkHarness.nix.
+  # default must use the colon-less `${VAR-<baked>}`; `:-` would re-default the
+  # empty to on. A non-bool knob keeps `:-`.
   preambles-defaults-bool-empty-is-off =
     let
       out = preambles.renderDefaultsPreamble {
@@ -226,10 +223,9 @@ runArtifactsRowChecks allRows
         touch $out
       '';
 
-  # Issue #2234: a baked default spliced raw into `VAR="${VAR:-<baked>}"`
-  # broke out of the quoting when it held a double quote (SC2140), so the
-  # renderer uses escapeShellArg. The fixture value carries both quote kinds
-  # to exercise the `'\''` path.
+  # A baked default holding a double quote broke out of `VAR="${VAR:-<baked>}"`
+  # when spliced raw, so the renderer uses escapeShellArg. The fixture carries
+  # both quote kinds to exercise the `'\''` path.
   preambles-defaults-quote-containing =
     let
       verdicts = builtins.toJSON [
@@ -326,9 +322,8 @@ runArtifactsRowChecks allRows
       "runArtifacts must set an empty DRIVER_SESSION_CACHE_DIR when the Driver declares none, got: ${builtins.toJSON out}";
     pkgs.runCommand "preambles-run-artifacts-session-cache-dir-empty" { } "touch $out";
 
-  # renderAgentPathsPreamble must emit `VAR=${VAR:-<baked>}` lines
-  # (issue #2531): these 8 vars stay overridable by an already-exported
-  # env var.
+  # renderAgentPathsPreamble must emit `VAR=${VAR:-<baked>}` lines: these 8 vars
+  # stay overridable by an already-exported env var.
   preambles-agent-paths-shape =
     let
       out = preambles.renderAgentPathsPreamble {
@@ -378,10 +373,8 @@ runArtifactsRowChecks allRows
         touch $out
       '';
 
-  # Covers the real bindings (lib/agent-paths.nix), which lib/image.nix and
-  # lib/mkHarness.nix consume directly (issue #2531, commit 895a1fdc). The
-  # expected list is built from the imported attrset rather than hand-typed,
-  # so a 9th path added later cannot escape this check.
+  # The expected list is built from the imported lib/agent-paths.nix attrset,
+  # not hand-typed, so a path added later cannot escape this check.
   preambles-agent-paths-real-bindings-render =
     let
       inherit (pkgs.lib) mapAttrsToList removeSuffix;
@@ -518,8 +511,8 @@ runArtifactsRowChecks allRows
     ) "runArtifacts (bwrap) must set SYSCALL_FILTER, got: ${builtins.toJSON out}";
     pkgs.runCommand "preambles-run-artifacts-bwrap" { } "touch $out";
 
-  # Issue #2665: the literal-string rendering must flip both ways, not just
-  # the "true" case preambles-run-artifacts-bwrap above already pins.
+  # The literal-string rendering must flip both ways, not just the "true" case
+  # preambles-run-artifacts-bwrap above already pins.
   preambles-run-artifacts-bwrap-store-not-writable =
     let
       out = preambles.runArtifacts (
@@ -534,10 +527,9 @@ runArtifactsRowChecks allRows
       "runArtifacts (bwrap) must render NIX_STORE_WRITABLE as the literal string \"false\" when nixStoreWritable is false, got: ${builtins.toJSON out}";
     pkgs.runCommand "preambles-run-artifacts-bwrap-store-not-writable" { } "touch $out";
 
-  # Issue #2664: nixConfigPath is optional, the shape mkHarness.nix relies on
-  # when the Consumer has nixInBox off. The key must still be present, just
-  # empty. The OCI branch omitting the key entirely is a different case,
-  # asserted in preambles-run-artifacts-oci below.
+  # With nixInBox off mkHarness.nix passes no nixConfigPath: the key must still
+  # be present, just empty. The OCI branch omits the key entirely
+  # (preambles-run-artifacts-oci below).
   preambles-run-artifacts-bwrap-nix-config-omitted =
     let
       # nixConfigPath is omitted on purpose: it pins the nixInBox-off default
@@ -550,7 +542,7 @@ runArtifactsRowChecks allRows
     pkgs.runCommand "preambles-run-artifacts-bwrap-nix-config-omitted" { } "touch $out";
 
   # A non-default imageAttrName must reach FLAKE_IMAGE_ATTR on both runner
-  # branches (ADR 0064, issue #5049); the defaults are pinned above.
+  # branches (ADR 0064); the defaults are pinned above.
   preambles-run-artifacts-image-attr-name =
     let
       bwrap = preambles.runArtifacts (bwrapRunArtifactsBase // { imageAttrName = "agent-closure-test"; });

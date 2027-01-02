@@ -114,15 +114,9 @@ func ownedByDeadLauncher(name, me string) bool {
 	return ok && owner == me && !pidAlive(pid)
 }
 
-// ReapOrphans kills the Connector sandboxes whose owning Launcher is gone,
-// which only a hard kill of the Launcher or the runtime CLI leaves behind, and
-// removes their empty leftover cgroups under the same owner and pid rule.
-// Other Launchers may be live and a shared runtime daemon lists every pid
-// namespace's sandboxes, so it reaps only one whose owner identity matches
-// this process's (see namespaceIdentity; none off Linux and macOS) and whose
-// pid is dead. A sandbox with no owner identity is skipped with a note; an
-// unreadable identity reaps nothing; a reused pid can only leave an orphan
-// unreaped. Failures are noted on w, never returned.
+// ReapOrphans kills the Connector sandboxes whose owning Launcher is gone and
+// removes their empty cgroups. Other Launchers may be live, so it reaps only
+// where the owner identity is this process's and the pid is dead.
 func ReapOrphans(r Reaper, w io.Writer) {
 	me, err := ownerID()
 	if err != nil {

@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Renders the Nix evaluation-cost table CI posts for review (issue #5860).
-# Reviewed, never gated: every content problem (a missing, empty or
-# unparseable file, an absent field) degrades the output and exits 0. Only a
-# wrong argument count is a usage error.
-#
-# A delta whose displayed (rounded) value is under noisePct is labelled noise
-# because CI's Determinate Nix evaluates in parallel, so counts jitter slightly
-# between identical runs.
+# Renders the Nix evaluation-cost table CI posts for review. Reviewed, never
+# gated: every content problem degrades the output and exits 0. A delta under
+# noisePct is labelled noise because parallel evaluation makes counts jitter.
 set -euo pipefail
 
 if [ "$#" -ne 2 ] && [ "$#" -ne 5 ]; then

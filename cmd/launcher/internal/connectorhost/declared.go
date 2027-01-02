@@ -175,17 +175,10 @@ func (r *reader) customSection() {
 	}
 }
 
-// checkDeclaredSizes refuses a module that declares tables, function frames, or
-// vectors beyond what the host will allocate for, reading them off the binary
-// before CompileModule. wazero's decoder trusts the guest's counts: it sizes a
-// slice before reading the entries, never bounds a read by its section's
-// declared size, and allocates tables in full at instantiation, none of which
-// shows on the CompiledModule (imported tables cannot link, WASI exporting
-// none). The binary is unvalidated, so the scan fails closed on a structural
-// problem rather than leave it to CompileModule, whose decoder would act on the
-// same lie first. It walks only what sizes an allocation (a function body for
-// the operand stack it can grow), so the module's semantics stay
-// CompileModule's to judge.
+// checkDeclaredSizes refuses a module that declares tables, function frames or
+// vectors beyond what the host will allocate for, before CompileModule, because
+// wazero's decoder trusts the guest's counts. The binary is unvalidated, so the
+// scan fails closed on a structural problem.
 func checkDeclaredSizes(wasm []byte) (err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -361,11 +354,9 @@ func (r *reader) blockResults() uint64 {
 	}
 }
 
-// maxStackHeight walks a function body's instructions and returns the most
-// operands its stack holds at once, by the validation rules. After br, br_table,
-// return and unreachable the stack is polymorphic; the code there never runs, so
-// the height drops to the block's base and pops stop at it. The binary is
-// unvalidated, so an opcode this table does not know fails the scan.
+// maxStackHeight returns a function body's peak operand count by the validation
+// rules. After br, br_table, return and unreachable the stack is polymorphic,
+// so the height drops to the block's base. An unknown opcode fails the scan.
 func (m *module) maxStackHeight(r *reader) (peak uint64) {
 	type block struct{ base, results uint64 }
 	var h uint64
@@ -467,10 +458,8 @@ func numericPopsOne(op byte) bool {
 	return false
 }
 
-// bulk reads the 0xfc-prefixed instructions that bulk memory and non-trapping
-// float-to-int conversion add; reference types and the table instructions that
-// need them are off, so table.init, elem.drop and table.copy fail to validate
-// but are read anyway.
+// bulk reads the 0xfc-prefixed instructions. Reference types are off, so
+// table.init, elem.drop and table.copy fail to validate but are read anyway.
 func (r *reader) bulk(pop func(uint64)) {
 	switch sub := r.u32(); sub {
 	case 0, 1, 2, 3, 4, 5, 6, 7: // trunc_sat

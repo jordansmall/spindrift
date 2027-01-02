@@ -61,8 +61,6 @@ func TestNote_LostClaimRaceRecordsNothing(t *testing.T) {
 	}
 }
 
-// A record that cannot be written falls back to stderr, naming both the failed
-// operation and why the record was lost.
 func TestNote_UnwritableRecordNamesBothErrors(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)

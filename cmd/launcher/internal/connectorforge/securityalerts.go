@@ -102,10 +102,9 @@ func hasControl(d *wireAlertDependency) bool {
 // anyControl reports any control character in s, with no allowance.
 func anyControl(s string) bool { return strings.IndexFunc(s, unicode.IsControl) >= 0 }
 
-// codeClean vets a code block. Path and message may be empty. The message is
-// the forge's analysis text, so a newline, tab or a CRLF pair (from
-// Windows-built SARIF tools) passes where no other control character does; a
-// bare carriage return would let one line overwrite another on a terminal.
+// codeClean vets a code block. The message is the forge's analysis text, so a
+// newline, tab or CRLF pair passes; a bare carriage return would let one line
+// overwrite another on a terminal.
 func codeClean(c *wireAlertCode) bool {
 	return connectorwire.CleanText(c.RuleID) && connectorwire.CleanText(c.Tool) && !anyControl(c.Path) && c.Line >= 0 &&
 		!anyControl(strings.NewReplacer("\r\n", "", "\n", "", "\t", "").Replace(c.Message))

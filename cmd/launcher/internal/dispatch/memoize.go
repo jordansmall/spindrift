@@ -2,12 +2,9 @@ package dispatch
 
 import "sync"
 
-// memoize resolves a Dispatch's injected issue text or PR review snapshot at
-// most once: every Box the Dispatch builds must see byte-identical text because
-// it sits in the prompt's stable prefix (issue #3445). It must not widen to the
-// Factory, which a long-lived process reuses across dispatches of the same
-// issue (issue #4160). After the first success it ignores its argument. An error
-// is returned uncached and fails the Dispatch.
+// memoize resolves a Dispatch's injected text at most once: every Box it
+// builds must see byte-identical text in the prompt's stable prefix. It must
+// not widen to the Factory, which is reused across dispatches of one issue.
 func memoize[K, T any](resolve func(K) (T, error)) func(K) (T, error) {
 	var (
 		mu  sync.Mutex

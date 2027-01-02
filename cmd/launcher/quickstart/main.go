@@ -70,7 +70,7 @@ func (hostEnvironment) GitRemoteURL() string {
 
 // InsideGitWorkTree reports whether dir sits inside a git work tree, so the
 // finish line can tell the operator to `git add` the scaffold files: an
-// untracked flake.nix silently breaks `nix develop` and direnv (issue #2567).
+// untracked flake.nix silently breaks `nix develop` and direnv.
 func (hostEnvironment) InsideGitWorkTree(dir string) bool {
 	cmd := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
 	out, err := cmd.Output()

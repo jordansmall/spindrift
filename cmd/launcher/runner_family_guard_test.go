@@ -131,16 +131,10 @@ func outOfScopeFile(path string) bool {
 	return strings.HasSuffix(path, "_test.go")
 }
 
-// runnerFamilyViolations parses src as the file at path (slash-separated) and
-// returns one "path:line: why\n\t<source line>" per comparison spelling a
-// runtime/family name, family constant reference, or family package import. A
-// reasoned marker exempts its own line, and the next line only when the marker
-// stands alone on its line.
-//
-// Known limits: only ==, != and case against a string literal are seen
-// (strings.EqualFold, slices.Contains and named constants pass); family
-// constants match only through the literal identifier runner, so an aliased or
-// dot import passes. Family imports are matched by path, so any alias is seen.
+// runnerFamilyViolations returns one "path:line: why\n\t<source line>" per
+// violation. A reasoned marker exempts its own line, and the next only when it
+// stands alone. Only ==, != and case against a string literal are seen, and
+// family constants match only through the identifier runner.
 func runnerFamilyViolations(t testing.TB, path string, src []byte, names, idents map[string]bool) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -243,13 +237,9 @@ func runnerFamilyViolations(t testing.TB, path string, src []byte, names, idents
 	return out
 }
 
-// TestRunnerFamilyGuard fails on a runtime or family name compared, a family
-// constant referenced, or a family package imported, outside the family
-// packages and the Bundle: core reads the Descriptor row or the Strategy
-// instead of re-deriving a family fact from its name.
-//
-// _test.go files are skipped on purpose: a test asserts per-family outcomes
-// rather than branching production behavior.
+// TestRunnerFamilyGuard fails on a compared runtime or family name, a family
+// constant, or a family package import outside the family packages and the
+// Bundle. _test.go files are skipped: they assert per-family outcomes.
 func TestRunnerFamilyGuard(t *testing.T) {
 	names := familyNames()
 	idents := familyIdents(t, familiesGen)

@@ -9,14 +9,10 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// ApplyToRoute projects the HostPathSet matching route's match-host onto
-// route. Upstream loses any trailing "/", since registryproxy.New rejects a
-// host-rooted Upstream carrying a path. A route naming a host absent from sets
-// and declaring no upstream-origin of its own is an error, never a route left
-// unenforced; one declaring an origin enforces only what it declares itself.
-// A Declared-path route instead enforces its own allow list alone: that list
-// replaces any derived set (ADR 0079), so the Target repo's registries never
-// widen it.
+// ApplyToRoute projects the HostPathSet matching route's match-host onto route.
+// A host absent from sets with no upstream-origin of its own is an error, never
+// a route left unenforced. A Declared-path route enforces its own allow list
+// alone (ADR 0079).
 func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows []ecosystem.Strategy) (registryproxy.Route, error) {
 	if route.DeclaredPathSet {
 		return applyDeclaredPathSet(route, sets[registryvocab.HostKey(route.MatchHost)]), nil
@@ -51,10 +47,10 @@ func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows [
 		derived[allow] = true
 		paths = append(paths, allow)
 	}
-	// EnforcedPaths dedupes, EnforcedSubtrees does not: a declared path keeps
-	// its own tagged entry even when it duplicates a derived or allow path,
-	// because the Registry proxy keys a rewrite row's bases off that tag (see
-	// routeState.basesByEcosystem in registryproxy), not off EnforcedPaths.
+	// EnforcedPaths dedupes, EnforcedSubtrees does not: the Registry proxy keys a
+	// rewrite row's bases off a declared path's ecosystem tag
+	// (routeState.basesByEcosystem in registryproxy), so it keeps its own entry
+	// even when it duplicates a derived or allow path.
 	for _, d := range declaredPaths(route, rows) {
 		subtrees = append(subtrees, registryvocab.Subtree{Ecosystem: d.ecosystem, Path: d.path})
 		if !derived[d.path] {
@@ -83,14 +79,14 @@ func applyDeclaredPathSet(route registryproxy.Route, derived HostPathSet) regist
 	return route
 }
 
-// declaredPath is one registered Strategy's declared path (issue #3403), read
+// declaredPath is one registered Strategy's declared path, read
 // out of route.Ecosystems with the tag its EnforcedSubtrees entry carries.
 type declaredPath struct {
 	ecosystem string
 	path      string
 }
 
-// declaredPaths walks Strategies in their own order (issue #3403), not
+// declaredPaths walks Strategies in their own order, not
 // route.Ecosystems' map, because Go map iteration is random and both callers
 // need this enumeration deterministic.
 func declaredPaths(route registryproxy.Route, rows []ecosystem.Strategy) []declaredPath {

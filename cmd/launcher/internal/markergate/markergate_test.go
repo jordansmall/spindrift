@@ -41,7 +41,7 @@ const wantAbsentOutcomeNudge = "The run ended without printing a %s line. " + wa
 
 // assertOnlyConditionalRecheck fails if got mentions checks anywhere outside
 // the conditional re-run sentence, so no reworded unconditional "run the
-// checks" instruction can creep back in (issue #4407).
+// checks" instruction can creep back in.
 func assertOnlyConditionalRecheck(t *testing.T, got string) {
 	t.Helper()
 	if !strings.Contains(got, wantRecheckRule) {
@@ -134,9 +134,8 @@ func TestRenderNudgePrompt_PRIntent(t *testing.T) {
 }
 
 // Under SignalCarrier == "socket" the rendered nudge must name the
-// driver-exec signal verb instead of the log grammar, and it must stop
-// mentioning the base64/nonce line grammar entirely -- the socket transport
-// has neither.
+// driver-exec signal verb and never the base64/nonce line grammar, which the
+// socket transport lacks.
 func TestRenderNudgePrompt_PRIntentSocket(t *testing.T) {
 	originalOutcomeLine := outcome.Token + " issue=7 landing=agent/issue-7 status=ready note=done"
 	got, err := RenderNudgePrompt(NudgeConfig{
@@ -305,10 +304,9 @@ func TestShouldNudgePRIntent_ReadyNoPRIntentLine(t *testing.T) {
 	}
 }
 
-// A PR-intent line carrying the token but a nonce that fails to verify against
-// cfg.Nonce (spoof or corruption) must stay distinguishable from the
-// no-token-at-all case above: both still nudge (fail-safe), but only this one
-// carries a non-nil error naming the scanned path.
+// A PR-intent line whose nonce fails to verify must stay distinguishable from
+// no token at all: both nudge (fail-safe), but only this one carries an error
+// naming the scanned path.
 func TestShouldNudgePRIntent_SpoofedNonceIsError(t *testing.T) {
 	logPath := writeLog(t, outcome.PRIntentToken+" wrong-nonce dGVzdA==\n")
 	got, err := ShouldNudgePRIntent(NudgeConfig{
@@ -392,10 +390,8 @@ func TestShouldNudgePRIntent_StatusMentionOnlyInNote(t *testing.T) {
 	}
 }
 
-// A line leading with the PR-intent token and a matching nonce, but a payload
-// that fails the strict base64 decode, does not count as present: a looser
-// "token + nonce + two fields" check would let the malformed attempt satisfy
-// the gate.
+// A line with the PR-intent token and a matching nonce, but a payload that
+// fails the strict base64 decode, does not count as present.
 func TestShouldNudgePRIntent_MalformedPRIntentPayloadStillNudges(t *testing.T) {
 	logPath := writeLog(t, outcome.PRIntentToken+" abc123 not-valid-base64!!!\n")
 	got, err := ShouldNudgePRIntent(NudgeConfig{
@@ -455,10 +451,9 @@ func TestShouldNudgePRIntent_LogCarrierNeverCallsSignalStatus(t *testing.T) {
 	}
 }
 
-// SignalCarrier == "socket" with Status.PRIntent != nil suppresses the
-// nudge, and it must ignore LogPath entirely: pointing LogPath at a file
-// that *does* carry a valid marker line proves the log is never consulted, a
-// socket-mode marker line in the log carries no data (retry.go's rule).
+// LogPath names a file that does carry a valid marker line, proving the log
+// is never consulted: a socket-mode marker line in the log carries no data
+// (retry.go's rule).
 func TestShouldNudgePRIntent_SocketCarrierPresentSuppressesNudge(t *testing.T) {
 	logPath := writeLog(t, outcome.PRIntentToken+" abc123 dGVzdA==\n")
 	got, err := ShouldNudgePRIntent(NudgeConfig{
@@ -558,9 +553,8 @@ func TestResolve_PRIntentEmptySetsOpLine_AttemptsSubstituted(t *testing.T) {
 }
 
 // Mirrors TestShouldNudgePRIntent_MalformedPRIntentPayloadStillNudges for the
-// resolve phase: a malformed payload must give up (OpLine set) rather than be
-// mistaken for a genuine PR-intent line, and the corruption reaches the caller
-// as a non-nil error via Resolve's errors.Join.
+// resolve phase: a malformed payload must give up (OpLine set) and reach the
+// caller as an error.
 func TestResolve_MalformedPRIntentPayloadEmitsOpLine(t *testing.T) {
 	logPath := writeLog(t, outcome.PRIntentToken+" abc123 not-valid-base64!!!\n")
 	got, err := Resolve(ResolveConfig{Attempts: 1, LogPath: logPath, Nonce: "abc123"})
@@ -572,10 +566,8 @@ func TestResolve_MalformedPRIntentPayloadEmitsOpLine(t *testing.T) {
 	}
 }
 
-// Resolve must join both scanner errors (the PR-intent scan over LogPath and
-// the near-miss scan over ResumedDriverTextLogPath) via errors.Join rather
-// than report only one. Both paths are independently reachable, and a caller
-// diagnosing a stuck resume needs to see both.
+// Resolve must join both scanner errors rather than report only one: a
+// caller diagnosing a stuck resume needs to see both.
 func TestResolve_ScanErrorsJoined(t *testing.T) {
 	prIntentLogPath := writeLog(t, outcome.PRIntentToken+" wrong-nonce dGVzdA==\n")
 	nearMissDirPath := t.TempDir()
@@ -649,10 +641,8 @@ func TestResolve_SocketCarrierAbsentSetsOpLineDespiteLogMarker(t *testing.T) {
 	}
 }
 
-// Resolve's give-up reason is carrier-forked the same way RenderNudgePrompt's
-// nudge is: the log arm names "no marker line" (there is one to scan for),
-// the socket arm names the signal socket status route instead (there is no
-// marker line in play under that carrier).
+// Resolve's give-up reason is carrier-forked like the nudge: the log arm
+// names "no marker line", the socket arm the signal socket status route.
 func TestResolve_GiveUpReasonNamesCarrier(t *testing.T) {
 	got, err := Resolve(ResolveConfig{Attempts: 1, LogPath: writeLog(t, "")})
 	if err != nil {

@@ -116,10 +116,9 @@ func linkBinary(root, pkg string) builtBinary {
 	return builtBinary{path: out}
 }
 
-// Build compiles pkg (relative to the launcher module root) and returns the
-// binary's path. GOPROXY=off makes a missing module fail instead of reaching
-// the network; Go picks up vendor/ on its own. Each package links once per
-// test binary, into a dir Main owns; a failed build is remembered too.
+// Build compiles pkg (relative to the launcher module root) once per test
+// binary and returns the binary's path. GOPROXY=off makes a missing module fail
+// instead of reaching the network.
 func Build(tb testing.TB, pkg string) string {
 	tb.Helper()
 	wd, err := os.Getwd()
@@ -278,10 +277,9 @@ func (p *Proc) Wait(tb testing.TB) Result {
 	return res
 }
 
-// Run executes c with a fresh temp HOME and PATH = PathDirs + parent PATH.
-// The rest of the parent environment is inherited (unless CleanEnv) so the Go
-// toolchain and nix-sandbox settings stay usable. Both streams are logged to
-// tb. A non-zero exit is a Result; only a failure to start fails tb.
+// Run executes c with a fresh temp HOME and PATH = PathDirs + parent PATH,
+// inheriting the rest of the environment unless CleanEnv. A non-zero exit is a
+// Result; only a failure to start fails tb.
 func Run(tb testing.TB, c Cmd) Result {
 	tb.Helper()
 	return Start(tb, c).Wait(tb)

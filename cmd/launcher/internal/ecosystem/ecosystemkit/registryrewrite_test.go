@@ -7,10 +7,8 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// TestRepointRegistryURL_PreservesQueryAndFragment covers what neither
-// Strategy's own tests reach: a registry value carrying a query, a fragment or a
-// percent-escaped path segment keeps all three verbatim across the
-// re-point, since only the prefix goes on in front of the path.
+// Covers what neither Strategy's own tests reach: a query, a fragment and a
+// percent-escaped path segment survive the re-point verbatim.
 func TestRepointRegistryURL_PreservesQueryAndFragment(t *testing.T) {
 	rc := registryvocab.RewriteContext{
 		MatchHost: "registry.example.com",

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// StaleDrainReport summarizes what a stale drain cost (issue #2678).
+// StaleDrainReport summarizes what a stale drain cost.
 // FreeSlotSecs totals the slot-seconds that sat idle between StaleAt and
 // DrainedAt.
 type StaleDrainReport struct {
@@ -14,11 +14,11 @@ type StaleDrainReport struct {
 	DrainedAt    time.Time
 	FreeSlotSecs float64
 	// HeldBack counts issues that didn't launch solely because the run had
-	// already gone stale, from Queue.Pending() (#2939). What counts is a scope
-	// decision (#2778).
+	// already gone stale, from Queue.Pending(). What counts is a scope
+	// decision.
 	HeldBack int
 	// HeldBackUnknown is true when queue.Pending() errored at the stale
-	// verdict (#2678, #2939); it must render distinctly from a confirmed zero.
+	// verdict; it must render distinctly from a confirmed zero.
 	HeldBackUnknown bool
 }
 

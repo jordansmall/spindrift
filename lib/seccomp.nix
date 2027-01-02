@@ -1,17 +1,7 @@
-# Compiles a syscall denylist into a raw BPF filter for bwrap's `--seccomp FD`
-# (issue #2670 slice 1). bwrap reads the fd as a bare array of 8-byte
-# `struct sock_filter` with no header, and dies unless the length is a multiple
-# of 8. libseccomp's seccomp_export_bpf writes exactly that array, so the
-# output needs no translation step.
-
-# This is a denylist, not a podman-style allowlist: nobody can enumerate every
-# syscall an arbitrary Driver and arbitrary Consumer build tooling might need,
-# and a false negative in an allowlist silently breaks a Dispatch. A denylist
-# can only be too narrow, never break a working Box outright.
-
-# clone/unshare/setns/personality are excluded because bare clone(2) backs
-# ordinary thread creation, and denying only the namespace-creating flag
-# combinations needs argument-aware BPF rules this first cut does not attempt.
+# Compiles a syscall denylist into the raw BPF filter bwrap's `--seccomp FD`
+# reads. A denylist, not an allowlist: nobody can enumerate every syscall a
+# Driver or Consumer build might need. clone/unshare/setns/personality are left
+# out: denying only their namespace-creating uses needs argument-aware rules.
 { pkgs }:
 let
   # A denied syscall's compat-only alias (umount, clock_*64) must be listed too,

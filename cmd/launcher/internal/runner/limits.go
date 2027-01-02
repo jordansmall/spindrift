@@ -7,22 +7,18 @@ import (
 	"strings"
 )
 
-// Fixed caps for the Connector sandbox on every runner, deliberately not
-// Config's per-Box knobs: it holds only connector-host. The memory cap leaves
-// room for several Connector modules (each capped near 64 MiB by connectorhost)
-// plus the host's Go runtime; the pids cap covers that runtime's threads.
+// Fixed caps for the Connector sandbox on every runner, not Config's per-Box
+// knobs: it holds only connector-host. The memory cap leaves room for several
+// Connector modules plus the host's Go runtime.
 const (
 	SandboxPidsLimit   = "128"
 	SandboxMemoryLimit = "512m"
 )
 
-// MemoryLimitToBytes converts a podman/docker-style unit-suffixed memory
-// limit ("5g", "512m", "1024k", "512b", "8GiB", "1.5t"; bare digits are
-// already bytes) to a raw byte count, since cgroup v2's memory.max takes only
-// an integer or "max" ("max" is not an accepted input). The grammar follows
-// go-units' RAMInBytes, always 1024-binary, with the narrowings below. The
-// doctor-side podman-machine sizing check shares this parse. A non-positive
-// value or int64 overflow is an error, so "0" is not "no limit".
+// MemoryLimitToBytes converts a podman/docker-style memory limit ("5g", "8GiB";
+// bare digits are bytes) to bytes for cgroup v2's memory.max. The grammar
+// follows go-units' RAMInBytes, always 1024-binary. "0" is an error, not "no
+// limit".
 func MemoryLimitToBytes(limit string) (int64, error) {
 	if limit == "" {
 		return 0, fmt.Errorf("empty memory limit")
@@ -117,10 +113,9 @@ func isMemoryUnitLetter(c byte) bool {
 	return ok
 }
 
-// validMemoryNumber reports whether s is a plain number — an optional
-// leading "+" followed by digits with at most one decimal point flanked by
-// digits — keeping out strconv's scientific-notation, sign, Inf, and NaN
-// forms.
+// validMemoryNumber reports whether s is a plain number (an optional leading
+// "+", digits, at most one decimal point flanked by digits), keeping out
+// strconv's scientific-notation, sign, Inf, and NaN forms.
 func validMemoryNumber(s string) bool {
 	if s == "" {
 		return false

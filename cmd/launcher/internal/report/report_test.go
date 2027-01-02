@@ -68,10 +68,8 @@ func TestFromEnv_RoundTrip(t *testing.T) {
 	}
 }
 
-// TestFromEnv_ChoreRoundTrip pins Box/Settled's Chore-keyed wire shape
-// (issue #3878, #3988): a Chore-keyed record carries "chore", never
-// "issue" — the wire's "issue" omitempty tag must actually elide the field,
-// not just leave it "".
+// TestFromEnv_ChoreRoundTrip pins that a Chore-keyed record carries "chore"
+// and elides "issue" rather than leaving it "".
 func TestFromEnv_ChoreRoundTrip(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -188,9 +186,8 @@ func TestFromEnv_Malformed(t *testing.T) {
 }
 
 // clearCloseOnExec clears FD_CLOEXEC on fd. os.Pipe fds are already
-// close-on-exec, so a test on a bare pipe would pass without FromEnv's own
-// CloseOnExec; the production fd arrives via exec.Cmd.ExtraFiles, which
-// clears the flag, and this reproduces that state (issue #3627).
+// close-on-exec, which would hide a missing CloseOnExec in FromEnv; the
+// production fd arrives via exec.Cmd.ExtraFiles with the flag cleared.
 func clearCloseOnExec(t *testing.T, fd int) {
 	t.Helper()
 	if _, _, errno := syscall.Syscall(syscall.SYS_FCNTL, uintptr(fd), uintptr(syscall.F_SETFD), 0); errno != 0 {
@@ -248,9 +245,8 @@ func TestFromEnv_CloseOnExec_ControlFdStaysOpenWithoutFromEnv(t *testing.T) {
 	}
 }
 
-// TestFromEnv_DoesNotOwnDescriptor pins the bug the Reporter.fd comment
-// describes: FromEnv once wrapped fd in an *os.File, whose finalizer closed
-// the parent's descriptor once the Reporter was unreachable.
+// TestFromEnv_DoesNotOwnDescriptor pins the Reporter.fd rule: an *os.File
+// wrapping fd would have its finalizer close the parent's descriptor.
 func TestFromEnv_DoesNotOwnDescriptor(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -283,8 +279,7 @@ func TestFromEnv_DoesNotOwnDescriptor(t *testing.T) {
 
 // TestSettled_LongNoteIsClippedToFitMaxLine drives Settled with a ~5000-byte
 // note over a real pipe: the reader caps lines at MaxLine including the
-// newline, so a long reason must be clipped rather than cost the whole record
-// (#3627).
+// newline, so a long reason must be clipped rather than cost the whole record.
 func TestSettled_LongNoteIsClippedToFitMaxLine(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -377,10 +372,8 @@ func assertMaximalClip(t *testing.T, rec Record) {
 }
 
 // TestSettled_NoteAllEscapedCharsStillFits covers the case a raw-byte bound
-// gets wrong: a note made entirely of characters JSON escapes (each raw byte
-// costs several bytes on the wire) must still yield a line within MaxLine —
-// and must still carry as much of the note as fits, rather than clipping by a
-// byte delta until nothing is left.
+// gets wrong: a note made entirely of characters JSON escapes must still fit
+// MaxLine and still carry as much of the note as fits.
 func TestSettled_NoteAllEscapedCharsStillFits(t *testing.T) {
 	assertMaximalClip(t, Record{
 		Event: EventSettled,
@@ -465,11 +458,9 @@ func TestRecoverSettled_CarriesOutcome(t *testing.T) {
 	}
 }
 
-// TestClip_LastRuneOverflowKeepsAllButOne probes the top of the search range,
-// the one input where the maximal prefix is every rune but the last: the note
-// ends in a `<`, which escapes to six bytes, so dropping just that rune buys
-// more room than the three-byte clip mark costs. An upper bound one rune too
-// low silently clips further than needed on exactly this shape.
+// TestClip_LastRuneOverflowKeepsAllButOne probes the top of the search range:
+// the note ends in a `<`, which escapes to six bytes, so dropping just that
+// rune makes room for the three-byte clip mark.
 func TestClip_LastRuneOverflowKeepsAllButOne(t *testing.T) {
 	rec := Record{Event: EventSettled, Key: dispatchkey.Issue("123"), State: "blocked", Note: "<"}
 	for {

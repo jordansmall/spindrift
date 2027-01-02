@@ -18,33 +18,27 @@ const (
 	HaltChildSignalled
 	HaltChildHostTainted
 	HaltChildConfigInvalid
-	// HaltSelfChanged: the daemon attribute's store path at the fetched tip
-	// no longer matches the running build (see Config.SelfProgram).
-	// Recorded in drain mode only, once the successor's prebuild passes
-	// (issue #5012); exit 10 plus a service restart policy loads the new
-	// build. Under --restart-in-place (ADR 0063) no halt is recorded.
+	// HaltSelfChanged: the daemon's store path at the fetched tip differs from
+	// the running build. Drain mode only, once the successor's prebuild passes;
+	// --restart-in-place (ADR 0063) records no halt.
 	HaltSelfChanged
 	HaltSelfBuild
 	HaltBreaker
 	HaltInvalidConfig
-	// HaltPreflight: the startup doctor preflight (issue #3544) refused to
-	// let the daemon start — see cmd/launcher/daemon/main.go's
-	// startupPreflight.
+	// HaltPreflight: the startup doctor preflight refused to let the daemon
+	// start (cmd/launcher/daemon's startupPreflight).
 	HaltPreflight
 	// HaltInstanceLock: AcquireCheckoutLock refused a second daemon against
 	// a checkout another daemon already holds — see
 	// cmd/launcher/daemon/main.go's mainRun.
 	HaltInstanceLock
-	// HaltFeatureBranchGone: the remote definitively answered that the
-	// daemon's --feature-branch no longer exists (FeatureBranchGoneError).
-	// The campaign is over, not a blip a retry could fix, so the pool halts
-	// rather than backing off.
+	// HaltFeatureBranchGone: the remote definitively answered that the daemon's
+	// --feature-branch is gone (FeatureBranchGoneError). No retry could fix
+	// that, so the pool halts rather than backing off.
 	HaltFeatureBranchGone
 
 	// haltClassCount sits after every real class so
-	// TestHaltRenderings_CoversEveryClass catches a new class with no
-	// haltRenderings row, which would otherwise compile and render a silent
-	// "" / exit 1.
+	// TestHaltRenderings_CoversEveryClass catches one with no haltRenderings row.
 	haltClassCount
 )
 
@@ -103,9 +97,7 @@ type Halt struct {
 }
 
 // String renders h in the operator-facing grammar docs/reference.md
-// documents (the `halt` event row, and the **Self-change halt** /
-// **Instance lock** / **Startup preflight** sections) — changing any of
-// these strings is a documented-behaviour change, not a rename.
+// documents: changing any of these strings is a documented-behaviour change.
 func (h Halt) String() string {
 	row, ok := haltRenderings[h.Class]
 	if !ok {
@@ -127,12 +119,9 @@ func (h Halt) Diagnostic() string {
 	return h.String()
 }
 
-// ExitCode maps h to this process's exit code. HaltOperatorStop and
-// HaltChildSignalled are the only clean stops (0); the other child halts
-// (host-tainted, config-invalid) are real failures. HaltSelfChanged,
-// HaltPreflight, and HaltFeatureBranchGone carry dedicated codes so a
-// supervisor can tell them apart. Every other class exits 1, HaltNone
-// included: an unclassified halt must not silently exit 0.
+// ExitCode maps h to this process's exit code. Only HaltOperatorStop and
+// HaltChildSignalled are clean stops (0); any class without a dedicated code
+// exits 1, HaltNone included, so an unclassified halt never exits 0.
 func (h Halt) ExitCode() int {
 	row, ok := haltRenderings[h.Class]
 	if !ok {
@@ -147,22 +136,17 @@ func (h Halt) Event() Event {
 	return Event{Event: report.EventHalt, Kind: h.Kind, Revision: h.Revision, Reason: h.String()}
 }
 
-// ExitSelfChanged is the daemon's exit code for a build changed at the
-// fetched tip, distinct from every other code so a service unit can restart
-// on it alone. It sits outside the child launcher's 0-7 band (Interpret) so
-// the two taxonomies cannot be confused in one log.
+// ExitSelfChanged is the daemon's exit code for a build changed at the fetched
+// tip, so a service unit can restart on it alone. It sits outside the child
+// launcher's 0-7 band (Interpret).
 const ExitSelfChanged = 10
 
-// ExitPreflightFailed is the daemon's exit code for a refused start: the
-// startup doctor preflight found a Required-tier failure or could not run.
-// It is 11, sharing neither doctor's 1-4 nor the child launcher's 0-7 band,
-// so it cannot be misattributed. A restart cannot clear it (a missing label,
-// an undersized VM), so a supervisor must not treat it as retryable.
+// ExitPreflightFailed is the daemon's exit code for a refused start, outside
+// both doctor's 1-4 and the child launcher's 0-7 bands. A restart cannot clear
+// it (a missing label, an undersized VM), so a supervisor must not retry on it.
 const ExitPreflightFailed = 11
 
-// ExitFeatureBranchGone is the daemon's own exit code for a --feature-branch
-// that no longer exists on origin (see FeatureBranchGoneError and
-// HaltFeatureBranchGone for the rationale). Distinct from ExitSelfChanged
-// (10) so a restart wrapper can tell the two apart; like ExitPreflightFailed,
+// ExitFeatureBranchGone is the daemon's exit code for a --feature-branch that
+// is gone from origin (HaltFeatureBranchGone). Like ExitPreflightFailed, it is
 // not one a plain restart clears.
 const ExitFeatureBranchGone = 12

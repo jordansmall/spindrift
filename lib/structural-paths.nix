@@ -1,7 +1,6 @@
 # Maps each flat structural knob name to its domain-tree path segments. Both
 # lib/flakeModule.nix and nix/checks/schema-drift.nix's
-# flake-nixpath-exhaustive-disjoint check read this one file, so the mapping
-# lives here only (ADR 0037, issue #2184).
+# flake-nixpath-exhaustive-disjoint check read this one file (ADR 0037).
 {
   driver = [
     "agents"

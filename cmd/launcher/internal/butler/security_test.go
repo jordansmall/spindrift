@@ -525,10 +525,9 @@ func TestSecuritySweepFilesAHookTrailerAfterTheButlerFooterAndAnyPromotionNote(t
 	}
 }
 
-// The source's lead stands in for the butler's footer rather than being
-// spliced over its wording, so rewording the butler's footer neither drops the
-// lead nor leaks the butler's text. Not parallel: it swaps a package var that
-// every other sweep reads.
+// The source's lead stands in for the butler's footer rather than being spliced
+// over its wording. Not parallel: it swaps a package var that every other sweep
+// reads.
 func TestSecurityFooterSurvivesAChangeToTheButlersFooterWording(t *testing.T) {
 	orig := butlerFooter
 	t.Cleanup(func() { butlerFooter = orig })

@@ -1,8 +1,6 @@
-// This file's RunContinuous scenarios drive the Queue seam through *FakeQueue
-// (issue #2937); queue_engine_test.go's header covers the line between the two
-// files. A scenario's forge.Fake (fc, the tracker it claims and settles
-// against) and its FakeQueue (only what Discover returns) stay independent on
-// purpose, so a scenario can put fake.Claim out of step with fc's label state.
+// This file's RunContinuous scenarios drive the Queue seam through *FakeQueue.
+// A scenario's forge.Fake and its FakeQueue stay independent on purpose, so a
+// scenario can put fake.Claim out of step with fc's label state.
 package waves
 
 import (
@@ -44,7 +42,7 @@ func (r reportFunc) EnsureLogDirExists() error                { return nil }
 
 // fakeWavesClock returns a retry.Clock with a fixed Now and a Sleep that
 // records durations into calls, mirroring dispatch/retry_test.go's fakeClock
-// for the waves package's own Clock seam (issue #2866).
+// for the waves package's own Clock seam.
 func fakeWavesClock(now time.Time, calls *[]time.Duration) retry.Clock {
 	return retry.Clock{
 		Now:   func() time.Time { return now },
@@ -52,10 +50,9 @@ func fakeWavesClock(now time.Time, calls *[]time.Duration) retry.Clock {
 	}
 }
 
-// TestRunContinuous_RefillsFreedSlotWhileOthersRunning verifies #527 AC1: with
-// MaxParallel=2 and three ready issues, #3 launches into the slot #1 frees
-// while #2 still runs. A batch-shaped implementation deadlocks here, since #2
-// only unblocks after #3 has started.
+// TestRunContinuous_RefillsFreedSlotWhileOthersRunning verifies that #3
+// launches into the slot #1 frees while #2 still runs. A batch-shaped
+// implementation deadlocks here, since #2 only unblocks after #3 has started.
 func TestRunContinuous_RefillsFreedSlotWhileOthersRunning(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -113,20 +110,18 @@ func TestRunContinuous_RefillsFreedSlotWhileOthersRunning(t *testing.T) {
 		t.Fatalf("RunCalls: got %d, want 3", len(fr.RunCalls))
 	}
 
-	// drainRefill calls refill() serially at bootstrap (continuous.go), so #1
-	// and #2 claim in batch.Issues order before either Box starts running; #3
-	// claims later, once #1's completion frees a slot. The order is
-	// deterministic, so no sort is needed.
+	// drainRefill calls refill() serially at bootstrap, so #1 and #2 claim in
+	// batch.Issues order before either Box starts; #3 claims once #1's completion
+	// frees a slot. The order is deterministic, so no sort is needed.
 	wantClaims := []string{"1", "2", "3"}
 	if !slices.Equal(fake.ClaimCalls, wantClaims) {
 		t.Fatalf("ClaimCalls: got %v, want %v", fake.ClaimCalls, wantClaims)
 	}
 }
 
-// TestRunContinuous_RefillPicksUpIssueUnblockedMidRun verifies #527 AC2: a
-// blocked issue's blocker resolving mid-run (merged/closed after dispatch
-// started) makes it dispatchable on the very next refill, without a fresh
-// invocation.
+// TestRunContinuous_RefillPicksUpIssueUnblockedMidRun verifies a blocker
+// resolving mid-run makes its dependent dispatchable on the very next refill,
+// without a fresh invocation.
 func TestRunContinuous_RefillPicksUpIssueUnblockedMidRun(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -166,10 +161,8 @@ func TestRunContinuous_RefillPicksUpIssueUnblockedMidRun(t *testing.T) {
 		resultCh <- RunContinuous(c, nil, fc, fc, f, s, fake, fresh)
 	}()
 
-	// #2 is blocked at dispatch start (its blocker is open); MaxParallel=1
-	// also means it can't launch until #1's slot frees. The blocker resolves
-	// here, while #1 is still in flight, proving the refill re-checks
-	// readiness against fresh state rather than a snapshot taken at startup.
+	// The blocker resolves here, while #1 is still in flight, proving the refill
+	// re-checks readiness against fresh state rather than a startup snapshot.
 	fc.SetIssue(forge.Issue{Number: "3", State: forge.IssueClosed})
 	close(releaseC)
 
@@ -193,11 +186,9 @@ func TestRunContinuous_RefillPicksUpIssueUnblockedMidRun(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_StaleProbeStopsRefillLetsInFlightFinish verifies #527
-// AC3: once the freshness checker reports rebuild-needed, no further Box
-// launches, the Box already in flight still runs to completion, and
-// RunContinuous returns ErrImageStale (the new documented exit code) once
-// it does.
+// Once the freshness checker reports rebuild-needed, no further Box launches,
+// the Box already in flight still runs to completion, and RunContinuous
+// returns ErrImageStale once it does.
 func TestRunContinuous_StaleProbeStopsRefillLetsInFlightFinish(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -258,19 +249,17 @@ func TestRunContinuous_StaleProbeStopsRefillLetsInFlightFinish(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_StaleDrainWithInFlightBoxReportsHeldBack verifies
-// #2678's non-zero-outstanding case: a stale verdict with a Box in flight is
-// reported by the completion goroutine once that Box finishes, counting the
-// issue the stale verdict left unclaimed.
+// TestRunContinuous_StaleDrainWithInFlightBoxReportsHeldBack verifies a stale
+// verdict with a Box in flight is reported by the completion goroutine once
+// that Box finishes, counting the issue the stale verdict left unclaimed.
 func TestRunContinuous_StaleDrainWithInFlightBoxReportsHeldBack(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
 	c.MaxParallel = 2
 
-	// Deterministic clock (issue #2678: a literal-0 freeSlotSecs once passed a
-	// >=0 assertion). The bootstrap's mu.Lock()/idle.Wait() pairing makes this
-	// scenario read the clock exactly twice, so freeSlotSecs is computable by
-	// hand.
+	// Deterministic clock: a literal-0 freeSlotSecs once passed a >=0 assertion.
+	// The bootstrap's mu.Lock()/idle.Wait() pairing makes this scenario read the
+	// clock exactly twice, so freeSlotSecs is computable by hand.
 	base := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	const tick = 5 * time.Second
 	var clockMu sync.Mutex
@@ -453,10 +442,9 @@ func TestRunContinuous_StaleDrainDiscoverErrorReportsHeldBackUnknown(t *testing.
 	}
 }
 
-// TestRunContinuous_StaleDrainHeldBackExcludesBlockedIssues pins #2678:
-// heldBack must apply nextReady's blocked, touch-overlap and failed-check
-// filtering, not just drop issues already claimed this run (#2939). #1 is
-// ready and #2 is blocked by #9, so heldBack is 1, never 2.
+// TestRunContinuous_StaleDrainHeldBackExcludesBlockedIssues pins that heldBack
+// applies nextReady's blocked, touch-overlap and failed-check filtering, not
+// only the claimed filter: #2 is blocked by #9, so heldBack is 1, never 2.
 func TestRunContinuous_StaleDrainHeldBackExcludesBlockedIssues(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -497,8 +485,7 @@ func TestRunContinuous_StaleDrainHeldBackExcludesBlockedIssues(t *testing.T) {
 }
 
 // TestRunContinuous_StaleDrainHeldBackExcludesTouchOverlapDeferredIssues pins
-// the second of countReady's three documented exclusions (#2778): heldBack
-// must also skip an issue deferred by the touch-overlap gate. #1 is ready; #2
+// that heldBack also skips an issue deferred by the touch-overlap gate: #2
 // declares the same touch path as in-progress #9, so heldBack is 1, never 2.
 func TestRunContinuous_StaleDrainHeldBackExcludesTouchOverlapDeferredIssues(t *testing.T) {
 	c := baseConfig()
@@ -535,10 +522,9 @@ func TestRunContinuous_StaleDrainHeldBackExcludesTouchOverlapDeferredIssues(t *t
 	}
 }
 
-// TestRunContinuous_StaleDrainHeldBackExcludesDepsOfFailedIssues pins the
-// third of countReady's three documented exclusions (#2778): heldBack must
-// also skip an issue whose own DepsOf check failed. #1 is ready; #2 is marked
-// failed via the discover closure's failed map, so heldBack is 1, never 2.
+// TestRunContinuous_StaleDrainHeldBackExcludesDepsOfFailedIssues pins that
+// heldBack also skips an issue whose own DepsOf check failed: #2 is in the
+// discover closure's failed map, so heldBack is 1, never 2.
 func TestRunContinuous_StaleDrainHeldBackExcludesDepsOfFailedIssues(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -577,11 +563,9 @@ func TestRunContinuous_StaleDrainHeldBackExcludesDepsOfFailedIssues(t *testing.T
 	}
 }
 
-// TestRunContinuous_StaleDrainHeldBackCountsAllExclusionsWhenIgnoreBlockers is
-// the counterexample to the blocked and DepsOf-failed exclusion tests above
-// (#2778): under cfg.IgnoreBlockers (research-kind dispatch), issueReadiness
-// skips both the DepsOf-failed guard and the blocker-edge computation, so #1,
-// #2, and #3 all count ready and heldBack is 3.
+// The counterexample to the blocked and DepsOf-failed exclusion tests above:
+// under cfg.IgnoreBlockers, issueReadiness skips both guards, so #1, #2, and
+// #3 all count ready and heldBack is 3.
 func TestRunContinuous_StaleDrainHeldBackCountsAllExclusionsWhenIgnoreBlockers(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -625,11 +609,9 @@ func TestRunContinuous_StaleDrainHeldBackCountsAllExclusionsWhenIgnoreBlockers(t
 	}
 }
 
-// TestRunContinuous_AllBlockedReturnsErrOpenNoneDispatchable verifies that
-// exit-3 semantics are unchanged in continuous mode (#527 AC): when nothing in
-// the initial batch is ever dispatchable, RunContinuous returns
-// ErrOpenNoneDispatchable exactly as drainMaxJobs does for a batch wave,
-// rather than hanging on a refill event that can never come.
+// When nothing in the initial batch is ever dispatchable, RunContinuous
+// returns ErrOpenNoneDispatchable as drainMaxJobs does, and does not hang on a
+// refill event that can never come.
 func TestRunContinuous_AllBlockedReturnsErrOpenNoneDispatchable(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -655,11 +637,9 @@ func TestRunContinuous_AllBlockedReturnsErrOpenNoneDispatchable(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_RateLimitedRediscoverRetriesWithBackoffThenSucceeds
-// verifies issue #2866: a re-discover that fails with forge.ErrRateLimit
-// retries with backoff instead of ending the run. Discover fails twice then
-// succeeds, so the run must dispatch and return nil, sleeping through the fake
-// Clock for exactly the 2 rate-limited attempts (1s, 2s).
+// A re-discover that fails with forge.ErrRateLimit retries with backoff
+// instead of ending the run: Discover fails twice then succeeds, sleeping
+// through the fake Clock for exactly the 2 rate-limited attempts (1s, 2s).
 func TestRunContinuous_RateLimitedRediscoverRetriesWithBackoffThenSucceeds(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -702,11 +682,9 @@ func TestRunContinuous_RateLimitedRediscoverRetriesWithBackoffThenSucceeds(t *te
 	}
 }
 
-// TestRunContinuous_RateLimitedRediscoverExhaustsRetries verifies issue
-// #2866's exhaustion path: a re-discover that keeps failing with
-// forge.ErrRateLimit for Policy.Max+1 attempts must give up the way a
-// non-rate-limit error does (refill returns false, no panic, no infinite
-// loop), but its stderr message must name rate limiting as the cause.
+// A re-discover that keeps failing with forge.ErrRateLimit for Policy.Max+1
+// attempts gives up the way a non-rate-limit error does, but its stderr
+// message must name rate limiting as the cause.
 func TestRunContinuous_RateLimitedRediscoverExhaustsRetries(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -743,11 +721,8 @@ func TestRunContinuous_RateLimitedRediscoverExhaustsRetries(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_NonRateLimitRediscoverErrorFailsFastUnchanged verifies
-// issue #2866 left the pre-existing non-rate-limit re-discover failure path
-// untouched: a discover() error that is not forge.ErrRateLimit ends the
-// refill on the very first call, with the exact original stderr message and
-// no backoff sleep.
+// A discover() error that is not forge.ErrRateLimit ends the refill on the
+// very first call, with no backoff sleep.
 func TestRunContinuous_NonRateLimitRediscoverErrorFailsFastUnchanged(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -786,11 +761,9 @@ func TestRunContinuous_NonRateLimitRediscoverErrorFailsFastUnchanged(t *testing.
 	}
 }
 
-// TestRunContinuous_DiscoverSourcesReachRefill verifies issue #662: the
-// discover closure's Sources return value (NewReadiness's native/body
-// provenance for each blocker) survives the trip through the refill loop
-// instead of being silently discarded. #2's declared blocker is body-parsed,
-// so the run must dispatch only the unblocked #1 and leave #2 held.
+// The discover closure's Sources survive the trip through the refill loop.
+// #2's declared blocker is body-parsed, so the run must dispatch only the
+// unblocked #1 and leave #2 held.
 func TestRunContinuous_DiscoverSourcesReachRefill(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -848,11 +821,9 @@ func TestRunContinuous_DiscoverSourcesReachRefill(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_RefillCycleGuardSkipsAndReports verifies #571: a refill
-// whose re-discovery returns an edge set with a cycle among in-batch issues
-// must not launch a Box for any of them, must surface the offending issue
-// number, and must return through RunContinuous's normal completion path
-// rather than hanging.
+// A refill whose re-discovery returns a cycle among in-batch issues must not
+// launch a Box for any of them, must surface the offending issue number, and
+// must return through the normal completion path.
 func TestRunContinuous_RefillCycleGuardSkipsAndReports(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -899,11 +870,9 @@ func TestRunContinuous_RefillCycleGuardSkipsAndReports(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_StaleDiscoveryNeverDoubleDispatches verifies #560: a
-// Discoverer that keeps listing an already-claimed issue as dispatchable,
-// modeling GitHub's eventually-consistent search index right after the label
-// swap, must not launch a second Box for it, and the suppressed re-discovery
-// must not re-attempt the dispatch-state transition.
+// A Discoverer that keeps listing an already-claimed issue as dispatchable,
+// modeling GitHub's eventually-consistent search index, must not launch a
+// second Box for it or re-attempt the dispatch-state transition.
 func TestRunContinuous_StaleDiscoveryNeverDoubleDispatches(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -919,7 +888,7 @@ func TestRunContinuous_StaleDiscoveryNeverDoubleDispatches(t *testing.T) {
 	f := testFactory(t, dir, fr)
 	// Real settle, not settle.NewFake(): the TransitionStateCalls==1 assertion
 	// needs a real Settle's InProgress -> Failed demotion on fc for the
-	// outcome-less, PR-less run (issue #1605); the Fake never touches fc.
+	// outcome-less, PR-less run; the Fake never touches fc.
 	s := newSettle(fc, fc)
 
 	// Always reports #1 as dispatchable regardless of the claim already made
@@ -941,10 +910,8 @@ func TestRunContinuous_StaleDiscoveryNeverDoubleDispatches(t *testing.T) {
 		t.Fatalf("RunCalls: got %d, want 1 (stale re-discovery of #1 must not double-dispatch)", len(fr.RunCalls))
 	}
 	// The claim flows through FakeQueue.Claim, which never touches fc, so the
-	// only entry left in fc.TransitionStateCalls is real settle's demotion of
-	// the box's outcome-less, PR-less run (InProgress -> Failed, issue #1605).
-	// A second entry would mean the suppressed stale re-discovery re-attempted
-	// the Failed transition.
+	// only entry is real settle's demotion of the outcome-less run. A second
+	// would mean the stale re-discovery re-attempted the Failed transition.
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Fatalf("TransitionStateCalls: got %d, want 1 (suppressed stale entry must not re-attempt settle's transition)", len(fc.TransitionStateCalls))
 	}
@@ -957,11 +924,9 @@ func TestRunContinuous_StaleDiscoveryNeverDoubleDispatches(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_TerminatedIssueSkipsFailedTransitionAndSettle verifies
-// that when a Box's issue is marked on Session.Terminated (a Reclaim landed
-// while it was running, ADR 0024, issue #649), a non-zero exit is neither
-// transitioned to Failed nor handed to Settle: Reclaim already transitioned
-// the issue to Dispatchable, and a Failed transition here would corrupt that.
+// When a Box's issue is marked on Session.Terminated (ADR 0024), a non-zero
+// exit is neither transitioned to Failed nor handed to Settle: Reclaim already
+// moved the issue to Dispatchable.
 func TestRunContinuous_TerminatedIssueSkipsFailedTransitionAndSettle(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1067,10 +1032,9 @@ func TestRunContinuous_DoneBoxSettlesAndPrintsDoneLine(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition verifies that
-// a Box whose container is already running (a live run possibly orphaned by a
-// killed launcher) is skipped without a Failed transition or a box-failed settle,
-// matching dispatchWave (issue #3633).
+// TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition verifies that a
+// Box whose container is already running (a live run possibly orphaned by a
+// killed launcher) is skipped without a box-failed settle.
 func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1122,10 +1086,9 @@ func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T)
 	}
 }
 
-// TestRunContinuous_FailedBoxWithEmptyLogPrintsErrToStderr is
-// TestRunContinuous_FailedBoxSettlesBoxFailed's stderr-output counterpart:
-// a box that never launched (Result.Err populated per dispatch/retry.go)
-// must have its reason surfaced next to the FAILED line (issue #3119).
+// TestRunContinuous_FailedBoxWithEmptyLogPrintsErrToStderr verifies that a box
+// that never launched (Result.Err populated per dispatch/retry.go) has its
+// reason surfaced next to the FAILED line.
 func TestRunContinuous_FailedBoxWithEmptyLogPrintsErrToStderr(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1156,10 +1119,9 @@ func TestRunContinuous_FailedBoxWithEmptyLogPrintsErrToStderr(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_FailedBoxWithLogOutputPrintsNoExtraStderr verifies that
-// a box that ran and genuinely failed (left content in its log) leaves
-// Result.Err nil, so RunContinuous's completion handler prints no extra
-// "??" diagnostic beyond the terse FAILED line (issue #3119).
+// TestRunContinuous_FailedBoxWithLogOutputPrintsNoExtraStderr verifies that a
+// box that ran and genuinely failed leaves Result.Err nil, so no extra "??"
+// diagnostic follows the terse FAILED line.
 func TestRunContinuous_FailedBoxWithLogOutputPrintsNoExtraStderr(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1191,9 +1153,8 @@ func TestRunContinuous_FailedBoxWithLogOutputPrintsNoExtraStderr(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_RefillHoldsDepsOfFailedIssue verifies that a refill's
-// Discoverer naming an issue in its failed set (#1103, the Discoverer's own
-// NewReadiness/DepsOf call errored) holds it rather than dispatching it, the
+// TestRunContinuous_RefillHoldsDepsOfFailedIssue verifies that an issue in the
+// refill Discoverer's failed set is held rather than dispatched, the
 // continuous-mode counterpart of TestDrainMaxJobs_HoldsDepsOfCheckFailedIssue.
 func TestRunContinuous_RefillHoldsDepsOfFailedIssue(t *testing.T) {
 	c := baseConfig()
@@ -1236,11 +1197,9 @@ func TestRunContinuous_RefillHoldsDepsOfFailedIssue(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_CompletionDrainsAllFreedSlots verifies #1587: the
-// completing-Box refill trigger must drain every currently-free slot with
-// ready work, not launch at most one replacement. #1 and #2 complete while
-// #4/#5 are still invisible to discover, stranding two free slots; #3's later
-// completion reveals both, and a single refill() call there launches only one.
+// The completing-Box refill must drain every free slot with ready work, not
+// launch at most one replacement. #1 and #2 complete while #4/#5 are still
+// invisible to discover; #3's later completion reveals both.
 func TestRunContinuous_CompletionDrainsAllFreedSlots(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1313,10 +1272,9 @@ func TestRunContinuous_CompletionDrainsAllFreedSlots(t *testing.T) {
 	// slots claimed, TryAcquire fails first, so that check is silent.
 	drain(3)
 
-	// #1 and #2 complete immediately (no RunFunc case blocks them). Their
-	// mu-serialized completion handlers each fire exactly one refill attempt
-	// while #4/#5 are still invisible, so both find only the already-claimed
-	// #1-#3 and strand their freed slot.
+	// #1 and #2 complete immediately. Their mu-serialized completion handlers each
+	// fire exactly one refill attempt while #4/#5 are still invisible, so both
+	// find only the already-claimed #1-#3 and strand their freed slot.
 	drain(2)
 
 	// The backlog becomes visible now that both stranded slots already exist.
@@ -1355,11 +1313,9 @@ func TestRunContinuous_CompletionDrainsAllFreedSlots(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss verifies #1637: a
-// slot a refill attempt couldn't fill, because the ready issue wasn't yet
-// visible in discover's result, gets picked up by a later background poll
-// tick, with no Box ever completing to trigger it. #2 becomes visible while #1
-// is still running, so only the poll ticker can be what launches it.
+// A slot a refill could not fill is picked up by a later background poll tick,
+// with no Box completing to trigger it: #2 becomes visible while #1 is still
+// running, so only the poll ticker can launch it.
 func TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1420,10 +1376,9 @@ func TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss(t *testing.T) {
 		}
 	}
 
-	// Bootstrap calls discover twice: to launch #1, then the terminating
-	// refill() that finds only claimed #1 and strands the slot. Both run in the
-	// initial drainRefill() under mu, so the poll ticker cannot contribute
-	// until idle.Wait().
+	// Bootstrap calls discover twice: to launch #1, then the terminating refill()
+	// that finds only claimed #1 and strands the slot. Both run under mu, so the
+	// poll ticker cannot contribute until idle.Wait().
 	drain(2)
 
 	// #2 becomes visible now that the slot is already stranded. #1 is still
@@ -1454,11 +1409,9 @@ func TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_RefillDispatchesInPriorityOrder verifies the #2281 review
-// finding: refill sorts the discovered pool by Priority (forge.SortByPriority)
-// before picking, so dispatch is priority-ordered end to end, not just in
-// plan_test.go's isolated unit coverage. MaxParallel=1 makes fr.RunCalls the
-// launch order, and the five issues are seeded out of priority order on purpose.
+// Refill sorts the discovered pool by Priority before picking. MaxParallel=1
+// makes fr.RunCalls the launch order, and the five issues are seeded out of
+// priority order on purpose.
 func TestRunContinuous_RefillDispatchesInPriorityOrder(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1503,11 +1456,9 @@ func TestRunContinuous_RefillDispatchesInPriorityOrder(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_StaleWithNothingInFlightReportsZeroLengthDrain verifies
-// #2678's zero-in-flight case: when the stale verdict fires on the very first
-// refill, before anything has launched, the drain is already over, so
-// RunContinuous reports it immediately with a zero-length duration rather than
-// reporting nothing for want of a completion to trigger a later report.
+// When the stale verdict fires on the very first refill, before anything has
+// launched, the drain is already over, so RunContinuous reports it at once
+// with a zero-length duration.
 func TestRunContinuous_StaleWithNothingInFlightReportsZeroLengthDrain(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1549,11 +1500,9 @@ func TestRunContinuous_StaleWithNothingInFlightReportsZeroLengthDrain(t *testing
 	}
 }
 
-// TestRunContinuous_ClaimedSetReachesPendingVerbatim pins the call-site half
-// of issue #3035: the map RunContinuous threads into Queue.Pending(claimed) is
-// its own live claimed set, not an empty or stale one. A regression that
-// passed the wrong map would desync FakeQueue.Claimed from what PendingFunc
-// observes, while every other stale-drain assertion stayed green.
+// The map RunContinuous threads into Queue.Pending(claimed) is its own live
+// claimed set. Passing the wrong map would desync FakeQueue.Claimed from what
+// PendingFunc observes while every other stale-drain assertion stayed green.
 func TestRunContinuous_ClaimedSetReachesPendingVerbatim(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1583,10 +1532,9 @@ func TestRunContinuous_ClaimedSetReachesPendingVerbatim(t *testing.T) {
 	}
 	realPending := fakePending(fc, c, nil, nil)
 
-	// Copy claimed rather than keeping the reference: Queue.Pending's contract
-	// is that the map stays the caller's, valid only for the duration of the
-	// call, so an assertion made after RunContinuous returns has to run
-	// against a snapshot taken inside it.
+	// Copy claimed rather than keep the reference: Queue.Pending's contract is
+	// that the map is valid only for the duration of the call, and the assertion
+	// runs after RunContinuous returns.
 	var observedMu sync.Mutex
 	var observed map[string]bool
 	fake.PendingFunc = func(claimed map[string]bool) (int, error) {
@@ -1640,9 +1588,7 @@ func TestRunContinuous_ClaimedSetReachesPendingVerbatim(t *testing.T) {
 	}
 }
 
-// TestReportStaleDrainReleasingMu_ReleasesMuAroundIO verifies the contract
-// reportStaleDrainReleasingMu's call sites (#2775, both stale-drain emission
-// sites in continuous.go's refill/completion paths) rely on: mu is held on
+// The contract reportStaleDrainReleasingMu's call sites rely on: mu is held on
 // entry, released across queue.ReportStaleDrain's blocking I/O, and
 // re-acquired before returning.
 func TestReportStaleDrainReleasingMu_ReleasesMuAroundIO(t *testing.T) {
@@ -1682,9 +1628,8 @@ func TestResolvePollInterval(t *testing.T) {
 }
 
 // TestRunContinuous_StopClosedBeforeCall_NonEmptyQueue_ReturnsErrSignalledStop
-// covers #3520's pre-launch case: a Stop already closed when RunContinuous is
-// called must win the very first refill guard, so nothing ever claims or
-// launches despite a dispatchable issue sitting in the queue.
+// covers the pre-launch case: a Stop already closed when RunContinuous is
+// called wins the very first refill guard, so nothing claims or launches.
 func TestRunContinuous_StopClosedBeforeCall_NonEmptyQueue_ReturnsErrSignalledStop(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1723,11 +1668,8 @@ func TestRunContinuous_StopClosedBeforeCall_NonEmptyQueue_ReturnsErrSignalledSto
 	}
 }
 
-// TestRunContinuous_StopClosedBeforeCall_EmptyQueue_ReturnsErrSignalledStopNotOpenNoneDispatchable
-// covers #3520's exit-code precedence: with nothing dispatchable, the
-// terminal switch could plausibly return ErrOpenNoneDispatchable instead, but
-// a signalled stop must win that race too — it is a distinct exit code (7),
-// never 3.
+// With nothing dispatchable, the terminal switch could return
+// ErrOpenNoneDispatchable instead, but a signalled stop must win.
 func TestRunContinuous_StopClosedBeforeCall_EmptyQueue_ReturnsErrSignalledStopNotOpenNoneDispatchable(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1836,11 +1778,9 @@ func TestRunContinuous_StopClosedWhileBoxInFlight_DrainsWithoutFurtherLaunchAndP
 	}
 }
 
-// TestRunContinuous_StopClosedAsLastBoxCompletes_ReturnsErrSignalledStop
-// pins the latest a stop can still be observed (#3520): closed from inside the
-// only Box's Run, it lands after that Box was launched and just as the run
-// starts winding down, and must still be the verdict rather than the nil one
-// an otherwise-complete drain would return.
+// The latest a stop can still be observed: closed from inside the only Box's
+// Run, it must still be the verdict rather than the nil an otherwise-complete
+// drain would return.
 func TestRunContinuous_StopClosedAsLastBoxCompletes_ReturnsErrSignalledStop(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1873,9 +1813,8 @@ func TestRunContinuous_StopClosedAsLastBoxCompletes_ReturnsErrSignalledStop(t *t
 }
 
 // TestRunContinuous_StaleThenStop_ReturnsErrSignalledStopNotErrImageStale
-// covers #3520's precedence when the image goes stale first: a stop that
-// arrives afterward, while the stale drain is still awaiting the in-flight
-// Box, must still win the terminal switch.
+// covers the image going stale first: a stop arriving while the stale drain
+// still awaits the in-flight Box must still win the terminal switch.
 func TestRunContinuous_StaleThenStop_ReturnsErrSignalledStopNotErrImageStale(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1951,9 +1890,8 @@ func TestRunContinuous_StaleThenStop_ReturnsErrSignalledStopNotErrImageStale(t *
 }
 
 // TestRunContinuous_StopThenStale_ReturnsErrSignalledStopNotErrImageStale
-// covers #3520's precedence in the other detection order: a stop closed
-// before RunContinuous is even called must win even though the freshness
-// checker would otherwise report stale on the very first refill.
+// covers the other detection order: a stop closed before the call must win even
+// though the freshness checker would report stale on the first refill.
 func TestRunContinuous_StopThenStale_ReturnsErrSignalledStopNotErrImageStale(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1983,11 +1921,8 @@ func TestRunContinuous_StopThenStale_ReturnsErrSignalledStopNotErrImageStale(t *
 	}
 }
 
-// TestRunContinuous_NonNilStopNeverClosed_OrdinaryResultUnaffected covers
-// #3520's negative case: a non-nil Stop that the operator never closes must
-// not change RunContinuous's ordinary outcome, and closing it after the call
-// has already returned must be harmless — no panic, no further launch, no
-// goroutine left writing to state this call already returned.
+// A non-nil Stop that is never closed must not change RunContinuous's ordinary
+// outcome, and closing it after the call has returned must be harmless.
 func TestRunContinuous_NonNilStopNeverClosed_OrdinaryResultUnaffected(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2022,11 +1957,9 @@ func TestRunContinuous_NonNilStopNeverClosed_OrdinaryResultUnaffected(t *testing
 	close(stop)
 }
 
-// TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_LaunchesNothing
-// pins a #3520 finding: a stop closed while refill sleeps out a
-// forge.ErrRateLimit re-discover backoff must abort that refill on wake, not
-// fall through to a re-discover that succeeds and launches one more Box.
-// Discover fails once (forcing the sleep), then would succeed if reached.
+// A stop closed while refill sleeps out a rate-limit backoff must abort that
+// refill on wake, not fall through to a re-discover that launches one more
+// Box. Discover fails once (forcing the sleep), then would succeed if reached.
 func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_LaunchesNothing(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2082,11 +2015,9 @@ func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_LaunchesNothing(t *
 	}
 }
 
-// TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_PrintsPromptlyNotAfterFullBackoff
-// pins a #3520 finding: a refill holding mu across the backoff clock.Sleep
-// blocks the stop watcher (which needs mu to print) until the sleep returns.
-// Sleep blocks on a test-held channel, Stop closes meanwhile, and the drain
-// line must appear before the sleep is released; a mu-held sleep times out.
+// A refill holding mu across the backoff clock.Sleep would block the stop
+// watcher, which needs mu to print. Sleep blocks on a test-held channel, Stop
+// closes meanwhile, and the drain line must appear before the sleep releases.
 func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_PrintsPromptlyNotAfterFullBackoff(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2185,10 +2116,8 @@ func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_PrintsPromptlyNotAf
 }
 
 // killHook wraps runner.Fake so an abort test can wait for terminate.Reclaim's
-// Kill to actually land before letting a blocked RunFunc return (#3521): in
-// production, Kill terminating the real sandbox is what makes a Box's Run()
-// return, an ordering the plain Fake cannot reproduce on its own since its
-// Kill only records the call.
+// Kill to land before a blocked RunFunc returns: in production the Kill is
+// what makes a Box's Run() return, and the plain Fake only records the call.
 type killHook struct {
 	*runner.Fake
 	killed chan string
@@ -2251,11 +2180,9 @@ func assertReclaimedToDispatchable(t *testing.T, fc *forge.Fake, num string) {
 	t.Fatalf("TransitionStateCalls: got %+v, want #%s InProgress->Dispatchable", fc.TransitionStateCalls, num)
 }
 
-// TestRunContinuous_AbortClosedWhileBoxInFlight_ReclaimsAndAbandons covers
-// #3521 items 1 and 2: an Abort closed while one Box is in flight reclaims it
-// (kill + tracker back to Dispatchable), and the Box's completion goroutine,
-// seeing Reclaim's mark, neither Fails nor Settles. Uses a Session-supplied
-// Registry.
+// An Abort closed while one Box is in flight reclaims it, and the Box's
+// completion goroutine, seeing Reclaim's mark, neither Fails nor Settles.
+// Uses a Session-supplied Registry.
 func TestRunContinuous_AbortClosedWhileBoxInFlight_ReclaimsAndAbandons(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2462,7 +2389,7 @@ func TestRunContinuous_AbortAfterOneSettles_OnlyInFlightIssueReclaimed(t *testin
 	// Close Abort from c.now, not after a timing margin: once armed, only #1's
 	// completion goroutine reaches now(), under mu just above its
 	// delete(inflight), so the first observeAbort after it is that goroutine's
-	// drainRefill, with #1 provably out of inflight (#3521).
+	// drainRefill, with #1 provably out of inflight.
 	armed := make(chan struct{})
 	var armOnce sync.Once
 	c.now = func() time.Time {
@@ -2515,9 +2442,8 @@ func TestRunContinuous_AbortAfterOneSettles_OnlyInFlightIssueReclaimed(t *testin
 }
 
 // TestRunContinuous_AbortClosedWithNothingInFlight_ReturnsErrSignalledStop
-// covers #3521 item 5: an Abort closed before RunContinuous launches anything
-// still returns ErrSignalledStop, prints the nothing-in-flight line, and
-// claims nothing.
+// covers an Abort closed before RunContinuous launches anything: it still
+// prints the nothing-in-flight line and claims nothing.
 func TestRunContinuous_AbortClosedWithNothingInFlight_ReturnsErrSignalledStop(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2552,10 +2478,9 @@ func TestRunContinuous_AbortClosedWithNothingInFlight_ReturnsErrSignalledStop(t 
 	}
 }
 
-// TestRunContinuous_NonNilAbortNeverClosed_OrdinaryResultUnaffected covers
-// #3521's negative case: a non-nil Abort the operator never closes must not
-// change RunContinuous's ordinary outcome, and closing it after the call has
-// already returned must be harmless.
+// TestRunContinuous_NonNilAbortNeverClosed_OrdinaryResultUnaffected covers the
+// negative case: a non-nil Abort never closed must not change the ordinary
+// outcome, and closing it after the call returned must be harmless.
 func TestRunContinuous_NonNilAbortNeverClosed_OrdinaryResultUnaffected(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2588,9 +2513,8 @@ func TestRunContinuous_NonNilAbortNeverClosed_OrdinaryResultUnaffected(t *testin
 }
 
 // TestRunContinuous_StopAndAbortBothClosed_ReturnsErrSignalledStopAndReclaims
-// covers #3521 item 7, the real production shape (a second SIGTERM escalates
-// a drain already under Stop into an Abort): both channels closed still
-// returns ErrSignalledStop and still reclaims the in-flight issue.
+// covers the real production shape: a second SIGTERM escalates a drain already
+// under Stop into an Abort, which still reclaims the in-flight issue.
 func TestRunContinuous_StopAndAbortBothClosed_ReturnsErrSignalledStopAndReclaims(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2648,9 +2572,8 @@ func TestRunContinuous_StopAndAbortBothClosed_ReturnsErrSignalledStopAndReclaims
 }
 
 // transitionGate wraps *forge.Fake so an abort test can hold the first
-// InProgress->Dispatchable transition open — the exact window inside
-// terminate.Reclaim between the Kill and the issue actually landing back on
-// Dispatchable (#3521).
+// InProgress->Dispatchable transition open: the window inside terminate.Reclaim
+// between the Kill and the issue landing back on Dispatchable.
 type transitionGate struct {
 	*forge.Fake
 	entered chan struct{}
@@ -2668,12 +2591,9 @@ func (g *transitionGate) TransitionState(num string, from, to forge.DispatchStat
 	return g.Fake.TransitionState(num, from, to)
 }
 
-// TestRunContinuous_AbortReclaimInFlight_HoldsReturnUntilTransitioned pins
-// #3521's invariant: RunContinuous must not return while a Reclaim is between
-// its Kill and the InProgress->Dispatchable transition. A *completing Box's*
-// goroutine, not the watcher (the easy case, joined before return), first
-// observes cfg.Abort: c.now runs only under mu, so closing Abort there means
-// the next mu-held observeAbort is that goroutine's drainRefill.
+// RunContinuous must not return while a Reclaim is between its Kill and the
+// InProgress->Dispatchable transition. c.now runs only under mu, so closing
+// Abort there makes a completing Box's drainRefill the first observeAbort.
 func TestRunContinuous_AbortReclaimInFlight_HoldsReturnUntilTransitioned(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2762,11 +2682,9 @@ func TestRunContinuous_AbortReclaimInFlight_HoldsReturnUntilTransitioned(t *test
 	}
 }
 
-// preLaunchGate parks a Box's goroutine in the claim-to-container window
-// (#3521): Dispatch.Run calls IsRunning on the way to runOnce, which is the
-// last point before the kill latch is checked and a container created, so
-// holding there lets a test land an abort strictly inside that window instead
-// of racing the goroutine to it.
+// preLaunchGate parks a Box's goroutine in the claim-to-container window:
+// Dispatch.Run calls IsRunning just before the kill latch is checked, so
+// holding there lands an abort inside that window without a race.
 type preLaunchGate struct {
 	*killHook
 	name    string
@@ -2781,11 +2699,9 @@ func (g *preLaunchGate) IsRunning(name string) bool {
 	return g.killHook.IsRunning(name)
 }
 
-// TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue pins
-// #3521's last window: an issue joins inflight at claim but its container only
-// exists once runner.Run is entered, so an abort between the two reaps nothing
-// by name. The kill latch must stop the Box launching, release the issue to
-// Dispatchable, and let RunContinuous return promptly.
+// An issue joins inflight at claim but its container only exists once
+// runner.Run is entered, so an abort between the two reaps nothing by name.
+// The kill latch must stop the Box launching and release the issue.
 func TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -2865,10 +2781,9 @@ func TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue(t *t
 	}
 }
 
-// awaitingSettle wraps settle.Fake so a Settle call behaves like a real settle
-// still polling when the abort lands (#3523), rechecking termination the way
-// settle.Settle's watch.poll does, with no sleep to hide timing behind.
-// release ends a Settle the other way, for the graceful-drain case.
+// awaitingSettle makes a Settle call behave like a real settle still polling
+// when the abort lands, rechecking termination the way settle.Settle's
+// watch.poll does. release ends a Settle for the graceful-drain case.
 type awaitingSettle struct {
 	*settle.Fake
 	reg *terminate.Registry
@@ -2890,16 +2805,14 @@ func newAwaitingSettle(reg *terminate.Registry) *awaitingSettle {
 	}
 }
 
-// awaitingSettleSpinDeadline bounds the busy-spin in Settle below well past
-// every caller's own hangGuard waitOn timeout, so a regression that never
-// marks the registry or closes release stops this goroutine instead of
-// pinning a core for the rest of the package run.
+// awaitingSettleSpinDeadline bounds Settle's busy-spin well past every caller's
+// hangGuard timeout, so a regression that never marks the registry or closes
+// release stops this goroutine instead of pinning a core.
 const awaitingSettleSpinDeadline = 3 * hangGuard
 
-// Settle spins on reg.Marked via runtime.Gosched rather than a channel
-// receive because terminate.Registry exposes no notification seam
-// (Mark/Marked only), and adding one would be production code grown
-// solely for this test's need.
+// Settle spins on reg.Marked via runtime.Gosched because terminate.Registry
+// exposes no notification seam, and adding one would be production code grown
+// solely for this test.
 func (a *awaitingSettle) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) settle.Settlement {
 	a.started <- num
 	deadline := time.Now().Add(awaitingSettleSpinDeadline)
@@ -2934,10 +2847,9 @@ func (a *awaitingSettle) outcomeFor(num string) string {
 	return a.outcome[num]
 }
 
-// setupAbortDrainSettleTest builds the shared fixture for the abort and
-// drain settle tests below: a single dispatchable issue #1, a Box that
-// finishes immediately (so it is Settle, not the Box, still in flight when
-// termination lands), and an awaitingSettle wired to a fresh registry.
+// setupAbortDrainSettleTest builds the abort and drain settle tests' fixture: a
+// Box that finishes immediately, so Settle, not the Box, is in flight when
+// termination lands, and an awaitingSettle on a fresh registry.
 func setupAbortDrainSettleTest(t *testing.T) (c Config, session *Session, fc *forge.Fake, f *dispatch.Factory, as *awaitingSettle, fake *FakeQueue, fresh func() (bool, bool, string)) {
 	c = baseConfig()
 	label := "agent-trigger"
@@ -2962,11 +2874,9 @@ func setupAbortDrainSettleTest(t *testing.T) (c Config, session *Session, fc *fo
 	return c, session, fc, f, as, fake, fresh
 }
 
-// TestRunContinuous_AbortWhileSettleInFlight_StopsPromptlyAndReleasesIssue
-// covers #3523: the *settle*, not the Box, is in flight when Abort closes.
-// s.Settle runs before delete(inflight, num), so the issue is in
-// reclaimInFlight's snapshot; this pins that the reclaim's mark is what stops
-// the polling settle, not a timeout or race.
+// The settle, not the Box, is in flight when Abort closes. s.Settle runs
+// before delete(inflight, num), so the issue is in reclaimInFlight's snapshot
+// and the reclaim's mark is what stops the polling settle.
 func TestRunContinuous_AbortWhileSettleInFlight_StopsPromptlyAndReleasesIssue(t *testing.T) {
 	c, session, fc, f, as, fake, fresh := setupAbortDrainSettleTest(t)
 
@@ -3006,9 +2916,8 @@ func TestRunContinuous_AbortWhileSettleInFlight_StopsPromptlyAndReleasesIssue(t 
 }
 
 // TestRunContinuous_DrainDuringSettle_NotInterruptedRunsToCompletion is the
-// negative case #3523 pins alongside the abort test above: a graceful drain
-// (cfg.Stop alone, never cfg.Abort) must let an in-flight settle finish on
-// its own, never cutting it short the way an abort does.
+// negative case alongside the abort test above: a graceful drain (cfg.Stop
+// alone, never cfg.Abort) must let an in-flight settle finish on its own.
 func TestRunContinuous_DrainDuringSettle_NotInterruptedRunsToCompletion(t *testing.T) {
 	c, session, fc, f, as, fake, fresh := setupAbortDrainSettleTest(t)
 
@@ -3098,7 +3007,7 @@ func TestRunContinuous_RefillSkipsFailedClaimToNextReady(t *testing.T) {
 }
 
 // TestRunContinuous_EveryClaimFailsReportsNoneDispatchable pins that the
-// in-refill retry (#4892) walks each candidate once and terminates.
+// in-refill retry walks each candidate once and terminates.
 func TestRunContinuous_EveryClaimFailsReportsNoneDispatchable(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -3128,10 +3037,9 @@ func TestRunContinuous_EveryClaimFailsReportsNoneDispatchable(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_FailedClaimRetriedEachTriggerButLoggedOnce pins #4892's
-// two halves together: an issue whose claim keeps failing is re-attempted on
-// every refill trigger (so a fixed label gets dispatched), yet its skip line
-// prints once per run.
+// TestRunContinuous_FailedClaimRetriedEachTriggerButLoggedOnce pins that an
+// issue whose claim keeps failing is re-attempted on every refill trigger (so a
+// fixed label gets dispatched), yet its skip line prints once per run.
 func TestRunContinuous_FailedClaimRetriedEachTriggerButLoggedOnce(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"

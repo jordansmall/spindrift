@@ -15,12 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// TestRun_SkipsAlreadyClaimedIssueAcrossFactories pins the core fix for issue
-// #3885: two Dispatches for the same issue, built from two SEPARATE Factories
-// sharing one pwd (the shape of two launcher processes racing the same
-// checkout), must not both touch disk. The first Run() holds the claim for
-// its whole life; the second must lose before it renames the first's live
-// log, re-stamps the run-lineage marker, or opens any new attempt log.
+// Two launcher processes racing one checkout (separate Factories, one pwd):
+// the loser must lose before it renames the live log, re-stamps the lineage
+// marker, or opens a log.
 func TestRun_SkipsAlreadyClaimedIssueAcrossFactories(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -49,10 +46,8 @@ func TestRun_SkipsAlreadyClaimedIssueAcrossFactories(t *testing.T) {
 		t.Fatal("d1.Run() never reached runner.Run -- claim wiring may be blocking the winner")
 	}
 
-	// By now Run's claim, quarantine, and mark-lineage all already happened
-	// for d1, and runOnce already created issue-1.log. Remove the marker so a
-	// re-stamp by the loser is observable as its reappearance, and record the
-	// log dir's contents so any new file from the loser is observable too.
+	// Remove d1's marker so a re-stamp by the loser shows as its
+	// reappearance, and record the log dir so any new file shows too.
 	markerPath := runLineageMarkerPath(dir, "1")
 	if _, err := os.Stat(markerPath); err != nil {
 		t.Fatalf("run-lineage marker: want present once d1's first attempt started, stat error: %v", err)
@@ -134,10 +129,8 @@ func nonceLineFromEnv(box runner.Box, line string) []byte {
 	return []byte(line + " nonce=" + box.Env["RUN_NONCE"] + "\n")
 }
 
-// TestClaimIssue_HeldUntilClose pins issue #4364: Run()'s claim outlives Run
-// so the caller's settle (CI poll, Fix, ResolveConflict, merge) stays
-// exclusive, and only Close releases it, on both the success and the
-// terminal-failure path.
+// Run()'s claim outlives Run so the caller's settle (CI poll, Fix,
+// ResolveConflict, merge) stays exclusive; only Close releases it.
 func TestClaimIssue_HeldUntilClose(t *testing.T) {
 	check := func(t *testing.T, dir string, d *Dispatch) {
 		t.Helper()
@@ -191,10 +184,8 @@ func TestClaimIssue_HeldUntilClose(t *testing.T) {
 	})
 }
 
-// TestRun_SecondRunLosesWhileFirstUnclosed pins the settle-window race of
-// issue #4364: once Dispatch A's Run returned (but A is not closed, so its
-// caller is still settling), a second Run for the issue must report
-// a skip without launching a Box or touching the log dir.
+// The settle-window race: Dispatch A's Run returned but A is not closed, so
+// its caller is still settling, and a second Run for the issue must skip.
 func TestRun_SecondRunLosesWhileFirstUnclosed(t *testing.T) {
 	dir := tempLogDir(t)
 	fr1 := runner.NewFake()
@@ -254,10 +245,9 @@ func TestRun_SecondRunLosesWhileFirstUnclosed(t *testing.T) {
 // the cross-process case flock exists for.
 const spindriftClaimHelperEnv = "SPINDRIFT_CLAIM_HELPER"
 
-// TestHelperClaimAndBlock is not a real test: it is the child-process body
-// for TestClaimIssue_CrossProcess. It claims the issue and blocks until the
-// parent kills it -- process death, not a graceful release, is the scenario
-// under test.
+// TestHelperClaimAndBlock is the child-process body for
+// TestClaimIssue_CrossProcess. It blocks until the parent kills it: process
+// death, not a graceful release, is the scenario under test.
 func TestHelperClaimAndBlock(t *testing.T) {
 	if os.Getenv(spindriftClaimHelperEnv) != "1" {
 		t.Skip("helper process for TestClaimIssue_CrossProcess; not a standalone test")
@@ -278,11 +268,8 @@ func TestHelperClaimAndBlock(t *testing.T) {
 	_, _ = io.Copy(io.Discard, os.Stdin)
 }
 
-// TestClaimIssue_CrossProcess is the genuine cross-process case: a second OS
-// process (not just a second goroutine) holds the claim while the parent
-// asserts ClaimIssue reports ErrIssueClaimed, then kills the child and
-// asserts the claim frees up immediately -- a crash must never leave a
-// blocking claim behind (issue #3885).
+// A second OS process, not just a goroutine, holds the claim and is then
+// killed: a crash must never leave a blocking claim behind.
 func TestClaimIssue_CrossProcess(t *testing.T) {
 	dir := tempLogDir(t)
 

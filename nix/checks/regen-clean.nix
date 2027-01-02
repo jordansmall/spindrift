@@ -1,7 +1,6 @@
-# "regen is clean": renders every row of nix/regen-artifacts.nix with the shell
-# functions and row script `nix run .#regen` runs, into a scratch tree, and
-# compares each result to the committed file. A new generated artifact is one
-# row there and needs no guard of its own.
+# "regen is clean": renders every row of nix/regen-artifacts.nix into a scratch
+# tree with the shell functions `nix run .#regen` runs, and compares each to
+# the committed file. A new generated artifact needs only a row there.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;
@@ -187,7 +186,7 @@ let
       ];
     }
     # splice must see the begin line exactly once and one end line after it; a
-    # gofmt-re-indented BEGIN once made regen a silent no-op (issue #6137).
+    # gofmt-re-indented BEGIN once made regen a silent no-op.
     {
       name = "begin marker re-indented";
       rows = [ spliced ];

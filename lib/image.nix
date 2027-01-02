@@ -1,15 +1,14 @@
-# Box image assembly (issue #514), including the nix-in-box store DB
-# registration, the writable-store self-test wiring (ADR 0018), and the
-# fakeroot chowns. A value lib/mkHarness.nix computes is threaded in as a
-# parameter, never re-derived here.
+# Box image assembly, including the nix-in-box store DB registration, the
+# writable-store self-test wiring (ADR 0018) and the fakeroot chowns. A value
+# lib/mkHarness.nix computes is threaded in as a parameter, never re-derived
+# here.
 {
   pkgs,
   lib,
   # Project tools baked on top of the harness plumbing (`packages`), plus extra
-  # derivations whose closures are baked into the image and, when nixInBox is
-  # on, registered in the store DB (`extraClosures`, issue #469). Both are
-  # functions of the (Linux) pkgs, so a darwin-host Consumer's packages and
-  # closures stay correct.
+  # derivations whose closures are baked in and, when nixInBox is on, registered
+  # in the store DB (`extraClosures`). Both are functions of the (Linux) pkgs,
+  # so a darwin-host Consumer's stay correct.
   packageSet,
   # The selected Driver's in-box half (ADR 0009): the driver entry, the in-box
   # Driver runner (#626), the in-box orchestrator (#1996), the entrypoint.sh
@@ -19,21 +18,18 @@
   # files and custom roster entries (issue #264), and the baked skills
   # (issue #597).
   agents,
-  # The contract files sliced from issue-prompt.md / research-prompt.md
-  # (issues #419, #455, #640), plus the fragment, prompt-contract and
-  # forbidden-markers registries baked as JSON for the Go `driver-exec` verbs
-  # (issues #2354, #2356, #2464). Also lib/agent-paths.nix's attrset, the
-  # single source for the baked /agent/* paths (issue #2531).
+  # The contract files sliced from issue-prompt.md / research-prompt.md, the
+  # fragment, prompt-contract and forbidden-markers registries baked as JSON for
+  # the Go `driver-exec` verbs, and lib/agent-paths.nix's attrset.
   contracts,
   # The prompt tree: the subagent system prompts, the already-injected kind
-  # prompts (kindPrompts, one { file; baked } per dispatch kind row prompt),
-  # the conditional fragments source dir (issue #463), and the fragment
-  # registry's preamble (issue #622).
+  # prompts (kindPrompts, one { file; baked } per dispatch kind row prompt), the
+  # conditional fragments source dir and the fragment registry's preamble.
   prompts,
-  # The knob subset the image consumes: nix-in-box / writable-store wiring
-  # (ADR 0018), the prefetch snippet, the Driver-scoped image name (issue
-  # #262), and the schema-derived entrypoint defaults preamble; plus
-  # mkHarness's internal, non-schema tarball compressor.
+  # The knob subset the image consumes: nix-in-box / writable-store wiring (ADR
+  # 0018), the prefetch snippet, the Driver-scoped image name and the
+  # schema-derived entrypoint defaults preamble; plus mkHarness's tarball
+  # compressor.
   knobs,
 }:
 let
@@ -90,10 +86,10 @@ let
   };
 
   # writeShellApplication so shellcheck runs at build time and the tools stay
-  # pinned. agent/entrypoint.sh is a pure shim (ADR 0058, issue #4302): these
-  # preambles plus one `exec box`. The source stays a complete, standalone
-  # script (the bats harness prepends driverPreambleFile before exec-ing it),
-  # so its shebang is stripped before it becomes this derivation's body.
+  # pinned. agent/entrypoint.sh is a pure shim (ADR 0058): these preambles plus
+  # one `exec box`. The source stays a standalone script (the bats harness
+  # prepends driverPreambleFile before exec-ing it), so its shebang is stripped
+  # here.
   entrypoint = pkgs.writeShellApplication {
     name = "entrypoint";
     # box and the orchestrator it spawns resolve their tools from this PATH.
@@ -125,15 +121,11 @@ let
       + stripShebang (builtins.readFile ../agent/entrypoint.sh);
   };
 
-  # guardHook: Claude runs the tool on any hook exit but 0 or 2, so an unrunnable
-  # hook (126/127) fails open (#5399, #5400). Guard hooks exit only 0 or 2, so
-  # any other code blocks. jq is exercised first because a hook without a
-  # working jq exits 0 and allows. bash-output-tee.sh failures blocking is
-  # deliberate (it unsets credential vars). Inline sh: a wrapper could be missing.
-  # A hung hook would run the tool too (Claude's own hook timeout is non-blocking),
-  # so timeout bounds it at opencode's 10 s (agent/opencode-guards.js); -k reaps a
-  # TERM-ignoring hook (137, refused); a missing timeout exits 127, so it refuses.
-  # A hook's own exit 124 also reads as timed out (still refused).
+  # guardHook: Claude runs the tool on any hook exit but 0 or 2, so an
+  # unrunnable or hung hook would fail open. Guard hooks exit only 0 or 2, so
+  # any other code blocks, and jq is exercised first because a hook without a
+  # working jq exits 0. Inline sh, as a wrapper could itself be missing. timeout
+  # bounds a hook at opencode's 10 s; -k reaps a TERM-ignoring one.
   guardBound = 10;
   guardGrace = 2;
   guardHook =
@@ -175,16 +167,10 @@ let
     ) (builtins.groupBy (row: row.event) bashHooks.hooks);
   };
 
-  # Everything under /agent is baked into the image rather than bind-mounted:
-  # there is no working tree once spindrift is a store path, and a macOS podman
-  # machine cannot bind-mount the host /nix/store into its Linux VM.
-  # SPINDRIFT_PROMPT_DIR still mounts an override dir for zero-rebuild
-  # iteration.
-
-  # Harness-owned skills (issues #2489, #2490) are baked unconditionally,
-  # independent of the Consumer's own `skills` list, so a Box always has
-  # /auto-format and /auto-lint to invoke. The names come from
-  # lib/baked-skills.nix (issue #2532) instead of being hand-typed here.
+  # Everything under /agent is baked into the image, not bind-mounted: there is
+  # no working tree once spindrift is a store path, and a macOS podman machine
+  # cannot bind-mount the host /nix/store. Harness-owned skills are baked
+  # whatever the Consumer's `skills` list.
   harnessSkills = builtins.map (s: {
     inherit (s) name;
     src = builtins.readFile (../templates/default/skills + "/${s.name}/SKILL.md");
@@ -217,10 +203,10 @@ let
       ${lib.concatMapStrings (
         f:
         # Claude Code discovers a skill only as a directory holding SKILL.md, so
-        # each entry is baked under its own <name>/ directory below the fixed
-        # /agent/skills, which box copies into the Driver's runtime skills dir at
-        # startup. A { name; src; } entry is re-realized with the given pkgs, so
-        # no consumer host's system reaches the derivation graph (#597).
+        # each entry is baked under its own <name>/ below /agent/skills, which
+        # box copies into the Driver's runtime skills dir. A { name; src; }
+        # entry is re-realized with the given pkgs, so no consumer host's system
+        # reaches the derivation graph.
         if builtins.isAttrs f && !(lib.isDerivation f) then
           ''
             mkdir -p $out/agent/skills/${lib.escapeShellArg f.name}
@@ -254,16 +240,9 @@ let
   homeLayoutFor = p: p.runCommand "spindrift-home-layout" { } (homeLayoutScript p);
 
   agentFiles = pkgs.runCommand "spindrift-agent-files" { } ''
-    # PROMPTS_DIR is currently /agent/prompts, so this is also the only
-    # line that creates $out/agent itself -- every OUTCOME_CONTRACT_FILE/
-    # COMMS_CONTRACT_FILE/CHECK_CONTRACT_FILE/RESEARCH_OUTCOME_CONTRACT_FILE/
-    # PROMPTASSEMBLY_REGISTRY_FILE/
-    # PROMPT_CONTRACT_REGISTRY_FILE/FORBIDDEN_MARKERS_REGISTRY_FILE `cp`
-    # destination below is a sibling of PROMPTS_DIR under that same $out/agent
-    # dir (issue #420) and relies on this mkdir having created it. A future
-    # lib/agent-paths.nix rename that moves PROMPTS_DIR out from under /agent
-    # would silently break those `cp` calls unless this mkdir (or an explicit
-    # one) moves with it.
+    # This mkdir also creates $out/agent, which every contract and registry `cp`
+    # below relies on: their destinations are siblings of PROMPTS_DIR. Moving
+    # PROMPTS_DIR out from under /agent would break them.
     mkdir -p $out${contracts.agentPaths.PROMPTS_DIR}
     ${homeLayoutScript pkgs}
     cp ${entrypoint}/bin/entrypoint $out/agent/entrypoint.sh
@@ -304,10 +283,9 @@ let
     cp -r ${prompts.securitySourceDir} $out${contracts.agentPaths.PROMPTS_DIR}/security
   '';
 
-  # A non-root `agent` user (uid/gid 1000). Claude Code refuses
+  # A non-root `agent` user (uid/gid 1000): Claude Code refuses
   # --dangerously-skip-permissions under root or sudo, and the Box relies on
-  # that flag. The container itself is the isolation boundary, so running as an
-  # unprivileged in-container user costs nothing.
+  # that flag. The container itself is the isolation boundary.
   passwdFile = pkgs.writeText "passwd" ''
     root:x:0:0:root:/root:/bin/bash
     agent:x:1000:1000:agent:/home/agent:/bin/bash
@@ -354,15 +332,10 @@ let
       chmod 1777 tmp
       cp ${passwdFile} etc/passwd
       cp ${groupFile} etc/group
-      # contents (below) merges agentFiles into this layer as symlinks back
-      # into its own store output, so home/agent's leaf files are not really
-      # part of this layer at all -- fakeRootCommands' chown/chmod on
-      # home/agent only ever reaches the symlinks themselves, never the
-      # store bytes the symlinks point at, which stay in agentFiles' own
-      # immutable, root-owned closure layer (issue #2843). Replacing the
-      # merged symlinks with a real recursive copy makes home/agent's
-      # contents genuinely part of this (mutable, still-building) layer, so
-      # the chown/chmod below actually land on them.
+      # contents merges agentFiles into this layer as symlinks into its own
+      # store output, so a chown/chmod on home/agent would reach only the
+      # symlinks. A real recursive copy makes the files part of this layer, so
+      # the chown/chmod below land on them.
       rm -rf home/agent
       cp -r ${agentFiles}/home/agent home/agent
     ''
@@ -386,9 +359,8 @@ let
       }/registration
     '';
     # chown must be recorded in the image layer, so it runs under fakeroot after
-    # the tree is staged. HOME and the clone dir must be writable by the agent,
-    # and nix/var too, so uid 1000 can lock the SQLite store DB and write
-    # gcroots/profiles when nix commands run inside the container.
+    # the tree is staged. nix/var is included so uid 1000 can lock the SQLite
+    # store DB and write gcroots/profiles when nix runs in the container.
     fakeRootCommands = ''
       chown -R 1000:1000 home/agent work
       # agentFiles cp's its tree in from the read-only Nix store, so the
@@ -418,11 +390,10 @@ let
         "PKG_CONFIG_PATH=/lib/pkgconfig"
         "PREFETCH=${knobs.prefetch}"
         "NIX_STORE_WRITABLE=${lib.boolToString knobs.nixStoreWritable}"
-        # Lower Claude Code's own output caps far below their stock defaults
-        # (issue #1987): on a dispatch run the cap is simply where a tool
-        # result is cut, so it bounds both transcript growth and a relayed
-        # marker line's payload. See "Claude Code output caps" in
-        # docs/reference.md for the rationale.
+        # Lower Claude Code's output caps far below their stock defaults: on a
+        # dispatch run the cap is where a tool result is cut, so it bounds both
+        # transcript growth and a relayed marker line's payload. See "Claude
+        # Code output caps" in docs/reference.md.
         "BASH_MAX_OUTPUT_LENGTH=${toString outputCaps.bashMaxOutputLength}"
         "MAX_MCP_OUTPUT_TOKENS=2000"
       ];

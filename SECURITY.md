@@ -24,8 +24,8 @@ moving that input to the new tag** — run the latest release.
 spindrift's job is to run a headless agent with `--dangerously-skip-permissions`
 over issue text **anyone can write**, so it treats the issue body and every
 comment as untrusted, adversarial prompt input. The design doesn't try to filter
-that input — it bounds what the agent can do with it. The first two ideas
-below carry that isolation; the third guards against a separate risk (the
+that input — it bounds what the agent can do with it. The first three ideas
+below carry that isolation; the fourth guards against a separate risk (the
 Driver leaking its own secrets, not an adversarial issue). The full
 rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
 
@@ -111,7 +111,7 @@ rationale is in [`docs/reference.md`](docs/reference.md#threat-model).
   defines still inherits it, credentials included. See [Secret exposure
   model](docs/reference.md#secret-exposure-model).
 
-The secrets bullet above targets a different threat than the first two:
+The secrets bullet above targets a different threat than the first three:
 **self-inflicted context contamination**, not adversarial exfiltration. The
 Driver has, in observed practice, read secret-bearing files into its own
 context despite being told not to — and once a secret is in the transcript

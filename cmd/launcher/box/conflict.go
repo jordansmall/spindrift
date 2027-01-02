@@ -17,7 +17,7 @@ import (
 )
 
 // conflictResolve runs the pre-work conflict-resolve pass before assembly, so
-// its two early exits skip assembly entirely (issue #2354). It reports whether
+// its two early exits skip assembly entirely. It reports whether
 // box carries on into assembly and, if not, the exit code.
 func (r *boxRun) conflictResolve() (conflictresolve.Outcome, error) {
 	cfg := conflictresolve.Config{
@@ -39,10 +39,9 @@ func (r *boxRun) conflictResolve() (conflictresolve.Outcome, error) {
 	return out, nil
 }
 
-// conflictPass runs the sessionless resolve agent through the orchestrator. Its
-// exit status is not checked: success is read off the rebase state afterwards.
-// It returns the Driver's result text (the agent's final message under claude),
-// the pass summary.
+// conflictPass runs the sessionless resolve agent through the orchestrator and
+// returns the Driver's result text. Its exit status is not checked: success is
+// read off the rebase state afterwards.
 func (r *boxRun) conflictPass() (string, error) {
 	reg, err := promptassembly.LoadRegistryFile(r.in.Assembly.RegistryFile)
 	if err != nil {
@@ -157,10 +156,9 @@ func (r *boxRun) publishRebased() error {
 	return r.d.PublishBranch(r.recoveryConfig(), r.d.Stdout)
 }
 
-// abortRebase is best-effort. It reverts the in-tree bindings first (ADR 0044,
-// issue #2851): when an in-tree config file is itself an unmerged conflicting
-// path git refuses to check it out, so a failed revert is expected rather than
-// a real problem; `git rebase --abort` cleans up regardless.
+// abortRebase is best-effort. It reverts the in-tree bindings first (ADR 0044);
+// git refuses to check out a config file that is itself conflicted, so a failed
+// revert is expected and `git rebase --abort` cleans up regardless.
 func abortRebase(workDir string, w io.Writer) {
 	if bindregistry.RevertInTreeBindings(workDir, bindregistry.InTreeBindings(ecosystem.Registered()), w) {
 		fmt.Fprintln(w, "==> WARNING: in-tree binding revert failed")

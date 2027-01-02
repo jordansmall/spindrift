@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
-# Scaffold a Connector from a template under templates/connector-<kind>.
-#
-#   new-connector <kind> <name> [<dir>]
-#
-# <dir> defaults to the current directory and is created if absent; it must be
-# empty. The template is itself a valid Connector named by the lowercase token
-# below, with the uppercase form for env names, so generation is substitution
-# and nothing else. The Nix wrapper exports NEW_CONNECTOR_TEMPLATES (the
-# directory holding the templates), NEW_CONNECTOR_CORE_NAMES (core backend
-# row names) and NEW_CONNECTOR_CORE_DRIVER_NAMES (core Driver row names), both
-# space separated, and NEW_CONNECTOR_SDK_VERSION (the pseudo-version
-# go.mod pins the SDK at; empty for an uncommitted build).
+# Scaffold a Connector from templates/connector-<kind>: `new-connector <kind>
+# <name> [<dir>]`. <dir> defaults to the current directory and must be empty.
+# The template is itself a valid Connector named by the token below, so
+# generation is substitution and nothing else.
 set -euo pipefail
 
 token=connectorname

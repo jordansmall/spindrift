@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Regression test for #524: OriginSelective shares drainMaxJobs with the queue
-// path, so a declared-touches overlap defers the candidate and Run exits with
-// ErrOpenNoneDispatchable instead of dispatching. The old selective-only
-// overlap bypass existed only to gate entry into the deleted multi-wave loop.
+// OriginSelective shares drainMaxJobs with the queue path, so a
+// declared-touches overlap defers the candidate and Run exits with
+// ErrOpenNoneDispatchable instead of dispatching.
 func TestRun_Selective_NoEdges_TouchOverlapDefersThenExits(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -106,8 +105,7 @@ func TestRun_Discovered_MaxJobsZero_DependencyEdge_DispatchesOnlyUnblockedWave(t
 
 // ADR 0019 makes the queue path drain-only, so OriginDiscovered defers a
 // no-edges candidate whose declared touches overlap an in-progress issue and
-// exits with ErrOpenNoneDispatchable. No in-process wait, no deadlock timer;
-// the next invocation picks up the held issue.
+// exits with ErrOpenNoneDispatchable: no in-process wait, no deadlock timer.
 func TestRun_Discovered_NoEdges_TouchOverlapDefersThenExits(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -154,10 +152,9 @@ func TestRun_Discovered_NoEdges_TouchOverlapDefersThenExits(t *testing.T) {
 	}
 }
 
-// Once the colliding in-progress issue leaves InProgress, a fresh Run
-// invocation dispatches the previously-deferred candidate. The two calls are
-// the sequence a real driving loop (the daemon, CI, or an operator re-running
-// dispatch) performs across process invocations.
+// Once the colliding issue leaves InProgress, a fresh Run dispatches the
+// previously-deferred candidate. The two calls are the sequence a real driving
+// loop performs across process invocations.
 func TestRun_Discovered_NoEdges_TouchOverlapDispatchesOnNextInvocation(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -204,7 +201,7 @@ func TestRun_Discovered_NoEdges_TouchOverlapDispatchesOnNextInvocation(t *testin
 	}
 }
 
-// ADR 0019 (issue #4284): one invocation dispatches only the blocker and
+// ADR 0019: one invocation dispatches only the blocker and
 // carries it through merge during settle; the dependent waits for a fresh
 // invocation, which then sees the blocker's merged PR and dispatches it.
 func TestRun_Discovered_DependencyEdge_DispatchesDependentOnNextInvocation(t *testing.T) {

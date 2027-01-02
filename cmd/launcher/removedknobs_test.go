@@ -74,7 +74,6 @@ func TestRemovedKnob_FailsDispatchAndDoctorValidation(t *testing.T) {
 	}
 }
 
-// Rejections from every set row reach the Consumer in one joined error.
 func TestRemovedKnobsCheck_JoinsEveryRejection(t *testing.T) {
 	withRemovedKnobRows(t,
 		removedKnob{"FIXTURE_ONE", "FIXTURE_ONE was removed"},

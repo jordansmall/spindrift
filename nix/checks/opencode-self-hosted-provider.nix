@@ -1,8 +1,7 @@
-# Behaviour tests for the operator Provider knob (issue #6050): the Box merges
+# Behaviour tests for the operator Provider knob: the Box merges
 # OPENCODE_PROVIDERS_CONTENT under `provider` into the Driver's pinned
 # OPENCODE_CONFIG_CONTENT, wiring a self-hosted OpenAI-compatible endpoint
-# without a network fetch for its SDK shim. Both run the locked opencode in the
-# build sandbox, where no registry or models.dev is reachable.
+# with no network fetch: the build sandbox reaches no registry or models.dev.
 { pkgs, ... }:
 let
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };
@@ -30,12 +29,10 @@ let
   };
 in
 {
-  # The Target repo defines `wadsworth` too, at root and under .opencode/. The
-  # control run (no OPENCODE_CONFIG_CONTENT) must see the project baseURL, so a
-  # pass cannot be a project config opencode never read. opencode deep-merges
-  # providers, so the operator's scalar wins but the project can still add keys
-  # of its own (an extra model); the check pins that observed behaviour rather
-  # than pretending the Provider is sealed.
+  # The Target repo defines `wadsworth` too. The control run (no
+  # OPENCODE_CONFIG_CONTENT) must see the project baseURL, so a pass is not
+  # vacuous. opencode deep-merges providers: the operator's scalar wins but the
+  # project can still add keys, and the check pins that observed behaviour.
   opencode-provider-project-override =
     pkgs.runCommand "opencode-provider-project-override"
       {
@@ -97,10 +94,9 @@ in
       '';
 
   # Wiring a self-hosted Provider needs `@ai-sdk/openai-compatible`, which
-  # opencode would otherwise `npm install` at first use. It must come from the
-  # binary's bundled providers: a fake endpoint on loopback answers one chat
-  # completion with the registry pointed at a dead port, so an install attempt
-  # fails the run instead of silently reaching the network.
+  # opencode would otherwise `npm install` at first use, so it must come from
+  # the binary's bundled providers. The registry points at a dead port, so an
+  # install attempt fails the run instead of silently reaching the network.
   opencode-openai-compatible-bundled =
     pkgs.runCommand "opencode-openai-compatible-bundled"
       {

@@ -46,11 +46,9 @@ func TestResolveCapabilities_CodeForgeShapes(t *testing.T) {
 
 	t.Run("github-read-only", func(t *testing.T) {
 		cf := NewFake().AsGithub()
-		// AsNoLandingRecorder wraps the tracker behind the IssueTracker
-		// interface, so the wrapper's method set does not promote *Fake's
-		// embedded BranchProtectionForge. A bare NewFake() does promote it,
-		// and would let a c.BranchProtectionForge, _ = it.(BranchProtectionForge)
-		// bug pass this assertion.
+		// AsNoLandingRecorder hides *Fake's embedded BranchProtectionForge behind
+		// the IssueTracker interface. A bare NewFake() promotes it, and would let
+		// a resolver that asserted on the tracker pass this assertion.
 		it := NewFake().AsNoLandingRecorder()
 		c := ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
 		if c.PRForge == nil {
@@ -137,10 +135,9 @@ func TestResolveCapabilities_IssueTrackerShapes(t *testing.T) {
 	})
 }
 
-// A bare *IssueTrackerFake implements BlocksOf, Comment, FlagAbandoned,
-// PriorClaimState and StateLabels directly. cf is AsPushOnly(), which has
-// none of them, so a resolution line reading cf.(X) instead of it.(X) leaves
-// the field nil and fails here.
+// A bare *IssueTrackerFake implements these surfaces and cf, an AsPushOnly(),
+// has none, so a resolution line reading cf.(X) instead of it.(X) leaves the
+// field nil and fails here.
 func TestResolveCapabilities_BareTrackerSurfaces(t *testing.T) {
 	it := NewFake()
 	cf := NewFake().AsPushOnly()

@@ -1,8 +1,6 @@
-// This file holds the minimal demonstrations of driving RunContinuous
-// through the FakeQueue (issue #2937): one dispatching case, one all-blocked
-// case needing neither a *dispatch.Factory nor a settle.Settler. Add a case
-// here only when it pins something about the Queue seam itself, not a new
-// RunContinuous scenario that happens to use the FakeQueue as its Queue.
+// This file holds the minimal demonstrations of driving RunContinuous through
+// the FakeQueue. Add a case here only when it pins something about the Queue
+// seam itself, not a new RunContinuous scenario.
 package waves
 
 import (
@@ -16,11 +14,8 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Proves that content arriving entirely through the FakeQueue's
-// DiscoverReturn flows into a real claim (forge.Fake) and a real launch
-// (runner.Fake via dispatch.Factory), not just the empty-batch short-circuit
-// that TestRunContinuous_AllBlockedReturnsErrOpenNoneDispatchable in
-// continuous_test.go already covers (issue #2937).
+// Content arriving entirely through the FakeQueue's DiscoverReturn flows into
+// a real claim (forge.Fake) and a real launch (runner.Fake).
 func TestRunContinuous_ThroughFakeQueue_DispatchesDiscoveredIssue(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -53,7 +48,7 @@ func TestRunContinuous_ThroughFakeQueue_DispatchesDiscoveredIssue(t *testing.T) 
 		t.Fatalf("RunCalls[0].Issue: got %q, want %q", fr.RunCalls[0].Issue, "1")
 	}
 	// The claim flows through the FakeQueue's own Claim, not fc.TransitionState
-	// directly (issue #2938): refill calls queue.Claim(iss.Number) before
+	// directly: refill calls queue.Claim(iss.Number) before
 	// dispatch.
 	if len(fake.ClaimCalls) != 1 || fake.ClaimCalls[0] != "1" {
 		t.Fatalf("ClaimCalls: got %v, want [\"1\"] (queue claimed the issue before dispatch)", fake.ClaimCalls)
@@ -70,11 +65,9 @@ func TestRunContinuous_ThroughFakeQueue_DispatchesDiscoveredIssue(t *testing.T) 
 	}
 }
 
-// Passes a literal nil for both the *dispatch.Factory and the settle.Settler
-// to prove the seam needs neither when the FakeQueue's batch never produces
-// anything dispatchable (issue #2937, AC4). The batch carries an issue held
-// back by an unresolved blocker edge rather than being empty, so the result
-// does not ride on the empty-batch short-circuit.
+// A nil *dispatch.Factory and settle.Settler prove the seam needs neither when
+// nothing is dispatchable. The batch holds a blocked issue, so the result does
+// not ride on the empty-batch short-circuit.
 func TestRunContinuous_ThroughFakeQueue_AllBlockedNeedsNoFactory(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -100,11 +93,9 @@ func TestRunContinuous_ThroughFakeQueue_AllBlockedNeedsNoFactory(t *testing.T) {
 	}
 }
 
-// TestRunContinuous_ThroughFakeQueue_AlreadyClaimedSkipsWithoutDispatch pins
-// that a Queue.Claim failing with ErrAlreadyClaimed (#3887, another claimant
-// won the race) prints the dedicated skip line and never dispatches. The
-// Factory is non-nil because its Claim takes the per-issue lock before
-// Queue.Claim runs; the nil Settler keeps "never settles" structural.
+// A Queue.Claim failing with ErrAlreadyClaimed prints the dedicated skip line
+// and never dispatches. The Factory is non-nil because its Claim takes the
+// per-issue lock first; the nil Settler keeps "never settles" structural.
 func TestRunContinuous_ThroughFakeQueue_AlreadyClaimedSkipsWithoutDispatch(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"

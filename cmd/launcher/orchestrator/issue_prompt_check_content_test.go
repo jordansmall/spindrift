@@ -6,11 +6,10 @@ import (
 	"testing"
 )
 
-// Issue #3215 extended the CHECK section's redirect-to-file rule from build
-// logs to diffs, because a bare `git diff` streamed to the conversation hits
-// the same tool-result truncation cap. mkHarness injects the CHECK block
-// verbatim into fix-prompt.md and mkharness-prompt-fix-check-no-drift pins
-// that propagation, so this test only checks issue-prompt.md.
+// The CHECK section's redirect-to-file rule covers diffs as well as build logs,
+// because a bare `git diff` hits the same tool-result truncation cap. Only
+// issue-prompt.md is checked: mkharness-prompt-fix-check-no-drift pins the
+// CHECK block's verbatim copy into fix-prompt.md.
 func TestIssuePromptCheckDiffRedirectDiscipline(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 	normalized := normalizeWhitespace(readPromptFile(t, repoRoot, "issue-prompt.md"))

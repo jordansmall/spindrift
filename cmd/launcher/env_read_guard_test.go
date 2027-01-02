@@ -224,9 +224,8 @@ func f() { os.Getenv("X") }`),
 }
 
 // TestLauncherEnvReadsAreKnown is the Source guard over the real tree: every
-// env read in non-test cmd/launcher source names a schema knob, a secret knob,
-// a Box env name, or an allow-listed non-knob, and every read whose name is
-// not a constant sits in a function listed with where its names come from.
+// env read names a schema knob, a secret knob, a Box env name, or an
+// allow-listed non-knob, and every non-constant read sits in a listed function.
 func TestLauncherEnvReadsAreKnown(t *testing.T) {
 	known := map[string]bool{}
 	for _, f := range inputdoc.SchemaFlags {
@@ -343,9 +342,8 @@ var dynamicEnvReadSites = map[string]string{
 const launcherModule = "spindrift.dev/launcher"
 
 // envRead is one env read found in source. Func is the enclosing top-level
-// declaration, keyed "<dir>.<Func>", "<dir>.<Recv>.<Method>" or, for a
-// package-level var, "<dir>.<var>"; dir is relative to cmd/launcher ("main"
-// for the root package). Name is meaningful only when Dynamic is false.
+// declaration, keyed "<dir>.<Func>", "<dir>.<Recv>.<Method>" or "<dir>.<var>",
+// dir relative to cmd/launcher. Name is meaningful only when Dynamic is false.
 type envRead struct {
 	Pos     string
 	Func    string
@@ -430,11 +428,9 @@ func (s *envScanner) resolve(e ast.Expr, dir string, f *envFile, depth int) (str
 	return "", false
 }
 
-// scanEnvReads finds every env read in pkgs (dir -> file name -> source). A
-// read is os.Getenv or os.LookupEnv called, or a call of a bare identifier
-// named getenv (a func-typed parameter); os.Getenv or os.LookupEnv used as a
-// value is a dynamic read. An os.Environ snapshot, which mostly hands the whole
-// environment to a child, is not an env read here.
+// scanEnvReads finds every env read in pkgs (dir -> file name -> source): a
+// call of os.Getenv, os.LookupEnv, or a bare identifier named getenv. Either os
+// function used as a value is a dynamic read; an os.Environ snapshot is none.
 func scanEnvReads(pkgs map[string]map[string]string) ([]envRead, error) {
 	type parsed struct {
 		dir  string
@@ -604,9 +600,8 @@ func scanEnvTree(root string) ([]envRead, error) {
 }
 
 // envReadProblems applies the total rule: every read names a known or
-// allow-listed constant, or sits in a function listed in dyn. allow maps a
-// non-knob name to why it is read; dyn maps a dynamic read site's key to why.
-// Entries nothing reads, and entries without a reason, are problems too.
+// allow-listed constant, or sits in a function listed in dyn. Entries nothing
+// reads, and entries without a reason, are problems too.
 func envReadProblems(reads []envRead, known map[string]bool, allow, dyn map[string]string) []string {
 	var out []string
 	named := map[string]bool{}

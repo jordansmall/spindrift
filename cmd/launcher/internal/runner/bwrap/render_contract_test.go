@@ -29,9 +29,8 @@ const (
 )
 
 // bwrapRenderingHarness carries the last Render's /etc/hosts and trust bundle
-// content, which Run removes with its etc dir before Decode runs: Decode reads
-// only argv. agentEnv is the baked agentEnv, a real directory so the adapter
-// can read the image roots under it.
+// content, which Run removes with its etc dir before Decode (argv only) runs.
+// agentEnv is a real directory so the adapter can read the image roots in it.
 type bwrapRenderingHarness struct {
 	hosts    string
 	bundle   []byte

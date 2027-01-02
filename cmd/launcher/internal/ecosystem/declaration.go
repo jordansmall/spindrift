@@ -9,10 +9,9 @@ type Declaration struct {
 	RegistryName    string // named sub-registry it came from (e.g. cargo's [registries.<name>]), else ""
 	Scoped          bool   // npm-family scoped registry (e.g. "@org:registry="); the npm-family binding skips it
 	Public          bool   // a public default the Strategy never routes; Extract notes it only when nothing else in the file is routed
-	// Unreadable is the raw source expression of a registry URL the parser saw
-	// but could not read literally (a variable, a property, interpolation). Such
-	// a Declaration carries no Host or UpstreamBaseURL and is never routed:
-	// Extract moves it onto its file's Note instead of returning it.
+	// Unreadable is the raw source expression of a registry URL the parser
+	// could not read literally (a variable, a property, interpolation). Extract
+	// moves such a Declaration onto its file's Note instead of routing it.
 	Unreadable string
 }
 

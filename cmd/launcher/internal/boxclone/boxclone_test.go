@@ -137,7 +137,7 @@ func TestCloneGitFailureGoesToStderrNotStdout(t *testing.T) {
 }
 
 // The mirror clone never reaches the forge's remote URL, which a git Box has no
-// GH_TOKEN to authenticate against (#6898).
+// GH_TOKEN to authenticate against.
 func TestCloneIgnoresForgeRemoteURL(t *testing.T) {
 	f := newFixture(t)
 	f.cfg.CodeForge = "git"

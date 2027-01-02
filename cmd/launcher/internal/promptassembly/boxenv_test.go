@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// boxEnvRow mirrors one row of lib/promptassembly-boxenv.nix (issue #2979).
+// boxEnvRow mirrors one row of lib/promptassembly-boxenv.nix.
 // It is hand-typed rather than imported from Nix so it stays an independent
 // check on the generated boxenv_gen.go, like gates_test.go's expectations.
 type boxEnvRow struct {
@@ -128,10 +128,9 @@ func setValueAndExpect(row boxEnvRow) (setValue string, want interface{}) {
 	return spec.setValue(row), spec.want(row)
 }
 
-// zeroValueFor keys on kind rather than reflect.Zero(fieldType) because a
-// row's kind alone determines its Go type (presence and equals1 are bool,
-// string is string, int is int), which keeps it independent of Env's own
-// field declarations.
+// zeroValueFor keys on kind rather than reflect.Zero(fieldType): a row's kind
+// alone determines its Go type, which keeps it independent of Env's field
+// declarations.
 func zeroValueFor(kind string) interface{} {
 	spec, ok := boxEnvKinds[kind]
 	if !ok {
@@ -177,10 +176,10 @@ func TestEnvFromEnviron(t *testing.T) {
 	}
 }
 
-// TestEnvFromEnviron_FixPassMalformed covers FixPass's degrade-on-error rule:
-// a non-numeric FIX_PASS must degrade to 0, not propagate a strconv error or
-// panic. It mirrors inputdoc's knobResolver.PositiveInt, which the generated
-// file cannot call because that method is on an unexported type.
+// TestEnvFromEnviron_FixPassMalformed: a non-numeric FIX_PASS must degrade to
+// 0, not propagate a strconv error. It mirrors inputdoc's
+// knobResolver.PositiveInt, which the generated file cannot call because its
+// type is unexported.
 func TestEnvFromEnviron_FixPassMalformed(t *testing.T) {
 	t.Setenv("FIX_PASS", "not-a-number")
 
@@ -190,10 +189,9 @@ func TestEnvFromEnviron_FixPassMalformed(t *testing.T) {
 	}
 }
 
-// TestBoxEnvVarNames_MatchesBoxEnvRows is an independent check that the
-// generated BoxEnvVarNames (boxenv_gen.go) lists exactly this file's
-// hand-typed boxEnvRows, in the same order (issue #4044) -- catching either
-// side drifting from lib/promptassembly-boxenv.nix without the other.
+// TestBoxEnvVarNames_MatchesBoxEnvRows checks the generated BoxEnvVarNames
+// against this file's hand-typed boxEnvRows, in order, catching either side
+// drifting from lib/promptassembly-boxenv.nix alone.
 func TestBoxEnvVarNames_MatchesBoxEnvRows(t *testing.T) {
 	want := make([]string, len(boxEnvRows))
 	for i, row := range boxEnvRows {

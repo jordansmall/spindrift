@@ -16,9 +16,8 @@ import (
 )
 
 // connectorHostHarness drives the host-posted comment and issue-filer contracts
-// through the compiled Connector. Each read-back goes through the
-// Connector's tracker, which proves the stored form restores to
-// what the caller posted.
+// through the compiled Connector. Each read-back goes through the Connector's
+// tracker, proving the stored form restores to what the caller posted.
 type connectorHostHarness struct {
 	*connectorHarness
 	t *testing.T

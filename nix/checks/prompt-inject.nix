@@ -1,5 +1,6 @@
-# These assertions pin lib/prompt-inject.nix at eval time (issue #512), ahead of
-# nix/checks/prompts.nix, which covers the same behavior through built store paths.
+# These assertions pin lib/prompt-inject.nix at eval time, ahead of
+# nix/checks/prompts.nix, which covers the same behavior through built store
+# paths.
 { pkgs, ... }:
 let
   promptInject = import ../../lib/prompt-inject.nix;

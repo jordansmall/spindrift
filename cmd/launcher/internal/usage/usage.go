@@ -1,7 +1,6 @@
-// Package usage holds Driver-agnostic usage-report types and formatting,
-// plus BudgetExceeded, the shared fix-pass budget rule.
-// Each Driver parses a Box log into a Report behind its ExtractUsageAfter
-// method (ADR 0009); this package never reads a log itself.
+// Package usage holds Driver-agnostic usage-report types and formatting, plus
+// BudgetExceeded, the shared fix-pass budget rule. It never reads a log:
+// each Driver parses one into a Report (ADR 0009).
 package usage
 
 import (
@@ -37,7 +36,7 @@ type Usage struct {
 }
 
 // TotalTokens sums Usage's four billable token categories. Budget-cap
-// comparisons share this sum rather than repeat the addition (issue #2694).
+// comparisons share this sum rather than repeat the addition.
 func (u Usage) TotalTokens() int {
 	return u.InputTokens + u.OutputTokens + u.CacheReadInputTokens + u.CacheCreationInputTokens
 }
@@ -62,7 +61,7 @@ const UnknownModel = "unknown"
 
 // ModelUsage holds token usage aggregated across every turn and subagent for
 // one model. Tokens only, never dollars: the API's counts are exact, whereas
-// a cost figure needs pricing spindrift does not own (issue #2085).
+// a cost figure needs pricing spindrift does not own.
 type ModelUsage struct {
 	Model                string // exact model id, e.g. "claude-opus-4-8"; UnknownModel if the log carried none
 	UncachedInputTokens  int
@@ -70,10 +69,9 @@ type ModelUsage struct {
 	CacheReadInputTokens int
 	CacheWrite5mTokens   int // cache_creation.ephemeral_5m_input_tokens, summed
 	CacheWrite1hTokens   int // cache_creation.ephemeral_1h_input_tokens, summed
-	// OutputUnavailable is true when the Driver's session summary attributes
-	// no output to this model (or not every result in the log carries
-	// per-model figures): OutputTokens is then 0 and must not be shown as a
-	// real figure. omitempty keeps other Drivers' serialized rows unchanged.
+	// OutputUnavailable is true when the Driver's session summary attributes no
+	// output to this model: OutputTokens is then 0 and must not be shown as a
+	// real figure.
 	OutputUnavailable bool `json:",omitempty"`
 }
 
@@ -84,16 +82,14 @@ func (m *ModelUsage) MarkOutputUnavailable() {
 	m.OutputTokens = 0
 }
 
-// MainLoopAgent is the Agent label SummedByAgent uses for messages with no
-// parent_tool_use_id. It is deliberately not driverkit.ImplementorRole: a
-// review pass's main loop is the reviewer, so only a role-neutral label is
-// accurate here. The orchestrator's spindrift_op carries the pass's role.
+// MainLoopAgent is the Agent label SummedByAgent uses for the main loop. It
+// is role-neutral on purpose: a review pass's main loop is the reviewer, not
+// the implementor.
 const MainLoopAgent = "main"
 
 // SubagentsAgent is the synthetic SummedByAgent row holding subagent output
-// the session summary reports but cannot attribute to a role: modelUsage is
-// keyed by model, not agent. The parens keep it from colliding with a
-// subagent_type.
+// the session summary cannot attribute to a role. The parens keep it from
+// colliding with a subagent_type.
 const SubagentsAgent = "(subagents)"
 
 // AgentUsage holds token usage aggregated across every turn for one agent,
@@ -103,10 +99,8 @@ type AgentUsage struct {
 	Agent               string // MainLoopAgent, or a subagent_type (e.g. "scout"); driverkit.DefaultRole ("subagent") when a Task carried none
 	APICalls            int    // count of distinct (deduplicated) messages attributed to this agent
 	UncachedInputTokens int
-	// OutputTokens breaks its sibling fields' per-message-sum rule under
-	// session totals: the per-message figure is a placeholder, so the main
-	// row takes the result events' main-loop output and the (subagents) row
-	// the rest of the session's.
+	// OutputTokens is not a per-message sum under session totals: the main row
+	// takes the result events' main-loop output and the (subagents) row the rest.
 	OutputTokens             int
 	CacheReadInputTokens     int
 	CacheCreationInputTokens int
@@ -129,13 +123,8 @@ func (a AgentUsage) TotalTokens() int {
 }
 
 // Report combines a Box run's aggregate usage totals with its per-model and
-// per-agent breakdowns. Found is false when the log is missing or has no
-// result event, and Totals is then zero-valued. Totals sums whole sessions
-// while the Summed breakdowns sum per call, deduplicated by message id, so
-// they deliberately do not reconcile. Under session totals, though, their
-// OutputTokens come from the result events' summary, because the per-call
-// output is a placeholder (issue #6269); ModelUsage.OutputUnavailable marks a
-// model row with no such figure.
+// per-agent breakdowns. Totals sums whole sessions while the breakdowns sum
+// per call, so they deliberately do not reconcile.
 type Report struct {
 	Totals        Usage
 	Found         bool
@@ -151,9 +140,7 @@ type Report struct {
 }
 
 // BudgetExceeded reports whether tokens or usd has reached either cap, naming
-// the cap or caps that tripped. A zero cap means no cap on that dimension
-// (issue #2001). Settle's fix-pass loop and the pass machine share this rule
-// (issue #6617).
+// the cap or caps that tripped. A zero cap means no cap on that dimension.
 func BudgetExceeded(tokens int, usd float64, capTokens int, capUSD float64) (bool, string) {
 	var reasons []string
 	if capTokens > 0 && tokens >= capTokens {

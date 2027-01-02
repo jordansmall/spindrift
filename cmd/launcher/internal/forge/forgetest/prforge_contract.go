@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// PRForgeReadHarness is the part of a PRForge's scripted backend the read
-// cases drive, so a read-only Connector-backed PRForge can run them alone via
-// RunPRForgeReadContract. In that run CodeForge may be a stand-in whose Merge
-// marks the scripted PR merged, since the read-only PRForge cannot merge.
+// PRForgeReadHarness is the part of a PRForge's scripted backend the read cases
+// drive, so a read-only PRForge can run them via RunPRForgeReadContract. There
+// CodeForge may be a stand-in whose Merge marks the scripted PR merged.
 type PRForgeReadHarness interface {
 	Forge() forge.PRForge
 	// CodeForge returns the same adapter as the statically-typed handle
@@ -44,8 +43,7 @@ type PRForgeReadHarness interface {
 
 // PRForgeHarness lets RunPRForgeContract drive a PRForge's scripted backend
 // without knowing which adapter it is. The push-only git adapter has no
-// harness here; its absence of PRForge is pinned by PushOnlyCodeForgeProvider
-// below and by the CodeForge contract's PushOnly marker (issue #1545).
+// harness here; PushOnlyCodeForgeProvider pins its absence of PRForge.
 type PRForgeHarness interface {
 	PRForgeReadHarness
 	SeedAutoMergeAllowed(allowed bool)
@@ -57,19 +55,16 @@ type PRForgeHarness interface {
 	AutoMergeEnqueued(url string) bool
 }
 
-// PushOnlyCodeForgeProvider is implemented by harnesses that can also produce
-// a push-only CodeForge from the same adapter, so the discovery scenario can
-// prove a push-only forge fails the PRForge type assertion. A github CodeForge
-// always opens PRs, so its harness leaves this unimplemented and the scenario
-// no-ops for it (issue #1545).
+// PushOnlyCodeForgeProvider is implemented by harnesses that can also produce a
+// push-only CodeForge from the same adapter, so the discovery scenario can
+// prove it fails the PRForge type assertion.
 type PushOnlyCodeForgeProvider interface {
 	PushOnlyCodeForge() forge.CodeForge
 }
 
 // RunPRForgeReadContract runs only the read cases of RunPRForgeContract, for a
-// PRForge that cannot write. It never calls MarkReady, MarkDraft,
-// EnqueueAutoMerge, or NeedsUpdate; CodeForge().Merge is the harness's
-// stand-in (see PRForgeReadHarness).
+// PRForge that cannot write; CodeForge().Merge is the harness's stand-in (see
+// PRForgeReadHarness).
 func RunPRForgeReadContract(t *testing.T, h PRForgeReadHarness) {
 	for _, c := range prforgeReadCases {
 		t.Run(c.name, func(t *testing.T) { c.run(t, h) })
@@ -194,10 +189,9 @@ func testOpenPRForBranchAdoptsDraft(t *testing.T, h PRForgeReadHarness) {
 	}
 }
 
-// testMarkReadyClearsAdoptedDraftThenMerges is the companion half of issue
-// #2408: MarkReady must clear whatever draft signal the adapter uses, so an
-// adopted draft becomes mergeable. CodeForgeFake.Merge ignores draft state, so
-// on the Fake the merge half proves nothing.
+// testMarkReadyClearsAdoptedDraftThenMerges pins that MarkReady clears whatever
+// draft signal the adapter uses. CodeForgeFake.Merge ignores draft state, so on
+// the Fake the merge half proves nothing.
 func testMarkReadyClearsAdoptedDraftThenMerges(t *testing.T, h PRForgeHarness) {
 	const num = "214"
 	branch := forge.AgentBranchName(h.BranchPrefix(), num)

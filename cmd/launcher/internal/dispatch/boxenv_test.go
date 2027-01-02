@@ -73,7 +73,7 @@ func TestBuildBoxEnvUsesResolveEnv(t *testing.T) {
 	}
 }
 
-// Issue #1734: CODE_FORGE=local resolves BASE_BRANCH per seam, so ResolveEnv
+// CODE_FORGE=local resolves BASE_BRANCH per seam, so ResolveEnv
 // has to know which issue it is resolving for. Each seam may key its
 // Integration branch off a different parent.
 func TestBuildBoxEnvResolveEnvReceivesIssueNumber(t *testing.T) {
@@ -113,7 +113,7 @@ func TestBuildBoxEnvSetsDispatchKind(t *testing.T) {
 	}
 }
 
-// Issue #3996: the Box reads its axes as separate facts, never
+// The Box reads its axes as separate facts, never
 // DISPATCH_KIND (display-only there).
 func TestBuildBoxEnvSetsDispatchAxes(t *testing.T) {
 	for _, d := range dispatchkind.All {
@@ -150,7 +150,7 @@ func TestBuildBoxEnvDispatchKeyForChore(t *testing.T) {
 	}
 }
 
-// Issue #2202: box reads SELF_CONTAINED to skip the clone and
+// Box reads SELF_CONTAINED to skip the clone and
 // select the self-contained research prompt.
 func TestBuildBoxEnv_SelfContainedSetsMarker(t *testing.T) {
 	if got := mustBuildBoxEnv(t, Config{SelfContained: true}, "3", "T", 0, "", "")["SELF_CONTAINED"]; got != "1" {
@@ -166,7 +166,7 @@ func TestBuildBoxEnv_SelfContainedAbsentByDefault(t *testing.T) {
 	}
 }
 
-// Issue #3901: the Box resolves its advise-only posture from DISPATCH_KIND
+// The Box resolves its advise-only posture from DISPATCH_KIND
 // itself, so a second ADVISE_ONLY input must never come back to disagree.
 func TestBuildBoxEnv_AdviseOnlyNeverForwarded(t *testing.T) {
 	for _, d := range dispatchkind.All {
@@ -183,7 +183,7 @@ func TestBuildBoxEnv_AdviseOnlyNeverForwarded(t *testing.T) {
 	}
 }
 
-// Issue #1937: the Box reads the Dispatch's per-run nonce as RUN_NONCE.
+// The Box reads the Dispatch's per-run nonce as RUN_NONCE.
 func TestBuildBoxEnvSetsRunNonce(t *testing.T) {
 	env := mustBuildBoxEnv(t, Config{}, "3", "T", 0, "", "the-nonce")
 	if env["RUN_NONCE"] != "the-nonce" {
@@ -191,7 +191,7 @@ func TestBuildBoxEnvSetsRunNonce(t *testing.T) {
 	}
 }
 
-// Issue #3063: Config carries the two resolved backend.Descriptor rows
+// Config carries the two resolved backend.Descriptor rows
 // directly instead of the wider forge.Capabilities value. Each var is present
 // only as "1" when true, and absent rather than "0" when false.
 func TestBuildBoxEnvForwardsDescriptors(t *testing.T) {
@@ -228,7 +228,7 @@ func TestBuildBoxEnvForwardsDescriptors(t *testing.T) {
 	}
 }
 
-// Issue #2533: each var is absent when its Config field is empty, including
+// Each var is absent when its Config field is empty, including
 // TrackerAxisWrite's legitimate empty-for-local-tracker case.
 func TestBuildBoxEnvForwardsTrackerAxisAndForgeBackend(t *testing.T) {
 	env := mustBuildBoxEnv(t, Config{
@@ -266,7 +266,7 @@ func TestBuildBoxEnvForwardsTrackerAxisAndForgeBackend(t *testing.T) {
 	}
 }
 
-// Issue #2533: each var is present only as "1" when true and absent rather
+// Each var is present only as "1" when true and absent rather
 // than "0" when false, matching BOX_FULLY_LOCAL's forwarding shape.
 func TestBuildBoxEnvForwardsFilerEnabledWorkerProvisioned(t *testing.T) {
 	env := mustBuildBoxEnv(t, Config{
@@ -300,10 +300,9 @@ func TestBuildBoxEnvForwardsIssueRouted(t *testing.T) {
 	}
 }
 
-// Issue #3171: absence is the load-bearing half, because these vars carry
-// only an operator's explicit dispatch-time REVIEW_MODEL/REVIEW_EFFORT, so a
-// forwarded schema default or document value would silently override the
-// baked roster on every dispatch.
+// Absence is the load-bearing half: these vars carry only an operator's
+// explicit override, so a forwarded schema default would silently override
+// the baked roster on every dispatch.
 func TestBuildBoxEnvForwardsReviewOverrides(t *testing.T) {
 	env := mustBuildBoxEnv(t, Config{
 		ReviewModelOverride:  "claude-sonnet-5",
@@ -324,10 +323,9 @@ func TestBuildBoxEnvForwardsReviewOverrides(t *testing.T) {
 	}
 }
 
-// Issue #3445: a failing closure errors rather than silently dropping the
-// var: every issue-prompt.md-family prompt tells the Box its body lives in
-// the injected ISSUE_TEXT section and not to fetch it from the tracker, so a
-// Box launched without it has no recourse.
+// A failing closure errors rather than dropping the var: the prompts tell the
+// Box not to fetch its body from the tracker, so a Box launched without
+// ISSUE_TEXT has no recourse.
 func TestBuildBoxEnvForwardsIssueText(t *testing.T) {
 	env, err := buildBoxEnv(Config{}, issueSubject("3", "T"), 0, "", "")
 	if err != nil {
@@ -347,7 +345,7 @@ func TestBuildBoxEnvForwardsIssueText(t *testing.T) {
 		t.Errorf("ISSUE_TEXT: got %q, want %q", got, "the issue body")
 	}
 
-	// Issue #3470: an empty issue text never becomes a box.Env entry at all,
+	// An empty issue text never becomes a box.Env entry at all,
 	// so the runner tests that pass ISSUE_TEXT="" exercise a state real
 	// dispatch never produces.
 	env, err = buildBoxEnv(Config{
@@ -371,7 +369,7 @@ func TestBuildBoxEnvForwardsIssueText(t *testing.T) {
 	}
 }
 
-// Issue #3157: BOX_SCOUT_PROVISIONED mirrors WorkerProvisioned's forwarding
+// BOX_SCOUT_PROVISIONED mirrors WorkerProvisioned's forwarding
 // shape exactly, present only as "1" when true and absent rather than "0"
 // when false.
 func TestBuildBoxEnvForwardsScoutProvisioned(t *testing.T) {
@@ -510,10 +508,9 @@ func TestBuildBoxEnv_ChoreOmitsEmptyPatchClasses(t *testing.T) {
 	}
 }
 
-// CHORE_MAX_FINDINGS forwards the sweep's own room (issue #3994), falling
-// back to signalsocket.DefaultMaxIssueIntents when MaxFindings is zero -- the
-// same fallback startSignalSocket applies to the socket carrier's cap, so a
-// log-carrier Box is told the number a socket-carrier listener enforces.
+// A zero MaxFindings falls back to signalsocket.DefaultMaxIssueIntents, as
+// startSignalSocket does for the socket carrier's cap, so a log-carrier Box
+// is told the number a socket-carrier listener enforces.
 func TestBuildBoxEnv_ChoreForwardsMaxFindings(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -572,7 +569,7 @@ func TestSubjectKeyAndTitle(t *testing.T) {
 }
 
 // RESEARCH_VERDICTS is JSON; the Box derives the research prompt's status enum
-// from it (issue #4159), so quotes and spaces must reach the Box unmangled.
+// from it, so quotes and spaces must reach the Box unmangled.
 func TestBuildBoxEnvForwardsResearchVerdictsJSONVerbatim(t *testing.T) {
 	const verdicts = `[{"verdict":"accept","label":"l-accept","description":"a b"}]`
 	t.Setenv("RESEARCH_VERDICTS", verdicts)
@@ -617,7 +614,7 @@ func TestBuildBoxEnvMirrorCloneCarriesNoRemoteCredential(t *testing.T) {
 	}
 }
 
-// A Box holds no forge credential (issue #6900): no forge token name reaches
+// A Box holds no forge credential: no forge token name reaches
 // it, whichever backends the run pairs and whatever the launcher's env holds;
 // the keys are absent, not blank.
 func TestBuildBoxEnvDropsEveryForgeToken(t *testing.T) {
@@ -658,7 +655,7 @@ func TestBuildBoxEnvDropsEveryForgeToken(t *testing.T) {
 
 // A Box cannot ask the forge whether its branch has an open PR, so the host
 // answers in BOX_HOST_OPEN_PR; a failed lookup must arrive as "unknown", never
-// "none" (issue #7146).
+// "none".
 func TestBuildBoxEnvHostOpenPR(t *testing.T) {
 	errLookup := errors.New("forge down")
 	for _, c := range []struct {
@@ -707,7 +704,7 @@ func TestBuildBoxEnvHostOpenPR(t *testing.T) {
 	}
 }
 
-// Issue #6924: the prompt offers the `signal issue` / `signal issue-search`
+// The prompt offers the `signal issue` / `signal issue-search`
 // verbs only where the socket serves them, so each signal is positive-only and
 // requires both the socket carrier and a host-built reader/searcher.
 func TestBuildBoxEnvForwardsIssueSignals(t *testing.T) {

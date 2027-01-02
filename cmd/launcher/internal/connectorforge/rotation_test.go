@@ -10,8 +10,7 @@ import (
 )
 
 // One token authorizes Connector requests and core's git alike, and both read
-// it at each use: a token rotated through the refresh file mid-run reaches the
-// next request and the next push, and the stale one no longer does.
+// it at each use, so a rotated token reaches the next request and push.
 // Serial: WithGitOverHTTPS -> gitexectest.ServeTLS t.Setenv GIT_SSL_CAINFO.
 func TestRotatedTokenReachesTheNextConnectorRequestAndPush(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "token")

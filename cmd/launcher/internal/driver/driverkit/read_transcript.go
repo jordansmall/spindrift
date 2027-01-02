@@ -6,16 +6,10 @@ import "strings"
 // command's stdout) from dominating the transcript.
 const resultTextMaxLen = 200
 
-// RenderTranscript returns the Pass log at logPath as "[role]"-prefixed lines
-// in log order, ending in "\n" when non-empty: a tool call renders
-// "[role] Name(target)" and its result "[role]   -> summary", tagged
-// "[subagent] " when it carries a subagent's report. Only a text event's first
-// line is prefixed and its embedded newlines stay verbatim, because the
-// orchestrator's verdict scan counts only prefixed lines and slices review
-// findings from the bare lines after; text is trimmed so a leading newline
-// cannot push VERDICT: off the prefixed line. Tool-controlled text is
-// flattened to one line so it cannot start a line of its own. An event with
-// no role takes topLevelRole (default ImplementorRole). A missing log is "".
+// RenderTranscript renders the Pass log as "[role]"-prefixed lines. Only a
+// text event's first line is prefixed: the orchestrator's verdict scan counts
+// prefixed lines and slices review findings from the bare lines after.
+// Tool-controlled text is flattened so it cannot start a line of its own.
 func RenderTranscript(logPath string, newDecoder func() Decoder, topLevelRole string) (string, error) {
 	l, err := DecodeLog(logPath, newDecoder)
 	if err != nil {
@@ -64,10 +58,8 @@ func flattenToolText(s string) string {
 }
 
 // SummarizeToolOutput flattens a tool result's output to one line for a
-// transcript's "->" line. Every Driver's transcript calls it, so their result
-// lines cannot drift apart. A leading "[" is escaped as "\[" so tool output
-// cannot pass for a "[role]" tag after "-> " (an error result starts "error: "
-// already); the genuine subagent tag is prepended by the caller afterwards.
+// transcript's "->" line. A leading "[" is escaped as "\[" so tool output
+// cannot pass for a "[role]" tag; the caller prepends the genuine subagent tag.
 func SummarizeToolOutput(output string, isError bool) string {
 	text := strings.TrimSpace(flattenToolText(output))
 	if !isError && strings.HasPrefix(text, "[") {

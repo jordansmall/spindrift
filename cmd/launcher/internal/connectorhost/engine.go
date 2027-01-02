@@ -3,23 +3,16 @@ package connectorhost
 import "context"
 
 // engine runs a Connector's module; the Connector speaks the protocol over it.
-// The in-process wazero runtime (wasmEngine) and the out-of-process host
-// (remoteEngine) are interchangeable because a network Connector's Host-call
-// policy (Routes, credentials, audit, the response cap) stays in the Launcher
-// behind hostCalls.
-//
-// An engine is built already instantiated and initialised. Its methods are
-// called with the Connector's mu held, except abort. A failure carries the
-// same sentinels whatever the engine (see ErrCall).
+// The in-process and out-of-process engines are interchangeable because a
+// network Connector's Host-call policy stays in the Launcher behind hostCalls.
+// Its methods, except abort, run with the Connector's mu held.
 type engine interface {
 	// handshake returns connector_handshake's result, checked to be UTF-8 JSON
 	// within the output cap, for a call under limitsFor(0).
 	handshake(ctx context.Context) ([]byte, error)
-	// call sends req, an encoded request of at most maxRequest bytes, through
-	// connector_alloc and connector_call under limitsFor(len(req)), and returns
-	// the result as handshake does. A failure wrapping ErrExport means the module
-	// lacks the call exports and is still usable; any other leaves it in an
-	// unknown state, and the Connector closes the engine.
+	// call sends req through connector_alloc and connector_call under
+	// limitsFor(len(req)). A failure wrapping ErrExport leaves the module usable;
+	// any other leaves it in an unknown state, and the Connector closes the engine.
 	call(ctx context.Context, req []byte) ([]byte, error)
 	// abort kills the module so a call in flight fails. It is safe without the
 	// Connector's mu and concurrently with a call.

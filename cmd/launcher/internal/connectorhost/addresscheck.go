@@ -54,11 +54,8 @@ func (e *notPublicError) Error() string {
 }
 
 // nonPublic are the ranges Go counts as global unicast but no public host
-// answers on: "this network", carrier-grade NAT (home of Alibaba Cloud's
-// metadata service at 100.100.100.200), IETF protocol assignments,
-// benchmarking, reserved class E, the IPv4-compatible ::a.b.c.d form, NAT64's
-// local-use prefix, deprecated site-local, and the 6to4 and Teredo prefixes,
-// which embed an IPv4 address the check would not see.
+// answers on. The 6to4 and Teredo prefixes are here because they embed an IPv4
+// address the check would not see.
 var nonPublic = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
@@ -87,10 +84,9 @@ func publicAddress(a netip.Addr) bool {
 		!slices.ContainsFunc(nonPublic, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
-// checkSeams refuses a Network that sets a test seam in a binary that is not a
-// test, so production cannot weaken the address check. A Client whose transport
-// is not an *http.Transport is a seam too: the host cannot dial for it, so it
-// would send a literal host unchecked.
+// checkSeams refuses a Network that sets a test seam outside a test binary, so
+// production cannot weaken the address check. A Client whose transport is not
+// an *http.Transport is a seam too: the host cannot dial for it.
 func checkSeams(n Network, testBinary bool) error {
 	if testBinary {
 		return nil
@@ -104,11 +100,9 @@ func checkSeams(n Network, testBinary bool) error {
 	return nil
 }
 
-// checkedDial resolves the host itself and dials the exact address that
-// passed, so a DNS answer that changes between check and dial cannot pass. The
-// dial goes through base, the caller transport's own DialContext, so its
-// timeouts and keep-alive survive; a nil base dials as a zero net.Dialer, as
-// the transport would.
+// checkedDial resolves the host itself and dials the exact address that passed,
+// so a DNS answer that changes between check and dial cannot pass. The dial goes
+// through base, so the caller transport's timeouts and keep-alive survive.
 func (n *Network) checkedDial(base func(context.Context, string, string) (net.Conn, error)) func(context.Context, string, string) (net.Conn, error) {
 	if base == nil {
 		base = (&net.Dialer{}).DialContext
@@ -165,9 +159,8 @@ func (n *Network) callerTransport() *http.Transport {
 }
 
 // newCheckedClient is the Client with its transport swapped for a clone that
-// dials through checkedDial and never proxies; nil when the Client's transport
-// is not an *http.Transport. The clone drops DialTLS, which would otherwise
-// bypass the dial.
+// dials through checkedDial and never proxies, or nil for a non-*http.Transport.
+// The clone drops DialTLS, which would otherwise bypass the dial.
 func (n *Network) newCheckedClient() *http.Client {
 	t := n.callerTransport()
 	if t == nil {
@@ -186,9 +179,8 @@ func (n *Network) newCheckedClient() *http.Client {
 }
 
 // literalClient picks the client for a request and the address_check value to
-// audit: the checked client, or nil when the check does not apply and the
-// caller's client sends it unchanged. A knob-named host is never checked, so it
-// only notes a proxy.
+// audit; a nil client means the check does not apply. A knob-named host is
+// never checked, so it only notes a proxy.
 func (n *Network) literalClient(req *http.Request, knobNamed bool) (*http.Client, string) {
 	t := n.callerTransport()
 	// A Proxy error is never handed to the checked client: it has no proxy, so

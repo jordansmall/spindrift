@@ -264,7 +264,7 @@ func TestScanSkillsFound(t *testing.T) {
 	}
 }
 
-// Issue #5625: pi's --thinking beats a model-suffix level, so a REVIEW_MODEL
+// Pi's --thinking beats a model-suffix level, so a REVIEW_MODEL
 // override ending in a level must pull ReviewEffort along unless REVIEW_EFFORT
 // is set.
 func TestWriteAssemblyReviewModelSuffixSetsReviewEffort(t *testing.T) {

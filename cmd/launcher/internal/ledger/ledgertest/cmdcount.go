@@ -8,9 +8,7 @@ import (
 )
 
 // CmdCount counts top-level `git <name>` cmd_name events in the
-// GIT_TRACE2_EVENT log at tracePath, the shared helper for tests that assert
-// how many times a Sweep/Append/FetchTree run shelled out to a given git
-// subcommand (issue #3995).
+// GIT_TRACE2_EVENT log at tracePath.
 func CmdCount(t *testing.T, tracePath, name string) int {
 	t.Helper()
 	data, err := os.ReadFile(tracePath)

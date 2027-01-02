@@ -330,15 +330,11 @@ const (
 	inPlacePoll    = 2 * time.Millisecond
 )
 
-// TestRealExec_InPlaceRestartUnderARealStop sends a real SIGTERM across a real
-// in-place restart, in two windows: inside the predecessor's SIG_IGN settle,
-// where the stop is dropped by design (ADR 0063's #5016 amendment), so the
-// successor still comes up and the child is untouched; and after the successor
-// re-attached its child, where it drains. Only the settle-window case, with a
-// lengthened settle, checks the lock before the exec: the shipped settle is
-// too short to observe, so the post-start case checks it from the paused
-// successor on. The successor checks the lock is released before it exits, so
-// a release by process death cannot pass for one by the drain.
+// TestRealExec_InPlaceRestartUnderARealStop sends a real SIGTERM in two
+// windows: inside the predecessor's SIG_IGN settle, where the stop is dropped
+// by design (ADR 0063), and after the successor re-attached its child, where it
+// drains. The successor checks the lock is released before it exits, so a
+// release by process death cannot pass for one.
 func TestRealExec_InPlaceRestartUnderARealStop(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -366,10 +362,9 @@ func sigTermIgnored(statusPath string) (bool, error) {
 	return false, fmt.Errorf("no SigIgn line in %s", statusPath)
 }
 
-// killInPlaceHelperAndChild kills the helper and then the inherited child,
-// found by goFile in its argv rather than by parent: the child runs under
-// Setpgid with no Pdeathsig, and once the helper is gone it is reparented, so
-// a parent scan would miss it and it would loop on its go-file forever.
+// killInPlaceHelperAndChild finds the inherited child by goFile in its argv,
+// not by parent: it runs under Setpgid with no Pdeathsig and is reparented once
+// the helper is gone, so a parent scan would miss it.
 func killInPlaceHelperAndChild(t *testing.T, helper *os.Process, goFile string) {
 	_ = helper.Kill()
 	ents, err := os.ReadDir("/proc")
@@ -519,8 +514,7 @@ func realExecStopCase(t *testing.T, settle time.Duration) {
 
 // TestHelperRestartInPlace is the re-exec'd body of
 // TestRealExec_InPlaceRestartUnderARealStop, not a test: stage 1 is the
-// predecessor image, which really execs this binary into stage 2, the
-// successor, with the real stop handler.
+// predecessor, which execs this binary into stage 2, the successor.
 func TestHelperRestartInPlace(t *testing.T) {
 	stage := os.Getenv(inPlaceStageEnv)
 	if stage == "" {

@@ -8,10 +8,9 @@ import (
 	"time"
 )
 
-// maxPRReviewTextBytes bounds the string PRReviewText returns: like
-// maxIssueTextBytes it reaches a Box through the runner's environment, and
-// execve bounds each environment string. It is a budget of its own, separate
-// from ISSUE_TEXT's 64 KiB, and sits under the 128 KiB execve bound (ADR 0080).
+// maxPRReviewTextBytes bounds the string PRReviewText returns, which reaches a
+// Box through the runner's environment. It is a budget separate from
+// ISSUE_TEXT's, under the 128 KiB execve bound (ADR 0080).
 const maxPRReviewTextBytes = 96 * 1024
 
 // ThreadReplyMarker ends every reply spindrift posts to a review thread. A
@@ -29,10 +28,7 @@ func isSpindriftReply(c Comment) bool {
 
 // isActionsComment reports a comment the Actions App posted, other than a
 // spindrift reply: spindrift may post under that identity, and dropping its
-// replies would lose the thread's "awaiting reviewer" state. The exemption
-// matches only the body's suffix, so a github-actions (or other bot) comment
-// whose relayed text ends in ThreadReplyMarker is kept untagged and does not
-// set Automated; that gives a poster nothing a human commenter lacks.
+// replies would lose the thread's "awaiting reviewer" state.
 func isActionsComment(c Comment) bool {
 	return isActionsAuthor(c.Bot, c.Author) && !isSpindriftReply(c)
 }
@@ -56,25 +52,15 @@ type PRReviewSnapshot struct {
 	// Automated is true when a block kept in Text, possibly truncated, renders
 	// a comment tagged as an automated reviewer's.
 	Automated bool
-	// BotOnly holds the id of each bot-only thread kept in Text, possibly
-	// truncated; it is empty unless the reader opted into automated reviewers.
-	// Fix passes reuse the snapshot, and the evidence rule for an `addressed`
-	// bot-only thread reads it (ADR 0082).
+	// BotOnly holds the id of each bot-only thread kept in Text; it is empty
+	// unless the reader opted into automated reviewers. The evidence rule for an
+	// `addressed` bot-only thread reads it (ADR 0082).
 	BotOnly map[string]bool
 }
 
 // PRReviewText reads the PR's review feedback and renders what is still worth
-// acting on, oldest activity first (a thread by its latest non-spindrift
-// comment, a summary by its submitted-at); head is the PR's head commit at
-// dispatch, and an empty head matches no summary. The rendering rules are in
-// docs/reference.md "PR review feedback". Its Text is "" when nothing remains,
-// and a read error as is: the caller decides whether a missing review fails
-// the dispatch. Automated reviewers' summaries are dropped, and so are threads
-// no human joined unless readBots, which renders them labeled bot-only (a kept
-// thread tags their comments either way). Also dropped is
-// whatever github-actions posts other than spindrift's own marker replies
-// under that identity, which are kept. Over the cap the least recently active
-// items go first, after that filtering.
+// acting on, oldest activity first, by the rules in docs/reference.md "PR review
+// feedback". An empty head matches no summary.
 func PRReviewText(r PRReviewReader, url, head string, readBots bool, warn io.Writer) (PRReviewSnapshot, error) {
 	pr, err := r.PRReview(url)
 	if err != nil {
@@ -130,8 +116,7 @@ func PRReviewText(r PRReviewReader, url, head string, readBots bool, warn io.Wri
 		awaiting := isSpindriftReply(last)
 		// Spindrift's own replies are not activity: a thread waiting on the
 		// reviewer ranks by the reviewer's latest comment. The walk relies on
-		// comments arriving oldest first; a thread of only spindrift replies
-		// falls back to its opening comment.
+		// comments arriving oldest first.
 		activity := th.Comments[0].CreatedAt
 		for i := len(th.Comments) - 1; i >= 0; i-- {
 			if !isSpindriftReply(th.Comments[i]) {
@@ -200,8 +185,7 @@ func reviewTime(s string) time.Time {
 
 // renderReviewSummary renders one review summary in IssueText's comment format
 // with the review's state and id added; the id is what a Box passes to
-// `signal thread-reply -target` to name the summary. Only a fresh summary,
-// left on the head the agent sees, is feedback it must answer.
+// `signal thread-reply -target`.
 func renderReviewSummary(rv Review, fresh bool) string {
 	tag := "stale: left on an earlier head"
 	if fresh {
@@ -210,13 +194,9 @@ func renderReviewSummary(rv Review, fresh bool) string {
 	return fmt.Sprintf("### Review summary (%s)\nReview id: `%s`\n%s (%s, %s): %s\n", tag, rv.ID, rv.Author, rv.State, rv.SubmittedAt, rv.Body)
 }
 
-// renderReviewThread renders one thread as a heading, its id line, the
-// original hunk when the thread is outdated (the live file no longer shows
-// what it was left on), and its comments oldest first in IssueText's
-// per-comment format. The block ends in a newline. A thread whose outdated
-// state the forge does not report always carries its hunk, and its line is
-// anchored to its commit (`path:N @ <short commit>`) because N may not count
-// lines in the PR head.
+// renderReviewThread renders one thread with its original hunk when outdated.
+// If the forge does not report outdated state the hunk is always shown, its
+// line anchored to its commit because N may not count lines in the PR head.
 func renderReviewThread(th ReviewThread, awaiting, botOnly bool) string {
 	var b strings.Builder
 	unknown := th.Outdated == nil
@@ -308,12 +288,9 @@ func prReviewDroppedLine(n int) string {
 	return fmt.Sprintf("[%d older review %s dropped: PR review text exceeded %dKB]\n\n", n, noun, maxPRReviewTextBytes/1024)
 }
 
-// capPRReviewText joins blocks (oldest activity first) with a blank line,
-// keeping the newest ones whole when the total passes maxPRReviewTextBytes and
-// leading with a line that counts the dropped. Room for that line is reserved
-// up front, so the result never exceeds the cap. A newest block that alone
-// overshoots is cut on a rune boundary. It also returns how many of the newest
-// blocks survive (a cut one counts).
+// capPRReviewText joins blocks with a blank line. Over maxPRReviewTextBytes it
+// keeps the newest whole behind a line counting the dropped. It also returns
+// how many of the newest blocks survive (a cut one counts).
 func capPRReviewText(blocks []string) (string, int) {
 	if len(blocks) == 0 {
 		return "", 0

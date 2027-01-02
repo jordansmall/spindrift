@@ -18,11 +18,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// concurrencyTrackingFake wraps forge.Fake's NativeDepsOf, the first read
-// forge.DepsOf makes, with an in-flight counter and a short sleep so a test
-// can see whether NewReadiness's DepsOf calls overlap. A sequential caller
-// never pushes inFlight above 1; a concurrent one does regardless of
-// GOMAXPROCS, because the sleep yields the OS thread rather than spinning.
+// concurrencyTrackingFake wraps forge.Fake's NativeDepsOf with an in-flight
+// counter and a short sleep, so a test can see whether NewReadiness's DepsOf
+// calls overlap: the sleep yields the OS thread, whatever GOMAXPROCS is.
 type concurrencyTrackingFake struct {
 	*forge.Fake
 	mu          sync.Mutex
@@ -150,9 +148,8 @@ func TestNewReadiness_DepsOfErrorNonFatal(t *testing.T) {
 }
 
 // TestNewReadiness_MixedNativeAndBodySources verifies NewReadiness tags each
-// blocker ref with the source DepsOf resolved it from. A native-relationship
-// blocker and a body-parsed one must not collapse into the same source, or
-// mixed-batch preview, skip and marker annotations cannot tell them apart.
+// blocker ref with the source DepsOf resolved it from, so mixed-batch preview,
+// skip and marker annotations can tell them apart.
 func TestNewReadiness_MixedNativeAndBodySources(t *testing.T) {
 	fc := forge.NewFake()
 	fc.SetIssue(forge.Issue{Number: "1", Body: ""})
@@ -219,11 +216,9 @@ func captureStdout(t *testing.T, fn func()) string {
 	return string(captured)
 }
 
-// TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker drives the
-// body-parsed blocker path end to end through a real LocalTracker, not a
-// forge.Fake stub, so a blocker slug that fails LocalTracker's path-containment
-// guard (issue #3075) is hit the way a live dispatch hits it: it must come back
-// unready, not silently satisfied, and the failure must show on stdout.
+// TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker drives
+// the body-parsed blocker path through a real LocalTracker: a blocker slug
+// failing its path-containment guard must come back unready, not satisfied.
 func TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "issues")
@@ -595,7 +590,7 @@ func TestReadinessReady_OpenIssueFallback(t *testing.T) {
 }
 
 // TestReadinessStatus_ClosedAndFailed: a satisfied blocker never holds a
-// dependent, whatever its labels (#4911), so a closed blocker still wearing the
+// dependent, whatever its labels, so a closed blocker still wearing the
 // Failed label must not surface in failed.
 func TestReadinessStatus_ClosedAndFailed(t *testing.T) {
 	c := baseConfig()
@@ -618,7 +613,7 @@ func TestReadinessStatus_ClosedAndFailed(t *testing.T) {
 
 // TestReadinessStatus_OpenAndFailed: an unready blocker wearing the Failed
 // label lands in both failed (Reason) and unready (BlockedBy); View, not
-// Status, dedups the two on the row (#755).
+// Status, dedups the two on the row.
 func TestReadinessStatus_OpenAndFailed(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -663,10 +658,9 @@ func TestReadinessStatus_ClosedPRClosedIssueFailedLabelIsReady(t *testing.T) {
 	}
 }
 
-// TestReadinessStatus_OneIssueFetchPerBlocker guards the double fetch #1098
-// found: unreadyBlockers' Ready call and the FailedLabel loop each called
-// it.Issue(dep) for the same blocker. No PR is registered here, so Ready falls
-// through to it.Issue, the path where the duplicate always fired.
+// TestReadinessStatus_OneIssueFetchPerBlocker guards against a double
+// it.Issue(dep) fetch. No PR is registered, so Ready falls through to it.Issue,
+// the path where the duplicate fired.
 func TestReadinessStatus_OneIssueFetchPerBlocker(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -683,7 +677,7 @@ func TestReadinessStatus_OneIssueFetchPerBlocker(t *testing.T) {
 
 // TestReadinessStatus_MergedPRIgnoresFailedLabel: a merged PR settles readiness
 // without any issue fetch, and a stale Failed label on the issue cannot hold the
-// dependent (#4911).
+// dependent.
 func TestReadinessStatus_MergedPRIgnoresFailedLabel(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -778,11 +772,9 @@ func TestReadinessStatus_MultipleBlockersAtMostOneFetchEach(t *testing.T) {
 	}
 }
 
-// TestBlockerStatus_SeedBranchGate_NotContainedOnDependentParentHolds guards the
-// #2130 dependent seed-branch gate: a blocker whose landing has not reached the
-// dependent's own integration/<parent> seed branch stays unready even though the
-// blocker issue is still open. The gate must check the dependent's own seed
-// branch, not the blocker's.
+// A blocker whose landing has not reached the dependent's own
+// integration/<parent> seed branch stays unready. The gate must check the
+// dependent's seed branch, not the blocker's.
 func TestBlockerStatus_SeedBranchGate_NotContainedOnDependentParentHolds(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -818,10 +810,9 @@ func TestBlockerStatus_SeedBranchGate_NotContainedOnDependentParentHolds(t *test
 	}
 }
 
-// TestBlockerStatus_SeedBranchGate_ContainmentErrorHolds verifies that when the
-// local Code Forge's LandingContained call errors (a git merge-base failure,
-// say), the dependent stays unready rather than treating the blocker as
-// satisfied.
+// TestBlockerStatus_SeedBranchGate_ContainmentErrorHolds verifies that a
+// LandingContained error leaves the dependent unready rather than treating the
+// blocker as satisfied.
 func TestBlockerStatus_SeedBranchGate_ContainmentErrorHolds(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -874,9 +865,8 @@ func TestBlockerStatus_SeedBranchGate_ContainedOnDependentParentReady(t *testing
 }
 
 // TestBlockerStatus_SeedBranchGate_ClosedBlockerReadyRegardlessOfContainment
-// verifies a closed blocker still satisfies the gate regardless of seed-branch
-// containment: the IssueClosed fallback runs before the containment check, and
-// the containment check must not short-circuit it.
+// verifies the IssueClosed fallback runs before the containment check, which
+// must not short-circuit it.
 func TestBlockerStatus_SeedBranchGate_ClosedBlockerReadyRegardlessOfContainment(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -901,11 +891,9 @@ func TestBlockerStatus_SeedBranchGate_ClosedBlockerReadyRegardlessOfContainment(
 	}
 }
 
-// TestReadinessReady_SeedBranchGate_EmptySeedScopeNeverChecksContainment
-// verifies a zero SeedScope (nil SeedScopeOf) skips the containment check
-// entirely, since issue #2151 dropped the pre-#2130 no-scope self-verification
-// fallback. An open IntegrationRef-landed blocker stays unready even when
-// LandingContained is scripted true, because blockerReady never calls it.
+// A zero SeedScope skips the containment check entirely: an open
+// IntegrationRef-landed blocker stays unready even when LandingContained is
+// scripted true, because blockerReady never calls it.
 func TestReadinessReady_SeedBranchGate_EmptySeedScopeNeverChecksContainment(t *testing.T) {
 	fc := forge.NewFake()
 	landing := "agent/issue-99@abc123"
@@ -934,9 +922,8 @@ func TestReadinessReady_NamesBranchFromPrefix(t *testing.T) {
 }
 
 // TestReadinessStatus_ForeignBlocker: a cross-repo blocker resolves closed-only
-// through ForeignIssueReader. The agent PR a local blocker would be judged by
-// is seeded merged under the foreign ref's would-be branch, so a held case
-// proves the PR path is skipped, and an unreadable ref holds, never satisfies.
+// through ForeignIssueReader. A merged agent PR is seeded under the foreign
+// ref's would-be branch, so a held case proves the PR path is skipped.
 func TestReadinessStatus_ForeignBlocker(t *testing.T) {
 	const dep = "acme/lib#7"
 	cases := []struct {

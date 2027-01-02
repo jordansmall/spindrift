@@ -86,25 +86,15 @@ func childStartSlots(t *testing.T, events []Event) []int {
 const siblingSlot = 1
 
 // pinTheFailingHolder parks clk so that a holder whose round fails cannot
-// come back around and re-take its own baton, letting the failure tests
-// assert exactly which slot started each child.
-//
-// Waiting for the sibling's baton_hold is not enough: awaitBaton emits it
-// *before* its blocking select, so the token can still land in the
-// capacity-1 buffer and be re-taken by the failing holder's non-blocking
-// receive. A parked clock closes that off structurally: backoffOrHalt
-// passes the baton and *then* sleeps out FailureBackoff, which blocks until
-// Loop's halt cancels ctx; on waking, haltIfStopping returns the holder
-// before it can start anything.
+// re-take its own baton: awaitBaton emits the sibling's baton_hold before its
+// blocking select, so waiting for that event is not enough.
 func pinTheFailingHolder(clk *testClock) {
 	clk.park()
 }
 
-// TestPoolBatonSerializesDiscoveryOnColdStart pins issue #3684's AC1: at
-// most one child is in its discovery phase at any moment, on the first
-// wave too. Only the pre-assigned holder (slot 0) starts discovery; once it
-// announces a claim (live, via OnRecord's box record), the baton passes to
-// exactly one waiting slot, never both at once.
+// TestPoolBatonSerializesDiscoveryOnColdStart pins that at most one child is
+// in its discovery phase at any moment, on the first wave too: the baton
+// passes to exactly one waiting slot once the holder announces a claim.
 func TestPoolBatonSerializesDiscoveryOnColdStart(t *testing.T) {
 	const slots = 3
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -212,11 +202,9 @@ func TestPoolSingleSlotNeverHoldsABaton(t *testing.T) {
 	}
 }
 
-// TestPoolBatonCancellationNeverDeadlocksAWaitingSlot pins issue #3684's
-// AC5: a slot parked in awaitBaton must never hang past ctx cancellation.
-// The holder's ResolveTip blocks on ctx.Done(), so it never passes the baton
-// on its own; once a sibling reports baton_hold, ctx is cancelled and Loop
-// must still return.
+// TestPoolBatonCancellationNeverDeadlocksAWaitingSlot pins that a slot parked
+// in awaitBaton never hangs past ctx cancellation. The holder's ResolveTip
+// blocks on ctx.Done(), so it never passes the baton on its own.
 func TestPoolBatonCancellationNeverDeadlocksAWaitingSlot(t *testing.T) {
 	const slots = 2
 	entered := make(chan struct{})
@@ -240,10 +228,9 @@ func TestPoolBatonCancellationNeverDeadlocksAWaitingSlot(t *testing.T) {
 	p, pctx := newPool(ctx, cfg, r, em, clk)
 	defer p.cancel()
 
-	// leadSlot is launched alone and confirmed blocked in its (call 1)
-	// resolve before siblingSlot starts: the baton does not gate ResolveTip
-	// (issue #3625), so the slots would otherwise race for call 1 and the
-	// loser would never park on the baton.
+	// leadSlot is confirmed blocked in its (call 1) resolve before siblingSlot
+	// starts: the baton does not gate ResolveTip, so the slots would otherwise
+	// race for call 1 and the loser would never park on the baton.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -278,21 +265,13 @@ func TestPoolBatonCancellationNeverDeadlocksAWaitingSlot(t *testing.T) {
 	}
 }
 
-// One test per baton release path follows (issue #3684's release-path AC):
-// a two-slot pool whose holder (leadSlot) ends its round by exactly one
-// release path, asserting the sibling's child starts and the stream carries
-// that path's baton_pass reason. A missed pass leaves the sibling parked
-// forever, indistinguishable from a hang.
+// One test per baton release path follows: a two-slot pool whose holder
+// (leadSlot) ends its round by exactly one release path, asserting the
+// sibling's child starts and the stream carries that path's baton_pass reason.
 
 // TestPoolBatonPassesOnQueueEmptyChildEnd pins the post-StartChild release for
-// a queue-empty child (exit 2), so one slot's dry queue cannot stall its
-// sibling's discovery.
-//
-// The clock is parked so the holder cannot re-take its own baton (there is
-// no FIFO waiter queue, issue #3684): the sibling picked its Kind before
-// awaitBaton, while still ungated, but the holder re-picks after exit 2
-// gates the lone Kind (issue #3541) and blocks in idleSleep until Loop's
-// halt. The next start is therefore the sibling's, deterministically.
+// a queue-empty child (exit 2). The clock is parked so the holder, its lone
+// Kind gated by the exit 2, blocks in idleSleep and cannot re-take the baton.
 func TestPoolBatonPassesOnQueueEmptyChildEnd(t *testing.T) {
 	const slots = 2
 	cfg := testConfig(slots)
@@ -330,7 +309,7 @@ func TestPoolBatonPassesOnQueueEmptyChildEnd(t *testing.T) {
 }
 
 // startParkedSiblingPool starts Loop on a parked clock and returns once the
-// sibling is parked on baton_hold — the setup every issue #4365 test shares:
+// sibling is parked on baton_hold — the setup every no-baton-before-halt test shares:
 // a pass ahead of the holder's halt wakes that sibling deterministically.
 func startParkedSiblingPool(t *testing.T, r *scriptedRunner, cfg Config) <-chan Halt {
 	t.Helper()
@@ -347,12 +326,9 @@ func startParkedSiblingPool(t *testing.T, r *scriptedRunner, cfg Config) <-chan 
 	return done
 }
 
-// TestPoolHaltPoolExitPassesNoBatonBeforeHalt pins issue #4365: a holder whose
-// child exits with a pool-halting code (5, 6) must not hand the baton to a
-// parked sibling before the halt lands, or the sibling starts a child on a
-// host the pool has just declared unfit. Exit 7 with Stop closed is not
-// covered: the closed Stop halts the woken sibling anyway, so that case
-// could not fail.
+// TestPoolHaltPoolExitPassesNoBatonBeforeHalt: a holder whose child exits 5 or
+// 6 (pool-halting) hands no baton on before the halt lands. Exit 7 with Stop
+// closed is not covered: the closed Stop halts the woken sibling anyway.
 func TestPoolHaltPoolExitPassesNoBatonBeforeHalt(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -380,13 +356,8 @@ func TestPoolHaltPoolExitPassesNoBatonBeforeHalt(t *testing.T) {
 	}
 }
 
-// TestPoolBreakerTripPassesNoBatonBeforeHalt pins issue #4365's breaker
-// path: a holder whose failure trips the breaker (BreakerThreshold 1) must
-// not hand the baton to the parked sibling before the trip lands.
-//
-// A held slot cannot return a seam error, so the seam case gates the lead's
-// StartChild in onStart instead and scripts exit 5 for any later child: a
-// sibling that wrongly runs surfaces as a host-tainted halt, not the
+// TestPoolBreakerTripPassesNoBatonBeforeHalt scripts every later child as exit
+// 5, so a sibling that wrongly runs surfaces as a host-tainted halt, not the
 // breaker's.
 func TestPoolBreakerTripPassesNoBatonBeforeHalt(t *testing.T) {
 	const slots = 2
@@ -438,10 +409,9 @@ func TestPoolBreakerTripPassesNoBatonBeforeHalt(t *testing.T) {
 	}
 }
 
-// TestPoolBatonPassesOnNoneDispatchableChildEnd is the counterpart of
-// TestPoolBatonPassesOnQueueEmptyChildEnd for exit 3 (outcomeNoneDispatchable):
-// same release site, different outcome label. The clock is parked for the
-// same reason: exit 3 gates the kind too.
+// TestPoolBatonPassesOnNoneDispatchableChildEnd is
+// TestPoolBatonPassesOnQueueEmptyChildEnd for exit 3; the clock is parked
+// for the same reason.
 func TestPoolBatonPassesOnNoneDispatchableChildEnd(t *testing.T) {
 	const slots = 2
 	cfg := testConfig(slots)
@@ -479,9 +449,8 @@ func TestPoolBatonPassesOnNoneDispatchableChildEnd(t *testing.T) {
 }
 
 // TestPoolBatonPassesOnUnrecognisedExit pins the same post-StartChild release
-// site for an unrecognised exit code (Interpret's Backoff case): the reason
-// is batonPassChildEnded, as for a clean no-work exit, since both are "the
-// holder's child ended without a claim".
+// for an unrecognised exit code (Interpret's Backoff case): the reason is
+// still batonPassChildEnded.
 func TestPoolBatonPassesOnUnrecognisedExit(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -572,8 +541,7 @@ func TestPoolBatonPassesOnSeamFailure(t *testing.T) {
 
 // TestPoolBatonPassesWhenWindowClosesBeforeChildStart pins the pre-child
 // Awake re-check in runSlot: the window can shut between the holder's
-// ResolveTip and its child_start, and holding the baton through the whole
-// shut span would stall the sibling's discovery.
+// ResolveTip and its child_start.
 func TestPoolBatonPassesWhenWindowClosesBeforeChildStart(t *testing.T) {
 	const slots = 2
 	win, err := ParseWindow("09:00-17:00 UTC")
@@ -605,8 +573,8 @@ func TestPoolBatonPassesWhenWindowClosesBeforeChildStart(t *testing.T) {
 	p, pctx := newPool(ctx, cfg, r, em, clk)
 	defer p.cancel()
 
-	// leadSlot must own resolve call 1: the baton does not gate ResolveTip
-	// (issue #3625), so both slots would otherwise race for it.
+	// leadSlot must own resolve call 1: the baton does not gate ResolveTip,
+	// so both slots would otherwise race for it.
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() {
@@ -627,10 +595,8 @@ func TestPoolBatonPassesWhenWindowClosesBeforeChildStart(t *testing.T) {
 	nw.waitForLine(t, "\"event\":\"baton_hold\"")
 	close(proceed)
 
-	// The holder's fetch returns past the window's close (16:59:50 ->
-	// 17:01:50): the baton must still pass rather than hang until 09:00.
-	// The sibling parks in awaitWindow too, so baton_pass, not a child
-	// start, is the signal.
+	// The holder's fetch returns past the window's close. The sibling parks
+	// in awaitWindow too, so baton_pass, not a child start, is the signal.
 	nw.waitForLine(t, "\"event\":\"baton_pass\"")
 	cancel()
 
@@ -659,13 +625,9 @@ func TestPoolBatonPassesWhenWindowClosesBeforeChildStart(t *testing.T) {
 	}
 }
 
-// TestPoolBatonColdStartInsideShutWindowGatesDiscoveryAtOpen pins that,
-// apart from the initial holder's first round, a slot never parks in
-// awaitWindow holding the baton: acquisition happens only after awaitWindow
-// returns, so a cold start inside a shut window carries no baton_hold at all
-// for the whole shut span. Once the window reopens, discovery is serialized
-// as in any other round: the holder (holding the token from newPool) starts
-// at once, and a sibling waits for its claim.
+// TestPoolBatonColdStartInsideShutWindowGatesDiscoveryAtOpen pins that the
+// baton is acquired only after awaitWindow returns, so a cold start inside a
+// shut window carries no baton_hold for the whole shut span.
 func TestPoolBatonColdStartInsideShutWindowGatesDiscoveryAtOpen(t *testing.T) {
 	const slots = 3
 	win, err := ParseWindow("09:00-17:00 UTC")
@@ -738,14 +700,9 @@ func TestPoolBatonColdStartInsideShutWindowGatesDiscoveryAtOpen(t *testing.T) {
 	}
 }
 
-// TestPoolBatonPassesOnPreChildFailure pins the backoffOrHalt release site
-// for a failure before any child starts (the holder's first ResolveTip):
-// holding the baton through a per-slot backoff would stall the sibling's
-// discovery.
-//
-// The baton does not gate ResolveTip (issue #3625), so a bare resolveAt=1
-// script would race both slots for call 1. leadSlot runs alone and is held
-// in onResolve until observed there; only then is siblingSlot launched.
+// TestPoolBatonPassesOnPreChildFailure covers a failure in the holder's first
+// ResolveTip. The baton does not gate ResolveTip, so leadSlot is held in
+// onResolve until observed there; only then is siblingSlot launched.
 func TestPoolBatonPassesOnPreChildFailure(t *testing.T) {
 	const slots = 2
 	wantErr := errors.New("boom")
@@ -818,15 +775,9 @@ func TestPoolBatonPassesOnPreChildFailure(t *testing.T) {
 	}
 }
 
-// TestPoolBatonPassesWhenNoKindIsRunnable pins the pickKind-fails release
-// (batonPassIdle): a holder whose pickKind comes up empty, because the
-// pool's only kind is gated (issue #3541), must not sleep out its idle wait
-// holding the baton.
-//
-// The kind is seeded gated before either slot starts, rather than driven by
-// a real no-work exit, so both slots deterministically see it gated without
-// depending on when the sibling's pickKind lands relative to the holder's
-// release.
+// TestPoolBatonPassesWhenNoKindIsRunnable pins the batonPassIdle release. The
+// kind is seeded gated before either slot starts, so both slots see it gated
+// deterministically.
 func TestPoolBatonPassesWhenNoKindIsRunnable(t *testing.T) {
 	const slots = 2
 	cfg := testConfig(slots)
@@ -867,15 +818,9 @@ func TestPoolBatonPassesWhenNoKindIsRunnable(t *testing.T) {
 	awaitWG(t, r, &wg)
 }
 
-// TestPoolBatonPassesWhenHolderStopsBeforeResolving pins runSlot's own
-// deferred passBaton (batonPassStopped): a holder that stops before any
-// other release site — here, an operator cancellation inside its first
-// ResolveTip — must still release the baton on its way out.
-//
-// Only leadSlot's goroutine runs: this pins the holder's stamped reason, not
-// a sibling's unblocking (TestPoolBatonCancellationNeverDeadlocksAWaitingSlot
-// covers that). cfg still configures two slots so newPool allocates a baton
-// at all.
+// TestPoolBatonPassesWhenHolderStopsBeforeResolving pins runSlot's deferred
+// passBaton (batonPassStopped). Only leadSlot's goroutine runs; cfg still
+// configures two slots so newPool allocates a baton at all.
 func TestPoolBatonPassesWhenHolderStopsBeforeResolving(t *testing.T) {
 	const slots = 2
 	ctx, cancel := context.WithCancel(context.Background())
@@ -918,18 +863,16 @@ func TestPoolBatonPassesWhenHolderStopsBeforeResolving(t *testing.T) {
 		t.Fatalf("halt reason = %q, want it to name context-cancelled", reason)
 	}
 
-	// backoffOrHalt's haltIfStopping check (issue #3626) catches the
+	// backoffOrHalt's haltIfStopping check catches the
 	// cancellation before it touches the baton, so the pass is runSlot's
 	// deferred batonPassStopped, not backoffOrHalt's batonPassFailed.
 	events := decodeEvents(t, bytes.NewBufferString(nw.String()))
 	assertBatonPassReason(t, events, batonPassStopped)
 }
 
-// TestPoolBatonSerializesRefillsAfterTheFirstWave pins issue #3684: the baton
-// applies to *every* refill, not just the cold start — two slots finishing
-// in the same tick still discover one after the other. Claims are driven via
-// fireOnIssue, not announceEachSlot, so the test controls when each reaches
-// the pool.
+// TestPoolBatonSerializesRefillsAfterTheFirstWave pins that the baton applies
+// to every refill, not just the cold start. Claims are driven via
+// fireOnIssue, so the test controls when each reaches the pool.
 func TestPoolBatonSerializesRefillsAfterTheFirstWave(t *testing.T) {
 	const slots = 3
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -965,7 +908,7 @@ func TestPoolBatonSerializesRefillsAfterTheFirstWave(t *testing.T) {
 	}
 
 	// Exit 0, not a no-work exit: a no-work exit gates the single Kind
-	// (issue #3541) and would entangle an idleSleep round-trip with the
+	// and would entangle an idleSleep round-trip with the
 	// property pinned here.
 	r.releaseSlot(t, first, ChildResult{Exit: 0})
 	r.releaseSlot(t, second, ChildResult{Exit: 0})
@@ -1015,7 +958,7 @@ func TestPoolBatonSerializesRefillsAfterTheFirstWave(t *testing.T) {
 	}
 }
 
-// TestPoolOneKindPoolBehavesAsBefore pins issue #3684's AC2: a multi-slot
+// TestPoolOneKindPoolBehavesAsBefore pins that a multi-slot
 // work-only pool still fills every slot — the baton serializes discovery,
 // never starves a slot.
 func TestPoolOneKindPoolBehavesAsBefore(t *testing.T) {
@@ -1055,12 +998,9 @@ func TestPoolOneKindPoolBehavesAsBefore(t *testing.T) {
 	}
 }
 
-// TestPoolBatonEventStreamOrderingAndReasons pins issue #3684's AC6: every
-// baton_hold and baton_pass names its slot and a non-empty reason, and a
-// held slot's first child_start lands after some baton_pass. Not
-// necessarily the next one — awaitBaton's non-blocking receive lets a
-// race winner log baton_hold *after* the pass that freed a different
-// sibling — so no global hold-before-pass ordering is asserted.
+// TestPoolBatonEventStreamOrderingAndReasons requires a held slot's first
+// child_start after some baton_pass, not the next one: a race winner can log
+// baton_hold after the pass that freed a different sibling.
 func TestPoolBatonEventStreamOrderingAndReasons(t *testing.T) {
 	const slots = 3
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -1153,12 +1093,9 @@ func TestPoolBatonEventStreamOrderingAndReasons(t *testing.T) {
 	}
 }
 
-// TestReferenceDocBatonReasonsMatchConstants binds the baton_hold and
-// baton_pass rows of docs/reference.md's event table to pool.go's reason
-// constants, both ways; nothing else catches either side drifting.
-// Constants are parsed from pool.go so a new batonPass* must be documented,
-// and the docs side is narrowed to the two table rows so a reason quoted
-// elsewhere cannot stand in for the row.
+// TestReferenceDocBatonReasonsMatchConstants binds docs/reference.md's
+// baton_hold and baton_pass rows to pool.go's reason constants, both ways. Only
+// those two rows are read, so a reason quoted elsewhere cannot stand in.
 func TestReferenceDocBatonReasonsMatchConstants(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "reference.md"))
 	if err != nil {
@@ -1210,10 +1147,9 @@ func startBatonSibling(ctx context.Context, wg *sync.WaitGroup, slot int, cfg Co
 	}()
 }
 
-// TestPoolButlerStartSkipsTheBatonWhileWorkHoldsIt pins issue #4583: a Chore-
-// keyed kind selects no tracker issue and its races are settled by the
-// Ledger, so a butler start never waits behind a work child still in its
-// discovery phase.
+// TestPoolButlerStartSkipsTheBatonWhileWorkHoldsIt pins that a butler start
+// never waits behind a work child still in its discovery phase: a Chore-keyed
+// kind selects no tracker issue.
 func TestPoolButlerStartSkipsTheBatonWhileWorkHoldsIt(t *testing.T) {
 	cfg := triKindConfig(2, 0)
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -1248,8 +1184,8 @@ func TestPoolButlerStartSkipsTheBatonWhileWorkHoldsIt(t *testing.T) {
 	awaitWG(t, r, &wg)
 }
 
-// TestPoolIssueKeyedStartsStillWaitOnEachOthersBaton pins the other half of
-// issue #4583: work and research keep sharing the baton, so two children never
+// TestPoolIssueKeyedStartsStillWaitOnEachOthersBaton pins that
+// work and research keep sharing the baton, so two children never
 // race for one issue and research never runs against work on one issue.
 func TestPoolIssueKeyedStartsStillWaitOnEachOthersBaton(t *testing.T) {
 	work, research := KindOf(dispatchkind.Work), KindOf(dispatchkind.Research)

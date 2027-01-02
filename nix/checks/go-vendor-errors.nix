@@ -1,6 +1,6 @@
-# Issue #7284: the narrowed launcher vendor derivation runs `go mod vendor -e`,
-# which exits 0 even when a module download fails, so go-vendor-errors.sh
-# classifies its stderr instead.
+# The narrowed launcher vendor derivation runs `go mod vendor -e`, which exits 0
+# even when a module download fails, so go-vendor-errors.sh classifies its
+# stderr instead.
 { pkgs, ... }:
 let
   script = ./go-vendor-errors.sh;

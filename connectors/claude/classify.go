@@ -14,16 +14,12 @@ import (
 var resetsAtRe = regexp.MustCompile(`"resetsAt"\s*:\s*(\d+)`)
 
 // resetsTextRe matches the reset suffix claude emits on plain-text rate-limit
-// messages, e.g. "resets 6:30pm (UTC)" or "resets Mon 12:00am (UTC)". The
-// optional weekday is a 3-letter prefix plus any remaining letters of the full
-// weekday name.
+// messages, e.g. "resets 6:30pm (UTC)" or "resets Mon 12:00am (UTC)".
 var resetsTextRe = regexp.MustCompile(`resets\s+(?:([A-Za-z]{3})\w*\s+)?(\d{1,2}):(\d{2})(am|pm)\s*\(UTC\)`)
 
-// staleGraceWindow bounds how stale a bare-form (no weekday) reset-time
-// candidate can be and still be returned as-is instead of rolled a day
-// forward. dispatch/retry.go's hold path already clamps a past ResetAt's wait
-// to Policy.Jitter, so a trivially stale candidate (clock skew, or a limit that
-// refreshed moments ago) retries almost immediately instead of waiting ~24h.
+// staleGraceWindow bounds how stale a bare-form (no weekday) reset time can be
+// and still be returned as-is: the host retries a past ResetAt almost at once,
+// where rolling it a day forward for mere clock skew would wait ~24h.
 const staleGraceWindow = 5 * time.Minute
 
 var weekdayAbbrs = map[string]time.Weekday{
@@ -36,10 +32,9 @@ var weekdayAbbrs = map[string]time.Weekday{
 	"sat": time.Saturday,
 }
 
-// TransientPatterns is claude's ordered API-error marker list, checked before the
-// shared baseTransientPatterns network suffix. The patterns are
-// specific so they do not match ordinary log content that happens to contain
-// digit sequences (issue numbers, byte counts, port numbers).
+// TransientPatterns is claude's ordered API-error marker list, checked before
+// baseTransientPatterns. The patterns are specific so a digit run in ordinary
+// log content (an issue number, a byte count) does not match.
 var TransientPatterns = []driver.Pattern{
 	{Substr: "rate_limit_error", Reason: driver.RateLimit},
 	{Substr: "overloaded_error", Reason: driver.Overloaded},
@@ -55,14 +50,12 @@ var TransientPatterns = []driver.Pattern{
 	{Substr: "net/http: request canceled", Reason: driver.Network},
 }
 
-// TerminalPatterns holds markers for non-retryable failures worth naming to the
-// operator. These run through the same self-poison guard as TransientPatterns, so
-// a box editing this string in its own content is not blamed (issues #579, #818).
+// TerminalPatterns holds markers for non-retryable failures worth naming to
+// the operator. They run through the same self-poison guard as
+// TransientPatterns, so a Box quoting one in its own content is not blamed.
 var TerminalPatterns = []driver.Pattern{
-	// A claude-code build predating --agents rejects it outright (issue
-	// #1552). Naming the failure tells the operator to bump claude-code (the Consumer's
-	// nixpkgs input) or blank every subagent model knob
-	// (agents.drivers.<name>.models) and rebuild, rather than retry.
+	// A claude-code build predating --agents rejects it outright; a retry
+	// cannot help, only a newer claude-code or blanked subagent model knobs.
 	{Substr: "unknown option '--agents'", Reason: driver.UnsupportedFlag},
 }
 
@@ -90,28 +83,19 @@ var baseTransientPatterns = []driver.Pattern{
 	{Substr: "no such host", Reason: driver.Network},
 }
 
-// ClassifyOptions are claude's driver.ClassifyOptions.
-//
-// FirstMatch: within one line a transient marker beats a terminal one, but
-// across lines a terminal marker seen first latches Terminal; safe for the
-// --agents case, which aborts before any API call. ChunkOversized scans an
-// oversized line in chunks, so a chunk of an oversized agent-content line
-// fails the whole-chunk scan in decode and is scanned as normal
-// (known gap, issue #579 review).
+// ClassifyOptions are claude's driver.ClassifyOptions. FirstMatch is safe for
+// the terminal --agents marker, which aborts before any API call. Known gap: a
+// chunk of an oversized agent-content line is scanned like any error line.
 var ClassifyOptions = driver.ClassifyOptions{ChunkOversized: true, FirstMatch: true}
 
 // syntheticModelSentinel is the claude CLI's message.model value on its
-// synthetic terminator event for a mid-stream API error (issue #815). No
-// official doc records this literal (issue #1203), so it is a runtime contract
-// with the CLI: if a future version changes it, classifyTurn's guard
-// silently stops matching (issue #820).
+// synthetic terminator event for a mid-stream API error. The literal is
+// undocumented: if a CLI changes it, classifyTurn silently stops matching.
 const syntheticModelSentinel = "<synthetic>"
 
-// classifyTurn splits an assistant or user stream-json line into agent
-// content (an assistant message, or a user message: the Claude API returns
-// tool results as a user-role turn) and the CLI's synthetic terminator
-// (issue #815). A nil top (a line that is not a JSON object) and other types
-// are neither.
+// classifyTurn splits an assistant or user stream-json line into agent content
+// and the CLI's synthetic terminator. A user line is content too: the Claude
+// API returns tool results as a user-role turn.
 func classifyTurn(top *topLevel) (content, synthetic bool) {
 	if top == nil {
 		return false, false
@@ -138,18 +122,16 @@ func messageModel(msg driver.Value) (string, bool) {
 	return "", false
 }
 
-// errorPresent reports whether a top-level "error" value is set. The CLI's
-// value is normally a string, but any other JSON type must not fail the
-// envelope parse (issue #5453). A missing field, null, or the JSON empty
-// string count as unset; any other value is present.
+// errorPresent reports whether a top-level "error" value is set: anything but
+// a missing field, null or "". The CLI's value is normally a string, but
+// another JSON type must not fail the envelope parse.
 func errorPresent(v driver.Value) bool {
 	s := v.Raw()
 	return s != "" && s != "null" && s != `""`
 }
 
 // extractResetsAt parses the first "resetsAt":UNIX_TIMESTAMP in content as a
-// UTC time, falling back to parseResetsAtText when that field is absent or its
-// value is not an integer. It returns nil if neither form matches.
+// UTC time, falling back to parseResetsAtText.
 func extractResetsAt(content string, now time.Time) *time.Time {
 	if m := resetsAtRe.FindStringSubmatch(content); m != nil {
 		if secs, err := strconv.ParseInt(m[1], 10, 64); err == nil {
@@ -161,10 +143,8 @@ func extractResetsAt(content string, now time.Time) *time.Time {
 }
 
 // parseResetsAtText parses claude's "resets [Weekday] <clock-time> (UTC)"
-// suffix into the occurrence of that clock-time today, or on the next matching
-// weekday. It returns nil only when the suffix is absent or unparseable, never
-// merely because the occurrence is stale. It never calls time.Now(); the caller
-// supplies now.
+// suffix into that clock-time today, or on the next matching weekday. A stale
+// occurrence is still returned or rolled forward, never nil.
 func parseResetsAtText(content string, now time.Time) *time.Time {
 	m := resetsTextRe.FindStringSubmatch(content)
 	if m == nil {
@@ -219,15 +199,12 @@ func parseResetsAtText(content string, now time.Time) *time.Time {
 	if isWeekdayForm {
 		// A weekly-cadence marker off by even minutes still means next week,
 		// and a short generic backoff on a weekly-scale reset is worse than one
-		// correct week-long hold, so there is no grace window here (issue #2443).
+		// correct week-long hold, so there is no grace window here.
 		candidate = candidate.AddDate(0, 0, 7)
 		return &candidate
 	}
 
 	if now.Sub(candidate) <= staleGraceWindow {
-		// The candidate is only trivially stale, so return it unchanged and
-		// still in the past, letting the caller's past-ResetAt clamp retry
-		// almost immediately.
 		return &candidate
 	}
 
@@ -235,9 +212,8 @@ func parseResetsAtText(content string, now time.Time) *time.Time {
 	return &candidate
 }
 
-// ResultEvent encodes text as one newline-terminated stream-json result event,
-// the inverse of the Driver's ResultText: a synthetic final result the
-// orchestrator appends to the stream log (issue #4406).
+// ResultEvent encodes text as one newline-terminated stream-json result event:
+// a synthetic final result the host appends to the Pass log.
 func ResultEvent(text string) ([]byte, error) {
 	b, err := json.Marshal(struct {
 		Type   string `json:"type"`

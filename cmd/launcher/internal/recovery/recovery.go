@@ -1,13 +1,8 @@
-// Package recovery plans what queue-mode recover would do, read-only: Plans
-// walks the trigger-labeled, stranded and agent-failed issues in the one order
-// recover takes them and says, per issue, whether recover would take it and if
-// not why. The demand report counts the Take plans and the recover scan takes
-// the first, so the two cannot disagree about which issues are eligible.
-// PlanNamed makes the plan for the one issue a hand-run names.
-//
-// Planning writes nothing to the tracker or to any record and never prints. It
-// only takes, and at once drops, each issue's claim lock (creating the lock
-// file if absent).
+// Package recovery plans what recover would do, per issue, and takes the plans.
+// The demand report counts the Take plans the recover scan takes, so the two
+// cannot disagree about which issues are eligible. Planning writes no tracker
+// state or record and never prints; it only takes, and at once drops, each
+// issue's claim lock (creating the lock file if absent).
 package recovery
 
 import (
@@ -38,10 +33,9 @@ const (
 	Stranded
 	// Failed wears the agent-failed label.
 	Failed
-	// Named is an issue an operator named for a hand-run (`spindrift recover
-	// <n>`), which agent-recover.yml runs once its claim moved the issue to
-	// agent-in-progress. It is lenient, holds only the claim lock (no marker),
-	// and parks nothing on a miss: the workflow does.
+	// Named is the issue of a hand-run (`spindrift recover <n>`), which
+	// agent-recover.yml runs once its claim moved the issue to agent-in-progress.
+	// Its take writes no claim marker and parks nothing on a miss: the workflow does.
 	Named
 )
 
@@ -147,12 +141,10 @@ type LocalError struct{ Err error }
 func (e LocalError) Error() string { return e.Err.Error() }
 func (e LocalError) Unwrap() error { return e.Err }
 
-// Plans yields a plan per issue recover would consider, in recover's order: the
-// trigger-labeled issues oldest first, then with IncludeStranded the stranded
-// ones oldest claim first, then the agent-failed ones in tracker order. An
-// issue appears once, under the first source naming it. It is lazy: a source is
-// read, and an issue planned, only when the iteration reaches it. An error ends
-// the iteration, after being yielded once.
+// Plans yields a plan per issue recover would consider: the trigger-labeled ones
+// oldest first, then with IncludeStranded the stranded ones oldest claim first,
+// then the agent-failed ones in tracker order, each issue once under its first
+// source. It is lazy, and an error is yielded once and ends the iteration.
 func Plans(cfg Config, w World) iter.Seq2[Plan, error] {
 	return func(yield func(Plan, error) bool) {
 		seen := map[string]bool{}
@@ -208,9 +200,8 @@ func labeled(cfg Config, w World, seen map[string]bool) iter.Seq2[Plan, error] {
 }
 
 // stranded is the in-progress issues whose launcher died before settling,
-// oldest claim first with tracker order breaking ties. One still backing off
-// after a release is left out, so a launcher that keeps dying on an issue does
-// not loop it through release.
+// oldest claim first. One still backing off after a release is left out, so a
+// launcher that keeps dying on an issue does not loop it through release.
 func stranded(cfg Config, w World, seen map[string]bool) iter.Seq2[Plan, error] {
 	return func(yield func(Plan, error) bool) {
 		issues, err := w.Tracker.ListIssues(forge.InProgress)
@@ -313,9 +304,8 @@ func planFailed(cfg Config, w World, num string) (Plan, error) {
 		p.Verdict, p.Evidence.OpenPRURL = OpenPR, res.URL
 		return p, nil
 	}
-	// Errors don't fail the plan, so an unparseable report stays adoptable and
-	// an unreadable manifest just means no pass evidence; they are kept for the
-	// taker to report.
+	// Errors don't fail the plan, so an unparseable report stays adoptable; they
+	// are kept for the taker to report.
 	resolved, resolveErr := dispatch.ResolveFromLogs(w.Pwd, num, "")
 	passes, passesErr := dispatch.ReadPasses(w.Pwd, num)
 	if resolveErr != nil {

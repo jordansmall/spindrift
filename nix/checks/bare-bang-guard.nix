@@ -1,12 +1,6 @@
-# Rejects a standalone `! cmd` shell command in any *.nix under nix/checks/,
-# subdirectories included (issues #5102, #5549).
-# bash errexit ignores a negated pipeline, so a bare `! grep -q X f` inside a
-# runCommand can never fail the build; write `! cmd || { ...; exit 1; }`, or
-# make it the tail of a function body's `&&`/`||` list so it sets the return.
-# Known limits: line-based; a `!` after `;` on one line is unseen; a `||` in a
-# quoted pattern or trailing `#` comment hides a bare line; any `!` line after a
-# trailing `&&`/`||` passes, even at top level where errexit still skips it; a
-# comment between `a &&` and `! b`, or a `! a |` pipe continuation, is rejected.
+# Rejects a standalone `! cmd` in any *.nix under nix/checks/: bash errexit
+# ignores a negated pipeline, so it can never fail the build. Line-based, so
+# a `!` after `;`, or beside a `||` in a quoted pattern or comment, is unseen.
 { pkgs, ... }:
 let
   scanner = pkgs.writeText "bare-bang-scan.awk" ''

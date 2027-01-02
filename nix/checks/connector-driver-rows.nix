@@ -1,7 +1,5 @@
-# Issue #6796: a Connector's Driver row (spindrift.connectors.<name>.driver)
-# reaches mkHarness as `driverRows`. A row outside the core registry travels in
-# the launcher input document and the Box's driver preamble; every row is held
-# to the registry's own shape rules, and fails closed where a Go-side or
+# A Connector's Driver row reaches mkHarness as `driverRows`. Every row is
+# held to the registry's own shape rules, and fails closed where a Go-side or
 # generated list would silently disagree with it.
 {
   pkgs,
@@ -163,9 +161,8 @@ in
     pkgs.runCommand "connector-driver-rows-retired-switches-refused" { } "touch $out";
 
   # Doctor's `connector-routes-widened[<name>]` reads each backend row's
-  # `routes` against its `acceptedRoutes`. Only the forgejo row's place in
-  # the dogfood document (routes == baseline, host from FORGEJO_BASE_URL) is
-  # pinned here.
+  # `routes` against its `acceptedRoutes`; only the forgejo row's place in the
+  # dogfood document is pinned here.
   connector-driver-rows-dogfood-forgejo-route-table =
     pkgs.runCommand "connector-driver-rows-dogfood-forgejo-route-table"
       { nativeBuildInputs = [ pkgs.jq ]; }
@@ -181,7 +178,7 @@ in
         touch $out
       '';
 
-  # Issue #7139: the github Connector registers its backend row whatever
+  # The github Connector registers its backend row whatever
   # a Consumer switch says. The document carries one row with its Route table
   # and the accepted baseline doctor diffs that table against.
   connector-driver-rows-github-row-unconditional =

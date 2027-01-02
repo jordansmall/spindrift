@@ -23,9 +23,8 @@ import (
 )
 
 // requireBwrapEnv turns the host-capability skips below into failures. CI sets
-// it: without it, a runner that loses unprivileged user namespaces goes green
-// with every sandbox test skipped, as ubuntu-24.04's AppArmor userns
-// restriction did.
+// it, so a runner that loses unprivileged user namespaces cannot go green with
+// every sandbox test skipped.
 const requireBwrapEnv = "SPINDRIFT_REQUIRE_BWRAP"
 
 func skipUnlessRequired(t *testing.T, format string, args ...any) {
@@ -37,11 +36,9 @@ func skipUnlessRequired(t *testing.T, format string, args ...any) {
 	t.Skip(msg)
 }
 
-// resolveSandboxBin resolves name to an absolute path reachable inside a bwrap
-// sandbox that only ro-binds /nix/store: a host FHS-compat symlink like
-// /bin/bash lives outside the mounted tree. A path already under /nix/store is
-// returned as-is, since resolving further follows multi-call-binary symlinks
-// and changes the basename bwrap's argv[0] dispatch relies on.
+// resolveSandboxBin resolves name to a path under /nix/store, the only tree the
+// sandbox binds. A path already there is returned as-is: resolving further
+// follows multi-call-binary symlinks and changes the argv[0] basename.
 func resolveSandboxBin(t *testing.T, name string) string {
 	t.Helper()
 	p, err := exec.LookPath(name)
@@ -58,11 +55,9 @@ func resolveSandboxBin(t *testing.T, name string) string {
 	return real
 }
 
-// requireRealBwrap skips the test when this host cannot create an unprivileged
-// user namespace (non-Linux, bwrap missing, or a nested sandbox without
-// CAP_SYS_ADMIN, which the dogfood Box itself hits). It returns the resolved
-// bash binary the probes exec, so a real regression fails loudly instead of
-// being masked by a missing-binary skip further down.
+// requireRealBwrap skips when this host cannot create an unprivileged user
+// namespace, as a nested sandbox like the dogfood Box cannot. It returns the
+// resolved bash binary the probes exec.
 func requireRealBwrap(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -79,11 +74,9 @@ func requireRealBwrap(t *testing.T) string {
 	return bashBin
 }
 
-// requireRealBwrapProc guards the nix probes, which keep --proc/--dev because
-// nix resolves its own binary via /proc/self/exe. It unshares pid/ipc/uts as
-// buildArgs does: without --unshare-pid the probe passes in a nested sandbox
-// that then fails to mount /proc under a fresh pid namespace. It skips unless
-// requireBwrapEnv is set.
+// requireRealBwrapProc guards the nix probes, which keep --proc/--dev. It
+// unshares pid/ipc/uts as buildArgs does: without --unshare-pid the probe
+// passes in a nested sandbox that then fails to mount /proc.
 func requireRealBwrapProc(t *testing.T) string {
 	t.Helper()
 	bashBin := requireRealBwrap(t)
@@ -114,11 +107,9 @@ var (
 	pastaProbeSkip string // set: pasta cannot run here, every caller skips
 )
 
-// requireRealPasta skips the test when this host cannot exercise a real
-// pasta+bwrap hierarchy: non-Linux, pasta missing from PATH, or a nested
-// sandbox that can't create the network namespace and tap device pasta needs
-// (the dogfood Box hits this). The probe invokes pasta with its real hardened
-// flags, so a regression in those flags fails loudly instead of skipping.
+// requireRealPasta skips when this host cannot run a real pasta+bwrap
+// hierarchy. The probe uses pasta's real hardened flags, so a regression in
+// those fails loudly instead of skipping.
 func requireRealPasta(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -147,10 +138,8 @@ func requireRealPasta(t *testing.T) {
 }
 
 // stripMountPair removes a "--flag target" pair from a bwrap argv. It drops
-// --proc /proc and --dev /dev: mounting a fresh procfs/devfs needs
-// CAP_SYS_ADMIN in the outer namespace, which a nested sandbox like the
-// dogfood Box doesn't have, and the isolation properties under test here don't
-// depend on either mount.
+// --proc and --dev, whose fresh mounts need CAP_SYS_ADMIN in the outer
+// namespace, which a nested sandbox lacks.
 func stripMountPair(args []string, flag, target string) []string {
 	out := args[:0:0]
 	for i := 0; i < len(args); i++ {
@@ -163,11 +152,9 @@ func stripMountPair(args []string, flag, target string) []string {
 	return out
 }
 
-// newIntegrationBwrapAdapter wires a bwrapAdapter and etc dir the same way
-// bwrapAdapter.Run does, with real passwd/group temp files mirroring
-// lib/image.nix (issue #2663), so buildArgs produces production's exact flags.
-// It pins NETWORK_MODE=none rather than the raw BwrapUnshareNet knob: since issue
-// #2666 BwrapUnshareNet=true gets pasta-wrapped, breaking the single-token strip.
+// newIntegrationBwrapAdapter wires an adapter and etc dir as Run does. It pins
+// NETWORK_MODE=none rather than the raw BwrapUnshareNet knob, which gets
+// pasta-wrapped and would break the single-token strip.
 func newIntegrationBwrapAdapter(t *testing.T) (*bwrapAdapter, string) {
 	t.Helper()
 	agentFiles := t.TempDir()
@@ -214,11 +201,9 @@ func newIntegrationBwrapAdapter(t *testing.T) (*bwrapAdapter, string) {
 	return a, etcDir
 }
 
-// newIntegrationBwrapAdapterIsolated switches to the default (issue #2666)
-// isolate-with-pasta path: an unset NETWORK_MODE, which Config.BwrapNetwork
-// treats like any non-"host"/non-"none" value. It is a separate helper so the
-// probes above keep their NETWORK_MODE=none pin. It writes the
-// /etc/resolv.conf Run would write, since callers here go through execTarget.
+// newIntegrationBwrapAdapterIsolated uses the default isolate-with-pasta path
+// (an unset NETWORK_MODE). It writes the /etc/resolv.conf Run would write,
+// since callers here go through execTarget.
 func newIntegrationBwrapAdapterIsolated(t *testing.T) (*bwrapAdapter, string) {
 	t.Helper()
 	a, etcDir := newIntegrationBwrapAdapter(t)
@@ -230,11 +215,8 @@ func newIntegrationBwrapAdapterIsolated(t *testing.T) (*bwrapAdapter, string) {
 	return a, etcDir
 }
 
-// newIntegrationBwrapAdapterWithNix wires ADR 0042's in-box nix mechanism
-// (issue #2664): a real nix.conf mirroring lib/image.nix, and a store-db
-// snapshot made with the same "VACUUM INTO" statement
-// prepareSnapshotVersion runs, called directly here so the test
-// stays decoupled from bwrap.go's build-vs-run adapter split.
+// newIntegrationBwrapAdapterWithNix adds ADR 0042's in-box nix: a real nix.conf
+// mirroring lib/image.nix and a store-db snapshot from prepareSnapshotVersion.
 func newIntegrationBwrapAdapterWithNix(t *testing.T) (*bwrapAdapter, string) {
 	t.Helper()
 	if _, err := exec.LookPath("sqlite3"); err != nil {
@@ -271,11 +253,8 @@ func newIntegrationBwrapAdapterWithNix(t *testing.T) (*bwrapAdapter, string) {
 	return a, etcDir
 }
 
-// newIntegrationBwrapAdapterWithWritableStore covers issue #2665's writable
-// /nix/store overlay. buildArgs only swaps /nix/store's --ro-bind for
-// --overlay-src+--tmp-overlay when nixConfigFile is set AND nixStoreWritable
-// is true, so this reuses newIntegrationBwrapAdapterWithNix for the first half
-// of that gate.
+// newIntegrationBwrapAdapterWithWritableStore adds the writable /nix/store
+// overlay, which buildArgs gates on nixConfigFile as well as nixStoreWritable.
 func newIntegrationBwrapAdapterWithWritableStore(t *testing.T) (*bwrapAdapter, string) {
 	t.Helper()
 	a, etcDir := newIntegrationBwrapAdapterWithNix(t)
@@ -283,10 +262,9 @@ func newIntegrationBwrapAdapterWithWritableStore(t *testing.T) (*bwrapAdapter, s
 	return a, etcDir
 }
 
-// bwrapProbeArgs takes the real buildArgs() output for box, drops the
-// --proc/--dev mounts a nested sandbox can't nest (see stripMountPair), and
-// swaps the fixed "-- /agent/entrypoint.sh" tail for script, run via bash -c.
-// Every other mount/hardening flag reaches bwrap as production would send it.
+// bwrapProbeArgs is the real buildArgs() output for box with the --proc/--dev
+// mounts dropped (see stripMountPair) and the entrypoint tail swapped for
+// script, run via bash -c.
 func bwrapProbeArgs(a *bwrapAdapter, etcDir string, box runner.Box, bashBin, script string) []string {
 	args := a.buildArgs(etcDir, box, a.snapshotDirFor(box))
 	args = stripMountPair(args, "--proc", "/proc")
@@ -295,22 +273,18 @@ func bwrapProbeArgs(a *bwrapAdapter, etcDir string, box runner.Box, bashBin, scr
 	return append(args, bashBin, "-c", script)
 }
 
-// nixProbeArgs is bwrapProbeArgs's sibling for the nix-in-a-Box probes: unlike
-// every other probe here it does NOT strip --proc/--dev, because nix resolves
-// its own binary via /proc/self/exe and fails immediately without a real /proc
-// mounted. Those probes guard with requireRealBwrapProc instead of
-// requireRealBwrap.
+// nixProbeArgs is bwrapProbeArgs without the --proc/--dev strip: nix resolves
+// its own binary via /proc/self/exe. Its callers guard with
+// requireRealBwrapProc.
 func nixProbeArgs(a *bwrapAdapter, etcDir string, box runner.Box, bashBin, script string) []string {
 	args := a.buildArgs(etcDir, box, a.snapshotDirFor(box))
 	args = args[:len(args)-1] // drop "/agent/entrypoint.sh", keep the "--" separator
 	return append(args, bashBin, "-c", script)
 }
 
-// pastaProbeArgs is bwrapProbeArgs's sibling for the pasta-wrapped exec
-// target: it takes a's real execTarget output (pasta as the top-level program,
-// with bwrap's own argv nested inside), strips the same --proc/--dev pair from
-// that nested argv, and swaps the nested tail for script. The returned program
-// is "pasta" whenever network.Pasta applies, matching what Run() would exec.
+// pastaProbeArgs is bwrapProbeArgs for the pasta-wrapped exec target: the same
+// strip and tail swap, applied to the bwrap argv nested inside execTarget's
+// output.
 func pastaProbeArgs(a *bwrapAdapter, etcDir string, box runner.Box, bashBin, script string) (string, []string) {
 	program, args, _ := a.execTarget(etcDir, box, a.snapshotDirFor(box), a.syscallFilterPath != "")
 	args = stripMountPair(args, "--proc", "/proc")
@@ -340,10 +314,8 @@ func TestBwrapIntegration_NixStoreReadOnly(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_ShebangBinResolves asserts from inside a real bwrap
-// sandbox that #!/bin/sh and #!/bin/bash scripts run: the kernel resolves the
-// interpreter through the Box root's /bin, which must come from agentEnv
-// (issue #6004).
+// TestBwrapIntegration_ShebangBinResolves: the kernel resolves a shebang's
+// interpreter through the Box root's /bin, which must come from agentEnv.
 func TestBwrapIntegration_ShebangBinResolves(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	for _, interp := range []string{"sh", "bash"} {
@@ -405,10 +377,8 @@ func TestBwrapIntegration_RootNotWritable(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_UnshareNetBlocksNetwork asserts from inside a real
-// bwrap sandbox with NETWORK_MODE=none (no pasta) that outbound network
-// access fails: the kernel enforcing --unshare-net with no egress path, not
-// just the flag being present on argv (issue #576).
+// TestBwrapIntegration_UnshareNetBlocksNetwork asserts the kernel enforces
+// --unshare-net with no egress path, not just that the flag is on argv.
 func TestBwrapIntegration_UnshareNetBlocksNetwork(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	a, etcDir := newIntegrationBwrapAdapter(t)
@@ -426,11 +396,9 @@ func TestBwrapIntegration_UnshareNetBlocksNetwork(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_HomeAgentStagingReadable asserts from inside a real
-// bwrap sandbox that a file staged under agentFiles' home/agent/ subtree is
-// readable at the path bwrap.go's ro-bind targets (issue #2843). A prior fix
-// ro-bound the staged content nested under /agent, already a read-only bind by
-// then, which bubblewrap cannot mkdir into.
+// TestBwrapIntegration_HomeAgentStagingReadable: the staged home/agent content
+// is bound at a top-level path, since bubblewrap cannot mkdir inside the
+// read-only /agent bind.
 func TestBwrapIntegration_HomeAgentStagingReadable(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	catBin := resolveSandboxBin(t, "cat")
@@ -457,11 +425,9 @@ func TestBwrapIntegration_HomeAgentStagingReadable(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_SecretNotOnProcessArgv sets a secret in Box.Env and
-// reads /proc/<pid>/cmdline of the real, running bwrap process, the same place
-// a local ps would look, to assert the secret never reaches argv. This
-// exercises the argv the kernel received for a live process, not just the Go
-// string slice buildArgs returns (issue #576).
+// TestBwrapIntegration_SecretNotOnProcessArgv reads /proc/<pid>/cmdline of the
+// running bwrap process, where a local ps would look: the argv the kernel
+// received, not just the slice buildArgs returns.
 func TestBwrapIntegration_SecretNotOnProcessArgv(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	sleepBin := resolveSandboxBin(t, "sleep")
@@ -486,11 +452,9 @@ func TestBwrapIntegration_SecretNotOnProcessArgv(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_PastaBlocksHostLoopback is issue #2666's central
-// guarantee: a listener on the host's own loopback must be unreachable from
-// inside a real pasta-wrapped Box on the default NETWORK_MODE. Without
-// --no-map-gw (pastaHardenedFlags) pasta splices a guest connection to its
-// gateway address through to the host's 127.0.0.1 on the same port.
+// TestBwrapIntegration_PastaBlocksHostLoopback: without --no-map-gw pasta
+// splices a guest connection to its gateway address through to the host's
+// 127.0.0.1 on the same port.
 func TestBwrapIntegration_PastaBlocksHostLoopback(t *testing.T) {
 	requireRealPasta(t)
 	bashBin := requireRealBwrap(t)
@@ -517,10 +481,9 @@ func TestBwrapIntegration_PastaBlocksHostLoopback(t *testing.T) {
 		accepted <- true
 	}()
 
-	// The guest announces its connect on stdout so a timeout can say where it
-	// stalled, and bounds the connect so a silently dropped SYN is a BLOCKED
-	// verdict rather than a ~127s retransmit stall. A real splice to host
-	// loopback connects in milliseconds, and the accept check below catches a late one.
+	// The guest announces its connect so a timeout can say where it stalled,
+	// and bounds it so a silently dropped SYN is a BLOCKED verdict rather than
+	// a ~127s retransmit stall.
 	const stepConnect = "guest-connecting"
 	timeoutBin := resolveSandboxBin(t, "timeout")
 	connect := fmt.Sprintf("exec 3<>/dev/tcp/%s/%d", pastaDNSForwardAddr, port)
@@ -564,11 +527,9 @@ func TestBwrapIntegration_PastaBlocksHostLoopback(t *testing.T) {
 	}
 }
 
-// A CI-safe proxy for "pasta gave the sandbox working egress": an UP
-// non-loopback interface with an IPv4 address and a default route. Without
-// --config-net the pinned passt leaves the tap device DOWN with no address or
-// route, so "an interface exists" passes while the Box has no egress (issue
-// #5981).
+// A CI-safe proxy for working egress. Without --config-net the pinned passt
+// leaves the tap device DOWN with no address or route, so "an interface exists"
+// would pass while the Box has no egress.
 func TestBwrapIntegration_PastaProvidesWorkingEgressInterface(t *testing.T) {
 	requireRealPasta(t)
 	bashBin := requireRealBwrap(t)
@@ -648,11 +609,9 @@ func TestBwrapIntegration_PastaProvidesWorkingEgressInterface(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_NixTrustsHostStorePaths is issue #2664's acceptance
-// criterion 4 (ADR 0042): in a real sandbox, nix reports host store paths as
-// valid. The "will be fetched"/"copying path" checks are vacuous on their own,
-// since path-info has no substituter codepath at all; the NixBuild tests below
-// prove that half, and the empty-snapshot test is the negative control.
+// TestBwrapIntegration_NixTrustsHostStorePaths: path-info has no substituter
+// codepath, so its checks are vacuous alone; the NixBuild tests below prove
+// that half, and the empty-snapshot test is the negative control.
 func TestBwrapIntegration_NixTrustsHostStorePaths(t *testing.T) {
 	bashBin := requireRealBwrapProc(t)
 	nixBin := resolveSandboxBin(t, "nix")
@@ -676,11 +635,9 @@ func TestBwrapIntegration_NixTrustsHostStorePaths(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_NixRejectsEmptyStoreSnapshot is the negative control
-// for TestBwrapIntegration_NixTrustsHostStorePaths (issue #2664, ADR 0042):
-// with nixVarSnapshotDir pointing at an empty directory, nix falls back to a
-// fresh chroot store and reports the identical path as "is not valid". Without
-// it, the positive test would also pass for a path-info that always exits 0.
+// TestBwrapIntegration_NixRejectsEmptyStoreSnapshot is the negative control for
+// TestBwrapIntegration_NixTrustsHostStorePaths, which would otherwise pass for
+// a path-info that always exits 0.
 func TestBwrapIntegration_NixRejectsEmptyStoreSnapshot(t *testing.T) {
 	bashBin := requireRealBwrapProc(t)
 	nixBin := resolveSandboxBin(t, "nix")
@@ -700,11 +657,9 @@ func TestBwrapIntegration_NixRejectsEmptyStoreSnapshot(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_NixBuildSubstitutesNothingForValidSnapshot covers the
-// half of issue #2664's criterion 4 that path-info cannot: `nix build` does
-// have a real substituter codepath (it fails against an unregistered path with
-// "there is no substituter that can build it"), so a silent exit 0 here is
-// evidence the snapshot satisfied the build without substituting.
+// TestBwrapIntegration_NixBuildSubstitutesNothingForValidSnapshot: `nix build`
+// has a real substituter codepath, so a silent exit 0 is evidence the snapshot
+// satisfied the build without substituting.
 func TestBwrapIntegration_NixBuildSubstitutesNothingForValidSnapshot(t *testing.T) {
 	bashBin := requireRealBwrapProc(t)
 	nixBin := resolveSandboxBin(t, "nix")
@@ -726,10 +681,8 @@ func TestBwrapIntegration_NixBuildSubstitutesNothingForValidSnapshot(t *testing.
 }
 
 // TestBwrapIntegration_NixBuildAttemptsSubstitutionOnEmptyStoreSnapshot is the
-// negative control for the positive build probe above: with an empty
-// nixVarSnapshotDir the identical `nix build --no-link` cannot find the path in
-// the snapshot's records, so it reaches for a substituter, and with the network
-// isolated (NetworkModeNone) that reach fails outright.
+// negative control for the build probe above: with an empty snapshot the build
+// reaches for a substituter, which the isolated network fails.
 func TestBwrapIntegration_NixBuildAttemptsSubstitutionOnEmptyStoreSnapshot(t *testing.T) {
 	bashBin := requireRealBwrapProc(t)
 	nixBin := resolveSandboxBin(t, "nix")
@@ -749,11 +702,9 @@ func TestBwrapIntegration_NixBuildAttemptsSubstitutionOnEmptyStoreSnapshot(t *te
 	}
 }
 
-// TestBwrapIntegration_StoreWritableWhenOverlayEnabled is issue #2665's
-// central positive proof and the mirror of TestBwrapIntegration_NixStoreReadOnly:
-// with nixStoreWritable set on top of nixConfigFile, the same write into
-// /nix/store must now succeed, because the mount is --overlay-src/--tmp-overlay'd
-// instead of --ro-bind (ADR 0042).
+// TestBwrapIntegration_StoreWritableWhenOverlayEnabled mirrors
+// TestBwrapIntegration_NixStoreReadOnly: with nixStoreWritable set the same
+// write must succeed (ADR 0042).
 func TestBwrapIntegration_StoreWritableWhenOverlayEnabled(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	a, etcDir := newIntegrationBwrapAdapterWithWritableStore(t)
@@ -767,11 +718,9 @@ func TestBwrapIntegration_StoreWritableWhenOverlayEnabled(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_HostStoreUnchangedAfterOverlayWrite proves issue
-// #2665's second acceptance criterion, that the host's store is unchanged
-// afterwards. The probe above only shows the guest's write syscall succeeded,
-// not where it landed, so this test stats the host's real /nix/store from the
-// test process and asserts the marker is absent.
+// TestBwrapIntegration_HostStoreUnchangedAfterOverlayWrite stats the host's
+// real /nix/store: the probe above only shows the guest's write succeeded, not
+// where it landed.
 func TestBwrapIntegration_HostStoreUnchangedAfterOverlayWrite(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	a, etcDir := newIntegrationBwrapAdapterWithWritableStore(t)
@@ -792,11 +741,9 @@ func TestBwrapIntegration_HostStoreUnchangedAfterOverlayWrite(t *testing.T) {
 	}
 }
 
-// buildDenySyscallFilterBPF hand-assembles a classic-BPF seccomp program in the
-// raw format bubblewrap's --seccomp FD reads: a flat array of 8-byte
-// sock_filter entries, no sock_fprog envelope or length header. It denies sysNr
-// and allows everything else, an arch mismatch included, which never happens
-// here. jt and jf each count how many following instructions to skip.
+// buildDenySyscallFilterBPF hand-assembles a classic-BPF program in the raw
+// format bubblewrap's --seccomp fd reads: a flat array of 8-byte sock_filter
+// entries, no sock_fprog envelope. It denies sysNr and allows everything else.
 func buildDenySyscallFilterBPF(t *testing.T, sysNr uint64) []byte {
 	t.Helper()
 
@@ -848,11 +795,9 @@ func buildDenySyscallFilterBPF(t *testing.T, sysNr uint64) []byte {
 	return buf
 }
 
-// TestBwrapIntegration_SyscallFilterDeniesKill is issue #2670's central
-// missing guarantee: a syscall the compiled BPF filter denies must actually
-// fail inside a real bwrap sandbox, using the same fd-passing mechanism
-// production uses (bwrapAdapter.buildArgs' "--seccomp 3" plus
-// cmd.ExtraFiles), not just a Go-level assertion about argv.
+// TestBwrapIntegration_SyscallFilterDeniesKill: a denied syscall must fail in a
+// real sandbox through production's fd-passing ("--seccomp 3" plus
+// cmd.ExtraFiles), not just appear on argv.
 func TestBwrapIntegration_SyscallFilterDeniesKill(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	a, etcDir := newIntegrationBwrapAdapter(t)
@@ -934,10 +879,8 @@ func TestBwrapIntegration_PastaChainAppliesSyscallFilter(t *testing.T) {
 }
 
 // TestBwrapIntegration_SyscallFilterAllowsNormalWork is the positive control
-// for TestBwrapIntegration_SyscallFilterDeniesKill: the same filter, attached
-// the same way, must not break an ordinary command that never touches the
-// denied syscall, proving the filter is scoped to kill(2) rather than a
-// blanket deny that would sink every Dispatch.
+// for TestBwrapIntegration_SyscallFilterDeniesKill: the filter is not a blanket
+// deny.
 func TestBwrapIntegration_SyscallFilterAllowsNormalWork(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	a, etcDir := newIntegrationBwrapAdapter(t)
@@ -971,11 +914,9 @@ func TestBwrapIntegration_SyscallFilterAllowsNormalWork(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_OverlayUpperNotSharedAcrossInvocations proves issue
-// #2665's third acceptance criterion, that paths built in one Box are absent
-// from a freshly started Box: --tmp-overlay's tmpfs upper is scoped to a single
-// bwrap process's mount namespace, so a marker written by the first invocation
-// must be absent inside a second, independent one using identical args.
+// TestBwrapIntegration_OverlayUpperNotSharedAcrossInvocations: --tmp-overlay's
+// upper is scoped to one bwrap process's mount namespace, so a path built in
+// one Box is absent from the next.
 func TestBwrapIntegration_OverlayUpperNotSharedAcrossInvocations(t *testing.T) {
 	bashBin := requireRealBwrap(t)
 	a, etcDir := newIntegrationBwrapAdapterWithWritableStore(t)
@@ -1026,11 +967,9 @@ func TestBwrapIntegration_ValidatePastaRejectsMissingConfigNet(t *testing.T) {
 	}
 }
 
-// TestBwrapIntegration_InterceptBoxResolvesRouteHostToLoopbackAndBinds443 drives
-// the real pasta-wrapped Intercept launch and checks, from inside the Box, what
-// the Forwarder needs: a route host resolves to loopback and an unrelated name
-// does not, an unprivileged uid can listen on loopback port 443, and the Box
-// reads the per-Box trust bundle ending in the Box CA certificate.
+// TestBwrapIntegration_InterceptBoxResolvesRouteHostToLoopbackAndBinds443
+// checks, from inside a real pasta-wrapped Intercept Box, what the Forwarder
+// needs.
 func TestBwrapIntegration_InterceptBoxResolvesRouteHostToLoopbackAndBinds443(t *testing.T) {
 	requireRealPasta(t)
 	bashBin := requireRealBwrap(t)

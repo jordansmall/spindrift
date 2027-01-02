@@ -2,10 +2,9 @@ package forge
 
 import "fmt"
 
-// wrappedFake is embedded by every IssueTracker shape wrapper below (issue
-// #6831). Embedding the IssueTracker interface value hides the Fake's
-// capabilities, NativeDepsOf among them; promoting it back here keeps
-// forge.DepsOf reading native dependencies through any shape.
+// wrappedFake is embedded by every IssueTracker shape wrapper below. Embedding
+// the IssueTracker interface value hides the Fake's capabilities; promoting
+// NativeDepsOf back here keeps forge.DepsOf reading native dependencies.
 type wrappedFake struct{ f *Fake }
 
 func (w wrappedFake) NativeDepsOf(num string) ([]string, error) { return w.f.NativeDepsOf(num) }
@@ -94,10 +93,9 @@ func (f *Fake) AsLocalShaped() IssueTracker {
 	return localShapedIssueTracker{IssueTracker: f, wrappedFake: wrappedFake{f}}
 }
 
-// localIssueFilerTracker is the real local adapter's combined shape (issue
-// #2592): AsLocalShaped lacks PostIssue, and AsIssueFiler embeds the
-// IssueTracker interface value, so it promotes neither RecordLanding nor
-// CloseIssue.
+// localIssueFilerTracker is the real local adapter's combined shape:
+// AsLocalShaped lacks PostIssue, and AsIssueFiler promotes neither
+// RecordLanding nor CloseIssue.
 type localIssueFilerTracker struct {
 	IssueTracker
 	wrappedFake

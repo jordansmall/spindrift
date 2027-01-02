@@ -48,10 +48,9 @@ func revertCommit(t *testing.T, dir string, at time.Time, file, content, msg str
 	return revertGit(t, dir, at, "rev-parse", "HEAD")
 }
 
-// statsRevertFixtureRoot makes the root a Target clone holding four merged
-// work Dispatches: m1 undone by a git revert (trailer), m2 undone by a hand
-// made inverse commit with no trailer, m3 never undone, and m4 merged too
-// late to have matured at day 31. The returned map names each merge commit.
+// statsRevertFixtureRoot holds four merged work Dispatches: m1 undone by a git
+// revert (trailer), m2 by a hand-made inverse commit with no trailer, m3 never
+// undone, and m4 merged too late to have matured at day 31.
 func statsRevertFixtureRoot(t *testing.T) (string, map[string]string) {
 	t.Helper()
 	root := t.TempDir()

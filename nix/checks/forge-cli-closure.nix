@@ -1,7 +1,6 @@
 # Pins that the agent environment is the same whichever backend is selected,
 # and that no backend's agent files reach a forge CLI or name a forge token
-# (the latter in forge-cli-closure-linux.nix), without a per-backend OCI image
-# (issue #7730, keeping #6902's guarantee).
+# (the latter in forge-cli-closure-linux.nix), without a per-backend OCI image.
 { pkgs, fixtures, ... }:
 let
   inherit (pkgs.lib) assertMsg concatStringsSep filterAttrs;

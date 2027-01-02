@@ -79,10 +79,9 @@ type run struct {
 	err  error
 }
 
-// runPi writes a per-test agent dir pointing a custom Provider at the stub,
-// runs pi once in JSON mode and parses the stream. A nonzero exit is returned
-// in run.err rather than failing the test; JSON-mode failed turns exit zero,
-// so callers read the events too. seedWork prepares the work dir first.
+// runPi runs pi once in JSON mode against the stub and parses the stream. A
+// nonzero exit is returned in run.err rather than failing the test; JSON-mode
+// failed turns exit zero, so callers read the events too.
 func runPi(t *testing.T, s *stub, prompt string, seedWork ...func(work string)) run {
 	t.Helper()
 	return runPiWith(t, s, piOpts{}, prompt, seedWork...)

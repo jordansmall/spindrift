@@ -1,8 +1,7 @@
 // Package dispatchrecord infers Dispatch Records from pass logs under
-// .spindrift/logs (ADR 0061) and stores them in the per-root SQLite database
-// .spindrift/dispatch-records.db, where it also fills their maturity (reverts
-// and churn) and stores the snapshots of every records Chore. It has no CLI of
-// its own.
+// .spindrift/logs (ADR 0061) and stores them, their maturity (reverts and
+// churn) and every records Chore's snapshots in the per-root SQLite database
+// .spindrift/dispatch-records.db.
 package dispatchrecord
 
 import (
@@ -36,22 +35,21 @@ const (
 	// than one a Dispatch wrote itself.
 	AttributionInferred = "inferred"
 	// AttributionStamped marks a Record whose logs carry the host's own
-	// dispatch_start stamp (issue #4783), so nothing about it is inferred.
+	// dispatch_start stamp, so nothing about it is inferred.
 	AttributionStamped = "stamped"
 	// OutcomeUnknown is the value of a Record's outcome field when the log
 	// does not say how the Dispatch ended; unrelated to KindUnknown.
 	OutcomeUnknown = "unknown"
 	// OutcomeSourceSettled marks an Outcome taken from the host's dispatch_settled
-	// op (issue #4785), the only source an Outcome has.
+	// op, the only source an Outcome has.
 	OutcomeSourceSettled = "dispatch_settled"
 	// OutcomeSourceNone marks a Record no log gave an Outcome.
 	OutcomeSourceNone = "none"
 )
 
 // PassAgent is one agent's usage within a pass: the main loop
-// (usage.MainLoopAgent) or a subagent role. InputTokens is uncached input, like
-// Pass.InputTokens. How agent rows relate to the pass totals: see
-// recordstats.GroupAgents.
+// (usage.MainLoopAgent) or a subagent role. InputTokens is uncached input.
+// recordstats.GroupAgents relates agent rows to the pass totals.
 type PassAgent struct {
 	Agent                    string `json:"agent"`
 	APICalls                 int    `json:"api_calls"`
@@ -112,10 +110,9 @@ type Record struct {
 	// recorded one.
 	MergeCommit string `json:"merge_commit,omitempty"`
 	// Reverted, Churn14d and MaturedAt are filled by FillMaturity, never by a
-	// log: nil until the window after MergeCommit has been checked against a
-	// clone that covers it. Churn14d is the fraction (0 to 1) of the merge's
-	// added lines that other commits rewrote within the window; it stays nil
-	// on a matured Record whose lines cannot be told (see churnWithinWindow).
+	// log. Churn14d is the fraction (0 to 1) of the merge's added lines that
+	// other commits rewrote within the window; it stays nil on a matured
+	// Record whose lines cannot be told (see churnWithinWindow).
 	Reverted  *bool      `json:"reverted,omitempty"`
 	Churn14d  *float64   `json:"churn_14d,omitempty"`
 	MaturedAt *time.Time `json:"matured_at,omitempty"`
@@ -163,12 +160,9 @@ var chainName = regexp.MustCompile(`^issue-(.+)\.log(?:\.prior-run\.\d+)?$`)
 // belongs to whichever Dispatch of its key was running when it began.
 var satelliteName = regexp.MustCompile(`^issue-(.+?)(?:-fix-\d+|-conflict-resolve)\.log(?:\.\d+)?(?:\.prior-run\.\d+)?$`)
 
-// ChainKey classifies the base name of a log file. ok is false for names that
-// are no Dispatch log. A primary log, issue-<key>.log or its
-// issue-<key>.log.prior-run.N quarantine, is a Dispatch of its own; a
-// satellite (issue-<key>-fix-P.log, issue-<key>-conflict-resolve.log, with an
-// optional .N or .prior-run.N suffix) carries more passes of a Dispatch that
-// a primary log names.
+// ChainKey classifies the base name of a log file. A primary log
+// (issue-<key>.log or its .prior-run.N quarantine) is a Dispatch of its own; a
+// satellite (-fix-P, -conflict-resolve) carries more passes of one.
 func ChainKey(name string) (key string, satellite, ok bool) {
 	if m := satelliteName.FindStringSubmatch(name); m != nil {
 		return m[1], true, true
@@ -246,15 +240,9 @@ func RecordID(kind, key string, claim time.Time) string {
 	return fmt.Sprintf("%s:%s@%s", kind, key, claim.UTC().Format("2006-01-02T15:04:05.000Z"))
 }
 
-// ParseLog infers a Record from the pass log at path. A log whose first event
-// is a dispatch_start stamp yields a stamped Record, whatever its name; any
-// other log must be named like a ChainKey file (else ErrUnstamped) and yields an
-// inferred one, whose claim time is the first timestamped event in file order
-// so later appends cannot move it; for a satellite that is its own start, which
-// the store windows into its Dispatch. A log with no non-blank line yields
-// ErrEmptyLog. provisional reports that no event carried a timestamp, so the
-// claim time fell back to the file mtime and appended output can move the ID.
-// The stamp's Driver resolves through drivers.
+// ParseLog infers a Record from the pass log at path: stamped when the log
+// opens with a dispatch_start stamp, else inferred from a ChainKey name.
+// provisional means the claim time is the file mtime, so the ID can move.
 func ParseLog(path string, drivers *driver.Set) (rec Record, provisional bool, err error) {
 	rec, provisional, _, err = parseLog(path, drivers)
 	return rec, provisional, err
@@ -266,12 +254,9 @@ func isStamp(op *hostop.SpindriftOp) bool {
 	return op != nil && op.Op == hostop.OpDispatchStart && op.Start != nil && op.Start.RecordID != ""
 }
 
-// ReadStamp returns the log's leading dispatch_start stamp, false when the log is
-// missing, empty, or does not open with one. It takes the first line that parses
-// as a typed event, a looser rule than the Driver-decoded events parseLog's loop
-// counts, so parseLog checks the stamp the loop accepts still names the Driver
-// ReadStamp chose. It reads through logscan so an oversized line is skipped
-// exactly as the parse loop skips it.
+// ReadStamp returns the log's leading dispatch_start stamp. It takes the first
+// line that parses as a typed event, a looser rule than parseLog's
+// Driver-decoded loop, which therefore re-checks the stamp.
 func ReadStamp(path string) (stamp hostop.DispatchStart, ok bool) {
 	_ = logscan.ForEachLineUntil(path, logscan.SkipOversized, func(line string) bool {
 		var ev hostop.Event
@@ -380,12 +365,10 @@ func parseLog(path string, drivers *driver.Set) (rec Record, provisional bool, s
 				maps.Copy(hashes[h.RecordID], h.Roles)
 			}
 		case hostop.OpDispatchSettled:
-			// An op naming another Record is not this log's to claim, and
-			// must not displace one that is. The Box shares this log and
-			// knows the Record ID, so a tokened stamp also demands the host
-			// token, which the Box never learns: it cannot read its pass log
-			// (runner mounts never bind .spindrift/logs). A legacy token-less
-			// stamp falls back to the ordering rule above alone.
+			// An op naming another Record is not this log's to claim. The Box shares
+			// this log and knows the Record ID, so a tokened stamp also demands the
+			// host token, which the Box never learns (runner mounts never bind
+			// .spindrift/logs). A token-less stamp relies on the ordering rule above.
 			if op.Settled != nil && stamp != nil && op.Settled.RecordID == stamp.RecordID &&
 				(stamp.HostToken == "" || op.Settled.HostToken == stamp.HostToken) {
 				settled = op.Settled
@@ -479,9 +462,8 @@ func parseLog(path string, drivers *driver.Set) (rec Record, provisional bool, s
 		// the unset kind's Default.
 		kind = dispatchkind.Work.Name
 	case status == outcome.StatusBlocked:
-		// Pre-orchestrator single-pass run: no pass_start names a role. Of the
-		// compiled-default statuses only the shared blocked is still unsettled
-		// here; any other status falls through to KindUnknown. Those runs were
+		// Pre-orchestrator single-pass run: no pass_start names a role. Only
+		// the shared blocked status is still unsettled here. Those runs were
 		// all work runs, so this names Work, not Default.
 		kind = dispatchkind.Work.Name
 	}
@@ -542,9 +524,8 @@ func announcedKind(s string) string {
 }
 
 // ErrUnreadableLog matches the error Ingest returns for logs it could not read
-// (permissions, I/O) or decode (a Driver this Harness does not carry) and
-// skipped; the rest of the root was still ingested, so it is a warning, unlike
-// a store failure.
+// or decode and so skipped. The rest of the root was still ingested, so it is
+// a warning, unlike a store failure.
 var ErrUnreadableLog = errors.New("dispatchrecord: unreadable log")
 
 // nonNil keeps an empty list encoding as [] rather than null.
@@ -555,16 +536,9 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// sessionSeed is the session baselines a log starts from. A work Dispatch's
-// logs after its first resume the session its earlier logs ran (a fix or
-// conflict-resolve log, or a hold/backoff retry of the primary), and the CLI
-// reports that session's cumulative totals, so its first result must be
-// rebased against the last of them (issue #6706). Research and butler retries
-// re-pin the same session id; seeding is still right, since the transcript is
-// cached within a Run so the counters continue, and a genuine restart trips the
-// counter-decrease rule. The earlier logs are the same stamped Dispatch's that
-// started before this one, matched by record_id (quarantine suffixes are
-// numbered per file). Keep in step with dispatch.attemptReports.
+// sessionSeed is the session baselines a log starts from: a Dispatch's later
+// logs resume the earlier session and the CLI reports cumulative totals, so
+// the first result must be rebased. Keep in step with dispatch.attemptReports.
 func sessionSeed(path string, stamp hostop.DispatchStart, stamped bool, d driver.Driver) (driverkit.SessionBaselines, error) {
 	dir, name := filepath.Split(path)
 	key, _ := logKey(name)

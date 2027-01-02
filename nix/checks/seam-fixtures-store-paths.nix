@@ -1,7 +1,7 @@
-# Issue #7082: a Box (sandbox=false) sees the whole /nix/store while CI's
-# sandboxed build sees only the closure (ADR 0008), so every /nix/store path
-# in the seam fixtures must be in their own closure or be the never-realised
-# zero-hash sentinel (/nix/store/00000000000000000000000000000000-<name>).
+# A Box (sandbox=false) sees the whole /nix/store while CI's sandboxed build
+# sees only the closure (ADR 0008), so every /nix/store path in the seam
+# fixtures must be in their own closure or be the never-realised zero-hash
+# sentinel (/nix/store/00000000000000000000000000000000-<name>).
 { pkgs, fixtures, ... }:
 let
   inherit (fixtures.seamFixtures) sentinelHash;

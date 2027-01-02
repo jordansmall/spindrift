@@ -9,11 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/outcome"
 )
 
-// Verdict is the research dispatch's relevance judgment (ADR 0022). It is data
-// the Complete transition carries, not a lifecycle state, so kinds still share
-// the four canonical DispatchState values. It is a string rather than a closed
-// enum because an operator can replace the vocabulary through
-// RESEARCH_VERDICTS (issue #2201).
+// Verdict is the research dispatch's relevance judgment (ADR 0022): data the
+// Complete transition carries, not a lifecycle state. It is a string because an
+// operator can replace the vocabulary through RESEARCH_VERDICTS.
 type Verdict string
 
 const (
@@ -88,10 +86,8 @@ func (v VerdictLabels) Entries() []VerdictLabel {
 func (v VerdictLabels) Empty() bool { return len(v.entries) == 0 }
 
 // ResearchDispatchLabels returns the fixed github research label family (ADR
-// 0022). agent-research-failed means only that the Box crashed or produced no
-// verdict. The research CI workflow and prompt hardcode these names, so unlike
-// the work kind's DispatchLabels they are not operator-configurable. Complete
-// is blank because ResearchVerdictLabels carries that transition.
+// 0022): the research CI workflow and prompt hardcode these names. Complete is
+// blank because ResearchVerdictLabels carries that transition.
 func ResearchDispatchLabels() DispatchLabels {
 	return DispatchLabels{
 		Dispatchable: "agent-research",
@@ -100,11 +96,9 @@ func ResearchDispatchLabels() DispatchLabels {
 	}
 }
 
-// FamilyLabels resolves a label family to the labels it moves through
-// (issue #3872). configured is the operator-configured work family, returned
-// as-is for LabelsConfigured. An unrecognized family is a programmer error —
-// a new dispatchkind.LabelFamily value must be wired in here — so it panics
-// rather than silently borrowing work's labels.
+// FamilyLabels resolves a label family to the labels it moves through;
+// configured is the operator-configured work family. An unrecognized family
+// panics rather than silently borrowing work's labels.
 func FamilyLabels(f dispatchkind.LabelFamily, configured DispatchLabels) DispatchLabels {
 	switch f {
 	case dispatchkind.LabelsResearch:
@@ -137,9 +131,7 @@ func HasVerdictTargets(text string) bool {
 
 // RenderPrompt rewrites the outcome line's status alternation, the verdict
 // enum marker, and the verdict bullets marker in text from the configured set.
-// Text without any of them comes back unchanged, which makes an
-// already-rendered prompt a no-op. The reserved `blocked` status is never in
-// the set, so it never renders.
+// An already-rendered prompt comes back unchanged.
 func (v VerdictLabels) RenderPrompt(text string) string {
 	bullets := make([]string, len(v.entries))
 	backticked := make([]string, len(v.entries))

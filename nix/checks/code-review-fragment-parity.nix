@@ -1,7 +1,5 @@
 # Drift parity between the code-review fallback fragment and the upstream
-# `/code-review` skill (issue #3222, same pattern as #3219). See
-# nix/checks/helpers/mk-fragment-parity.nix for the full rationale; this file
-# repeats only what differs.
+# `/code-review` skill. helpers/mk-fragment-parity.nix carries the rationale.
 { pkgs, mkFragmentParity, ... }:
 let
   inherit (pkgs.lib) assertMsg concatStringsSep;
@@ -11,15 +9,14 @@ let
   skillDesc = "the upstream code-review SKILL.md (pinned `matt-skills` flake input, read via nix/dogfood-skills.nix)";
   fallbackDesc = "templates/default/prompts/review-prompt.md";
   anchorDesc = "templates/default/prompts/fragments/code-review-baked.md";
-  # The four hunt dimensions are inline in review-prompt.md (issue #3226): they
+  # The four hunt dimensions are inline in review-prompt.md: they
   # must render whether or not the skill is baked.
   fallbackText = builtins.readFile ../../templates/default/prompts/review-prompt.md;
   anchorText = builtins.readFile ../../templates/default/prompts/fragments/code-review-baked.md;
 
-  # Only two clauses: the skill's Standards/Spec axes and review-prompt.md's
-  # four hunt dimensions differ by design (CORRECTNESS and SECURITY have no
-  # skill counterpart), so most prose shares no vocabulary to pin. These two
-  # name the same finding class in both texts, not just a shared topic word.
+  # Only two clauses: the skill's axes and review-prompt.md's hunt dimensions
+  # differ by design, so most prose shares no vocabulary to pin. These two name
+  # the same finding class in both texts.
   sharedClauses = [
     {
       name = "scope-creep";
@@ -64,10 +61,9 @@ let
   };
 
   anchorLine = if parity.anchorLines == [ ] then "" else builtins.head parity.anchorLines;
-  # Anchored on the "spawning ... as agent type `x`" phrase, not on "agent
-  # type" alone: a bare match reads the last such clause on the line, so an
-  # appended negation ("never agent type `general-purpose`") would fail the
-  # check and "do not use agent type `review-axis`" alone would pass it.
+  # Anchored on the whole "spawning ... as agent type `x`" phrase: a bare
+  # "agent type" match reads the last such clause on the line, so an appended
+  # negation would be mistaken for the spawn.
   anchorAgentTypeMatch = builtins.match ".*spawning[^`]*as agent type `([^`]+)`.*" anchorLine;
   anchorAgentType = if anchorAgentTypeMatch == null then null else builtins.head anchorAgentTypeMatch;
   substVar = "REVIEW_FANOUT_AGENT";
@@ -86,9 +82,8 @@ let
 in
 parity.checks
 // {
-  # Issue #3447: pins the substitution seam end to end, so an edit that
-  # drops or misspells any link in it cannot silently regress to the skill's
-  # ungoverned `general-purpose` default.
+  # Pins the substitution seam end to end: a dropped or misspelled link would
+  # silently regress to the skill's ungoverned `general-purpose` default.
   code-review-fragment-parity-baked-anchor-agent-type-is-rostered =
     assert assertMsg (anchorAgentType != null)
       "templates/default/prompts/fragments/code-review-baked.md names no agent type (expected a `spawning ... as agent type \\`<name>\\`` clause) -- without an explicit override the /code-review skill's fan-out silently falls back to its own `general-purpose` default, which defaultRoster does not govern.";

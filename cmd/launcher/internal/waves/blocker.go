@@ -11,19 +11,17 @@ import (
 )
 
 // depsOfConcurrency bounds how many DepsOf calls NewReadiness has in flight at
-// once (#1745). It is a small fixed pool, not cfg.MaxParallel, because this
+// once. It is a small fixed pool, not cfg.MaxParallel, because this
 // fans out per-issue lookups within one wave, not whole-dispatch parallelism.
 const depsOfConcurrency = 8
 
 // Sources maps an issue number to the source DepsOf resolved each of its
-// blockers from, keyed like the edges map a Readiness carries. Source as data
-// lets Jira (always native) and the local tracker (always body) render
-// without display-layer special cases. Keying per blocker, not per issue,
-// allows a tracker that mixes sources within one issue.
+// blockers from, keyed like a Readiness's edges. Keying per blocker, not per
+// issue, allows a tracker that mixes sources within one issue.
 type Sources map[string]map[string]forge.DepSource
 
 // Readiness answers "may this issue dispatch now, and if not, why" ahead of a
-// Plan (#1547): the dependency graph for a batch of issues, the source each
+// Plan: the dependency graph for a batch of issues, the source each
 // blocker ref was resolved from, and the issues whose own DepsOf call failed.
 type Readiness struct {
 	Edges   map[string][]string
@@ -37,9 +35,8 @@ type Readiness struct {
 }
 
 // NewReadiness resolves the dependency graph for a batch of issues by calling
-// DepsOf for each. A per-issue error is non-fatal but names the issue in Failed
-// so a caller can tell a transient DepsOf failure from a confirmed zero-blocker
-// issue (#752); Edges alone cannot, because both omit the issue's key.
+// DepsOf for each. A per-issue error is non-fatal but names the issue in
+// Failed: Edges alone cannot tell it from a confirmed zero-blocker issue.
 func NewReadiness(it forge.IssueTracker, issues []Issue) (Readiness, error) {
 	type depsResult struct {
 		deps []forge.Dependency
@@ -97,28 +94,23 @@ func (r Readiness) fold(num string, deps []forge.Dependency, depsErr error) {
 }
 
 // Status reports num's blocker readiness against r.Edges without transitioning
-// tracker state: the engine holds a pick rather than cascade the dependent to
-// Failed (#1984). A satisfied blocker never holds, whatever its labels
-// (#4911), so failed lists only unready blockers wearing cfg.FailedLabel; it
-// drives Reason, unready drives BlockedBy (#755).
+// tracker state. A satisfied blocker never holds, whatever its labels, so
+// failed lists only unready blockers wearing cfg.FailedLabel.
 func (r Readiness) Status(cfg Config, it forge.IssueTracker, caps forge.Capabilities, num string) (ready bool, failed, unready []string) {
 	return blockerStatus(cfg, it, caps, num, r.Edges)
 }
 
-// Ready reports whether a single blocker ref is satisfied. The ref need not be
-// one of r's Edges entries: the selective dispatch path checks blockers outside
-// the batch r was resolved from. A nil caps.PRForge falls straight to the
-// issue-closed check; a zero scope (no parent) skips the containment check, so
-// an IntegrationRef-landed blocker stays unready until it closes (#2130).
+// Ready reports whether a single blocker ref is satisfied; the ref need not be
+// one of r's Edges. A zero scope (no parent) skips the containment check, so an
+// IntegrationRef-landed blocker stays unready until it closes.
 func (r Readiness) Ready(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) bool {
 	ready, _ := blockerReady(it, caps, branchPrefix, dep, scope)
 	return ready
 }
 
-// detectCycle runs Kahn's algorithm over the in-batch portion of the graph. An
-// edge counts only when both endpoints appear in nums, so a blocker outside the
-// batch cannot register as a cycle. The returned node lies on a cycle, not
-// merely downstream of one.
+// detectCycle runs Kahn's algorithm over the in-batch portion of the graph, so
+// a blocker outside the batch cannot register as a cycle. The returned node
+// lies on a cycle, not merely downstream of one.
 func detectCycle(edges map[string][]string, nums []string) (string, bool) {
 	inBatch := make(map[string]bool, len(nums))
 	for _, n := range nums {
@@ -162,11 +154,10 @@ func detectCycle(edges map[string][]string, nums []string) (string, bool) {
 	return cycleMember(edges, indegree, inBatch, nums)
 }
 
-// cycleMember names a node on a cycle from the indegrees Kahn's pass left, or
-// reports false when none is residual. A residual node merely downstream of a
-// cycle still has an undrained in-batch blocker, so walking blockers must
-// revisit a node, and the first revisit is on a cycle. Residual indegree, not
-// Kahn's drained count, is the signal, so duplicates in nums are harmless.
+// cycleMember names a node on a cycle from the indegrees Kahn's pass left. A
+// residual node merely downstream of a cycle still has an undrained in-batch
+// blocker, so walking blockers must revisit a node, and the first revisit is
+// on a cycle. Residual indegree is the signal, so duplicates in nums are fine.
 func cycleMember(edges map[string][]string, indegree map[string]int, inBatch map[string]bool, nums []string) (string, bool) {
 	cur, found := "", false
 	for _, n := range nums {
@@ -223,32 +214,20 @@ type BlockerVerdict struct {
 	// merged, or its state unreadable).
 	quiet bool
 	// issue, when non-nil, tells blockerStatus not to re-read the blocker: the
-	// fetched issue its failed-label check reuses, or for a pull request blocker
-	// a label-free stub no fetch produced. Nil when no tracker fetch settled the
-	// verdict.
+	// fetched issue, or for a pull request blocker a label-free stub.
 	issue *forge.Issue
 }
 
-// Evaluate classifies one blocker ref without printing. It is Ready's logic with
-// a verdict in place of a bool: a held blocker is on or off this launcher's
-// Issue route (caps.RouteMatcher; no matcher puts every same-tracker blocker on
-// route), and a failed read is BlockerUnreadable. The returned error is non-nil
-// only when a read met forge.ErrRateLimit, the first such error as the read
-// returned it; the verdict is unchanged by it.
+// Evaluate classifies one blocker ref without printing: Ready's logic with a
+// verdict in place of a bool. The error is the first forge.ErrRateLimit a read
+// met; the verdict is unchanged by it.
 func (r Readiness) Evaluate(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) (BlockerVerdict, error) {
 	return evaluateBlocker(it, caps, branchPrefix, dep, scope, caps.RouteMatcher)
 }
 
 // blockerReady is Readiness.Ready's logic, plus the forge.Issue it fetched. fi
-// is nil when a merged or open agent PR, or a pr.PRState error, settled
-// readiness without calling it.Issue (a closed-unmerged PR defers to the issue's
-// state, #4893), or when it.Issue and its PullRequestReader.PullRequestState
-// fallback both failed, so blockerStatus can tell "no fetch happened" from
-// "fetched and still open". A blocker ref naming a pull request returns a
-// label-free stub instead.
-// A zero scope (no parent) keeps an IntegrationRef-landed blocker unready
-// (#2130). Dispatch has no use for the route split, so it passes no matcher and
-// pays no MatchesRoute read.
+// is nil when no fetch happened or both reads failed, so blockerStatus can
+// tell that from "fetched and still open".
 func blockerReady(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) (ready bool, fi *forge.Issue) {
 	v, _ := evaluateBlocker(it, caps, branchPrefix, dep, scope, nil)
 	if r := v.printable(); r != "" {
@@ -267,10 +246,8 @@ func (v BlockerVerdict) printable() string {
 }
 
 // evaluateBlocker decides one blocker ref and prints nothing. A nil route marks
-// every held same-tracker blocker BlockerOnRoute; otherwise only a held one is
-// passed to route.MatchesRoute. The error is non-nil only for the first
-// forge.ErrRateLimit met in any read; it never changes the verdict, so a
-// rate-limited PRForBranch still falls through to it.Issue.
+// every held same-tracker blocker BlockerOnRoute. A forge.ErrRateLimit never
+// changes the verdict.
 func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope, route forge.RouteMatcher) (BlockerVerdict, error) {
 	var rl firstRateLimit
 	note := rl.see
@@ -365,12 +342,9 @@ func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefi
 }
 
 // foreignBlockerVerdict resolves a blocker in another repo closed-only: it is
-// not dispatched here, so there is no agent PR or seed-branch containment to
-// check. Another host, an unreadable tracker, or a failed read holds, as
-// BlockerUnreadable (the other-host case never reads: this tracker's credential
-// is not that host's); an open one is BlockerOffRoute, since another repo is
-// never on this launcher's route. The stub issue carries only Number and State,
-// so no foreign body or label reaches blockerStatus.
+// not dispatched here. Another host is never read (this tracker's credential
+// is not that host's) and holds as BlockerUnreadable; an open one is
+// BlockerOffRoute. The stub issue carries no foreign body or label.
 func foreignBlockerVerdict(caps forge.Capabilities, dep, host, repo, num string, note func(error)) BlockerVerdict {
 	stub := &forge.Issue{Number: dep}
 	label := forge.RefLabel(dep)
@@ -448,12 +422,9 @@ func unreadyBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefi
 	return blockerRefs(unready)
 }
 
-// evalBlockers is a pure query: num's declared blockers that are not yet
-// satisfied, in edge order, and the printable reason for each blocker it
-// evaluated. A nil scopeOf yields a zero scope, which skips the seed-branch
-// containment check, so an IntegrationRef-landed blocker stays unready (#2130).
-// A nil route marks every held same-tracker blocker BlockerOnRoute and reads no
-// route. The error is the first forge.ErrRateLimit any read met.
+// evalBlockers is a pure query: num's unsatisfied blockers, in edge order, and
+// the printable reason for each one evaluated. A nil scopeOf keeps an
+// IntegrationRef-landed blocker unready.
 func evalBlockers(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, num string, edges map[string][]string, scopeOf func(num string) forge.SeedScope, route forge.RouteMatcher) (unready []HeldBlocker, reasons []string, err error) {
 	var scope forge.SeedScope
 	if scopeOf != nil {
@@ -509,12 +480,10 @@ func joinBlockers(deps []string) string {
 	return strings.Join(labels, ", ")
 }
 
-// pullRequestVerdict is the verdict for a blocker ref that names a pull request
-// rather than an issue; ok is false when caps cannot read pull requests or the
-// read failed, leaving the caller's issue error to speak. An open pull request
-// is BlockerOffRoute without a route read: MatchesRoute reads the number as an
-// issue, which a pull request is not. The label-free stub issue keeps
-// blockerStatus from re-reading the number or checking a failed label.
+// pullRequestVerdict is the verdict for a blocker ref that names a pull
+// request. An open one is BlockerOffRoute without a route read: MatchesRoute
+// reads the number as an issue. The label-free stub issue keeps blockerStatus
+// from re-reading the number or checking a failed label.
 func pullRequestVerdict(caps forge.Capabilities, dep, label string, note func(error)) (BlockerVerdict, bool) {
 	if caps.PullRequestReader == nil {
 		return BlockerVerdict{}, false

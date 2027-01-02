@@ -9,11 +9,10 @@ type OCINetwork struct {
 	Arg string
 }
 
-// OCINetwork resolves c's network knobs for an OCI runtime (issue #2562, #2666).
-// podmanNetwork is the raw PODMAN_NETWORK escape hatch, a row knob the oci
-// family reads itself rather than carrying on Config. noHostLoopbackArg is the
-// runtime's own `--network` spelling for NETWORK_MODE=no-host-loopback; that
-// dialect is the OCI adapter's, so core never compares a runtime value.
+// OCINetwork resolves c's network knobs for an OCI runtime. podmanNetwork is
+// the raw PODMAN_NETWORK row knob; noHostLoopbackArg is the runtime's own
+// `--network` spelling for NETWORK_MODE=no-host-loopback, passed in so core
+// never compares a runtime value.
 func (c Config) OCINetwork(podmanNetwork, noHostLoopbackArg string) OCINetwork {
 	n := OCINetwork{Mode: c.NetworkMode}
 	// Raw wins: mkHarness and main.go's checkNetworkModeRuntimeGate already
@@ -40,10 +39,10 @@ type BwrapNetwork struct {
 	Pasta bool
 }
 
-// BwrapNetwork resolves c's network knobs for the bwrap runner (issue #2562,
-// #2666). It reads no Runtime: RUNNER_KIND, not RUNTIME, picks the adapter
-// (issue #2538), so RUNNER_KIND=bwrap/RUNTIME=podman must still isolate.
-// unshareNet is the raw BWRAP_UNSHARE_NET row knob the bwrap family reads.
+// BwrapNetwork resolves c's network knobs for the bwrap runner. It reads no
+// Runtime: RUNNER_KIND, not RUNTIME, picks the adapter, so
+// RUNNER_KIND=bwrap/RUNTIME=podman must still isolate. unshareNet is the raw
+// BWRAP_UNSHARE_NET row knob the bwrap family reads.
 func (c Config) BwrapNetwork(unshareNet bool) BwrapNetwork {
 	var n BwrapNetwork
 	// Every mode except "host" isolates, including the zero value. The raw

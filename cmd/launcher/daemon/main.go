@@ -1,9 +1,7 @@
-// Command daemon drives daemon.Loop against a real operator checkout: it
-// resolves each iteration's revision with git and runs each child with nix
-// (issue #3538). It is a separate binary, not a launcher subcommand, because
-// it cannot exec the launcher store path it was built against — that path is
-// precisely the stale one a rebuild exists to replace — so it always shells
-// out to `nix run` with the app attribute baked in (see runner.go).
+// Command daemon drives daemon.Loop against a real operator checkout. It is a
+// separate binary, not a launcher subcommand, because the launcher store path
+// it was built against is the stale one a rebuild exists to replace, so it
+// always shells out to `nix run` (see runner.go).
 package main
 
 import (
@@ -63,13 +61,9 @@ type parsedArgs struct {
 	RestartInPlace   bool   // --restart-in-place: exec the prebuilt daemon on a self-change, keeping children running (ADR 0063)
 }
 
-// parseArgs parses `daemon --input <path> [--feature-branch <branch>]
-// [--check-only] [--restart-in-place] [dispatch|research|butler|recover]`,
-// flags in any order. No selector draws every kind off one pool (issues
-// #3541, #3878); `dispatch` alone is how an operator without the research
-// labels runs it; `recover` is queue-mode `spindrift recover` (#4656). The
-// bare default's butler and recover stay provisional until gateKinds, which
-// has the document to resolve their knobs against.
+// parseArgs parses the daemon's argv, flags in any order. With no kind verb
+// every kind draws off one pool, provisionally until gateKinds, which has the
+// document to resolve their knobs against.
 func parseArgs(args []string) (parsedArgs, error) {
 	var inputPath string
 	var havePath bool
@@ -161,14 +155,9 @@ func memoChores(resolve func(dispatchkind.LedgerKnobs) chore.Knobs) func(dispatc
 }
 
 // gateKinds drops from a bare invocation every kind whose Enablement row is
-// unmet, so a daemon without Chores runs the other kinds instead of being
-// refused by `doctor --butler`, and one without a PR outbox runs without
-// recover; an explicitly named kind fails startup instead. A surviving
-// butler's config is validated by that doctor run (issue #3920). Chores are
-// loaded lazily, per row, so a daemon with no EnabledByChores kind never fails
-// on Chore config it does not use. chore.Load returns early with no Chores set,
-// so only a daemon with a Chore enabled fails on a bad Chore interval or
-// class allow-list.
+// unmet, so a daemon without Chores runs the other kinds; an explicitly named
+// kind fails startup instead. Chores load lazily, so a daemon with no
+// EnabledByChores kind never fails on Chore config it does not use.
 func gateKinds(kinds []daemon.Kind, explicitSelector bool, knobs gateKnobs) ([]daemon.Kind, error) {
 	loadChores := memoChores(knobs.chores)
 	kept := make([]daemon.Kind, 0, len(kinds))
@@ -226,11 +215,9 @@ func gateKind(d *dispatchkind.Descriptor, knobs gateKnobs, loadChores func(dispa
 	return nil, nil
 }
 
-// doctorPreflightFlags returns doctor's preflight kind flags from each kind's
-// Preflight row. kinds must be post-gateKinds, so a dropped kind never
-// refuses startup over its own config. A PreflightWhenNamed kind is promoted
-// only when named, so a repo without, say, the research labels still starts
-// under the bare selector.
+// doctorPreflightFlags returns doctor's flags from each kind's Preflight row.
+// kinds must be post-gateKinds, so a dropped kind never refuses startup over
+// its own config. A PreflightWhenNamed kind is promoted only when named.
 func doctorPreflightFlags(kinds []daemon.Kind, explicitSelector bool) ([]string, error) {
 	var flags []string
 	for _, k := range kinds {
@@ -245,10 +232,9 @@ func doctorPreflightFlags(kinds []daemon.Kind, explicitSelector bool) ([]string,
 	return flags, nil
 }
 
-// strippedKeys returns the keys of doc's settings that count (Document.Setting),
-// sorted so warnings come out in a stable order. It is the child strip list: a
-// key whose value does not count is left for the child to inherit from the
-// ambient env. A nil doc or nil Settings yields an empty slice.
+// strippedKeys returns the keys of doc's settings that count
+// (Document.Setting), sorted for stable warnings. It is the child strip list: a
+// key whose value does not count is left for the child to inherit.
 func strippedKeys(doc *inputdoc.Document) []string {
 	if doc == nil {
 		return nil
@@ -263,13 +249,9 @@ func strippedKeys(doc *inputdoc.Document) []string {
 	return keys
 }
 
-// warnStrippedChildEnv warns for each of keys set (non-empty, as
-// inputdoc.Document.Lookup tests it) in the daemon's own environment.
-// withoutKeys (internal/daemon/command.go) strips each before exec, so no
-// child sees it. The daemon ignores it too, except an inputdoc.IsDaemonOnly key, which it reads through
-// Document.Lookup so an ambient value still wins (ADR 0020;
-// TestDaemonOnlyKnobs_MatchesDocLookupSites). Every other knob resolves
-// document-first via childKnob, as a child sees it (issue #4623).
+// warnStrippedChildEnv warns for each of keys set in the daemon's own
+// environment: withoutKeys strips it before exec, so no child sees it. Only an
+// inputdoc.IsDaemonOnly key's ambient value still wins (ADR 0020).
 func warnStrippedChildEnv(keys []string, stderr io.Writer) {
 	for _, key := range keys {
 		if v := os.Getenv(key); v != "" {
@@ -285,12 +267,9 @@ func warnStrippedChildEnv(keys []string, stderr io.Writer) {
 	}
 }
 
-// resolveDriverEnv applies the baked-Driver-wins rule (ADR 0064, issue #5050)
-// to the daemon, printing the mismatch warning once. Children and the doctor
-// preflight run through the wrapper, which re-sources harness.env and
-// restores DRIVER, so stripping it cannot work; instead this returns a
-// DriverWarnedEnv entry for their envs so they don't warn again, or nil when
-// there is nothing to warn about.
+// resolveDriverEnv applies the baked-Driver-wins rule (ADR 0064) to the daemon,
+// warning once. The wrapper its children run through restores DRIVER, so it
+// cannot be stripped; the returned DriverWarnedEnv entry keeps them quiet.
 func resolveDriverEnv(doc *inputdoc.Document, stderr io.Writer) []string {
 	var baked string
 	if doc != nil {
@@ -311,10 +290,9 @@ func parseSlots(raw string) (int, error) {
 	return inputdoc.ParseInt("MAX_PARALLEL", "positive integer", raw, 1)
 }
 
-// parseResearchReservation turns RESEARCH_RESERVATION's resolved string
-// value into the daemon's research slot floor. lib/env-schema.nix declares
-// it intKind = "nonneg" and bounds it at MAX_PARALLEL; the upper bound is
-// this knob's own, since inputdoc.ParseInt only ever enforces a lower one.
+// parseResearchReservation turns RESEARCH_RESERVATION into the daemon's
+// research slot floor. It enforces the MAX_PARALLEL upper bound itself, since
+// inputdoc.ParseInt only ever enforces a lower one.
 func parseResearchReservation(raw string, slots int) (int, error) {
 	n, err := inputdoc.ParseInt("RESEARCH_RESERVATION", "non-negative integer", raw, 0)
 	if err != nil {
@@ -334,8 +312,7 @@ func parseIdleFloor(raw string) (time.Duration, error) {
 
 // parseIdleCap turns DAEMON_IDLE_CAP's resolved string value into the idle
 // backoff's ceiling, and rejects a cap below floor: the backoff doubles up
-// from DAEMON_IDLE_FLOOR (internal/daemon/backoff.go), so a cap under it would make the
-// wait shrink partway through a jammed kind's doubling instead of climbing.
+// from DAEMON_IDLE_FLOOR, so a cap under it would make the wait shrink.
 func parseIdleCap(raw string, floor time.Duration) (time.Duration, error) {
 	idleCap, err := inputdoc.ParseDuration("DAEMON_IDLE_CAP", "positive duration", raw, time.Nanosecond)
 	if err != nil {
@@ -379,8 +356,8 @@ func validateSignalCarrier(raw string) error {
 }
 
 // validateBoxAccess refuses a BOX_FORGE_AND_ISSUE_ACCESS value the schema
-// removed (issue #6901) at daemon start, so every child does not fail on it
-// instead. Any other value is the child launcher's own validateChoice to judge.
+// removed at daemon start, so every child does not fail on it instead. Any
+// other value is the child launcher's own validateChoice to judge.
 func validateBoxAccess(raw string) error {
 	if msg, removed := inputdoc.RemovedChoice("BOX_FORGE_AND_ISSUE_ACCESS", raw); removed {
 		return errors.New(msg)
@@ -389,10 +366,8 @@ func validateBoxAccess(raw string) error {
 }
 
 // nixSystemDouble maps GOOS/GOARCH to the nix system double for
-// daemon.SelfSpec.System. It takes both as parameters, not runtime.GOOS and
-// runtime.GOARCH, so it is testable without build tags. An unmapped pair
-// errors rather than guessing: a wrong double would evaluate a nonexistent
-// system and report a phantom self-change.
+// daemon.SelfSpec.System. An unmapped pair errors rather than guessing: a wrong
+// double would evaluate a nonexistent system and report a phantom self-change.
 func nixSystemDouble(goos, goarch string) (string, error) {
 	unmapped := func() error {
 		return fmt.Errorf("no nix system double for GOOS/GOARCH %s/%s", goos, goarch)
@@ -435,10 +410,9 @@ func repoRoot(dir string) (string, error) {
 	return gitRevParse(dir, "--show-toplevel")
 }
 
-// gitDir resolves dir's absolute git dir. The checkout lock (issue #3543)
-// lives there, not under repoRoot: the daemon never mutates the operator's
-// working tree, and the git dir is per-checkout even for a linked worktree,
-// the granularity "one daemon per checkout" needs.
+// gitDir resolves dir's absolute git dir. The checkout lock lives there, not
+// under repoRoot: the daemon never mutates the operator's working tree, and
+// the git dir is per-checkout even for a linked worktree.
 func gitDir(dir string) (string, error) {
 	return gitRevParse(dir, "--absolute-git-dir")
 }
@@ -534,13 +508,10 @@ func (hostClock) Sleep(ctx context.Context, d time.Duration) {
 	}
 }
 
-// announceStop re-derives the pool's Stop/Abort pair from the stopsignal
-// latch rather than handing daemon.Config the relay's channels, so it can
-// emit each "shutdown" event before closing the matching channel: the pool
-// turns a closed Stop into "halt", which must follow the shutdown event.
-// cancel ends startupPreflight's context on the first latch, since no pool
-// exists yet to honour Ctrl-C there. quit unparks the goroutine when no
-// second signal arrives, so repeated test calls don't leak it.
+// announceStop re-derives the pool's Stop/Abort pair from the stopsignal latch
+// so it can emit each "shutdown" event before closing the matching channel: the
+// pool turns a closed Stop into "halt", which must follow it. cancel ends
+// startupPreflight's context on the first latch.
 func announceStop(stop, abort <-chan struct{}, quit <-chan struct{}, cancel context.CancelFunc, em *daemon.Emitter) (poolStop, poolAbort <-chan struct{}) {
 	stopCh := make(chan struct{})
 	abortCh := make(chan struct{})
@@ -566,19 +537,17 @@ func announceStop(stop, abort <-chan struct{}, quit <-chan struct{}, cancel cont
 }
 
 // preflightRunner is the slice of *hostRunner startupPreflight needs, kept
-// apart from daemon.Runner so the loop's seam never grows RunDoctor.
-// fetchRevision, not ResolveTip, makes the self-eval unreachable from the
-// preflight by type: a self-eval failure is a per-slot backoff, never
-// grounds to refuse startup (issue #3625).
+// apart from daemon.Runner so the loop's seam never grows RunDoctor. It has
+// fetchRevision, not ResolveTip, so the preflight cannot reach the self-eval,
+// whose failure is a per-slot backoff, never grounds to refuse startup.
 type preflightRunner interface {
 	fetchRevision(ctx context.Context) (string, error)
 	RunDoctor(ctx context.Context, revision string) (exit int, labelsLine string, err error)
 }
 
 // startupPreflight runs `doctor` once, before the pool exists; the zero Halt
-// means the daemon may start. It emits exactly one "preflight" event on
-// every path, so the stream tells "ran and was healthy" from "never ran".
-// finish, not this, emits the "halt" event a refusal implies.
+// means the daemon may start. It emits exactly one "preflight" event on every
+// path, so the stream tells "ran and was healthy" from "never ran".
 func startupPreflight(ctx context.Context, r preflightRunner, em *daemon.Emitter) daemon.Halt {
 	// The freshly fetched tip the first child will run, not the operator's
 	// possibly-stale working tree.
@@ -628,12 +597,9 @@ func preflightRefusal(em *daemon.Emitter, revision, outcome string, h daemon.Hal
 	return h
 }
 
-// finish is mainRun's one path from a pre-loop Halt to an exit code. The
-// order is load-bearing: a merged stdout+stderr stream must read halt event,
-// diagnostic, then any PublishHalted write-failure warning. sw == nil is the
-// instance-lock refusal, which must never stomp the live holder's status
-// file. An in-loop halt does not come through here: the pool has already
-// emitted and published it, so mainRun uses h.ExitCode() alone.
+// finish turns a pre-loop Halt into an exit code, in a load-bearing order: halt
+// event, diagnostic, PublishHalted warning. A nil sw is the instance-lock
+// refusal, which must never stomp the live holder's status file.
 func finish(stderr io.Writer, em *daemon.Emitter, sw *daemon.StatusWriter, kinds []daemon.Kind, h daemon.Halt) int {
 	em.Emit(h.Event())
 	fmt.Fprintf(stderr, "daemon: %s\n", h.Diagnostic())
@@ -802,17 +768,15 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 
 	// The generated wrapper (lib/mkHarness.nix's daemonWrapper) exports this
 	// daemon's own store path, which a derivation cannot bake into itself.
-	// Started any other way, the daemon cannot know its build, so the self
-	// check stays off, visibly.
+	// Started any other way, the self check stays off, visibly.
 	selfProgram := os.Getenv("SPINDRIFT_DAEMON_PROGRAM")
 	if selfProgram == "" {
 		fmt.Fprintln(stderr, "daemon: SPINDRIFT_DAEMON_PROGRAM is unset, so the self-change check is disabled (not started through the generated wrapper)")
 	}
 
-	// The daemon's own knobs are validated before any Box runs, so a bad value
-	// refuses the start rather than halting mid-run. RESEARCH_RESERVATION is inert for a single kind,
-	// so it is checked only with several, lest a work-only operator fail on
-	// a reservation above their MAX_PARALLEL.
+	// The daemon's own knobs are validated before any Box runs.
+	// RESEARCH_RESERVATION is inert for a single kind, so it is checked only
+	// with several, lest a work-only operator fail on it.
 	withSelf, multiKind := selfProgram != "", len(args.Kinds) > 1
 	own, err := resolveDaemonOnlyKnobs(doc, stderr, withSelf, multiKind)
 	if err != nil {
@@ -867,10 +831,9 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	// A Connector-routed tracker row's probe reads its credential from the
-	// runtime's source. Built ahead of the check-only return so a successor's
-	// smoke test also catches a missing or failing credential. Nothing above
-	// loads a Connector, so the sandbox it installs is in place for every load.
+	// Built ahead of the check-only return so a successor's smoke test also
+	// catches a missing or failing Connector credential. Nothing above loads a
+	// Connector, so the sandbox this installs is in place for every load.
 	pwd, err := os.Getwd()
 	if err != nil {
 		return refuse(err)
@@ -942,8 +905,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 
 	// After the lock and status writer so a bad route halts through finish;
 	// before the runner and preflight so no Box starts against a route the
-	// tracker rejects. A resumed image rolls back instead, like the other
-	// pre-pool refusals below.
+	// tracker rejects. A resumed image rolls back instead.
 	if err := probeRoute(demand, args.Kinds, issueRoute(doc), stderr); err != nil {
 		h := daemon.Halt{Class: daemon.HaltInvalidConfig, Detail: err.Error()}
 		if tryRollBack(h.Diagnostic()) {
@@ -1031,13 +993,10 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	// Validated here so every config-invalid halt from this binary goes
-	// through finish (the route probe above is the one earlier such halt);
-	// Loop's invalidConfig is reached only by embedders and tests. A resumed
-	// image whose config cannot take the handoff (a dropped kind,
-	// MAX_PARALLEL below a handed-off slot) refuses like a failed preflight:
-	// before any halt event and before rootSelf. Without a rollback, the
-	// deferred wait-out drains the inherited children.
+	// Validated here so every config-invalid halt from this binary goes through
+	// finish. A resumed image whose config cannot take the handoff (a dropped
+	// kind, MAX_PARALLEL below a handed-off slot) rolls back instead, before
+	// any halt event and before rootSelf.
 	if err := cfg.Validate(); err != nil {
 		h := daemon.Halt{Class: daemon.HaltInvalidConfig, Detail: err.Error()}
 		if tryRollBack(h.Diagnostic()) {
@@ -1059,17 +1018,14 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 }
 
 // superviseLoop runs the pool and, each time it commits an in-place restart,
-// execs the prebuilt daemon with the children kept running. handedOff reports
-// that the exec happened (only a test seam returns from one), so the caller
-// must leave the lock for the successor. A stop latched before the exec, or an
-// exec that fails, re-enters the pool with the same handoff document: the
-// first drains, the second keeps supervising under a blocked self-update.
-// stopSig is the raw stop latch the pre-exec check reads: cfg.Stop closes only
-// after the shutdown event is emitted, which a stalled consumer can delay.
+// execs the prebuilt daemon with the children kept running. handedOff means the
+// exec happened, so the caller must leave the lock for the successor. stopSig
+// is the raw stop latch: cfg.Stop closes only after the shutdown event is
+// emitted, which a stalled consumer can delay.
 func superviseLoop(cfg daemon.Config, stopSig <-chan struct{}, r *hostRunner, em *daemon.Emitter, clk daemon.Clock, lock *daemon.CheckoutLock, selfProgram string) (code int, handedOff bool) {
 	for {
 		// Never cancelled in production: cfg.Stop/cfg.Abort stop the pool. Loop
-		// takes a context only for tests and embedders (issue #3626).
+		// takes a context only for tests and embedders.
 		h := daemon.Loop(context.Background(), cfg, r, em, clk)
 		if h.Handoff == nil {
 			return h.ExitCode(), false
@@ -1094,10 +1050,9 @@ func main() {
 	os.Exit(mainRun(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// successorArgs is the operator's argv without --input and --handoff-fd
-// pairs. The successor's wrapper supplies its own --input, and a replayed old
-// one would win, making the smoke test validate the old document. A
-// --handoff-fd names a descriptor already consumed.
+// successorArgs drops the operator's --input and --handoff-fd pairs: a replayed
+// --input would beat the successor wrapper's own, so the smoke test would
+// validate the old document, and the descriptor is already consumed.
 func successorArgs(args []string) []string {
 	return dropFlagPairs(args, inputFlag, handoffFlag)
 }
@@ -1154,11 +1109,11 @@ func capRollbackReason(reason string) string {
 	return strings.ToValidUTF8(reason[:rollbackReasonMax], "") + "..."
 }
 
-// rollBack execs back to the build this image was resumed from, handing it
-// the same lock and the children this image re-attached, and recording reason
-// as the refusal. It never rolls back a rolled-back image, so a pair of builds
-// that both refuse to start cannot hand the children to each other forever. A
-// nil return means the exec happened (only a test seam returns).
+// rollBack execs back to the build this image was resumed from, handing it the
+// same lock and re-attached children and recording reason as the refusal. It
+// never rolls back a rolled-back image, so two builds that both refuse to start
+// cannot hand the children to each other forever. A nil return means the exec
+// happened (only a test seam returns).
 func (res *resumed) rollBack(stop <-chan struct{}, selfArgs []string, reason string) error {
 	h := res.handoff
 	switch {
@@ -1203,10 +1158,9 @@ func splitHandoffFlag(argv []string) (rest []string, raw string, found bool, err
 	return dropFlagPairs(argv, handoffFlag), raw, found, nil
 }
 
-// resumeFromHandoff takes over what the predecessor handed down through the
-// descriptor named by raw — the instance lock and the running children —
-// before anything can fail on the input document and leave them unattended.
-// Any error is a startup failure; a child that does not validate is not.
+// resumeFromHandoff takes over the lock and running children handed down
+// through descriptor raw, before anything can fail on the input document and
+// leave them unattended. A child that does not validate is not an error.
 func resumeFromHandoff(raw string) (*resumed, error) {
 	fd, err := strconv.Atoi(raw)
 	if err != nil || fd <= syscall.Stderr {

@@ -154,8 +154,6 @@ func mustTracker(t *testing.T, e *env) forge.IssueTracker {
 	return tr
 }
 
-// core's git presents a placeholder username with the token, whichever forge
-// the row names.
 func TestGitCredentialCarriesThePlaceholderUsername(t *testing.T) {
 	e := newEnvWith(t, "forge.wasm", map[string]credsource.Row{"fixture": {Secret: credsource.Static("tok")}})
 	cred, err := e.rt.GitCredential(e.row).Get()

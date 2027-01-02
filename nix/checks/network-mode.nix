@@ -1,8 +1,6 @@
-# Eval-level pins for lib/env-schema.nix's `networkMode` knob (issue #2562):
-# mkHarness.nix accepts a valid choice, and the eval-time coherence asserts
-# throw when network.mode is combined with a raw per-runtime network knob.
-# mkHarnessWith forces only `.spindrift.drvPath`, which walks the assert chain
-# without paying for a real build.
+# Pins lib/env-schema.nix's `networkMode` knob: mkHarness.nix accepts a valid
+# choice and throws when network.mode meets a raw per-runtime network knob.
+# Forcing `.spindrift.drvPath` walks the assert chain without a real build.
 {
   pkgs,
   nixpkgs,
@@ -122,10 +120,9 @@ in
       "mkHarness.nix must reject every network mode its runner row omits, but accepted: ${builtins.concatStringsSep ", " (map pairName acceptedPairs)}";
     pkgs.runCommand "network-mode-every-row-unlisted-mode-throws" { } "touch $out";
 
-  # The row-derived message the harness throws. tryEval drops messages, so the
-  # pure function is pinned instead. cmd/launcher/internal/runner/family_test.go
-  # pins the same literal for the Go launch gate (CheckNetworkMode); change both
-  # together.
+  # tryEval drops messages, so the pure function wording the throw is pinned.
+  # cmd/launcher/internal/runner/family_test.go pins the same literal for the
+  # Go launch gate (CheckNetworkMode); change both together.
   network-mode-unsupported-message-matches-go-gate =
     assert assertMsg (
       runners.unsupportedNetworkModeMessage bwrapRow "no-host-loopback"

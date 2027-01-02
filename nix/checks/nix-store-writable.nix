@@ -1,8 +1,7 @@
-# Eval-level pins for the nixStoreWritable / nixInBox coherence assert (issue
-# #6136): a writable /nix/store needs the in-box nix the image bakes, so the
-# pair nixInBox = false + nixStoreWritable = true must throw at eval time on
-# every runner. `evaluates` forces only `.spindrift.drvPath`, which walks the
-# assert chain without paying for a real build.
+# Pins the nixStoreWritable / nixInBox coherence assert: a writable /nix/store
+# needs the in-box nix the image bakes, so nixInBox = false with
+# nixStoreWritable = true must throw at eval time on every runner. `evaluates`
+# forces only `.spindrift.drvPath`, walking the asserts without a real build.
 {
   pkgs,
   nixpkgs,

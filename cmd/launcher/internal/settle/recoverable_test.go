@@ -15,9 +15,8 @@ import (
 	"spindrift.dev/launcher/internal/seambundle"
 )
 
-// writeBundle writes a seam.bundle file into dir. The content does not matter
-// because settle only stats it or deletes it on land; the fixed name is what
-// relayBundle, bundlePresent and removeLandedBundle key off
+// writeBundle writes a seam.bundle file into dir. The content does not matter:
+// settle only stats or deletes it, keyed off the fixed name
 // (internal/seambundle.FileName).
 func writeBundle(t *testing.T, dir string) {
 	t.Helper()
@@ -65,11 +64,9 @@ func TestSettle_LocalPushOnly_NoOutcomeBundlePresentMarksRecoverable(t *testing.
 	}
 }
 
-// The same promotion from gate.go's "blocked" arm, the local counterpart to
-// the PR Lander's salvage's synthetic-blocked override: when the authoritative
-// outcome degraded to the ADR 0036 synthetic status=blocked backstop but the
-// driver self-reported success and the bundle is in the outbox, settle
-// promotes the issue to Recoverable rather than parking it agent-failed.
+// The "blocked" arm's promotion: when the outcome degraded to the ADR 0036
+// synthetic status=blocked backstop but the Driver self-reported success and
+// the bundle is in the outbox, settle promotes the issue to Recoverable.
 func TestSettle_LocalPushOnly_SyntheticBlockedBundlePresentMarksRecoverable(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir()
@@ -115,10 +112,9 @@ func TestSettle_LocalPushOnly_SyntheticBlockedBundlePresentMarksRecoverable(t *t
 	}
 }
 
-// Proves the Synthetic guard matters: a genuine (non-synthetic) status=blocked
-// is the driver's own authoritative outcome line, not the ADR 0036 backstop
-// this override exists to second-guess. Even with a success self-report and a
-// bundle present, the issue must still be parked agent-failed.
+// A genuine (non-synthetic) status=blocked is the Driver's own authoritative
+// outcome line. Even with a success self-report and a bundle present, the
+// issue is still parked agent-failed.
 func TestSettle_LocalPushOnly_GenuineBlockedDoesNotMarkRecoverable(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir()
@@ -161,10 +157,9 @@ func TestSettle_LocalPushOnly_GenuineBlockedDoesNotMarkRecoverable(t *testing.T)
 	}
 }
 
-// A genuine success self-report alone is not enough. No bundle in the outbox
-// means there is nothing for `spindrift recover` to land, so the issue falls
-// through to the normal no-outcome handling (settleUnresolved), which parks it
-// agent-failed with no open PR to find.
+// A genuine success self-report alone is not enough: with no bundle in the
+// outbox there is nothing for `spindrift recover` to land, so the issue falls
+// through to settleUnresolved's agent-failed park.
 func TestSettle_LocalPushOnly_NoOutcomeBundleMissingFallsBackToFailed(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir() // no bundle written
@@ -197,10 +192,8 @@ func TestSettle_LocalPushOnly_NoOutcomeBundleMissingFallsBackToFailed(t *testing
 	}
 }
 
-// The fallback for a Box that crashed and never self-reported: with no
-// evidence that the run succeeded, a bundle in the outbox is not enough on its
-// own, so the issue still falls through to settleUnresolved's agent-failed
-// park.
+// A Box that crashed and never self-reported: with no evidence the run
+// succeeded, a bundle in the outbox is not enough on its own.
 func TestSettle_LocalPushOnly_NoSelfReportFallsBackToFailed(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir()
@@ -233,11 +226,9 @@ func TestSettle_LocalPushOnly_NoSelfReportFallsBackToFailed(t *testing.T) {
 	}
 }
 
-// Slice 3's positive case for the signal-kill evidence leg (issue #2378): a
-// local run killed by an external signal before it printed an outcome or
+// A local run killed by an external signal before it printed an outcome or
 // self-report line has no self-report evidence, but a bundle in the outbox is
-// still real work worth recovering, so the issue must be promoted to
-// Recoverable rather than parked agent-failed.
+// still real work, so the issue is promoted to Recoverable.
 func TestSettle_LocalPushOnly_KilledBySignalBundlePresentMarksRecoverable(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir()
@@ -273,10 +264,8 @@ func TestSettle_LocalPushOnly_KilledBySignalBundlePresentMarksRecoverable(t *tes
 	}
 }
 
-// A signal-killed run alone is not enough. No bundle in the outbox means there
-// is nothing for `spindrift recover` to land, so the issue falls through to
-// the normal no-outcome handling (settleUnresolved), which parks it
-// agent-failed.
+// A signal-killed run alone is not enough: with no bundle in the outbox the
+// issue falls through to settleUnresolved's agent-failed park.
 func TestSettle_LocalPushOnly_KilledBySignalBundleMissingFallsBackToFailed(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir() // no bundle written
@@ -373,10 +362,9 @@ func recoverableLabels() forge.DispatchLabels {
 	return l
 }
 
-// Recoverable is a real tracker state only on local; a bundle relay on a
-// GitHub/Jira tracker must not promote a read-only run to a label nothing
-// strips (issue #8010). It parks Failed and names `spindrift recover` instead,
-// except an unreviewed run, which fails with its own comment.
+// Recoverable is a real tracker state only on local; elsewhere a bundle relay
+// must not promote a read-only run to a label nothing strips. It parks Failed
+// and names `spindrift recover`, except an unreviewed run, which fails.
 func TestSettle_PushOnly_NonLocalTrackerParksFailedNotRecoverable(t *testing.T) {
 	const issNum = "1"
 	ready := selfReportReady()
@@ -480,11 +468,9 @@ func TestRecover_LocalPushOnlyNoBundleNoSelfReportRelaysNothing(t *testing.T) {
 	}
 }
 
-// The fallback for a Box that self-reported blocked rather than success:
-// isSuccessSelfReport must reject it the same way it does for
-// the PR Lander's salvage (no outcome line), so the bundle's presence alone is
-// not enough and the issue still falls through to settleUnresolved's
-// agent-failed park.
+// A Box that self-reported blocked rather than success: isSuccessSelfReport
+// rejects it, so the bundle's presence alone is not enough and the issue
+// falls through to settleUnresolved's agent-failed park.
 func TestSettle_LocalPushOnly_SelfReportBlockedFallsBackToFailed(t *testing.T) {
 	const issNum = "1"
 	outbox := t.TempDir()

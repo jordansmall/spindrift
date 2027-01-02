@@ -2,11 +2,9 @@ package signalwire
 
 import "regexp"
 
-// classSlugRE and MaxClassLen are the one Chore class grammar (issue #3986),
-// shared by the host's configured allow-list and the Box's IssueIntent.Class.
-// The Box's Class is interpolated unescaped into host-authored notes (issue
-// #3880), so anything wider -- in shape or length -- would let the Box inject
-// its own formatting rather than merely name a class.
+// classSlugRE and MaxClassLen are the one Chore class grammar. The Box's Class
+// is interpolated unescaped into host-authored notes, so anything wider would
+// let the Box inject its own formatting.
 var classSlugRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 // MaxClassLen is the length bound ClassRule and ValidClass enforce.

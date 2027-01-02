@@ -43,11 +43,9 @@ func (r IssueSearchReply) TextBytes() int {
 	return n
 }
 
-// CapIssueSearch returns r within MaxIssueSearchResults results, each title
-// within MaxIssueSearchTitleBytes, and the whole within MaxIssueReplyBytes of
-// text, setting Truncated when it had to cut. Excess results go from the tail,
-// so the hits first in the tracker's own order survive. Issues and each
-// Labels encode as [], never null.
+// CapIssueSearch returns r within the result, title and total-text caps,
+// setting Truncated when it had to cut. Excess results go from the tail.
+// Issues and each Labels encode as [], never null.
 func CapIssueSearch(r IssueSearchReply) IssueSearchReply {
 	if len(r.Issues) > MaxIssueSearchResults {
 		r.Truncated = true

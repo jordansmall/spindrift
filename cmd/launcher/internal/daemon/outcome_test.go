@@ -22,7 +22,7 @@ func TestInterpret(t *testing.T) {
 		{6, false, "config-invalid", HaltPool, HaltChildConfigInvalid},
 		// Exit 7 means "the operator stopped this child" only while Stop
 		// is closed; while Stop is open, someone else signalled it, an
-		// unclassified failure like any other (#3626).
+		// unclassified failure like any other.
 		{7, true, "signalled-stop", HaltPool, HaltChildSignalled},
 		{7, false, "signalled-stop", Backoff, HaltNone},
 		{1, false, "error", Backoff, HaltNone},
@@ -41,10 +41,8 @@ func TestInterpret(t *testing.T) {
 }
 
 // TestInterpret_HaltPoolIffHaltClassSet pins the invariant superviseChild's
-// HaltPool branch leans on instead of a runtime guard: action == HaltPool iff
-// halt != HaltNone. It sweeps exits DispatchTable does not name, so an exit
-// added to one column but not the other fails here first, and both stopClosed
-// values, since exit 7 splits on it.
+// HaltPool branch leans on instead of a runtime guard. It sweeps unnamed exits
+// and both stopClosed values, since exit 7 splits on it.
 func TestInterpret_HaltPoolIffHaltClassSet(t *testing.T) {
 	exits := []int{100, 255}
 	for exit := -1; exit <= 12; exit++ {

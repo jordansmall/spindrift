@@ -16,7 +16,6 @@ func TestMain(m *testing.M) {
 	os.Exit(connector.RunWithFakeHost(m, &host, "jira", site, "ENG"))
 }
 
-// dialFails makes every admitted request fail at the transport.
 func dialFails(t *testing.T) {
 	t.Helper()
 	host.Serve(t, func(connector.Request) (connector.Response, error) {

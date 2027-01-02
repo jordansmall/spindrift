@@ -21,7 +21,7 @@ func routeFinished(d *dispatch.Dispatch, disp dispatch.Disposition, iss Issue, s
 	dispatch.Route(disp,
 		func() struct{} {
 			// A live run, possibly orphaned by a killed launcher, owns the
-			// container: leave its claim untouched (#562, #3633).
+			// container: leave its claim untouched.
 			fmt.Printf("    ~~ #%s already in flight; skipping (live run continues)\n", iss.Number)
 			return struct{}{}
 		},

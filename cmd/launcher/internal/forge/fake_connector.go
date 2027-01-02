@@ -22,22 +22,18 @@ import (
 )
 
 // The Fake crosses a real network Connector (ADR 0073, point 7): every read and
-// write is a "fetch" through the Connector host, which checks it against the
-// fixture Route table, attaches the credential, and sends it to a scripted
-// backend that serves the Fake's own state, so a read observes every write.
-// RelayBundle alone stays native: a bundle relay is git in core, not a forge
-// HTTP primitive.
+// write is a fetch through the Connector host, checked against the fixture Route
+// table and sent to a scripted backend serving the Fake's own state. RelayBundle
+// alone stays native: a bundle relay is git in core.
 
 const (
 	fakeHost  = "fake.invalid"
 	fakeToken = "fake-connector-token"
 )
 
-// The read paths, one per Route. Every read names one of these, so a call
-// cannot drift from the table below; reads answering from the same state share
-// one (PathChecks, pathPRsForBranch, pathListIssues), so its audit entry does
-// not tell them apart, except where a read adds a query to its path (the kind*
-// consts below): CountReads keys on it.
+// The read paths, one per Route. Reads answering from the same state share one,
+// so its audit entry does not tell them apart, except where a read adds a query
+// to its path (the kind* consts below): CountReads keys on it.
 const (
 	pathListIssues       = "/tracker/listIssues"
 	pathIssue            = "/tracker/issue"
@@ -103,12 +99,9 @@ const (
 	pathClose        = "/tracker/close"
 )
 
-// fakeWriteRoutes are the Routes the Fake's forge and tracker writes cross,
-// mirroring the Connector protocol's forge and tracker axes, except that
-// RecordLanding and RecordLandingPass borrow the comment Route and
-// FlagAbandoned the editLabels Route. The rebase Route is fixture-only (a
-// composed forge rebases in core's git); the Fake keeps Rebase crossing so
-// its calls stay audited.
+// fakeWriteRoutes are the Routes the Fake's writes cross. RecordLanding and
+// RecordLandingPass borrow the comment Route and FlagAbandoned the editLabels
+// Route. The rebase Route is fixture-only, kept so Rebase calls stay audited.
 var fakeWriteRoutes = []struct{ method, path string }{
 	{http.MethodPost, pathMerge},
 	{http.MethodPost, pathRebase},
@@ -193,13 +186,9 @@ var (
 // live outside core because TestCoreFieldShape pins core's fields.
 var observers sync.Map // *core -> func(connectorhost.AuditEntry)
 
-// CountReads counts, per read kind, every GET f sends through the Connector
-// until stop is called; snapshot returns a copy of the counts. A kind is the
-// audited path plus any query other than the call id, so reads that share a
-// Route but differ in a query (the kind* consts) count apart. It counts at the
-// crossing, whichever caller made it. An observer already watching f keeps
-// seeing every crossing, and stop puts it back, so nested watches stop in
-// reverse order.
+// CountReads counts, per read kind (the audited path plus any query other than
+// the call id), every GET f sends through the Connector until stop is called.
+// stop restores the previous observer, so nested watches stop in reverse order.
 func (f *Fake) CountReads() (snapshot func() map[string]int, stop func()) {
 	var mu sync.Mutex
 	counts := map[string]int{}
@@ -343,8 +332,7 @@ var (
 
 // seam is the one Connector shared by every Fake in the test binary. It panics
 // when the Connector cannot load: no core test may skip the seam (ADR 0067).
-// A failed call closes a Connector for good, so read retires it and the next
-// read loads a fresh one, lest one bad read fail every later test.
+// A failed call closes a Connector for good, so the next read loads a fresh one.
 func seam() *connectorhost.Connector {
 	seamMu.Lock()
 	defer seamMu.Unlock()
@@ -399,11 +387,9 @@ func (c *core) read(target string, out any, serve func() (any, error)) error {
 	return c.call(http.MethodGet, target, out, serve)
 }
 
-// call sends one method request for target (a path, plus a query for a kind*
-// read) through the Connector, runs serve in the backend, and decodes the answer
-// into out (nil for a write with no result). serve takes the Fake's lock itself,
-// so the caller must not hold it. The call fails unless the host audited it as
-// sent on a declared Route.
+// call sends one request for target through the Connector, with serve as the
+// backend, and decodes the answer into out. serve takes the Fake's lock, so the
+// caller must not hold it. It fails unless the host audited it as sent.
 func (c *core) call(method, target string, out any, serve func() (any, error)) error {
 	id := nextCallID.Add(1)
 	p := &pendingCall{serve: serve}
@@ -448,10 +434,8 @@ func (c *core) call(method, target string, out any, serve func() (any, error)) e
 }
 
 // SwapFakeLoader loads the Fake's Connector through load instead of in-process,
-// for a test that runs the contracts over another engine. The returned restore
-// closes that Connector and puts the previous loader back. load serves every
-// reload too, since a failed call retires the Connector. The seam is
-// package-global, so no two swaps may overlap.
+// for a test that runs the contracts over another engine. load serves every
+// reload too. The seam is package-global, so no two swaps may overlap.
 func SwapFakeLoader(load func(wasm []byte, n connectorhost.Network) (*connectorhost.Connector, error)) (restore func(), err error) {
 	c, err := loadFakeConnectorVia(load)
 	if err != nil {

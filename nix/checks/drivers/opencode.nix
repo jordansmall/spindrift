@@ -1,7 +1,5 @@
-# OpenCode Driver's pins (issue #5502, ADR 0066): eval-level checks that read
-# only the opencode registry row, plus a runtime build that runs the pinned
-# binary against the baked config (lib/credential-paths.nix and
-# agent/credential-deny.sh).
+# OpenCode Driver's pins (ADR 0066): eval-level checks on the opencode registry
+# row, plus a runtime build that runs the pinned binary on the baked config.
 {
   pkgs,
   driverRegistry,
@@ -25,10 +23,8 @@ let
     elem
     all
     ;
-  # Shared opencode agentFilesTemplate fixtures (issue #5347, following the
-  # #3348 shared-fixture pattern): a roster entry without `tools`, which each
-  # permission check extends, and the permission-line parse. The no-tools check
-  # uses the entry bare.
+  # Shared agentFilesTemplate fixtures: a roster entry without `tools`, which
+  # each permission check extends, and the permission-line parse.
   opencodeFixtureEntry = {
     name = "fixture";
     model = "fixture-model";
@@ -51,10 +47,9 @@ let
       builtins.fromJSON (pkgs.lib.removePrefix "permission: " line);
 in
 {
-  # Issue #5351: opencode's Bash-timeout env is an EXPERIMENTAL-prefixed flag
-  # a nixpkgs bump could rename or drop, silently restoring the 2-minute
-  # default. The built binary holds no plain-text copy of the name, so this
-  # greps the pinned source for the env read and the default it overrides.
+  # The Bash-timeout env is an EXPERIMENTAL-prefixed flag a nixpkgs bump could
+  # rename or drop, silently restoring the 2-minute default. The built binary
+  # holds no plain-text copy of the name, so this greps the pinned source.
   drivers-opencode-src-reads-bash-timeout-env =
     let
       src = (entry.package pkgs).src;
@@ -78,13 +73,9 @@ in
         touch $out
       '';
 
-  # Issue #262 slice 5 (AC4): opencode has no --agents JSON flag, so it
-  # composes subagents from on-disk agents/*.md files under $HOME. Rendering
-  # scout must produce frontmatter carrying `mode: "subagent"`, the model
-  # JSON-encoded (issue #2152 slice C), and the same description lib/drivers/claude.nix
-  # uses, so both Drivers frame subagents identically. Fixture descriptions
-  # here are synthetic on purpose: see roster-fixtures-carry-no-live-descriptions
-  # in nix/checks/roster.nix.
+  # opencode has no --agents flag; it reads subagents from agents/*.md under
+  # $HOME. Scout's frontmatter carries the description lib/drivers/claude.nix
+  # uses. Fixtures are synthetic: roster-fixtures-carry-no-live-descriptions.
   drivers-opencode-agent-files-scout-frontmatter =
     let
       rendered = entry.agentFilesTemplate {
@@ -131,9 +122,9 @@ in
       "opencode agentFilesTemplate's scout.md must carry the scout description, got: ${scoutFile}";
     pkgs.runCommand "drivers-opencode-agent-files-scout-frontmatter" { } "touch $out";
 
-  # Issue #5347: opencode subagents default to the full tool set, so each
-  # roster entry's `tools` list must render as an explicit `permission` map;
-  # a reviewer holding no Edit/Write must therefore render `edit: deny`.
+  # opencode subagents default to the full tool set, so each roster entry's
+  # `tools` list must render as an explicit `permission` map; a reviewer holding
+  # no Edit/Write must therefore render `edit: deny`.
   drivers-opencode-agent-files-default-roster-permissions =
     let
       rendered = entry.agentFilesTemplate { roster = defaultRosterFixture; };
@@ -155,9 +146,9 @@ in
           builtins.toJSON expectedEdit.${agent}
         }, got: ${builtins.toJSON permission}"
     ) (builtins.attrNames expectedEdit);
-    # Issue #5368: the default reviewer declares `spawns = [ "review-axis" ]`,
-    # so its task grant must name only that target, never worker. Matched as a
-    # string so the key order (`*` first, opencode's last-match-wins) is pinned.
+    # The default reviewer declares `spawns = [ "review-axis" ]`, so its task
+    # grant must name only that target, never worker. Matched as a string so the
+    # key order (`*` first, opencode's last-match-wins) is pinned.
     assert assertMsg (hasInfix ''"task":{"*":"deny","review-axis":"allow"}'' (
       rendered.".config/opencode/agents/reviewer.md" or ""
     )) "opencode reviewer must render a scoped task map reaching only review-axis";
@@ -167,11 +158,11 @@ in
         (opencodePermissionOf rendered agent).task == "deny"
       ) "opencode ${agent} holds no Agent tool and must render task: deny"
     ) (filter (a: a != "reviewer") (builtins.attrNames expectedEdit));
-    # Issue #6182: the worker's roster Skill grant reaches opencode as an omitted skill key.
+    # The worker's roster Skill grant reaches opencode as an omitted skill key.
     assert assertMsg (!((opencodePermissionOf rendered "worker") ? skill))
       "opencode worker is granted Skill, so it must omit the skill key (issue #7744), got: ${builtins.toJSON (opencodePermissionOf rendered "worker")}";
-    # An allow would override the credential floor (issue #7744); task is no
-    # credential path, so it alone may be allowed (spawns-scoped or granted).
+    # An allow would override the credential floor; task is no credential path,
+    # so it alone may be allowed (spawns-scoped or granted).
     assert builtins.all (
       agent:
       let
@@ -184,8 +175,8 @@ in
     pkgs.runCommand "drivers-opencode-agent-files-default-roster-permissions" { } "touch $out";
 
   # An explicit tool list omits its granted keys so they inherit the global
-  # credential floor instead of overriding it (issue #7744); every other mapped
-  # key is denied. Task is the exception: opencode needs its explicit rule, see lib/drivers/opencode.nix.
+  # credential floor; every other mapped key is denied. Task keeps the explicit
+  # rule opencode needs (lib/drivers/opencode.nix).
   drivers-opencode-agent-files-permission-map =
     let
       rendered = entry.agentFilesTemplate {
@@ -243,9 +234,9 @@ in
     ) "opencode entry granting every mapped tool must render only task: allow";
     pkgs.runCommand "drivers-opencode-agent-files-permission-map" { } "touch $out";
 
-  # Issue #5368: an entry holding the task tool and declaring `spawns` gets task
-  # as a map denying everything but the named targets; `spawns` alone, without
-  # a task-mapped tool, grants nothing.
+  # An entry holding the task tool and declaring `spawns` gets task as a map
+  # denying everything but the named targets; `spawns` alone, without a
+  # task-mapped tool, grants nothing.
   drivers-opencode-agent-files-spawns-scopes-task =
     let
       target = opencodeFixtureEntry // {
@@ -388,14 +379,11 @@ in
     ) "opencode entry without tools must render no permission line, got: ${file}";
     pkgs.runCommand "drivers-opencode-agent-files-no-tools-no-permission" { } "touch $out";
 
-  # The empty-model-entry-dropped invariant (#392) lives at the dropOptedOut
-  # layer, in nix/checks/roster.nix, not here.
+  # The empty-model-entry-dropped invariant lives at the dropOptedOut layer, in
+  # nix/checks/roster.nix, not here.
 
-  # Issue #2242 slice 2: a roster entry may set an optional `effort` field
-  # alongside `model`. opencode has no --agents JSON flag, so this Driver
-  # passes it through as a `reasoningEffort` frontmatter scalar instead,
-  # JSON-encoded like `model` and `mode`. The key name differs because
-  # opencode reads provider-native passthrough keys directly on the agent.
+  # opencode takes `effort` as a `reasoningEffort` frontmatter scalar: it reads
+  # provider-native passthrough keys directly on the agent.
   drivers-opencode-agent-files-effort-present =
     let
       rendered = entry.agentFilesTemplate {
@@ -418,9 +406,9 @@ in
       "opencode agentFilesTemplate's scout.md must carry a roster entry's effort field as a JSON-encoded reasoningEffort frontmatter scalar, got: ${scoutFile}";
     pkgs.runCommand "drivers-opencode-agent-files-effort-present" { } "touch $out";
 
-  # Issue #2242 slice 2: an entry that omits `effort` (or sets it to "") must
-  # carry no `reasoningEffort` line at all, keeping output byte-stable
-  # (mirrors drivers-claude-agents-json-effort-absent).
+  # An entry that omits `effort` (or sets it to "") must carry no
+  # `reasoningEffort` line at all, keeping output byte-stable (mirrors
+  # drivers-claude-agents-json-effort-absent).
   drivers-opencode-agent-files-effort-absent =
     let
       rendered = entry.agentFilesTemplate {
@@ -482,10 +470,9 @@ in
       "opencode agentFilesTemplate must not let an effort value's embedded newline inject a raw YAML key, got: ${file}";
     pkgs.runCommand "drivers-opencode-agent-files-escapes-effort" { } "touch $out";
 
-  # A raw, unquoted colon in a description splits the frontmatter line into
-  # two mapping keys and yields malformed YAML (issue #264), so
-  # agentFilesTemplate must JSON-encode the description; JSON is a valid YAML
-  # scalar.
+  # A raw, unquoted colon in a description splits the frontmatter line into two
+  # mapping keys and yields malformed YAML, so agentFilesTemplate must
+  # JSON-encode the description; JSON is a valid YAML scalar.
   drivers-opencode-agent-files-description-colon-frontmatter =
     let
       rendered = entry.agentFilesTemplate {
@@ -507,10 +494,8 @@ in
       "opencode agentFilesTemplate's frontmatter description must be JSON-quoted so an embedded colon can't break YAML, got: ${auditorFile}";
     pkgs.runCommand "drivers-opencode-agent-files-description-colon-frontmatter" { } "touch $out";
 
-  # Issue #2153: renderPreamble must bake DRIVER_AGENT_FILES_DIR from the real
-  # opencode entry's agentFilesDirRelative, because box's
-  # file-rewrite loop is gated entirely on that var being non-empty. The baked
-  # value must match agentFilesTemplate's own on-disk path, or box
+  # box's file-rewrite loop is gated on DRIVER_AGENT_FILES_DIR being non-empty,
+  # and the baked value must match agentFilesTemplate's on-disk path, or box
   # rewrites files the template never bakes.
   drivers-render-preamble-opencode-agent-files-dir =
     let
@@ -520,9 +505,9 @@ in
       "renderPreamble must bake DRIVER_AGENT_FILES_DIR from the opencode Driver entry's agentFilesDirRelative under /home/agent, got: ${out}";
     pkgs.runCommand "drivers-render-preamble-opencode-agent-files-dir" { } "touch $out";
 
-  # Issue #5349: opencode's corrective resume reads its SQLite store from a
-  # dedicated subdir (so the per-issue mount cannot shadow auth.json); the
-  # baked preamble must carry both the mount path and the OPENCODE_DB export.
+  # opencode's corrective resume reads its SQLite store from a dedicated subdir
+  # (so the per-issue mount cannot shadow auth.json); the baked preamble must
+  # carry both the mount path and the OPENCODE_DB export.
   drivers-render-preamble-session-cache-dir-opencode =
     let
       out = driverRegistry.renderPreamble entry;
@@ -535,10 +520,8 @@ in
       "renderPreamble must export OPENCODE_DB inside the opencode session cache dir, got: ${out}";
     pkgs.runCommand "drivers-render-preamble-session-cache-dir-opencode" { } "touch $out";
 
-  # Pins opencode's sessionCacheDirRelative (issue #5349) and that OPENCODE_DB
-  # sits inside it, so the relocated store lands in the mounted cache dir. Nothing
-  # in spindrift reads OPENCODE_DB; opencode itself does. Claude's
-  # ".claude/projects" value is pinned by drivers-render-preamble-session-cache-dir.
+  # OPENCODE_DB must sit inside sessionCacheDirRelative so the relocated store
+  # lands in the mounted cache dir. Only opencode itself reads OPENCODE_DB.
   drivers-session-cache-dir-relative-opencode =
     assert assertMsg
       ((entry.sessionCacheDirRelative or null) == ".local/share/opencode/spindrift-session")
@@ -554,10 +537,9 @@ in
       }";
     pkgs.runCommand "drivers-session-cache-dir-relative-opencode" { } "touch $out";
 
-  # Issue #5374: opencode spawns formatters and LSP servers with the Box's full
-  # env, so envCommon pins both off through OPENCODE_CONFIG_CONTENT, which
-  # outranks a Target repo's opencode.json. opencode-formatter-lsp-pin proves
-  # the behaviour; this keeps the value from vanishing.
+  # opencode spawns formatters and LSP servers with the Box's full env, so
+  # envCommon pins both off through OPENCODE_CONFIG_CONTENT, which outranks a
+  # Target repo's opencode.json. opencode-formatter-lsp-pin proves the effect.
   drivers-opencode-formatter-lsp-pinned-off =
     assert assertMsg
       (
@@ -599,10 +581,9 @@ in
       "credentialEnv must not include the envMerges into var (host forwarding and the formatter-lsp control run key on it)";
     pkgs.runCommand "drivers-opencode-provider-knob-merged-and-scrubbed" { } "touch $out";
 
-  # Issue #2152 slice C: opencode's agentFilesTemplate JSON-encodes the
-  # `model` frontmatter scalar, so a model value carrying a double quote and
-  # a newline cannot break out of the YAML scalar and inject a second
-  # frontmatter key.
+  # opencode's agentFilesTemplate JSON-encodes the `model` frontmatter scalar,
+  # so a model value carrying a double quote and a newline cannot break out of
+  # the YAML scalar and inject a second frontmatter key.
   drivers-opencode-agent-files-escapes-model =
     let
       payload = "evil\"\ninjected: true";
@@ -728,22 +709,17 @@ in
     ) "opencode Driver's argvShape.order must stay pinned, got: ${builtins.toJSON shape.order}";
     pkgs.runCommand "drivers-opencode-argv-shape-pinned" { } "touch $out";
 
-  # Runs the pinned opencode binary against the baked config (issue #7723):
-  # `opencode debug agent --tool` pushes one tool call through opencode's own
-  # permission check with no model call, so the deny floor is proven by the
-  # real matcher instead of a Nix re-implementation of it. A deny is a
-  # non-zero exit carrying opencode's rule-refusal text; any other failure is
-  # a crash and fails the check, as does an allow control that is refused.
-  # Boundary-form verdicts must equal the real credential-deny.sh hook's.
+  # `opencode debug agent --tool` runs one tool call through opencode's real
+  # permission matcher with no model call. A deny is a non-zero exit carrying
+  # the rule-refusal text; any other failure fails the check.
   drivers-opencode-credential-deny-runtime =
     let
       paths = import ../../../lib/credential-paths.nix;
       configFiles = entry.configFiles or { };
       configPath = ".config/opencode/opencode.json";
       config = builtins.fromJSON configFiles.${configPath};
-      # The floor is split (issue #7744): read and edit ride the env, which
-      # merges after project config, and bash the baked file, too large for an
-      # env string.
+      # The floor is split: read and edit ride the env, which merges after
+      # project config, and bash the baked file, too large for an env string.
       envConfig = builtins.fromJSON entry.envCommon.OPENCODE_CONFIG_CONTENT;
       permission = config.permission // envConfig.permission;
       concreteName = builtins.replaceStrings [ "*" ] [ "local" ];
@@ -755,9 +731,9 @@ in
         hook = true;
       };
       probe = "timeout 120 ${entry.package pkgs}/bin/opencode debug agent";
-      # A roster agent granted tools (issue #7744): its rendered permission map
-      # sits above the global floor in opencode's last-match-wins order, so a
-      # granted key must not re-open a credential the floor denies.
+      # A roster agent granted tools: its rendered permission map sits above the
+      # global floor in opencode's last-match-wins order, so a granted key must
+      # not re-open a credential the floor denies.
       workerAgent = "worker-probe";
       workerEntry = opencodeFixtureEntry // {
         name = workerAgent;
@@ -785,10 +761,9 @@ in
         (mkWorkerCase "write" "write-ok.txt" "allow")
         (mkWorkerCase "bash" "cat ok.txt" "allow")
       ];
-      # A Target repo's own opencode config merges over the global floor and
-      # can allow everything (issue #7744). Each repo carries one such config;
-      # its cases run from that repo, so edit and write cases keep their own
-      # target files. A row's `cases` overrides the shared deny/allow list.
+      # A Target repo's own opencode config merges over the global floor and can
+      # allow everything. Each repo's cases run from that repo; a row's `cases`
+      # overrides the shared deny/allow list.
       allowAll = {
         read."*" = "allow";
         edit."*" = "allow";
@@ -820,11 +795,10 @@ in
             edit = "allow";
           };
         };
-        # Literal text: toJSON sorts "*" before ".env", but the case needs
-        # the floor keys declared first.
-        # The three rows below carry cases that pin a documented residual
-        # (docs/reference.md, opencode credential deny config): only the guard
-        # plugin closes it.
+        # Literal text: toJSON sorts "*" before ".env", but the case needs the
+        # floor keys declared first. The three rows below pin a documented
+        # residual (docs/reference.md, opencode credential deny config) that
+        # only the guard plugin closes.
         proj-predeclared = {
           file = "opencode.json";
           text = ''
@@ -912,11 +886,9 @@ in
           stringToCharacters " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~0aZ"
         )
         ++ [ "\t" ];
-      # The hook-parity form `x<c>.env` is skipped for the leads `#`, `[`, `=`
-      # and `'`: opencode's parser reads it as a comment, an unterminated word
-      # or an assignment, so its verdict differs from the hook's. Those leads
-      # are pinned by the explicit deny cases below; the trail form still
-      # sweeps all four.
+      # `x<c>.env` is skipped for the leads `#`, `[`, `=` and `'`: opencode's
+      # parser reads a comment, an unterminated word or an assignment, so its
+      # verdict differs from the hook's. The explicit deny cases below pin them.
       hookCases = map mkHookCase (
         map (c: "x${c}.env") (
           filter (
@@ -1076,8 +1048,8 @@ in
         # starts race on it.
         ${probe} build --tool read --params '{"filePath":"ok.txt"}' >/dev/null
 
-        # NIX_BUILD_CORES can be 0 (issue #3915), which xargs reads as
-        # unlimited; fall back to lib/image.nix's nix.conf `cores`.
+        # NIX_BUILD_CORES can be 0, which xargs reads as unlimited; fall back to
+        # lib/image.nix's nix.conf `cores`.
         cores=''${NIX_BUILD_CORES:-0}
         [ "$cores" != 0 ] || cores=${import ../helpers/image-nix-setting.nix "cores"}
         jq -c '.[]' ${pkgs.writeText "opencode-deny-cases.json" (builtins.toJSON cases)} \
@@ -1103,9 +1075,9 @@ in
       "renderPreamble must bake opencode's DRIVER_BASH_TIMEOUT_ENV";
     pkgs.runCommand "drivers-opencode-declare-bash-timeout-env" { } "touch $out";
 
-  # Issue #2152 slice C: an empty roster (`roster = []`) is a deliberate
-  # agent-less image, so opencode's agentFilesTemplate returns no agent file,
-  # only the guard plugin (issue #5346), which is not roster-derived.
+  # An empty roster (`roster = []`) is a deliberate agent-less image, so
+  # opencode's agentFilesTemplate returns no agent file, only the guard plugin,
+  # which is not roster-derived.
   drivers-opencode-render-empty-roster =
     let
       opencodeRendered = entry.agentFilesTemplate { roster = [ ]; };
@@ -1115,9 +1087,9 @@ in
       "opencode agentFilesTemplate must return only the guard plugin for an empty roster, got keys: ${builtins.toJSON (builtins.attrNames opencodeRendered)}";
     pkgs.runCommand "drivers-opencode-render-empty-roster" { } "touch $out";
 
-  # Issue #2152 slice C: one multi-agent roster (a built-in scout plus a
-  # custom "auditor"). opencode's auditor.md frontmatter carries the
-  # JSON-encoded model, mode, and description.
+  # One multi-agent roster (a built-in scout plus a custom "auditor").
+  # opencode's auditor.md frontmatter carries the JSON-encoded model, mode, and
+  # description.
   drivers-opencode-render-custom-roster =
     let
       roster = [

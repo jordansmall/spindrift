@@ -1,14 +1,7 @@
 // Package signalsocket holds the in-memory buffer behind the Box's Signal
-// socket (ADR 0052, issue #3724).
-//
-// Three rules shape every type here. The kind is the route, never a request
-// field. Content is never destination: an issue number, label, branch or
-// target is unrepresentable, not merely rejected. And the buffer never acts:
-// the host posts, opens or files at settle, on its own terms.
-//
-// A Receipt describes the content and a Reject the verdict; the two are
-// independent, so every Accept* method returns both on a reject. Sequence alone means "buffered": it stays
-// zero on a reject.
+// socket (ADR 0052). The kind is the route, never a request field; content
+// never names a destination; and the buffer never acts: the host does, at
+// settle.
 package signalsocket
 
 import (
@@ -131,21 +124,18 @@ func (b *Buffer) AcceptPRIntent(p signalwire.PRIntent) (signalwire.Receipt, *sig
 	return r, nil
 }
 
-// AcceptIssueIntent validates i and appends it. A repeat identical once blank
-// dedup terms are pruned returns the stored receipt, sequence included,
-// without growing the list, so a Box retrying a signal whose receipt it never
-// saw gets no duplicate issue, spends no cap, and is never told a sequence
-// Status() does not list.
+// AcceptIssueIntent validates i and appends it. An identical repeat returns
+// the stored receipt without growing the list, so a Box retrying a signal
+// whose receipt it never saw gets no duplicate issue and spends no cap.
 func (b *Buffer) AcceptIssueIntent(i signalwire.IssueIntent) (signalwire.Receipt, *signalwire.Reject) {
 	// The relay path (settle/dedup.go's splitDedupTerms) drops a blank term
 	// and files normally, so the socket must not reject one: prune first,
 	// before Bytes/Hash and validation.
 	i = i.PruneBlankDedupTerms()
 
-	// One field list feeds both Bytes and Hash, so a field added to the intent
-	// cannot reach one and miss the other (issue #6083). Each list is
-	// count-framed so a term moved between Cites and DedupTerms, or a field
-	// appended later, cannot reproduce another intent's hash.
+	// One field list feeds both Bytes and Hash, so a new field cannot reach one
+	// and miss the other. Each list is count-framed so a term moved between Cites
+	// and DedupTerms cannot reproduce another intent's hash.
 	values := []string{i.Title, i.Body, i.Type, i.Class, i.Concurrence, i.Patch, i.Metric}
 	total := 0
 	for _, v := range values {
@@ -317,10 +307,8 @@ func (b *Buffer) checkKind(k signalwire.Kind) *signalwire.Reject {
 }
 
 // contentHash content-hashes a signal, domain-separated by kind and
-// length-framed per field, so neither two kinds nor two ways of splitting the
-// same bytes across fields can collide. A caller passing more than one
-// variable-length list must precede each with its element count, or the
-// boundary between the lists is lost.
+// length-framed per field. A caller passing more than one variable-length
+// list must precede each with its element count.
 func contentHash(k signalwire.Kind, values ...string) string {
 	h := sha256.New()
 	writeFramed(h, string(k))

@@ -9,11 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// sweepOrphanedSandboxes is the one owner of the orphan sweep, which runs
-// unconditionally. Best-effort: a failure warns on stderr and never
-// changes the caller's verdict. It builds the configured runner without
-// checking IsReady: listing and killing sandboxes needs no Box image or
-// snapshot, so the sweep must not wait for a build.
+// sweepOrphanedSandboxes is the one owner of the orphan sweep. Best-effort: a
+// failure only warns. It skips IsReady: listing and killing sandboxes needs no
+// Box image or snapshot, so the sweep must not wait for a build.
 func sweepOrphanedSandboxes(c config, stderr io.Writer) {
 	pwd, err := os.Getwd()
 	var r runner.Runner

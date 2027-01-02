@@ -64,9 +64,8 @@ func withFixtureRemovedVars(t *testing.T) {
 }
 
 // issueReadFamily builds a fixture issue-read family for one slot: the shared
-// tracker-axis slot row and its unreadable arm. pre is the var stem
-// ("FIXTURE_READ"), stem the fragment stem ("issue-read"); bodies are markers
-// keyed by pre so each family's output is distinguishable.
+// tracker-axis slot row and its unreadable arm. Bodies are markers keyed by pre
+// so each family's output is distinguishable.
 func issueReadFamily(pre, stem, slotGate string) ([]FragmentRow, map[string]string) {
 	rows := []FragmentRow{
 		{Axis: "tracker", Shared: true, Gate: slotGate, Fragment: stem + ".md", Var: pre + "_STEP"},
@@ -87,9 +86,8 @@ func removedVarFixture(t *testing.T) (Registry, Env) {
 }
 
 // removedVarRegistry is a synthetic registry whose issue prompt splices one
-// plain fragment (fragments/x.md) and the work issue-read family, with stub
-// templates for every prompt file the tests below append a stale token to.
-// It leaves removedFragmentVars alone, so a caller picks the rows in force.
+// plain fragment and the work issue-read family. It leaves removedFragmentVars
+// alone, so a caller picks the rows in force.
 func removedVarRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	rows, files := issueReadFamily("FIXTURE_READ", "issue-read", "ISSUE_TRACKER_LINKS_READABLE")

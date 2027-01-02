@@ -6,8 +6,7 @@ var _ CIRerunner = (*RerunFake)(nil)
 
 // RerunFake is a Fake that also re-runs failed CI. It is a wrapper rather than
 // part of PRForgeFake so the plain Fake stays a forge with no CIRerunner
-// capability, like forgejo. A re-run is recorded in the wrapper, not on the
-// Fake's Connector.
+// capability, like forgejo.
 type RerunFake struct {
 	*Fake
 

@@ -82,13 +82,9 @@ var guestKinds = []driverkit.Kind{
 	driverkit.KindResult,
 }
 
-// DriverStrategy builds a driverkit.Strategy from a Driver Connector, so
-// everything above the Strategy is unchanged. Only the fields that cross the
-// protocol are set; the stream filter is set only for a Connector that
-// advertises "driver.streamFilter", else driverkit's identity passthrough stays.
-//
-// Strategy funcs carry no context or error return, so every guest call runs
-// under context.Background() and the funcs fail closed, as documented on each.
+// DriverStrategy builds a driverkit.Strategy from a Driver Connector. Strategy
+// funcs carry no context or error return, so every guest call runs under
+// context.Background() and the funcs fail closed.
 func (c *Connector) DriverStrategy() (driverkit.Strategy, error) {
 	return c.DriverStrategyWithout()
 }
@@ -398,10 +394,9 @@ func hostOp(line string) *hostop.SpindriftOp {
 // test can shrink it: the interpreter takes tens of seconds on a real request.
 var batchCap = maxRequest
 
-// unparsedEvents is the result for a line whose guest call failed. A Decoder
-// has no error return, so a failure is a single KindUnparsed event carrying the
-// line: the classifier then still sees it for terminal markers, and no
-// guest-supplied event is trusted.
+// unparsedEvents is the result for a line whose guest call failed: one
+// KindUnparsed event carrying the line, so the classifier still sees it for
+// terminal markers and no guest-supplied event is trusted.
 func unparsedEvents(line string) []driverkit.Event {
 	return []driverkit.Event{{Kind: driverkit.KindUnparsed, Text: strings.TrimSpace(line)}}
 }
@@ -417,9 +412,8 @@ func jsonLineSize(line string) int {
 }
 
 // batchEnd returns the end of the run of lines, starting at from, that cd
-// carries in one request of at most room line bytes. A run always holds at
-// least one line: one too large to fit alone is sent alone, and the host
-// refuses it. A line cd does not accept ends the run before it.
+// carries in one request of at most room line bytes. A line too large to fit is
+// sent alone, for the host to refuse; one cd does not accept ends the run.
 func batchEnd(lines []string, from, room int, cd codec) int {
 	end := from
 	for used := 0; end < len(lines); end++ {
@@ -435,10 +429,9 @@ func batchEnd(lines []string, from, room int, cd codec) int {
 	return end
 }
 
-// batchEvents strictly decodes a decodeBatch response, which must be one array
-// element per line sent, else it reports false and the caller fails every line.
-// Each element is validated on its own: a rejected one becomes its line's one
-// unparsed event, as a rejected driver.decode does, and leaves the rest alone.
+// batchEvents strictly decodes a decodeBatch response: anything but one element
+// per line sent reports false and the caller fails every line. A rejected
+// element becomes its own line's unparsed event and leaves the rest alone.
 func batchEvents(raw json.RawMessage, lines []string) ([][]driverkit.Event, bool) {
 	var elems []json.RawMessage
 	if json.Unmarshal(raw, &elems) != nil || len(elems) != len(lines) {
@@ -498,17 +491,14 @@ func (c *Connector) newBatchDecoder(cd codec) driverkit.BatchDecoder {
 }
 
 // streamPiece is the most raw bytes one streamWrite carries: base64 grows it by
-// a third, so half of maxRequest keeps a piece's request under it, which the
-// host would otherwise refuse. A var so a test can shrink it: the interpreter
-// takes tens of seconds on a real piece.
+// a third, so half of maxRequest keeps the request under it. A var so a test
+// can shrink it.
 var streamPiece = maxRequest / 2
 
 // guestFilter is a driverkit.StreamFilter backed by a guest filter. Its first
-// error, guest or downstream write, is sticky: the filter is the log tee's
-// fail-closed channel, and a guest that failed mid-stream has lost state, so
-// later bytes must not pass unfiltered. mu serialises Write and Flush because
-// driver-exec flushes from its SIGTERM goroutine mid-Write, so Flush waits out
-// an in-flight Write, up to a call budget per piece.
+// error, guest or downstream write, is sticky: a guest that failed mid-stream
+// has lost state, so later bytes must not pass unfiltered. mu serialises Write
+// and Flush because driver-exec flushes from its SIGTERM goroutine mid-Write.
 type guestFilter struct {
 	c   *Connector
 	w   io.Writer
@@ -598,11 +588,8 @@ func resolveExitParams(log string, exitCode int) map[string]any {
 }
 
 // logWindow returns the newest lines of log whose resolveExit request fits under
-// maxRequest. A line too large on its own is skipped and the walk continues
-// behind it, as the native resolvers do, so an unrecovered error before it
-// still reaches the resolver; the walk stops at the first line that fits alone
-// but not on top of those kept. '\n' is ASCII, so each line escapes on its own
-// and the sizes add up.
+// maxRequest. A line too large on its own is skipped, not a stop, so an
+// unrecovered error before it still reaches the resolver.
 func logWindow(log []byte, exitCode int) (string, error) {
 	if len(log) <= maxRequest { // raw length is a lower bound on the encoded size
 		req, err := encodeRequest(resolveExitMethod, resolveExitParams(string(log), exitCode))

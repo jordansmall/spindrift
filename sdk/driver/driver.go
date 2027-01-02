@@ -1,11 +1,6 @@
 // Package driver is the Driver author's side of the Driver capabilities
 // (ADR 0073): a Connector declares a Strategy and Register exports it over
-// the Connector protocol. The host builds a driverkit.Strategy from those
-// exports.
-//
-// The host also passes its spindrift_op lines to a Decoder so its state can
-// follow passes (see HostLine). It decodes their meaning itself and discards
-// the Decoder's output for them.
+// the Connector protocol.
 package driver
 
 import (
@@ -37,12 +32,9 @@ type Strategy struct {
 	// registry.
 	Name string
 
-	// NewDecoder returns a fresh Decoder, called once per log the host reads;
-	// the Decoder may keep state across lines. now is the host's wall clock
-	// when the host sends one (the guest's own clock is a fixed fake epoch
-	// under the host's wasm runtime); an absent or zero now falls back to the
-	// guest's time.Now(), and a malformed one fails the call. A decoder that
-	// resolves relative times resolves them against it.
+	// NewDecoder returns a fresh Decoder, called once per log the host reads.
+	// now is the host's wall clock, to resolve relative times against: the
+	// guest's own clock is a fixed fake epoch under the host's wasm runtime.
 	NewDecoder func(now time.Time) Decoder
 
 	// TransientPatterns mark a failure worth retrying; TerminalPatterns one
@@ -56,10 +48,9 @@ type Strategy struct {
 	// CLI's own grammar.
 	ResultEvent func(text string) ([]byte, error)
 
-	// SessionFlags returns the CLI flag and its value that pin or resume a
-	// session for the given mode, repo, issue and home directory. The zero
-	// SessionFlag renders nothing; the host passes Flag and Value to the CLI
-	// as two argv words, so Value may hold spaces.
+	// SessionFlags returns the CLI flag and value that pin or resume a
+	// session; the zero SessionFlag renders nothing. The host passes them as
+	// two argv words, so Value may hold spaces.
 	SessionFlags func(mode, repoSlug, issue, home string) SessionFlag
 
 	// ResolveExit is optional and may rewrite the CLI's exit code. It takes
@@ -67,8 +58,7 @@ type Strategy struct {
 	ResolveExit func(log []byte, exitCode int) (int, error)
 
 	// NewStreamFilter is optional. It wraps the writer the Pass log is teed
-	// to with a filter over the CLI's stdout, called once per stream; nil is
-	// the identity.
+	// to with a filter over the CLI's stdout, called once per stream.
 	NewStreamFilter func(w io.Writer) StreamFilter
 
 	// Classify tunes how the host scans a failed Pass log for a Reason.
@@ -88,9 +78,8 @@ type Strategy struct {
 	Result ResultReader
 }
 
-// ClassifyOptions tunes classification for a CLI whose Pass log is not the
-// default shape. The zero value skips oversized lines and lets the last
-// unrecovered marker-bearing error win.
+// ClassifyOptions tunes how the host scans a failed Pass log. The zero value
+// skips oversized lines and lets the last unrecovered marker-bearing error win.
 type ClassifyOptions struct {
 	// ChunkOversized hands the Decoder each chunk of a line longer than the
 	// scan buffer as its own line, for a CLI whose failure marker can ride a
@@ -124,9 +113,8 @@ const (
 )
 
 // Heartbeat is the optional phase, kind and family tracking behind the live
-// heartbeat. Each func is optional and is its own capability: no Kind yields
-// no counts, no Phase an empty phase, and no Family labels a model by its
-// exact id.
+// heartbeat. Each func is its own capability: no Kind yields no counts, no
+// Phase an empty phase, and no Family labels a model by its exact id.
 type Heartbeat struct {
 	// Phase maps a tool call to the work phase it puts its role in. input is
 	// the call's raw JSON arguments.
@@ -142,10 +130,9 @@ type Heartbeat struct {
 	// KindPlurals maps a kind to its irregular plural; others append "s".
 	KindPlurals map[string]string
 
-	// NarrateReasoning opts the live heartbeat into narrating every decoded
-	// message, subagent ones included, from its first non-empty text event and
-	// falling back to its first reasoning event. Off, only a top-level
-	// message's first text event narrates.
+	// NarrateReasoning opts the live heartbeat into narrating every message,
+	// subagent ones included, falling back to its first reasoning event. Off,
+	// only a top-level message's first text event narrates.
 	NarrateReasoning bool
 
 	// Family maps a model id to the label a heartbeat switch header shows and
@@ -246,9 +233,8 @@ func handlers(s Strategy) ([]string, map[string]method) {
 		if evs == nil {
 			evs = []event.Event{} // encode [] rather than null
 		}
-		// driver.decodeRaw hands the decoder invalid UTF-8 a JSON transport
-		// would have replaced, and Marshal copies a RawMessage's bytes as they
-		// are, so the host would refuse the whole answer.
+		// driver.decodeRaw can hand the decoder invalid UTF-8, which Marshal
+		// copies out of a RawMessage as is; the host would refuse the answer.
 		for i := range evs {
 			evs[i].ToolInput = toValidUTF8(evs[i].ToolInput)
 		}
@@ -256,8 +242,7 @@ func handlers(s Strategy) ([]string, map[string]method) {
 	}
 
 	// batchElem is line's element in a many-line answer. A panicking line's
-	// is not an events array, so the host rejects that element alone, as it
-	// does a rejected driver.decode.
+	// is not an events array, so the host rejects that element alone.
 	batchElem := func(h uint32, line string) (any, error) {
 		evs, err := decodeLine(h, line)
 		if errors.Is(err, errDecodePanic) {
@@ -437,9 +422,8 @@ func handlers(s Strategy) ([]string, map[string]method) {
 		type filterParams struct {
 			Filter uint32 `json:"filter"`
 		}
-		// run decodes params into p, whose id field names the filter, then
-		// drains what step writes through it. The reset first keeps a failed
-		// call's partial output from leading the next.
+		// run drains what step writes through the filter p names. The reset
+		// first keeps a failed call's partial output from leading the next.
 		run := func(params json.RawMessage, p any, id *uint32, step func(*streamFilter) error) (any, error) {
 			if err := unmarshal(params, p); err != nil {
 				return nil, err

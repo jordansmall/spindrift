@@ -1,5 +1,5 @@
-// Package gitplumbing holds the helpers shared by the git and github forge
-// adapters: git stderr classification and force-push handling.
+// Package gitplumbing holds the git helpers the forge adapters share: git
+// stderr classification and force-push handling.
 package gitplumbing
 
 import (
@@ -38,10 +38,9 @@ func IsMergeConflict(stderr string) bool {
 	return MatchesAnyMarker(stderr, mergeConflictMarkers)
 }
 
-// sharedTransientMarkers are the transport and server faults both
-// mergeTransientMarkers and pushTransientMarkers include, so the entries cannot
-// drift between them. None may be a bare "timeout" or "eof": those match
-// branch names and unrelated rejection text.
+// sharedTransientMarkers are the faults both mergeTransientMarkers and
+// pushTransientMarkers include, so the entries cannot drift. None may be a bare
+// "timeout" or "eof": those match branch names and unrelated rejection text.
 var sharedTransientMarkers = []string{
 	"connection reset",
 	"i/o timeout",
@@ -53,10 +52,8 @@ var sharedTransientMarkers = []string{
 
 // mergeTransientMarkers' "http 5xx" entries anchor on gh's status-line prefix,
 // since bare digits match PR numbers, branch names and URLs. The EOF and
-// timeout entries are full phrases from Go net/http errors (`Post "<url>":
-// EOF` has no status line) and GitHub's GraphQL timeout text. A PR title or
-// branch echoing one of those phrases still matches. ": eof\n" is
-// end-anchored; IsMergeTransient appends the newline.
+// timeout entries are full phrases from Go net/http and GitHub's GraphQL
+// timeout text. ": eof\n" is end-anchored; IsMergeTransient appends the newline.
 var mergeTransientMarkers = slices.Concat(sharedTransientMarkers, []string{
 	"http 502",
 	"http 503",
@@ -70,22 +67,16 @@ var mergeTransientMarkers = slices.Concat(sharedTransientMarkers, []string{
 	"timeout awaiting response headers",
 })
 
-// IsMergeTransient reports whether gh's stderr indicates a transient
-// transport or server failure rather than a genuine merge rejection. It
-// classifies `gh pr ready` failures the same way. Callers check
-// IsMergeConflict first: a conflict's stderr is classified by mergeable
-// state, not by these markers.
+// IsMergeTransient reports whether gh's stderr indicates a transient transport
+// or server failure rather than a genuine merge rejection. Callers check
+// IsMergeConflict first: a conflict is classified by mergeable state.
 func IsMergeTransient(stderr string) bool {
 	return MatchesAnyMarker(stderr+"\n", mergeTransientMarkers)
 }
 
-// ForcePush force-with-lease-pushes the current branch checked out at dir
-// through r, appending extraArgs after --force-with-lease (e.g. "-u", "origin",
-// ref for a branch with no upstream, issue #1918). A failure whose output
-// carries a transport or server marker, or an overrun of r's timeout, wraps
-// forge.ErrTransientPushFailure so callers know a retry is safe. r bounds the
-// push and kills its whole process group, so a hung hook or transport helper
-// cannot outlive it.
+// ForcePush force-with-lease-pushes the branch checked out at dir through r. A
+// failure carrying a transport or server marker, or an overrun of r's timeout,
+// wraps forge.ErrTransientPushFailure so callers know a retry is safe.
 func ForcePush(r gitexec.Remote, dir string, extraArgs ...string) error {
 	out, err := r.ForcePush(dir, extraArgs...)
 	if err == nil {
@@ -99,12 +90,10 @@ func ForcePush(r gitexec.Remote, dir string, extraArgs ...string) error {
 	return wrapForcePushError(err, string(out))
 }
 
-// wrapForcePushError classifies the failure on git's raw combined output (the
-// marker checks need its exact text) but redacts the output it embeds in the
-// message: a credential-bearing CODE_FORGE_REMOTE_URL can appear in git's
-// diagnostics, and this error reaches a public GitHub issue comment
-// (settle.mergeImmediate). Only a positive transport/server marker is
-// transient; everything else, including unrecognised output, is permanent.
+// wrapForcePushError classifies the failure on git's raw output but redacts
+// what it embeds in the message, which reaches a public issue comment and can
+// carry a credential-bearing CODE_FORGE_REMOTE_URL. Only a positive transport
+// or server marker is transient; unrecognised output is permanent.
 func wrapForcePushError(err error, output string) error {
 	s := strings.TrimSpace(output)
 	suffix := ""

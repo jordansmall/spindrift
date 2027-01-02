@@ -1,17 +1,7 @@
-# The skills baked into the dogfood image, each under its own `<name>/SKILL.md`
-# directory (lib/image.nix) so the in-box Claude Code registers it and offers it
-# as `/<name>`. Rename a skill by changing `name` here, never by vendoring a
-# copy of the upstream body into this repo.
-
-# Declared as { name; src; } content (issue #597) rather than pre-built
-# derivations: the image re-realizes each with its own Linux pkgs, so no
-# consumer host `pkgs` may appear here. That host tag is what made the
-# agent-image drvPath diverge across hosts.
-
-# The upstreams are pinned via flake.lock, none floating to a branch head.
-
-# Defined once so flake.nix's `spindrift` module config and fixtures.nix's
-# direct mkHarness bake byte-identical skills (issue #459).
+# The skills baked into the dogfood image; rename one by changing `name`, never
+# by vendoring the upstream body. Declared as { name; src; } content, not
+# derivations: the image re-realizes each with its own Linux pkgs, so no host
+# `pkgs` may appear here. flake.nix and fixtures.nix both bake this list.
 {
   caveman,
   matt-skills,
@@ -40,17 +30,15 @@
   }
   {
     # Upstream SKILL.md references `/setup-matt-pocock-skills` and
-    # `docs/agents/issue-tracker.md`, neither baked here. #787 kept it
-    # verbatim; #816 confirmed the same dangling reference in to-tickets
-    # caused no incident.
+    # `docs/agents/issue-tracker.md`, neither baked here; kept verbatim, as the
+    # same dangling reference in to-tickets caused no incident.
     name = "code-review";
     src = builtins.readFile "${matt-skills}/skills/engineering/code-review/SKILL.md";
   }
   # Three engineering principles, adapted in `jordan-skills` from the MIT
   # `pstack` plugin. The adaptation drops upstream's
-  # `disable-model-invocation: true`, which restricts a skill to human `/name`
-  # invocation and keeps it out of subagents -- inert in a Box, which has no
-  # human and reviews in a subagent.
+  # `disable-model-invocation: true`, which keeps a skill out of subagents: a
+  # Box reviews in one and has no human to type `/name`.
   {
     name = "principle-fix-root-causes";
     src = builtins.readFile "${jordan-skills}/principle-fix-root-causes/SKILL.md";

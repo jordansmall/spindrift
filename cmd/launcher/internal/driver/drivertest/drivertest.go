@@ -1,7 +1,6 @@
-// Package drivertest holds the assertion a binary's test runs to prove it
-// links the Driver bundle, and builders of the Driver sets and rows documents a
-// test needs when it has no runtime of its own: a Connector-hosted Driver is one
-// the bundle does not link, so they supply it from its row.
+// Package drivertest holds the assertion that a binary links the Driver
+// bundle, and builders of Driver sets and rows documents for a test with no
+// runtime of its own, since the bundle does not link a Connector-hosted Driver.
 package drivertest
 
 import (
@@ -51,9 +50,8 @@ func hostedRows(firstParty bool) ([]driverrows.Row, error) {
 }
 
 // WithHostedRows is raw, a Driver rows document, with a row added for each
-// Connector-hosted Driver that raw has none
-// test document leaves out. Parse the result for the runtime under test
-// (connectorsetup.Input.Drivers).
+// Connector-hosted Driver the test document leaves out. Parse the result for
+// the runtime under test (connectorsetup.Input.Drivers).
 func WithHostedRows(raw json.RawMessage) (json.RawMessage, error) {
 	var rows []driverrows.Row
 	if len(raw) > 0 {

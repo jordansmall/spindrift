@@ -21,37 +21,30 @@ import (
 var ErrMergeConflict = errors.New("merge conflict")
 
 // ErrMergeBlockedByChecks is returned by Merge when the PR has no content
-// conflict but required checks are pending or failing. The gh CLI reports this
-// with the same "not mergeable" wording as a genuine conflict, so callers must
-// tell the two apart by the PR's mergeable state (see PRForge.Mergeable). A
-// rebase does not help here; the only next step is to retry once checks settle.
+// conflict but required checks are pending or failing. A forge can refuse both
+// in the same words, so callers tell them apart by PRForge.Mergeable.
 var ErrMergeBlockedByChecks = errors.New("merge blocked by checks")
 
 // ErrTransientPushFailure is returned by Rebase when its force-push fails with a
-// transport or server fault (connection reset, timeout, HTTP 5xx) or is killed
-// by the host's own push deadline. Auth, permission, and missing-repo failures,
-// stale-lease or non-fast-forward rejections, and unrecognised stderr do not
-// wrap it. Callers may retry a bounded number of times.
+// transport or server fault or overruns the host's push deadline. Auth,
+// permission, and rejection failures never wrap it. Callers may retry.
 var ErrTransientPushFailure = errors.New("transient push failure")
 
-// ErrWorkflowPermissionDenied is returned when GitHub refuses a push because it
-// creates or updates a `.github/workflows/*` file and the credential lacks
-// Workflows permission. Permanent: no retry can succeed, so it never wraps
-// ErrTransientPushFailure.
+// ErrWorkflowPermissionDenied is returned when GitHub refuses a push that
+// touches `.github/workflows/*` because the credential lacks Workflows
+// permission. It is permanent, so it never wraps ErrTransientPushFailure.
 var ErrWorkflowPermissionDenied = errors.New("workflow permission denied")
 
-// WorkflowPermissionRemedy is the cause and remedy for a push refused because
-// it touches `.github/workflows/` without Workflows permission. It is the one
-// source of that prose for the first-settle park comment, the auto-recover
-// give-up, and the hand-run recover note, so they never drift.
+// WorkflowPermissionRemedy is the cause and remedy for a push refused under
+// ErrWorkflowPermissionDenied, the one source of that prose for every comment
+// and note that reports it.
 func WorkflowPermissionRemedy(num string) string {
 	return fmt.Sprintf("the change creates or updates a file under `.github/workflows/`, and the push credential lacks Workflows permission, which is off by default on purpose. Retrying cannot land it: land the change by hand, or grant Workflows permission temporarily and run `spindrift recover %s`.", num)
 }
 
 // ErrMergeTransient is returned by Merge when the merge call fails for a
-// transient transport or server reason rather than a genuine rejection
-// (conflict, blocked by checks, branch protection). Callers may retry with
-// backoff.
+// transient transport or server reason rather than a genuine rejection.
+// Callers may retry with backoff.
 var ErrMergeTransient = errors.New("transient merge failure")
 
 // ErrFiledUnusableURL is returned by PostIssue when the tracker reported the
@@ -64,10 +57,9 @@ var ErrFiledUnusableURL = errors.New("tracker reported the issue filed but retur
 // refusal (permission, closed PR). Callers may retry with backoff.
 var ErrMarkReadyTransient = errors.New("transient mark-ready failure")
 
-// ErrCheckStateTransient is returned by the Connector-backed forge's
-// CheckState and CheckRun when a CI-status read fails for a transient transport or server reason (a 502, a
-// dropped connection) rather than a genuine refusal. Callers may retry with
-// backoff.
+// ErrCheckStateTransient is returned by the Connector-backed forge's CheckState
+// and CheckRun when a CI-status read fails for a transient transport or server
+// reason rather than a genuine refusal. Callers may retry with backoff.
 var ErrCheckStateTransient = errors.New("transient check-state failure")
 
 // ErrAuthFailure means the forge credentials are missing or invalid: Probe
@@ -98,17 +90,15 @@ var ErrBundleNotFound = errors.New("forge bundle not found")
 var ErrNotFound = errors.New("forge: not found")
 
 // IsNotFound reports a missing resource, whether the forge sentinel or a
-// Connector-backed tracker's NotFound class says so. A Connector's class does
-// not tell an unreachable repository from a missing resource, so, unlike
-// ErrNotFound, a true result may also be ErrRepoNotFound's case.
+// Connector-backed tracker's NotFound class says so. A Connector's class
+// cannot tell an unreachable repository apart, so true may mean ErrRepoNotFound.
 func IsNotFound(err error) bool {
 	return errors.Is(err, ErrNotFound) || connectorhost.ErrorClass(err) == connectorhost.NotFound
 }
 
-// ErrRateLimit is returned when GitHub rate-limits the caller, on either the
-// primary hourly quota or the secondary abuse-detection limit. The GitHub
-// adapter returns a *RateLimitError, which matches it under errors.Is and may
-// carry the reset.
+// ErrRateLimit is returned when GitHub rate-limits the caller, on the primary
+// quota or the secondary abuse limit. A *RateLimitError matches it under
+// errors.Is and may carry the reset.
 var ErrRateLimit = errors.New("forge rate limited")
 
 // RateLimitError is the typed form of ErrRateLimit, so a caller that wants to
@@ -131,21 +121,15 @@ func (e *RateLimitError) Is(target error) bool { return target == ErrRateLimit }
 
 func (e *RateLimitError) Unwrap() error { return e.Err }
 
-// ErrAlreadyClaimed is returned by TransitionState when a claim (to ==
-// InProgress) lands on an issue that already carries the InProgress marker,
-// so a second claimer errors instead of silently re-swapping labels. Callers
-// treat this as "someone else has it" and skip the issue rather than fail the
-// run (#3887).
+// ErrAlreadyClaimed is returned by TransitionState when a claim lands on an
+// issue that already carries the InProgress marker. Callers treat it as
+// "someone else has it" and skip the issue rather than fail the run.
 var ErrAlreadyClaimed = errors.New("forge: issue already claimed")
 
 // TransitionRefusedError is returned by TransitionState when a tracker that
-// owns its lifecycle natively (Jira with JIRA_LIFECYCLE=status) cannot move
-// the issue: its workflow offers no transition to the target status (To
-// names it; Offered lists the statuses the workflow does offer), or the
-// tracker maps no status to the target dispatch state (State names it; To is
-// empty). From is the issue's current status, empty when it could not be
-// read. Error reads as a plain sentence because settle posts it verbatim as
-// an issue comment; detect it with errors.As.
+// owns its lifecycle natively (Jira with JIRA_LIFECYCLE=status) cannot move the
+// issue: no transition to To is offered, or no status maps to State. Error is
+// a plain sentence because settle posts it verbatim as a comment.
 type TransitionRefusedError struct {
 	Issue, From, To string
 	State           string
@@ -168,9 +152,8 @@ func (e *TransitionRefusedError) Error() string {
 }
 
 // CommentRefusal posts a TransitionState refusal on the issue, since a refused
-// move applies no label and the card would otherwise carry no trace of why it
-// did not move. It returns the refusal found in err, or nil (posting nothing)
-// when err is not one. A failed comment is logged and returned.
+// move applies no label and would otherwise leave no trace. It returns the
+// refusal found in err, or nil (posting nothing) when err is not one.
 func CommentRefusal(it IssueTracker, num string, err error) (*TransitionRefusedError, error) {
 	var refusal *TransitionRefusedError
 	if !errors.As(err, &refusal) {
@@ -208,8 +191,7 @@ type Issue struct {
 	Abandoned bool
 	// Parent is the local adapter's parent: frontmatter field (ADR 0033), the
 	// broad-ticket key CODE_FORGE=local resolves the Integration branch from.
-	// Empty for github/jira, and for a parentless local seam, which is its own
-	// broad ticket keyed on its own slug (see local.ResolveParent).
+	// Empty for github/jira and for a parentless local seam.
 	Parent string
 	// Priority is the canonical dispatch priority (ADR 0040), resolved by each
 	// IssueTracker adapter from its own agent-priority-* labels. The sort that
@@ -227,11 +209,9 @@ type Issue struct {
 	Reopened bool
 }
 
-// Priority is the canonical dispatch priority (ADR 0040): Critical > High >
-// Normal > Low. Each IssueTracker adapter resolves it from its own
-// agent-priority-* labels at its own edge. The zero value is PriorityNormal,
-// the tier an unlabeled issue occupies, and the constants are ordered so that
-// < and > already express the ADR's total order.
+// Priority is the canonical dispatch priority (ADR 0040), resolved by each
+// IssueTracker adapter from its agent-priority-* labels. The zero value is
+// PriorityNormal, and the constants are ordered so < and > express the tiers.
 type Priority int
 
 const (
@@ -271,7 +251,7 @@ const (
 )
 
 // Wire is the "open"/"closed" spelling the signal and Connector wires use. Any
-// state but closed reads as open, as it did where this was open-coded.
+// state but closed reads as open.
 func (s IssueState) Wire() string {
 	if s == IssueClosed {
 		return "closed"
@@ -295,9 +275,8 @@ const (
 )
 
 // MergeableState is GitHub's classification of whether a PR's changes conflict
-// with its base branch. It is distinct from RollupState (CI results) and from
-// required-review or branch-protection gating: Merge can still refuse a
-// MergeableMergeable PR whose checks have not passed.
+// with its base branch, distinct from CI results and branch-protection gating:
+// Merge can still refuse a MergeableMergeable PR.
 type MergeableState string
 
 // Known MergeableState values returned by the GitHub API or by the fake.
@@ -308,10 +287,8 @@ const (
 )
 
 // ClassifyMergeFailure maps a PR's MergeableState to the sentinel a failed
-// Merge should return, so every adapter makes the conflict-vs-checks
-// distinction in one place. ok is false for a state the caller must not mask
-// behind a sentinel (MergeableUnknown, or an unrecognized adapter-native
-// value), telling it to build its own raw error instead.
+// Merge should return, so every adapter tells a conflict from blocked checks
+// the same way. ok is false for a state no sentinel should mask.
 func ClassifyMergeFailure(state MergeableState) (err error, ok bool) {
 	switch state {
 	case MergeableConflicting:
@@ -336,11 +313,9 @@ const (
 	StateNone     RollupState = "NONE" // no checks registered on this commit
 )
 
-// MaxFailureDetailBytes bounds the string RenderFailureDetail returns, so a
-// PR with many failing checks, long summaries, or job logs cannot blow the fix
-// Box's env/prompt budget. It is injected as one env string, so it must stay
-// far below Linux's 128 KiB MAX_ARG_STRLEN. It leaves room for a few
-// MaxLogExcerptBytes excerpts.
+// MaxFailureDetailBytes bounds the string RenderFailureDetail returns. It is
+// injected into the fix Box as one env string, so it must stay far below
+// Linux's 128 KiB MAX_ARG_STRLEN.
 const MaxFailureDetailBytes = 12000
 
 // MaxLogExcerptBytes bounds the slice of one failing job's log that
@@ -353,10 +328,9 @@ const MaxLogExcerptBytes = 4000
 // says it trimmed, yet bounded however long the job ran.
 const JobLogKeepBytes = 2 * MaxLogExcerptBytes
 
-// errorLines returns the whole, newline-terminated lines of s that match
-// errorLineRE, in order, up to budget bytes. It keeps the earliest lines, as
-// the first error is usually the cause and later ones cascade. A line that no
-// longer fits is skipped, so a giant line cannot crowd out the rest.
+// errorLines returns the whole lines of s that match errorLineRE, up to budget
+// bytes. It keeps the earliest, as the first error is usually the cause, and
+// skips a line that does not fit so a giant one cannot crowd out the rest.
 func errorLines(s string, budget int) string {
 	var b strings.Builder
 	for {
@@ -389,9 +363,8 @@ func hasErrorLine(s string) bool {
 }
 
 // TailBuffer is an io.Writer that keeps at least the last JobLogKeepBytes
-// written to it, so a job log can be streamed without being held whole, plus
-// the error lines (errorLineRE) of the head it dropped, up to
-// MaxLogExcerptBytes. The zero value is ready to use.
+// written to it, plus the error lines of the head it dropped, so a job log can
+// be streamed without being held whole. The zero value is ready to use.
 type TailBuffer struct{ buf, errs []byte }
 
 // Write appends p and drops older bytes once the buffer doubles. It never fails.
@@ -411,11 +384,9 @@ func (t *TailBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// String is the error lines of the dropped head followed by the retained tail:
-// everything written while that is under 2*JobLogKeepBytes, else at least
-// JobLogKeepBytes of tail. A trim backs off to the last newline before its
-// cut, so with a newline only near the buffer's start it keeps up to one write
-// more than 2*JobLogKeepBytes; the next write then cuts hard.
+// String is the error lines of the dropped head followed by the retained tail.
+// A trim backs off to the last newline before its cut, so the tail can briefly
+// exceed 2*JobLogKeepBytes by up to one write.
 func (t *TailBuffer) String() string { return string(t.errs) + string(t.buf) }
 
 // FailureDetailEntry is one failing check or status, normalized from an
@@ -428,9 +399,8 @@ type FailureDetailEntry struct {
 }
 
 // MaxSummaryBytes and MaxNameBytes bound one entry's summary and name in
-// RenderFailureDetail, so a single verbose third-party check (CheckRun
-// summaries reach 64 KiB) cannot starve every job log of room. The head of a
-// summary is kept: it leads with the conclusion.
+// RenderFailureDetail, so a single verbose check cannot starve every job log
+// of room. The head of a summary is kept: it leads with the conclusion.
 const (
 	MaxSummaryBytes = 1000
 	MaxNameBytes    = 200
@@ -441,14 +411,9 @@ const (
 // "last 0 bytes" excerpt.
 const minLogExcerptBytes = 400
 
-// RenderFailureDetail formats failing entries into a bounded report. Names and
-// summaries are capped; the room MaxFailureDetailBytes leaves beyond the
-// headers is split evenly across the entries with a log, each capped at
-// MaxLogExcerptBytes, so every job keeps its log tail plus any earlier error
-// lines (errorLineRE), which share the cap. A trimmed excerpt says so. When
-// entries cannot all fit with minLogExcerptBytes per log, the trailing ones
-// are omitted whole behind a closing count. Callers must pass failing entries
-// only.
+// RenderFailureDetail formats failing entries into a report bounded by
+// MaxFailureDetailBytes. The room is split evenly across the entries with a
+// log; entries that cannot get minLogExcerptBytes are omitted behind a count.
 func RenderFailureDetail(entries []FailureDetailEntry) string {
 	const sep = "---\n"
 	names := make([]string, len(entries))
@@ -509,11 +474,9 @@ func RenderFailureDetail(entries []FailureDetailEntry) string {
 			trimmed := strings.TrimRightFunc(log, unicode.IsSpace)
 			tailCap := excerptCap
 			if len(log) > excerptCap {
-				// Error lines come from before the window a full-cap tail
-				// would show; when there are none, nothing changes. Otherwise
-				// they stop short of the half-cap window, which the tail
-				// (never under half the cap) always covers, so no error line
-				// is lost between the two sections.
+				// Error lines come from before the half-cap window, which the
+				// tail (never under half the cap) always covers, so no error
+				// line is lost between the two sections.
 				notice := errorLinesNotice(names[i])
 				errBudget := excerptCap/2 - len(notice)
 				if hasErrorLine(trimmed[:len(trimmed)-len(logTail(trimmed, excerptCap))]) {
@@ -521,11 +484,7 @@ func RenderFailureDetail(entries []FailureDetailEntry) string {
 					if errs := errorLines(before, errBudget); errs != "" {
 						tailCap -= len(notice) + len(errs)
 						// The tail may reach back past the half-cap window; drop
-						// the lines it now shows so none prints twice. With none
-						// left the notice is dropped and the tail takes the full
-						// cap back; it holds the reduced tail, so no line is lost.
-						// Otherwise tailCap stays as computed: "or fewer" keeps
-						// its notice true.
+						// the lines it now shows so none prints twice.
 						if errs = errorLines(trimmed[:len(trimmed)-len(logTail(trimmed, tailCap))], errBudget); errs != "" {
 							b.WriteString(notice)
 							b.WriteString(errs)

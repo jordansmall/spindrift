@@ -31,11 +31,9 @@ var rootlessPodmanFn = func() bool {
 	return runtime.GOOS == "linux" && os.Geteuid() != 0
 }
 
-// runtimeStartProbe returns the cheapest command that proves the runtime can
-// start a sandbox without any Box image, and the remedy for the failure it can
-// see. `podman unshare true` exercises rootless podman's user-namespace setup,
-// which `podman info` does not; every other case needs a reachable daemon or
-// machine, which `<cli> info` proves.
+// runtimeStartProbe returns the cheapest command proving the runtime can start
+// a sandbox without a Box image, and its remedy. `podman unshare true`
+// exercises rootless podman's user-namespace setup, which `podman info` skips.
 func runtimeStartProbe(rt string) (argv []string, remedy string) {
 	cli := runner.BinaryFor(rt)
 	var fix string
@@ -75,11 +73,9 @@ func podmanMachineRequiredMiB(memoryLimit string, maxParallel int) (int, error) 
 	return limitMiB*maxParallel + vmOverheadMiB, nil
 }
 
-// podmanMachineMemoryRemedy names all three fixes an operator can reach for.
-// An invalid memoryLimit (the schema applies no format validation, so
-// unparseable garbage like "5x" or a non-positive "0" reaches here) leaves no
-// figure to size the `podman machine set` command against, and lowering the
-// limit would not help, so that branch points at MEMORY_LIMIT itself instead.
+// podmanMachineMemoryRemedy names the fixes an operator can reach for. An
+// invalid memoryLimit leaves no figure to size `podman machine set` against, so
+// that branch points at MEMORY_LIMIT itself.
 func podmanMachineMemoryRemedy(memoryLimit string, maxParallel int) string {
 	required, err := podmanMachineRequiredMiB(memoryLimit, maxParallel)
 	if err != nil {
@@ -92,12 +88,8 @@ func podmanMachineMemoryRemedy(memoryLimit string, maxParallel int) string {
 }
 
 // Prerequisites declares the oci family's runtime row and its
-// "podman-machine-memory" row (issues #3537, #580, #712). On macOS/Windows
-// podman runs containers in a VM with fixed RAM, so when MAX_PARALLEL
-// containers together want more than the machine has, the VM's OOM-killer
-// fires before any container's --memory cap bites (#565 killed an in-box
-// `nix build`; #712 took down the whole VM). docker and rancher use no podman
-// machine, so their Probe reports not applicable.
+// "podman-machine-memory" row: podman's VM has fixed RAM, so its OOM-killer can
+// fire before any container's --memory cap bites.
 func Prerequisites(cfg runner.Config, _ runner.KnobLookup) []runner.Prerequisite {
 	startArgv, startRemedy := runtimeStartProbe(cfg.Runtime)
 	return []runner.Prerequisite{runner.RuntimePrerequisite(cfg.Runtime), {
@@ -109,10 +101,8 @@ func Prerequisites(cfg runner.Config, _ runner.KnobLookup) []runner.Prerequisite
 			if cfg.Runtime != cliPodman {
 				return fmt.Sprintf("not applicable (runtime %q uses no podman machine)", cfg.Runtime), nil
 			}
-			// "" is a deliberate opt-out (lib/env-schema.nix memoryLimit's
-			// emptyDisables=true turns off the per-Box memory limit
-			// entirely), distinct from an unset MEMORY_LIMIT -- the check
-			// must not fire when there is no limit to size against.
+			// "" is a deliberate opt-out of the per-Box memory limit, so there
+			// is nothing to size against.
 			if cfg.MemoryLimit == "" {
 				return "not applicable (MEMORY_LIMIT is empty: the per-Box memory limit is disabled)", nil
 			}

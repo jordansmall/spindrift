@@ -43,11 +43,9 @@ func procIsPastaMainChild(pastaPID, childPID int) (main, readable bool) {
 }
 
 // classifyMainChild tells the Box apart by PID-namespace depth: pasta clones
-// its main child with CLONE_NEWPID, so it sits one level deeper than pasta,
-// while the once-a-second NS_CALL helper clones stay in pasta's own namespace.
-// A zombie counts as gone: the Box has exited and pasta has yet to reap it. A
-// pasta status with no NSpid line (kernel before 4.1) is unreadable, not proof
-// that no child is the Box.
+// its main child with CLONE_NEWPID, so it sits one level deeper than pasta's
+// helper clones. A zombie counts as gone. A pasta status with no NSpid line
+// (kernel before 4.1) is unreadable, not proof that no child is the Box.
 func classifyMainChild(pastaStatus, childStatus string) (main, readable bool) {
 	pastaDepth, _ := parseProcStatus(pastaStatus)
 	if pastaDepth == 0 {
@@ -76,12 +74,9 @@ func parseProcStatus(text string) (nsDepth int, zombie bool) {
 }
 
 // watchPastaMainChild closes gone once pasta's main child has been continuously
-// absent (or a zombie) for pastaExitGrace after it was seen, or for
-// pastaStartGrace if it never was. Any poll that finds it, or cannot tell,
-// restarts the clock, so one spurious miss cannot kill a healthy Box. A host
-// that cannot list pasta's children (no CONFIG_PROC_CHILDREN, no NSpid, a
-// non-Linux host) never fires: the worst case is an unbounded wait, never a
-// killed Box. Scanning pasta's own children also makes PID reuse harmless.
+// absent (or a zombie) for pastaExitGrace after it was seen, or pastaStartGrace
+// if it never was. A poll that finds it, or cannot tell, restarts the clock: a
+// host that cannot list pasta's children waits unbounded, never kills a Box.
 func watchPastaMainChild(pastaPID int, stop <-chan struct{}, gone chan<- struct{}) {
 	ticker := time.NewTicker(pastaChildPollInterval)
 	defer ticker.Stop()
@@ -130,11 +125,10 @@ func pastaHasMainChild(pastaPID int) (found, readable bool) {
 	return false, readable
 }
 
-// waitPasta waits on cmd, pasta on the pasta chain, but kills it once its main
-// child has been gone for pastaExitGrace and pasta has not exited. passt's
-// pasta_child_handler can reap that child with a blind waitid and drop its
-// status, after which pasta never exits (issue #7884). A wall-clock bound would
-// be wrong, as Boxes run for hours.
+// waitPasta waits on cmd but kills pasta once its main child has been gone for
+// pastaExitGrace: passt's pasta_child_handler can reap that child with a blind
+// waitid and drop its status, after which pasta never exits. A wall-clock bound
+// would be wrong, as Boxes run for hours.
 func waitPasta(cmd *exec.Cmd, boxName string) error {
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()

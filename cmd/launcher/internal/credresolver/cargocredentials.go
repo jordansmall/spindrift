@@ -17,8 +17,7 @@ type cargoCredentialsFile struct {
 }
 
 // cargoCredentialsToken returns the token of the "[registries.NAME]" table
-// whose NAME exactly equals registryName. sourceName only names the source in
-// errors, never alongside a credential value. A miss is an error, so a proxy
+// whose NAME exactly equals registryName. A miss is an error, so a proxy
 // cannot silently run unauthenticated.
 func cargoCredentialsToken(content []byte, sourceName, registryName string) (string, error) {
 	var parsed cargoCredentialsFile

@@ -14,8 +14,7 @@ var repoRoot = filepath.Join("..", "..", "..")
 // hyphenLineBreak matches a line ending in a word-internal hyphen, plus the
 // next line's indent. It runs before whitespace is collapsed, because only an
 // actual line break marks a re-wrap: a suspended hyphen like "kernel- or
-// namespace-level" keeps its space, and a bullet's "- " has no letter before
-// the hyphen.
+// namespace-level" keeps its space.
 var hyphenLineBreak = regexp.MustCompile(`([\p{L}\p{N}_])-[ \t]*\r?\n[ \t]*`)
 
 // Collapsing whitespace lets these checks survive a harmless re-wrap of a

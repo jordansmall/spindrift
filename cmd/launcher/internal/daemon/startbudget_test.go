@@ -30,11 +30,10 @@ func startBudgetLoop(t *testing.T, slots int, r *scriptedRunner) (clk *testClock
 	return clk, cancel, ch
 }
 
-// stagedBudgetPool is a probed work pool whose slots are launched by hand, so a
-// test can have slot 0 already running a child before any sibling first
-// decides. Under Loop every slot decides at once and a sibling can pick Start
-// before slot 0 marks itself running, which blocks it on the baton for reasons
-// unrelated to the start budget.
+// stagedBudgetPool launches a probed work pool's slots by hand, so slot 0 can
+// be running a child before any sibling decides. Under Loop a sibling can pick
+// Start before slot 0 marks itself running and block on the baton, not the
+// start budget.
 type stagedBudgetPool struct {
 	p      *pool
 	pctx   context.Context
@@ -85,9 +84,8 @@ func (s *stagedBudgetPool) stop(t *testing.T, r *scriptedRunner, held ...int) {
 }
 
 // The start budget alone holds siblings back: demand stays at one and slot 0's
-// child is still discovering (no claim yet), so a sibling that read the count
-// without the budget would start a second child onto the same item. Siblings
-// are launched after slot 0 is running, so each decides against it.
+// child is still discovering (no claim yet), so a sibling reading the count
+// without the budget would start a second child onto the same item.
 func TestLoopStartBudgetParksSiblingsWhileChildDiscovers(t *testing.T) {
 	const slots = 3
 	r := &scriptedRunner{}

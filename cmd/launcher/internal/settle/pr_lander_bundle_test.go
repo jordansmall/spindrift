@@ -22,11 +22,9 @@ func bundleExists(t *testing.T, outbox string) bool {
 	return err == nil
 }
 
-// bundleCases are the rows where the Box's seam.bundle outlives or does not
-// outlive a landing (issue #4653): a finished issue must not leave a stale
-// bundle behind, but only a settle that verified the merge may drop it; every
-// other outcome keeps it as the evidence a human or `spindrift recover` works
-// from.
+// bundleCases are the rows where the Box's seam.bundle does or does not outlive
+// a landing: only a settle that verified the merge may drop it; every other
+// outcome keeps it as the evidence a human or `spindrift recover` works from.
 func bundleCases() []prCase {
 	g := &handoffRig{}
 	failed := []string{"agent-failed"}

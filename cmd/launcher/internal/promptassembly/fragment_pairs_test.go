@@ -6,9 +6,8 @@ import (
 )
 
 // Pins one Gates-computed pair, TDD_BAKED/TDD_UNBAKED: it never renders both
-// members or neither, so flipping the knob swaps which body renders. Go has no
-// general inverseOf mechanic, and whether a registry's declared pairs are
-// well-formed is lib/fragment-pairs.nix's check, not this one.
+// members or neither. Whether a registry's declared pairs are well-formed is
+// lib/fragment-pairs.nix's check, not this one.
 func TestTDDGatePairRendersExactlyOneMember(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{

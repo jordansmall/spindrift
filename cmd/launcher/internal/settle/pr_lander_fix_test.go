@@ -417,10 +417,9 @@ func fixCases() []prCase {
 			wantComments: []string{"check(s) build never started and re-running failed CI jobs failed: HTTP 403"},
 		},
 		{
-			// The refusal is remembered per head: a later red at the same head skips
-			// the re-run, so the issue gets one refusal comment, not one per red. The
-			// head reads run never-started, fix-before, fix-after per red; the fix
-			// passes push, but the head the next red reads is the refused one again.
+			// The refusal is remembered per head: a later red at the same head skips the
+			// re-run, so the issue gets one refusal comment. The fix passes push, but
+			// the head the next red reads is the refused one again.
 			name: "a refused re-run is not retried or re-announced at the same head", maxFix: 2, rerun: true, rerunErr: errors.New("HTTP 403"),
 			checks:       []forge.RollupState{red, red, red},
 			wantStatuses: []Status{detailOnly, detailOnly, detailOnly, StatusFixExhausted, StatusFailed},

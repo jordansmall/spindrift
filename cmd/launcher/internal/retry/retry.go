@@ -1,7 +1,6 @@
 // Package retry owns the launcher's linear-backoff schedule behind an
-// injectable Clock seam, so the formula, cap, jitter, and negative-input clamp
-// are decided in one place (issue #2154), plus Policy, the transient-retry
-// tuning carried into dispatch, settle, and waves (issue #2928).
+// injectable Clock seam, plus Policy, the transient-retry tuning carried into
+// dispatch, settle, and waves.
 package retry
 
 import "time"
@@ -56,7 +55,7 @@ func (b LinearBackoff) Do(attempt int) {
 
 // Policy is the transient-retry tuning built once from the launcher's raw
 // config knobs (by retryPolicy in cmd/launcher/main.go) and carried through the
-// dispatch, settle, and waves Configs (issue #2928).
+// dispatch, settle, and waves Configs.
 type Policy struct {
 	// Max caps retry attempts: transient backoff retries (dispatch, waves) or
 	// rate-limit hold cycles (dispatch).
@@ -65,14 +64,13 @@ type Policy struct {
 	Unit time.Duration
 	// Jitter is added to a rate-limit hold's wait, and is the whole wait when
 	// the known reset time has already passed; settle also adds it to its
-	// rebase-push backoff (issue #2095). A loop that neither holds nor pushes
-	// leaves it unused.
+	// rebase-push backoff.
 	Jitter time.Duration
 }
 
 // Backoff builds the linear backoff a retry loop sleeps on, using clock c. It
 // steps on Unit alone: Jitter is a separate nudge only some callers want, so
-// they layer it onto the result rather than get it by default (issue #3073).
+// they layer it onto the result rather than get it by default.
 func (p Policy) Backoff(c Clock) LinearBackoff {
 	return LinearBackoff{Unit: p.Unit, Clock: c}
 }
@@ -81,10 +79,9 @@ func (p Policy) Backoff(c Clock) LinearBackoff {
 // one slice rather than after a whole multi-second backoff.
 const stopSlice = time.Second
 
-// DoUnless sleeps the Duration for attempt in stopSlice slices through the
-// Clock, checking stop before each. It reports true as soon as stop does, having
-// slept no further; false once the full wait has elapsed. The stop sources it
-// serves (a termination registry) expose no channel to select on, only a poll.
+// DoUnless sleeps the Duration for attempt in stopSlice slices, checking stop
+// before each, and reports whether stop ended it early. Its stop sources
+// expose no channel to select on, only a poll.
 func (b LinearBackoff) DoUnless(attempt int, stop func() bool) (stopped bool) {
 	for remaining := b.Duration(attempt); remaining > 0; {
 		if stop() {

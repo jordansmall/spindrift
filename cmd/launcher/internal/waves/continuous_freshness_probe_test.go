@@ -12,11 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Issue #1364 slice 5, AC4: a --continuous-dispatch wave stops for rebuild via
-// the ErrImageStale / exit-4 path when the launcher is stale but the image is
-// fresh. This test builds the FreshnessChecker from the real freshness.Probe
-// rather than a hand-rolled stale closure, so it covers the Probe to
-// FreshnessChecker to RunContinuous plumbing itself.
+// A continuous wave stops for rebuild via ErrImageStale when the launcher is
+// stale but the image is fresh. The FreshnessChecker is built from the real
+// freshness.Probe, so the Probe-to-RunContinuous plumbing is covered too.
 func TestRunContinuous_RealProbe_LauncherStaleImageFresh(t *testing.T) {
 	pwd := testutil.NewCloneWithOrigin(t, "main")
 

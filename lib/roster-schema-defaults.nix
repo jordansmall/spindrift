@@ -1,8 +1,7 @@
-# These defaults live outside lib/env-schema.nix because other generators
-# iterate that file's attrset as one entry per knob (lib/renderers.nix's
-# renderFlagTableGo throws on a non-knob key missing `group`), and outside
-# lib/mkHarness.nix because mkHarness already imports roster.nix, so the
-# reverse import would be circular. Issues #2386/#2437/#2506.
+# Outside lib/env-schema.nix because generators iterate that attrset as one
+# entry per knob (renderFlagTableGo throws on a key missing `group`), and
+# outside lib/mkHarness.nix because it already imports roster.nix, so the
+# reverse import would be circular.
 { lib }:
 let
   schema = import ./env-schema.nix;
@@ -32,10 +31,9 @@ let
     };
   };
   rosterModelKeys = lib.mapAttrs (_: v: v.schemaKey) rosterDefaults;
-  # `entries` holds already-resolved schema entries, not schema keys, so both
-  # callers hand it one shape. strict = false exists for mkHarness's sweep over
-  # every flakeOption-flagged entry, most of which have no model concept and so
-  # carry no `.default`. Issue #2506.
+  # `entries` holds resolved schema entries, not schema keys. strict = false is
+  # for mkHarness's sweep over every flakeOption-flagged entry, most of which
+  # have no model concept and so carry no `.default`.
   readSchemaDefaults =
     { strict }:
     entries:

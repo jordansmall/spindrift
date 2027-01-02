@@ -748,7 +748,7 @@ func modelOutEv(out map[string]int) Event { return Event{Kind: KindResult, Model
 
 // TestLogUsageByModelSessionOutputFromResults pins that under SessionTotals the
 // output column comes from the results' per-model figures, never from the
-// per-call placeholder (issue #6269).
+// per-call placeholder.
 func TestLogUsageByModelSessionOutputFromResults(t *testing.T) {
 	path, nd := evLines(t,
 		usageEv("m1", "a", 1, Tokens{Input: 1, Output: 3}),
@@ -815,7 +815,7 @@ func TestLogUsageByModelPerCallIgnoresResultOutput(t *testing.T) {
 }
 
 // An all-attempts-errored run has no KindStart; the first stamped event of any
-// kind anchors the span (issue #6271).
+// kind anchors the span.
 func TestLogExtractUsageAnchorsOnEarliestEventWithoutStart(t *testing.T) {
 	path, nd := evLines(t,
 		Event{Kind: KindModel, Timestamp: 1000},

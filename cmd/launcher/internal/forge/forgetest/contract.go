@@ -1,7 +1,6 @@
 // Package forgetest is the executable contract for forge.IssueTracker: every
-// adapter (github, forgejo, jira, local, and the shared Fake) runs this one
-// suite against its own scripted-backend harness, so drift between the Fake
-// and a real adapter fails CI.
+// adapter and the shared Fake run this one suite against their own scripted
+// backend, so drift between the Fake and a real adapter fails CI.
 package forgetest
 
 import (
@@ -49,26 +48,22 @@ type PullRequestCapable interface {
 }
 
 // NativeFailureIsolatable is implemented by harnesses where a native lookup
-// failure can be exercised independent of body-content availability (issue
-// #1544 AC2). Jira's native lookup and its Issue body fetch share one request,
-// so the two cannot be decoupled; local has no native concept to fail.
+// failure can be exercised apart from body-content availability. Jira's native
+// lookup and its Issue body fetch share one request, so it cannot.
 type NativeFailureIsolatable interface {
 	IsolatesNativeFailure()
 }
 
 // PriorityCapable is implemented by harnesses whose adapter resolves the
-// agent-priority-* label family (ADR 0040) into a forge.Priority tier: github
-// and the Fake (#2281), forgejo (#2283). jira and local default every issue to
-// PriorityNormal permanently, so testLabelToPriority asserts that instead.
+// agent-priority-* label family (ADR 0040) into a forge.Priority tier. jira
+// and local default every issue to PriorityNormal.
 type PriorityCapable interface {
 	IsPriorityCapable()
 }
 
 // ListedBodyCapable is implemented by harnesses whose tracker's ListIssues
-// carries each issue's body, so testIssueFields requires it exact: every
-// first-party harness (github, forgejo, jira, local, the Fake and
-// connectortrackertest). Without it the listing may omit the body, which the
-// protocol allows.
+// carries each issue's body, so testIssueFields requires it exact. Without it
+// the listing may omit the body, which the protocol allows.
 type ListedBodyCapable interface {
 	IsListedBodyCapable()
 }
@@ -188,10 +183,8 @@ func runWorkCases(t *testing.T, h Harness) {
 }
 
 // RunTrackerVerdictContract runs the cases that land a verdict as a label over
-// the InProgress label, and the refusal of a transition to a state its label
-// family leaves unmapped. A tracker whose claim is a native status change
-// carries no InProgress label for them to guard, so it runs these on a
-// label-only tracker (research's, ADR 0022).
+// the InProgress label. A tracker whose claim is a native status change runs
+// these on a label-only tracker (research's, ADR 0022).
 func RunTrackerVerdictContract(t *testing.T, h Harness) {
 	requireKnownGapsDeclared(t, h)
 	runVerdictCases(t, h)
@@ -251,10 +244,9 @@ func testDispatchLifecycle(t *testing.T, h Harness) {
 	requireNotIn(t, tr, forge.InProgress, id(h, "102"))
 }
 
-// testClaimAlreadyInProgress checks that a second claim (TransitionState to
-// InProgress) on an issue that already carries the InProgress marker errors
-// with forge.ErrAlreadyClaimed and changes no labels, while a first, genuine
-// claim still succeeds (#3887).
+// testClaimAlreadyInProgress checks that a second claim on an issue already
+// InProgress errors with forge.ErrAlreadyClaimed and changes no labels, while
+// a first claim still succeeds.
 func testClaimAlreadyInProgress(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	h.SeedIssue(forge.Issue{Number: id(h, "111"), Title: "already claimed"})
@@ -276,10 +268,8 @@ func testClaimAlreadyInProgress(t *testing.T, h Harness) {
 }
 
 // testClaimStripsStaleTerminal checks that a claim sheds a terminal state left
-// by a prior run (Complete, Failed, Ambiguous) rather than only the from-state:
-// a re-queued issue that still carries its old terminal reads as InProgress
-// alone after the claim. If an adapter diverges here, a launcher-level test can
-// pass while the real backend misbehaves (#1985, #7896).
+// by a prior run (Complete, Failed, Ambiguous), not only the from-state: a
+// re-queued issue reads as InProgress alone after the claim.
 func testClaimStripsStaleTerminal(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	for i, stale := range []forge.DispatchState{forge.Complete, forge.Failed, forge.Ambiguous} {
@@ -307,9 +297,8 @@ func walk(t *testing.T, tr forge.IssueTracker, num string, steps ...forge.Dispat
 }
 
 // testTransitionMissingIssue checks that TransitionState on an issue the
-// tracker never held errors, and conjures no issue into the failed list
-// (#7896). Claim reads a nil return as a won claim, so a no-op would dispatch
-// a Box for an issue that is gone.
+// tracker never held errors. Claim reads a nil return as a won claim, so a
+// no-op would dispatch a Box for an issue that is gone.
 func testTransitionMissingIssue(t *testing.T, h Harness) {
 	skipKnownGap(t, h, "TransitionMissingIssue")
 	tr := h.Tracker()
@@ -336,9 +325,8 @@ func testCompleteVerdictMissingIssue(t *testing.T, h Harness) {
 }
 
 // testDoubleDispatchGuard checks that CompleteVerdict requires InProgress: it
-// succeeds once, then errors on a second call without changing the terminal
-// label already landed (#701), and errors on an issue never claimed, leaving
-// its labels untouched (#7896).
+// succeeds once, then errors on a second call and on an issue never claimed,
+// changing no labels either time.
 func testDoubleDispatchGuard(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	h.SeedIssue(forge.Issue{Number: id(h, "201"), Title: "double dispatch"})
@@ -366,10 +354,8 @@ func testDoubleDispatchGuard(t *testing.T, h Harness) {
 }
 
 // testTransitionUnmappedTarget checks that a TransitionState to a state the
-// tracker's label family maps to no label is refused and changes no labels.
-// Research's family leaves Complete unmapped (its verdicts land through
-// CompleteVerdict), so a tracker carrying it exercises the refusal; one whose
-// family maps every terminal state, or that exposes no family, skips.
+// label family maps to no label is refused and changes no labels. Research's
+// family leaves Complete unmapped, so a tracker carrying it exercises this.
 func testTransitionUnmappedTarget(t *testing.T, h Harness) {
 	skipKnownGap(t, h, "TransitionUnmappedTarget")
 	tr := h.Tracker()
@@ -386,10 +372,9 @@ func testTransitionUnmappedTarget(t *testing.T, h Harness) {
 	requireLabelsUnchanged(t, tr, num, before)
 }
 
-// testClaimUnmappedInProgress checks that a TransitionState into InProgress
-// is refused, changing no labels, when the label family maps InProgress to no
-// label: the claim would otherwise record nothing and the issue be re-claimed.
-// A tracker exposing no family, or mapping InProgress, skips.
+// testClaimUnmappedInProgress checks that a claim is refused, changing no
+// labels, when the label family maps InProgress to no label: the claim would
+// otherwise record nothing and the issue be re-claimed.
 func testClaimUnmappedInProgress(t *testing.T, h Harness) {
 	skipKnownGap(t, h, "ClaimUnmappedInProgress")
 	tr := h.Tracker()
@@ -435,9 +420,7 @@ func unmappedTerminal(t *testing.T, tr forge.IssueTracker) forge.DispatchState {
 }
 
 // testListUnmappedState checks that listing a state the label family maps to
-// no label lists no issue, so an empty label never matches every open issue
-// (the #1742 false match): an untriaged one, a claimed one and a closed one are
-// all absent.
+// no label lists no issue, so an empty label never matches every open issue.
 func testListUnmappedState(t *testing.T, h Harness) {
 	skipKnownGap(t, h, "ListUnmappedState")
 	tr := h.Tracker()
@@ -499,9 +482,8 @@ func testLabelRegistry(t *testing.T, h Harness) {
 }
 
 // testAddLabels checks that an adapter implementing forge.IssueLabeler adds the
-// labels it lacks to an issue, keeps the ones already there without doubling
-// them, and errors on an issue it does not hold (#4074). Adapters without the
-// capability skip it.
+// labels an issue lacks, keeps the ones already there without doubling them,
+// and errors on an issue it does not hold.
 func testAddLabels(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	lb, ok := forge.As[forge.IssueLabeler](tr)
@@ -564,10 +546,8 @@ func requireLabelsUnchanged(t *testing.T, tr forge.IssueTracker, num string, wan
 }
 
 // testDepsOf checks DepsOf's native-wins-when-non-empty rule, the body
-// fallback for an issue with no native entry (every ref the body names, none
-// when it names none), the error for a missing issue and, where the harness can
-// decouple native failure from body-content availability, the fallback to body
-// after a native error (issue #1544 AC2).
+// fallback for an issue with no native entry, the error for a missing issue
+// and, where the harness can isolate it, the body fallback after a native error.
 func testDepsOf(t *testing.T, h Harness) {
 	nc, hasNative := h.(NativeCapable)
 
@@ -649,9 +629,8 @@ func testDepsOf(t *testing.T, h Harness) {
 }
 
 // testResearchVerdictTerminals checks CompleteVerdict lands each research
-// verdict terminal (ADR 0022) and clears InProgress. The harness's Tracker
-// must be constructed with forge.ResearchVerdictLabels() for the expected
-// label strings to hold.
+// verdict terminal (ADR 0022) and clears InProgress. The harness's Tracker must
+// be built with forge.ResearchVerdictLabels().
 func testResearchVerdictTerminals(t *testing.T, h Harness) {
 	verdictLabels := forge.ResearchVerdictLabels()
 	cases := []struct {
@@ -709,10 +688,9 @@ func testResearchVerdictTerminals(t *testing.T, h Harness) {
 	}
 }
 
-// testDispatchOrder checks ListIssues returns issues in each adapter's
-// canonical order. Seeding in ascending-number order makes the assertion hold
-// whether the adapter orders by issue number or by creation time, which
-// matches insertion order in a scripted backend.
+// testDispatchOrder checks ListIssues returns issues in the adapter's
+// canonical order. Seeding in ascending-number order makes it hold whether the
+// adapter orders by issue number or by creation time.
 func testDispatchOrder(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	want := []string{id(h, "501"), id(h, "502"), id(h, "503")}
@@ -745,12 +723,9 @@ func testDispatchOrder(t *testing.T, h Harness) {
 	}
 }
 
-// testLabelToPriority checks label-to-Priority resolution (ADR 0040). An
-// unlabeled issue resolves to PriorityNormal on every adapter. A
-// PriorityCapable harness resolves each agent-priority-* label to its tier and
-// a conflicting pair to the highest; jira and local stay at PriorityNormal
-// even when an issue carries one of those labels. ListIssues and ListOpenIssues
-// report the same Priority as Issue.
+// testLabelToPriority checks label-to-Priority resolution (ADR 0040):
+// conflicting agent-priority-* labels resolve to the highest, and a harness
+// that is not PriorityCapable stays at PriorityNormal whatever the labels.
 func testLabelToPriority(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	_, capable := h.(PriorityCapable)
@@ -808,10 +783,8 @@ func testLabelToPriority(t *testing.T, h Harness) {
 }
 
 // testListOpenIssues checks ListOpenIssues returns the whole open backlog in
-// canonical order whatever each issue's dispatch state, untriaged included,
-// and never a closed issue. The closed leg runs only where the harness's
-// SeedIssue honours Issue.State: an issue it seeds that Issue does not then
-// report as closed is not a closed issue.
+// canonical order whatever each issue's dispatch state, and never a closed
+// issue. The closed leg runs only where SeedIssue honours Issue.State.
 func testListOpenIssues(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	want := []string{id(h, "701"), id(h, "702"), id(h, "703")}
@@ -1168,13 +1141,9 @@ func testRoute(t *testing.T, h Harness) {
 	})
 }
 
-// KnownGaps is implemented by a harness whose adapter fails a case for a reason
-// the adapter's maintainers have named: the case skips for that harness alone
-// and states the reason, so no other adapter's run is weakened. Keys are the
-// case's path under the contract, such as "DepsOf/MissingIssue"; a key outside
-// knownGapPaths fails the run. A case renamed without its knownGapPaths entry
-// fails skipKnownGap; renaming the entry too leaves the old harness key
-// undeclared, which fails the run.
+// KnownGaps is implemented by a harness whose adapter fails a case for a named
+// reason; the case skips for that harness alone. Keys are case paths such as
+// "DepsOf/MissingIssue"; one outside knownGapPaths fails the run.
 type KnownGaps interface {
 	KnownGaps() map[string]string
 }
@@ -1245,10 +1214,8 @@ func skipKnownGap(t testing.TB, h Harness, path string) {
 }
 
 // testBlocksOf checks that an adapter implementing forge.BlockersLister
-// reports, for an issue, every issue natively declared blocked by it (DepsOf's
-// reverse direction, always native), none for an issue nothing waits on, and
-// nothing for another issue's blockers. Adapters without the capability, or
-// whose backend has no native dependency concept, skip it.
+// reports every issue natively declared blocked by an issue (DepsOf's reverse
+// direction), and none for an issue nothing waits on.
 func testBlocksOf(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	bl, ok := forge.As[forge.BlockersLister](tr)
@@ -1292,9 +1259,7 @@ func testBlocksOf(t *testing.T, h Harness) {
 
 // testSubIssuesOf checks that an adapter implementing forge.SubIssueReader
 // reports an issue's native parent and the parent's other children, never the
-// issue itself, and that an issue with no parent is neither an error nor given
-// siblings. Adapters without the capability, or whose backend has no native
-// sub-issue link, skip it.
+// issue itself, and that an issue with no parent is not an error.
 func testSubIssuesOf(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	if _, ok := forge.As[forge.SubIssueReader](tr); !ok {
@@ -1357,13 +1322,9 @@ func testTouchesOf(t *testing.T, h Harness) {
 	}
 }
 
-// testSearchIssues checks that an adapter implementing forge.IssueSearcher
-// returns the issues of the asked state whose title or body holds any term,
-// narrowed by an exact label and capped by limit, and refuses a state other
-// than open or closed. Result order is the tracker's own, so legs compare
-// sets. A text the adapter cannot search verbatim may error, so the case
-// searches plain words only. The closed leg runs only where the harness's
-// SeedIssue honours Issue.State, as in testListOpenIssues.
+// testSearchIssues checks a forge.IssueSearcher returns the asked state's
+// issues whose title or body holds any term, narrowed by an exact label and
+// capped by limit. Result order is the tracker's own, so legs compare sets.
 func testSearchIssues(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	s, ok := forge.As[forge.IssueSearcher](tr)
@@ -1467,9 +1428,8 @@ func testCloseIssue(t *testing.T, h Harness) {
 }
 
 // testPriorClaimState checks that an adapter implementing
-// forge.PriorClaimStateReader reports the terminal state a claim onto
-// InProgress stripped (Complete or Failed), and none for an issue never
-// terminal before its claim. Adapters without the capability skip it.
+// forge.PriorClaimStateReader reports the terminal state a claim stripped
+// (Complete or Failed), and none for an issue never terminal before its claim.
 func testPriorClaimState(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	pr, ok := forge.As[forge.PriorClaimStateReader](tr)
@@ -1504,11 +1464,9 @@ func testPriorClaimState(t *testing.T, h Harness) {
 	}
 }
 
-// testPullRequestState checks that an adapter whose backend numbers pull
-// requests with issues answers a pull request's state through
-// forge.PullRequestReader while Issue still refuses the number, so a blocker
-// ref naming a merged pull request reads as satisfied and an open one as not.
-// A third adapter cannot drop the read without failing here.
+// testPullRequestState checks that a backend numbering pull requests with
+// issues answers one's state through forge.PullRequestReader while Issue still
+// refuses the number, so a blocker ref naming a merged PR reads as satisfied.
 func testPullRequestState(t *testing.T, h Harness) {
 	pc, ok := h.(PullRequestCapable)
 	if !ok {
@@ -1551,12 +1509,9 @@ func testPullRequestState(t *testing.T, h Harness) {
 	})
 }
 
-// testLabeledBacklog checks that an adapter implementing
-// forge.LabeledBacklogLister lists the issues in a state carrying at least one
-// of the labels, newest first with Body populated and each issue once, keeps
-// open and closed apart, and returns nothing for no labels. Adapters without
-// the capability skip it. The closed leg runs only where the harness's
-// SeedIssue honours Issue.State.
+// testLabeledBacklog checks a forge.LabeledBacklogLister lists a state's issues
+// carrying any of the labels, newest first, each once and with Body. The closed
+// leg runs only where SeedIssue honours Issue.State.
 func testLabeledBacklog(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	lister, ok := forge.As[forge.LabeledBacklogLister](tr)

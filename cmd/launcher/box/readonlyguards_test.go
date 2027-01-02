@@ -172,7 +172,7 @@ func TestReadonlyGuards_FailureAbortsBeforeRecoveryBindingsAndDriver(t *testing.
 	if !errors.As(err, &pe) || pe.phase != "readonly-guards" {
 		t.Fatalf("run() = (%d, %v), want a readonly-guards phase error", rc, err)
 	}
-	// Recovery must never run ahead of the guards (issue #4446).
+	// Recovery must never run ahead of the guards.
 	if len(g.recoverCfgs) != 0 {
 		t.Fatalf("recovery ran unguarded: recover=%d", len(g.recoverCfgs))
 	}
@@ -356,13 +356,9 @@ func TestReadonlyGuards_VerificationCatchesARetargetedPushurl(t *testing.T) {
 	}
 }
 
-// The guard must fail a real `git push` locally. A pre-push hook alone is not
-// enough: git lists the remote's refs over the network before it runs the
-// hook, so origin here is an unresolvable .invalid host and the guard's message
-// with no network-failure text proves the block is local (issue #2463). Pushing
-// the branch already checked out, with --no-verify, is the dispatch's real
-// shape: a pushurl pointed at the work dir would resolve that as "Everything
-// up-to-date" and exit 0 without firing a hook (issue #2509).
+// origin is an unresolvable .invalid host: git lists the remote's refs before
+// it runs a pre-push hook, so a guard message with no network-failure text
+// proves the block is local.
 func TestReadonlyGuards_RealGitPushBlockedLocally(t *testing.T) {
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	for _, tc := range []struct {

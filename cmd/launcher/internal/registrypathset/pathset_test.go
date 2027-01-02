@@ -11,7 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// registryvocab.PathSet.Admits owns the admission rule (issue #3398), so this
+// registryvocab.PathSet.Admits owns the admission rule, so this
 // helper projects Subtrees down to their roots and delegates rather than
 // reimplementing the rule here.
 func (s HostPathSet) admits(requestPath string) bool {
@@ -58,10 +58,8 @@ remote = https://artifacts.example.com/artifactory/api/remote/index
 	}
 }
 
-// Two declarations disagreeing on scheme and port still merge into one
-// HostPathSet, because enforcement keys on the registryvocab.HostKey-normalized
-// host and a second entry for that host would be unreachable. The first
-// declaration's https Origin is the one kept.
+// Enforcement keys on the HostKey-normalized host, so a second entry would be
+// unreachable; the first declaration's Origin is kept.
 func TestDerive_SameHostOriginDisagreementMerges(t *testing.T) {
 	got := deriveSynthetic(t, "a = https://host.example.com/one\nb = http://host.example.com:8080/two\n")
 	want := []HostPathSet{{
@@ -77,10 +75,8 @@ func TestDerive_SameHostOriginDisagreementMerges(t *testing.T) {
 	}
 }
 
-// The two hosts differ only in case deliberately: equivalent hosts but distinct
-// strings, so a Strategy's byte-equal dedupe would pass both through and Derive's
-// own dedupe, over the registryvocab.HostKey-folded host, is what must collapse
-// them.
+// The hosts differ only in case, so a Strategy's byte-equal dedupe passes both
+// and Derive's own HostKey-folded dedupe must collapse them.
 func TestDerive_ExactRepeatWithinHostDedupes(t *testing.T) {
 	got := deriveSynthetic(t, "a = https://x.example.com/repo\nb = https://X.example.com/repo\n")
 	want := []HostPathSet{{
@@ -179,11 +175,8 @@ func TestDerive_HostNormalizedOriginKeepsPort(t *testing.T) {
 	}
 }
 
-// This test is acceptance criterion 3, over the shape the 2026-09-04 field run
-// hit: an internal and a remote registry on one Artifactory host. The derived
-// set must admit that run's real request paths and refuse the host's other API
-// endpoints. A real-Strategy twin of this shape lives in the ecosystem corpus
-// (replaced-source-two-registries), which also covers a source replacement.
+// An internal and a remote registry on one Artifactory host. The ecosystem
+// corpus holds a real-Strategy twin (replaced-source-two-registries).
 func TestDerive_TwoRegistriesOneHostAdmitsOnlyDeclaredSubtrees(t *testing.T) {
 	got := deriveSynthetic(t, `
 internal = https://artifacts.example.com/artifactory/api/internal/index
@@ -218,11 +211,10 @@ remote = https://artifacts.example.com/artifactory/api/remote/index
 		"/artifactory/api/security/token",
 		"/artifactory/api/repositories",
 		"/artifactory/api/remote/index/../../security/token",
-		// A download endpoint that is a sibling of the index, not under it, is
-		// something nothing committed in the repo declares, so it is refused.
-		// The Registry proxy learns that download base from upstream at run
-		// time (routeLogHandler.learnRewriteBase), so this static derivation
-		// must not invent the path.
+		// A download endpoint beside the index, not under it, has no committed
+		// declaration. The Registry proxy learns it from upstream at run time
+		// (routeLogHandler.learnRewriteBase), so static derivation must not invent
+		// it.
 		"/artifactory/api/remote/v1/pkgs/axum/0.7.5/download",
 	}
 	for _, p := range refuse {
@@ -232,12 +224,9 @@ remote = https://artifacts.example.com/artifactory/api/remote/index
 	}
 }
 
-// bundle_test.TestEveryRegisteredStrategyPairsConfigPathsWithParser
-// proves each registered Strategy pairs its config paths with a parser;
-// this one proves a Strategy's declaration reaches a subtree. A Strategy whose config parses
-// but derives no path would leave the proxy refusing every request that
-// Strategy makes, with no other test failing. The ecosystem corpus proves the
-// same for each registered Strategy.
+// A Strategy whose config parses but derives no path would leave the proxy
+// refusing every request that Strategy makes, with no other test failing. The
+// ecosystem corpus proves the same for each registered Strategy.
 func TestDerive_DeclarationReachesAdmittingSubtree(t *testing.T) {
 	got := deriveSynthetic(t, "a = https://registry.example.com/repo/index\n")
 	found := false

@@ -10,8 +10,7 @@ import (
 
 // nextReady holds, rather than cascade-fails, an issue whose in-batch blocker
 // carries the failed label: agent-failed is recoverable (agent-recover.yml
-// retries it), so the dependent waits across retries instead of being
-// mislabeled failed itself (#1984, incident #1972).
+// retries it), so the dependent waits across retries.
 func TestNextReady_FailedBlockerHoldsDependent(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -75,10 +74,9 @@ func TestNextReady_BlockedLineNamesBlockers(t *testing.T) {
 	}
 }
 
-// With a shared dedup map the blocked-skip line prints once across identical
-// re-walks and re-prints only when the blocker set changes. Refill re-walks on
-// every completion and the background poll re-walks every ~3m (#1637), which
-// would otherwise reprint the same blocked line indefinitely.
+// The blocked-skip line prints once across identical re-walks and re-prints
+// only when the blocker set changes: refill and the background poll re-walk
+// constantly and would otherwise reprint it indefinitely.
 func TestNextReady_BlockedLineLogsOncePerState(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -110,8 +108,7 @@ func TestNextReady_BlockedLineLogsOncePerState(t *testing.T) {
 
 // Reproduces incident #1972: a blocker fails, agent-recover.yml retries it, and
 // it fails again before recovering. The dependent stays held, never gaining
-// FailedLabel, through every failed round, then dispatches once the blocker is
-// satisfied.
+// FailedLabel, then dispatches once the blocker is satisfied.
 func TestNextReady_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -201,10 +198,9 @@ func TestNextReady_TouchOverlapDefers(t *testing.T) {
 	}
 }
 
-// CODE_FORGE=local's offline chaining (#1700): with cf shaped like the local
-// adapter (forge.CodeForge but no PRForge, ADR 0033), blockerStatus's only path
-// to readiness is the issue's closed-on-disk state, because no PR lookup is
-// possible. An independent seam still dispatches while the dependent waits.
+// CODE_FORGE=local's offline chaining: with no PRForge (ADR 0033),
+// blockerStatus's only path to readiness is the issue's closed-on-disk state.
+// An independent seam still dispatches while the dependent waits.
 func TestNextReady_Local_ClosedOnDiskUnblocksDependent_IndependentSeamUnaffected(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -242,7 +238,7 @@ func TestNextReady_Local_ClosedOnDiskUnblocksDependent_IndependentSeamUnaffected
 // Guards #1850: a local blocker's landing contained in its Integration branch
 // unblocks the dependent in the very next readiness check, not only once the
 // post-loop reconcile closes the blocker issue. Needs a non-empty c.SeedScopeOf:
-// a zero SeedScope has no self-verification fallback (#2151).
+// a zero SeedScope has no self-verification fallback.
 func TestNextReady_Local_LandingVerifiedUnblocksDependentInSameRun(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -280,11 +276,8 @@ func TestNextReady_Local_LandingVerifiedUnblocksDependentInSameRun(t *testing.T)
 	}
 }
 
-// nextReady's own returned dispatch decision honors Config.IgnoreBlockers
-// (research-kind continuous dispatch), not just CountReady's tally. The
-// ignoreblockers_test.go sibling pins drainMaxJobs' whole-batch path; this pins
-// the separate nextReady refill path RunContinuous calls, which earlier
-// IgnoreBlockers tests only reached through CountReady.
+// nextReady's own dispatch decision honors Config.IgnoreBlockers, not just
+// CountReady's tally; ignoreblockers_test.go pins drainMaxJobs's path.
 func TestNextReady_IgnoreBlockers_DispatchesDespiteUnmetBlocker(t *testing.T) {
 	c := baseConfig()
 	label := "agent-research"

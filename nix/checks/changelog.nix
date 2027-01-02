@@ -1,7 +1,7 @@
 { pkgs, ... }:
 {
   # release-please never emits an `[Unreleased]` heading, so one in
-  # CHANGELOG.md is a stale hand-inserted duplicate (issue #614). The
+  # CHANGELOG.md is a stale hand-inserted duplicate. The
   # changelog-sections map itself is rendered by regen, not checked here.
   changelog-no-unreleased =
     let
@@ -24,10 +24,8 @@
         s: concatStringsSep " " (builtins.filter builtins.isString (builtins.split "[ \t]+" s));
       isUnreleasedHeading = line: toLower (collapseWs (trim line)) == "## [unreleased]";
     in
-    # Self-test (issue #666, extended #897) pins isUnreleasedHeading's
-    # normalization before the real file below relies on it. ### never matches:
-    # per CHANGELOG.md's convention (see VERSIONING.md#what-lands-in-the-changelog)
-    # ## is always a release heading and ### is always a section heading.
+    # Self-test of isUnreleasedHeading's normalization. ### never matches: in
+    # CHANGELOG.md ## is always a release heading and ### a section heading.
     assert assertMsg (isUnreleasedHeading "## [Unreleased] ")
       "isUnreleasedHeading must match a heading with trailing whitespace";
     assert assertMsg (isUnreleasedHeading "## [unreleased]")

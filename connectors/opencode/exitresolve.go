@@ -9,15 +9,12 @@ import (
 )
 
 // scanBufSize is the line-length cap: ResolveExit drops a line whose bytes
-// before the newline reach it, with or without a terminating newline. The
-// host's own oversize skip is looser and lets 4-8 MiB lines through.
+// before the newline reach it. The host's own oversize skip is looser.
 const scanBufSize = 4 * 1024 * 1024
 
-// ResolveExit returns exitCode unless it is 0 and log holds an unrecovered
-// type:"error" event, in which case it returns 1: the opencode CLI exits 0 even
-// after a mid-run error. An error followed by agent progress (see
-// event.IsProgress) was recovered from, as in the host's classifier. It never
-// judges outcome-line presence.
+// ResolveExit turns exit 0 into 1 when log holds an unrecovered type:"error"
+// event: the opencode CLI exits 0 even after a mid-run error. An error
+// followed by agent progress was recovered from, as in the host's classifier.
 func ResolveExit(log []byte, exitCode int) (int, error) {
 	if exitCode != 0 {
 		return exitCode, nil
@@ -52,8 +49,7 @@ func ResolveExit(log []byte, exitCode int) (int, error) {
 
 // isErrorEvent reports whether root is a type:"error" event. It reads only
 // type and part.text, so a malformed field elsewhere on an error line still
-// counts as an error, where decodeRoot would drop the line to KindUnparsed.
-// An error line whose part.text is not a string is dropped, not counted.
+// counts, where decodeRoot would drop the line to KindUnparsed.
 func isErrorEvent(root driver.Value) bool {
 	if !objectOrNull(root) {
 		return false

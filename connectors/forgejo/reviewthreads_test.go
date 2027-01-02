@@ -20,7 +20,6 @@ func reviewCommentsURL(id int) string {
 	return repoAPI + "/pulls/7/reviews/" + strconv.Itoa(id) + "/comments"
 }
 
-// rc is one review comment as Forgejo serves it.
 func rc(id int, login, created, path string, pos, origPos int, extra string) string {
 	return fmt.Sprintf(`{"id":%d,"user":{"login":%q},"body":"b%d","created_at":%q,"path":%q,"position":%d,"original_position":%d,"commit_id":"c%d","diff_hunk":"h%d"%s}`,
 		id, login, id, created, path, pos, origPos, id, id, extra)
@@ -30,7 +29,6 @@ func review(id int, login, state, body string) string {
 	return fmt.Sprintf(`{"id":%d,"user":{"login":%q},"state":%q,"body":%q}`, id, login, state, body)
 }
 
-// reviewComments holds each review's comments list, keyed by review id.
 type reviewComments map[int]string
 
 // serveReviews stubs the reviews list (total is its X-Total-Count, pages are

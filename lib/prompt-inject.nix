@@ -9,10 +9,9 @@ let
 
   builtinsCompat = import ./builtins-compat.nix;
 
-  # Splits `text` on the literal (non-regex) `marker`, asserting it appears
-  # exactly once. `builtins.split` represents a match of a pattern with no
-  # capture groups as an empty list, so one match yields exactly 3 parts:
-  # [ before matchMarker after ].
+  # Splits `text` on the literal `marker`, asserting it appears exactly once.
+  # `builtins.split` renders a capture-less match as an empty list, so one
+  # match yields 3 parts: [ before matchMarker after ].
   splitOnce =
     marker: text:
     let

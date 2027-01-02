@@ -11,13 +11,8 @@ import (
 )
 
 // ServeSessions is the connector host process: it serves every Connector of a
-// run over the one stream r and w, each as a Serve over its own session (see
-// wire.go). It says hello on w first, so the Launcher knows the host started,
-// then returns once r ends between chunks, after ending every session and
-// waiting for its Serve. A malformed chunk is an error.
-//
-// A session's own failure ends that session alone: the Launcher sees its stream
-// end. Only the stream's failure is ServeSessions's.
+// run over the one stream, each as a Serve over its own session (see wire.go).
+// A session's failure ends that session alone; only the stream's is returned.
 func ServeSessions(ctx context.Context, r io.Reader, w io.Writer) error {
 	out := &chunkWriter{w: w}
 	ctx = withEscapeOut(ctx, out)

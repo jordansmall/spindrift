@@ -88,11 +88,8 @@ func TestBwrapRun_PastaIsTopLevelProgramByDefault(t *testing.T) {
 	}
 }
 
-// Issue #3049 removed rlimit-based process-count enforcement, leaving cgroup
-// v2 pids.max as the only path, so a non-empty pidsLimit must no longer wrap
-// the exec chain with prlimit. Comparing against the pidsLimit-unaware chain
-// pins that pidsLimit leaves the argv untouched, not merely free of the
-// "prlimit" substring.
+// Comparing against the pidsLimit-unaware chain pins that pidsLimit leaves the
+// argv untouched, not merely free of the "prlimit" substring.
 func TestBwrapExecTarget_PidsLimitNoLongerWrapsWithPrlimit(t *testing.T) {
 	t.Run("bare bwrap", func(t *testing.T) {
 		a := &bwrapAdapter{agentFiles: "/fake/agent", agentEnv: "/fake/env", bakedPrefetch: "echo ok", network: testNet(runner.NetworkModeHost), pidsLimit: "512"}
@@ -137,11 +134,8 @@ func TestBwrapExecTarget_PidsLimitNoLongerWrapsWithPrlimit(t *testing.T) {
 	})
 }
 
-// Nothing else writes a resolv.conf into the bwrap sandbox (unlike the OCI
-// runner, where podman writes its own), so Run must synthesize
-// <etcDir>/resolv.conf pointing at pastaDNSForwardAddr. The content is read
-// inside the execCommand seam, before Start/Wait, because Run's deferred
-// os.RemoveAll(etcDir) has already fired by the time Run returns.
+// Nothing else writes a resolv.conf into the bwrap sandbox. The content is read
+// inside the execCommand seam, because Run removes etcDir before it returns.
 func TestBwrapRun_WritesSynthesizedResolvConfForPastaPath(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -174,11 +168,8 @@ func TestBwrapRun_WritesSynthesizedResolvConfForPastaPath(t *testing.T) {
 	}
 }
 
-// Without a PATH entry in pasta's own process env, pasta's execvp("bwrap")
-// fails with ENOENT even though pasta launched fine: the bare name is
-// resolved by pasta at runtime, not by Go's exec.Command LookPath, which only
-// ever resolved "pasta". TestResolvedRunEnv_DropsUndeclaredAmbientVariable
-// pins that this does not widen the ambient-leak guarantee.
+// pasta resolves the bare "bwrap" at runtime from its own env; Go's LookPath
+// only ever resolved "pasta".
 func TestBwrapRun_PastaChildEnvCarriesPathToFindBwrap(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -332,10 +323,8 @@ func TestBwrapBuildEnsureReady_GroupFileFailureWrapsError(t *testing.T) {
 	}
 }
 
-// With nixConfigFileDrv set, EnsureReady realizes a fifth closure and then
-// runs one "sqlite3 ... VACUUM INTO", so 6 execCommand calls. The argv
-// assertion pins the quoted destination, so a dest with a space round-trips;
-// VACUUM INTO targets a temp sibling of dest, never dest (issue #4817).
+// The argv assertion pins the quoted destination, so a dest with a space
+// round-trips; VACUUM INTO targets a temp sibling of dest, never dest.
 func TestBwrapBuildEnsureReady_GeneratesStoreDBSnapshotWhenNixConfigDrvSet(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0},
@@ -401,11 +390,9 @@ func TestBwrapBuildEnsureReady_GeneratesStoreDBSnapshotWhenNixConfigDrvSet(t *te
 	}
 }
 
-// Issue #2680: EnsureReady must hold the shared lock on the snapshot dir for
-// the whole of the snapshot write, so a concurrent build's
-// reclaimStaleSnapshots probe sees it held and skips this generation instead
-// of RemoveAll-ing it mid-write. flock locks are scoped to the open file
-// description, so a second fd in this process conflicts like another's would.
+// A concurrent build's reclaim probe must see the lock held for the whole
+// snapshot write. flock is scoped to the open file description, so a second fd
+// in this process conflicts like another's would.
 func TestBwrapBuildEnsureReady_HoldsSnapshotLockDuringVacuumInto(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0},
@@ -539,10 +526,9 @@ func TestBwrapBuildEnsureReady_KeepsExistingSnapshotForCurrentVersion(t *testing
 	}
 }
 
-// A host GC that deletes rows below the max id changes the count, so the version
-// key moves and the build refreshes into a fresh db-<V> dir; the previous
-// version's snapshot, which a Box may still mount, is left alone until its
-// lock is released, then the next build sweeps it (issue #6101).
+// A host GC that deletes rows below the max id moves the version key. The
+// previous version's snapshot, which a Box may still mount, survives until its
+// lock is released.
 func TestBwrapBuildEnsureReady_PostGCRefreshesIntoFreshVersionDir(t *testing.T) {
 	const (
 		preGCVersion  = "50-40"
@@ -652,11 +638,8 @@ func TestBwrapIsReady_FailedVacuumIsNotReady(t *testing.T) {
 	}
 }
 
-// With nixConfigFileDrv empty (the Consumer's nixInBox knob off), EnsureReady
-// realizes only the original four closures, never invoking sqlite3 or the
-// statHostNixDB preflight. statHostNixDB is stubbed rather than left at its
-// real os.Stat default, so the assertion cannot pass silently on a machine
-// that happens to have a real host nix db.
+// statHostNixDB is stubbed so the assertion cannot pass silently on a machine
+// that has a real host nix db.
 func TestBwrapBuildEnsureReady_SkipsSnapshotWhenNixConfigDrvEmpty(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -735,11 +718,9 @@ func TestBwrapBuildEnsureReady_SnapshotFailureWrapsError(t *testing.T) {
 	}
 }
 
-// Issue #2664: a missing host db previously produced a
-// silently-empty, valid-looking snapshot instead of an error, so EnsureReady
-// must fail fast before invoking sqlite3. The 5 closures still run first,
-// since the snapshot preflight happens only after they succeed, so callCount
-// is 5, not 0.
+// Issue #2664: a missing host db must fail EnsureReady before it invokes
+// sqlite3, which would otherwise write an empty, valid-looking snapshot. The 5
+// closures still run first, so callCount is 5, not 0.
 func TestBwrapBuildEnsureReady_MissingHostNixDBFailsBeforeAnySqlite3Call(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -818,10 +799,8 @@ func TestBwrapKill_TerminatesRunningProcess(t *testing.T) {
 	}
 }
 
-// Run must hold a shared flock on nixVarSnapshotDir+".lock", a sibling of the
-// generation dir and never inside it, for the life of the sandboxed process,
-// so a later reclaim can tell the generation is still in use. Once Run
-// returns the lock must be released so reclaim can proceed.
+// The lock is a sibling of the generation dir, never inside it, and is released
+// once Run returns so reclaim can proceed.
 func TestBwrapRun_HoldsSharedLockOnNixVarSnapshotDirWhileRunning(t *testing.T) {
 	orig := execCommand
 	t.Cleanup(func() { execCommand = orig })
@@ -961,11 +940,9 @@ func TestBwrapRun_NixConfigEmptyStillHoldsLockWithoutSnapshotDir(t *testing.T) {
 	}
 }
 
-// A failed lock open degrades to a warning rather than failing Run (ADR
-// 0042's degrade-don't-lie precedent): it is a reclaim-correctness concern,
-// not a Box requirement. The generation's lock path is a directory here, so
-// os.OpenFile fails with EISDIR. Asserting the warning text catches a
-// regression that drops the fmt.Printf (issue #2680).
+// A failed lock open is a reclaim-correctness concern, not a Box requirement
+// (ADR 0042). The lock path is a directory here, so os.OpenFile fails with
+// EISDIR.
 func TestBwrapRun_LockAcquireFailureDoesNotFailRun(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{})
 	orig := execCommand
@@ -1001,11 +978,8 @@ func TestBwrapRun_LockAcquireFailureDoesNotFailRun(t *testing.T) {
 	}
 }
 
-// A sibling launcher's reclaim removed this generation
-// between this launcher's readiness check and its Run. With the shared lock
-// held Run recreates the snapshot (write-if-absent) instead of failing, so the
-// Box launches and reclaim, which needs the exclusive lock, cannot remove it
-// again before bwrap starts.
+// A sibling launcher's reclaim can remove this generation between the readiness
+// check and Run; Run recreates the snapshot under the shared lock.
 func TestBwrapRun_SnapshotReclaimedBeforeRunIsRecreatedUnderTheLock(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	var snapshotDir string
@@ -1128,10 +1102,8 @@ func probeExclusiveLock(path string) error {
 	return syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 }
 
-// Run must release the shared lock when cmd.Start() itself fails, not leak it
-// (issue #2680). execCommand points at a nonexistent absolute
-// path so exec.Command skips its own LookPath, which resolves bare names
-// only, and the failure comes from cmd.Start() itself.
+// execCommand points at a nonexistent absolute path so exec.Command skips its
+// own LookPath and the failure comes from cmd.Start() itself.
 func TestBwrapRun_StartFailureReleasesNixVarSnapshotLock(t *testing.T) {
 	orig := execCommand
 	t.Cleanup(func() { execCommand = orig })
@@ -1170,11 +1142,9 @@ func TestBwrapRun_StartFailureReleasesNixVarSnapshotLock(t *testing.T) {
 	}
 }
 
-// Run's shared-lock step must guard box.ClosureGeneration's per-launch
-// snapshot dir (issue #2681), not the adapter's startup-baked
-// nixVarSnapshotDir. The baked dir deliberately points at a directory that is
-// never created, so a Run that used it instead of the per-launch override
-// would create its lock file; the final assertion on that lock file is the guard.
+// The baked dir is never created, so a Run that locked it instead of the
+// per-launch override would create its lock file; the final assertion is the
+// guard.
 func TestBwrapRun_LocksPerLaunchSnapshotDirWhenClosureGenerationSet(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -1225,10 +1195,8 @@ func TestBwrapRun_LocksPerLaunchSnapshotDirWhenClosureGenerationSet(t *testing.T
 	}
 }
 
-// Issue #2682: a tip closure whose store path moved because
-// nix.conf itself changed must swap that file in too, so Run's
-// /etc/nix/nix.conf bind resolves through box.ClosureGeneration's
-// NixConfigFile override, the way AgentFiles/AgentEnv already do.
+// A tip closure whose store path moved because nix.conf itself changed must
+// swap that file in too.
 func TestBwrapRun_BindsSwappedNixConfigFileWhenClosureGenerationSet(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -1267,11 +1235,8 @@ func TestBwrapRun_BindsSwappedNixConfigFileWhenClosureGenerationSet(t *testing.T
 	}
 }
 
-// The round trip SnapshotGeneration exists to close: Run's shared-lock
-// step must find the snapshot already in place (no recreate)
-// once SnapshotGeneration has run against the same pwd/closure a swap binds
-// via NewAgentGeneration, so a swap's snapshot dir and its bound
-// AgentGeneration.Generation always name the same thing.
+// A swap's snapshot dir and its bound AgentGeneration.Generation must name the
+// same thing, so Run finds the snapshot in place and does not recreate it.
 func TestSnapshotGeneration_ThenRunPassesStatGuard(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -1306,11 +1271,9 @@ func TestSnapshotGeneration_ThenRunPassesStatGuard(t *testing.T) {
 	}
 }
 
-// Issue #2682: the hot-swap path must never call
-// reclaimStaleSnapshots. A live dispatch.Dispatch holds no flock on its own
-// generation between Run() and a later Fix() while it waits on CI, so a swap
-// landing in that window would delete a generation the Dispatch still needs.
-// The unlocked sibling generation here is exactly what reclaim would sweep.
+// A live Dispatch holds no flock on its generation between Run and a later Fix,
+// so a hot-swap that reclaimed would delete a generation still needed. The
+// unlocked sibling here is exactly what reclaim would sweep.
 func TestSnapshotGeneration_NeverReclaimsSiblingGenerations(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -1382,10 +1345,8 @@ func TestBwrapIsReady_NixConfigSetAndSnapshotPresentReturnsNil(t *testing.T) {
 	}
 }
 
-// Issue #2664: VacuumStoreDBInto creates <snapshot dir>/nix/db via
-// MkdirAll before running the VACUUM INTO that writes db.sqlite, so a
-// dir-only check falsely reports ready when that VACUUM INTO failed partway
-// (disk full, missing host db, a killed build) and left an empty dir behind.
+// VacuumStoreDBInto creates the db dir before writing db.sqlite, so a dir-only
+// check would report ready after a failed VACUUM INTO.
 func TestBwrapIsReady_NixConfigSetAndSnapshotDirExistsButDBFileMissingReturnsActionableError(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(dir, "nix", "db"), 0o755); err != nil {
@@ -1422,11 +1383,8 @@ func TestBwrapIsReady_NixConfigSetAndSnapshotMissingReturnsActionableError(t *te
 	}
 }
 
-// A stat failure other than "not exist" (EACCES, ENOTDIR) must not be
-// misreported as "not found". ENOTDIR is used rather than a chmod-based
-// EACCES, which is unreliable in a sandbox that may run tests as root, where
-// permission checks are bypassed: making the "db" component a plain file
-// forces ENOTDIR for any uid.
+// ENOTDIR rather than a chmod-based EACCES, which root bypasses: making the
+// "db" component a plain file fails for any uid.
 func TestBwrapIsReady_NixConfigSetAndStatErrorOtherThanNotExistReturnsWrappedError(t *testing.T) {
 	dir := t.TempDir()
 	dbDirParent := filepath.Join(dir, "nix")
@@ -1461,11 +1419,8 @@ func TestBwrapEnsureReady_BareAdapterIsTriviallyWarm(t *testing.T) {
 	}
 }
 
-// The allowlist invariant the denylist version leaked: a name set on the
-// launcher's own ambient environment and absent from box.Env must never reach
-// the bwrap child, while a real OffArgvKeys key present in box.Env still
-// does. Driving through Run rather than resolvedRunEnv alone pins the real
-// seam, bwrap.go's `cmd.Env = resolvedRunEnv(box.Env)`.
+// Driven through Run rather than resolvedRunEnv alone, to pin the seam where
+// cmd.Env is set.
 func TestResolvedRunEnv_DropsUndeclaredAmbientVariable(t *testing.T) {
 	t.Setenv("SOME_UNDECLARED_SECRET", "leaked-value")
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
@@ -1554,11 +1509,9 @@ func TestResolvedRunEnv_ForwardsAllOffArgvKeys(t *testing.T) {
 	}
 }
 
-// Two legitimate exclusions: BOX_GH_TOKEN is not an OffArgvKeys key at all
-// (the knob was removed, so it would never be a box.Env key in production
-// either), and ISSUE_NUMBER is a real box.Env key
-// that buildArgs already delivers via --setenv, so forwarding it here would
-// deliver it twice.
+// Two legitimate exclusions: BOX_GH_TOKEN is not an OffArgvKeys key at all,
+// and ISSUE_NUMBER is a real box.Env key that buildArgs already delivers via
+// --setenv, so forwarding it here would deliver it twice.
 func TestResolvedRunEnv_ExcludesKeysNotInOffArgvKeys(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1599,11 +1552,8 @@ func TestResolvedRunEnv_IssueTextAbsentOrEmpty(t *testing.T) {
 	})
 }
 
-// Run itself, not just resolvedRunEnv, must set the launched process's
-// GH_TOKEN from box.Env rather than the launcher's ambient one, proving a
-// box.Env GH_TOKEN override reaches the sandbox. With cmd.Env=nil the sandbox
-// inherited the ambient value whatever buildBoxEnv computed, a gap a
-// box-env-assembly test alone would miss.
+// A nil cmd.Env would inherit the ambient GH_TOKEN whatever box.Env carries, a
+// gap a box-env-assembly test alone would miss.
 func TestBwrapRun_SandboxGHTokenReflectsBoxEnvOverride(t *testing.T) {
 	t.Setenv("GH_TOKEN", "launcher-token")
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
@@ -1636,10 +1586,8 @@ func TestBwrapRun_SandboxGHTokenReflectsBoxEnvOverride(t *testing.T) {
 	}
 }
 
-// OPENCODE_AUTH_CONTENT (the opencode github-copilot credential, issue #263)
-// must stay off the bwrap command line, where ps/proc would expose it to
-// other local users, while still reaching the sandbox through process
-// environment inheritance (bwrap has no --clearenv).
+// OPENCODE_AUTH_CONTENT must stay off argv, where ps/proc exposes it, and reach
+// the sandbox through the process environment.
 func TestBwrapRun_OpencodeAuthContentOffArgvButInProcessEnv(t *testing.T) {
 	const sentinel = "opencode-auth-content-sentinel-value"
 	t.Setenv("OPENCODE_AUTH_CONTENT", sentinel)
@@ -1676,10 +1624,8 @@ func TestBwrapRun_OpencodeAuthContentOffArgvButInProcessEnv(t *testing.T) {
 	}
 }
 
-// REGISTRY_PROXY_TCP_SECRET (issue #3111's registry-proxy TCP fallback
-// secret) must stay off the bwrap command line, where ps/proc would expose it
-// to other local users, while still reaching the sandbox through process
-// environment inheritance (bwrap has no --clearenv).
+// REGISTRY_PROXY_TCP_SECRET must stay off argv and reach the sandbox through
+// the process environment.
 func TestBwrapRun_RegistryProxyTCPSecretOffArgvButInProcessEnv(t *testing.T) {
 	const sentinel = "registry-proxy-tcp-secret-sentinel-value"
 
@@ -1715,10 +1661,8 @@ func TestBwrapRun_RegistryProxyTCPSecretOffArgvButInProcessEnv(t *testing.T) {
 	}
 }
 
-// SIGNAL_SOCKET_SECRET (issue #3725's Signal socket TCP fallback secret) must
-// stay off the bwrap command line the same way REGISTRY_PROXY_TCP_SECRET
-// does, while still reaching the sandbox through process environment
-// inheritance (bwrap has no --clearenv).
+// SIGNAL_SOCKET_SECRET must stay off argv and reach the sandbox through the
+// process environment.
 func TestBwrapRun_SignalSocketSecretOffArgvButInProcessEnv(t *testing.T) {
 	const sentinel = "signal-socket-secret-sentinel-value"
 
@@ -1754,10 +1698,8 @@ func TestBwrapRun_SignalSocketSecretOffArgvButInProcessEnv(t *testing.T) {
 	}
 }
 
-// FORGEJO_TOKEN (lib/backends/forgejo.nix's forgejoToken, secret=true/boxEnv=true;
-// issue #2861) must stay off the bwrap command line, where ps/proc would
-// expose it to other local users, while still reaching the sandbox through
-// process environment inheritance (bwrap has no --clearenv).
+// FORGEJO_TOKEN must stay off argv and reach the sandbox through the process
+// environment.
 func TestBwrapRun_ForgejoTokenOffArgvButInProcessEnv(t *testing.T) {
 	const sentinel = "forgejo-token-sentinel-value"
 
@@ -1793,11 +1735,9 @@ func TestBwrapRun_ForgejoTokenOffArgvButInProcessEnv(t *testing.T) {
 	}
 }
 
-// ISSUE_TEXT (a private issue body, ADR 0032) must stay off the bwrap command
-// line, where ps/proc would expose it for the Box's whole lifetime, while
-// still reaching the sandbox through process environment inheritance. The
-// sentinel is multi-line to mirror a real issue body, and the ambient value is
-// a distinct decoy, so a match proves box.Env is the source.
+// ISSUE_TEXT (ADR 0032) must stay off argv. The sentinel is multi-line like a
+// real issue body, and the ambient value is a distinct decoy, so a match proves
+// box.Env is the source.
 func TestBwrapRun_IssueTextOffArgvButInProcessEnv(t *testing.T) {
 	const sentinel = "issue-text-sentinel-title\n\nA multi-line private issue body,\nwith a second paragraph."
 	const decoy = "ambient-issue-text-decoy"
@@ -1838,10 +1778,8 @@ func TestBwrapRun_IssueTextOffArgvButInProcessEnv(t *testing.T) {
 	}
 }
 
-// When the per-Box cgroup cannot be created (cgroupFSRoot has no writable
-// parent for the computed subtree, standing in for a host with no cgroup v2
-// delegation), Run must still succeed, never reducing PidsLimit/MemoryLimit,
-// and print a warning saying why containment is unavailable.
+// cgroupFSRoot has no writable parent for the subtree, standing in for a host
+// with no cgroup v2 delegation.
 func TestBwrapRun_NoCgroupDelegationWarnsAndProceeds(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	origExec := execCommand
@@ -1875,11 +1813,8 @@ func TestBwrapRun_NoCgroupDelegationWarnsAndProceeds(t *testing.T) {
 	}
 }
 
-// With a writable delegated subtree, Run writes pids.max and memory.max into
-// the per-Box cgroup dir before launching and removes that dir once Run
-// returns (ADR 0042's strictly-ephemeral posture). The content is read inside
-// the execCommand seam, before Start/Wait, because Run's cleanup has already
-// removed the dir by the time Run returns.
+// The limits are read inside the execCommand seam, because Run's cleanup
+// removes the cgroup dir before it returns.
 func TestBwrapRun_CgroupDelegationWritesLimitsAndCleansUp(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	origExec := execCommand
@@ -1917,11 +1852,9 @@ func TestBwrapRun_CgroupDelegationWritesLimitsAndCleansUp(t *testing.T) {
 	}
 }
 
-// Issue #3273 AC1 through Run: when the launcher's own cgroup sits several
-// levels below the real delegation boundary (a systemd user session), the
-// per-Box cgroup must be created at that outer anchor, still get
-// pids.max/memory.max written, and print no "no delegation" warning. Reading
-// the limits at the anchored path means a wrong anchor cannot pass silently.
+// The launcher's own cgroup sits several levels below the delegation boundary,
+// as in a systemd user session. Reading the limits at the anchored path means a
+// wrong anchor cannot pass silently.
 func TestBwrapRun_CgroupAnchoredAboveSelfWritesLimitsAndCleansUp(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	origExec := execCommand
@@ -1974,10 +1907,8 @@ func TestBwrapRun_CgroupAnchoredAboveSelfWritesLimitsAndCleansUp(t *testing.T) {
 	}
 }
 
-// Issue #3273 AC4: when no ancestor carries the wanted controllers in its
-// cgroup.subtree_control, cgroupParentDir falls back to the pre-#3273
-// location under the launcher's own self-cgroup, and Run still succeeds
-// (ADR 0042 warn-and-proceed) rather than erroring.
+// With no qualifying ancestor, cgroupParentDir falls back to the launcher's own
+// self-cgroup and Run still succeeds (ADR 0042).
 func TestBwrapRun_CgroupDegradedFallbackWhenNoAncestorQualifies(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	origExec := execCommand
@@ -2016,11 +1947,8 @@ func TestBwrapRun_CgroupDegradedFallbackWhenNoAncestorQualifies(t *testing.T) {
 	}
 }
 
-// Issue #3273 AC5: a per-Box cgroup anchored several levels above the
-// launcher's own self-cgroup is still found by IsRunning/ListRunning while a
-// process is resident. This exercises the real anchor
-// resolution through provisionCgroup rather than a hand-placed dir at
-// a fixed depth.
+// Exercises the real anchor resolution through provisionCgroup rather than a
+// hand-placed dir at a fixed depth.
 func TestBwrapAnchoredCgroup_StaysDiscoverable(t *testing.T) {
 	userService, _ := systemdUserSessionFixture(t, "pids")
 
@@ -2052,11 +1980,8 @@ func TestBwrapAnchoredCgroup_StaysDiscoverable(t *testing.T) {
 	}
 }
 
-// runCgroupDelegatedBoxWithFailingLimit launches a long-lived Box with
-// writeCgroupLimit rigged to fail for failingLimit, waits until Run has moved
-// the process into the cgroup and tracked it, asserts the move succeeded
-// despite the degraded limit (cgroup.procs, IsRunning, ListRunning),
-// then kills the Box so Run can return and its cleanup can run.
+// runCgroupDelegatedBoxWithFailingLimit asserts that a Box whose failingLimit
+// write fails is still moved into its cgroup and tracked, then kills it.
 func runCgroupDelegatedBoxWithFailingLimit(t *testing.T, a *bwrapAdapter, failingLimit string) {
 	t.Helper()
 
@@ -2171,11 +2096,9 @@ func writeSubtreeControl(t *testing.T, dir, controllers string) {
 // delegation boundary, the shape #3273 exists for.
 const systemdSelfCgroup = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-terminal.scope"
 
-// systemdUserSessionFixture builds a multi-level systemd-style cgroup tree and
-// points readSelfCgroup/cgroupFSRoot at it. Every level carries the
-// controllers, because cgroup v2 only enables one where every ancestor
-// already does, so what excludes the upper levels is that they are left
-// unwritable. It returns the expected anchor and the launcher's own scope.
+// systemdUserSessionFixture builds a multi-level cgroup tree. Every level
+// carries the controllers, as cgroup v2 requires of ancestors, so what excludes
+// the upper levels is that they are unwritable.
 func systemdUserSessionFixture(t *testing.T, controllers string) (anchor, scope string) {
 	t.Helper()
 	root := t.TempDir()
@@ -2218,10 +2141,7 @@ func TestResolveCgroupAnchor_SystemdUserSession(t *testing.T) {
 	}
 }
 
-// The empty-want short-circuit: with no configured limit there is no
-// controller to enforce, and treating "wants nothing" as satisfied by every
-// candidate would hand the walk the whole tree where the levels above are
-// writable. The fixture makes every candidate qualify, so only the
+// The fixture makes every candidate qualify, so only the empty-want
 // short-circuit can produce the miss.
 func TestResolveCgroupAnchor_EmptyWantFindsNothing(t *testing.T) {
 	systemdUserSessionFixture(t, "memory pids")
@@ -2231,11 +2151,9 @@ func TestResolveCgroupAnchor_EmptyWantFindsNothing(t *testing.T) {
 	}
 }
 
-// The launcher running as root, or on a hierarchy entirely ours: the top of
-// the unified hierarchy is writable and really does list memory/pids, so
-// permission alone bounds nothing and the walk would otherwise plant the Box
-// cgroup in the init system's tree top. A writable cgroupFSRoot means no
-// delegation boundary exists, so the pre-#3273 fallback stands.
+// As root, or on a hierarchy entirely ours, the tree top is writable, so
+// permission bounds nothing and the walk would plant the Box cgroup in the init
+// system's tree top.
 func TestResolveCgroupAnchor_WritableTreeTopIsNoAnchor(t *testing.T) {
 	root := t.TempDir()
 	origSelf := readSelfCgroup
@@ -2346,10 +2264,8 @@ func TestResolveCgroupAnchor_ControllersNotCarried(t *testing.T) {
 	}
 }
 
-// The dogfood default disables MEMORY_LIMIT on Linux, so requiring both
-// controllers unconditionally would wrongly reject a host that can only
-// delegate pids: a host must qualify against exactly the controllers it was
-// asked for, not the union of every controller spindrift supports.
+// The dogfood default disables MEMORY_LIMIT on Linux, so a host that can only
+// delegate pids must qualify against the controllers asked for, not the union.
 func TestResolveCgroupAnchor_PartialControllerSet(t *testing.T) {
 	root := t.TempDir()
 	origSelf := readSelfCgroup
@@ -2639,10 +2555,7 @@ func TestBwrapIsRunning_FalseWhenNoCgroupDir(t *testing.T) {
 	}
 }
 
-// With no cgroupfs tree to search at all (cgroupFSRoot absent, no cgroup v2
-// delegation), IsRunning degrades to false without erroring, matching
-// provisionCgroup's warn-and-proceed posture, except that it stays silent
-// because a poll loop would make a per-call warning noisy.
+// Silent, unlike provisionCgroup's warning: a poll loop calls IsRunning.
 func TestBwrapIsRunning_FalseWhenNoCgroupDelegation(t *testing.T) {
 	origRoot := cgroupFSRoot
 	t.Cleanup(func() { cgroupFSRoot = origRoot })
@@ -2654,10 +2567,8 @@ func TestBwrapIsRunning_FalseWhenNoCgroupDelegation(t *testing.T) {
 	}
 }
 
-// Issue #2669's cross-invocation criterion: IsRunning must find a Box's
-// cgroup dir even when it was created under a different self-cgroup path than
-// readSelfCgroup now reports, say a dropped-and-reconnected SSH session or a
-// concurrent dogfood loop polling a Box another invocation launched.
+// The Box's cgroup was created under a different self-cgroup path than
+// readSelfCgroup now reports, as after a reconnected SSH session.
 func TestBwrapIsRunning_TrueAcrossDifferentLauncherInvocations(t *testing.T) {
 	origRoot := cgroupFSRoot
 	t.Cleanup(func() { cgroupFSRoot = origRoot })
@@ -2752,11 +2663,8 @@ func TestBwrapListRunning_TrueAcrossDifferentLauncherInvocations(t *testing.T) {
 	}
 }
 
-// stubCgroupSeams points cgroupFSRoot at a fresh empty dir standing in for
-// the host cgroup v2 tree and returns it. A non-nil self also stubs
-// readSelfCgroup, and a non-nil newCmd stubs execCommand; each is left alone
-// when nil, so a test only stubs the seams it actually exercises. All swaps
-// are restored on t.Cleanup.
+// stubCgroupSeams points cgroupFSRoot at a fresh empty dir and returns it; a
+// nil self or newCmd leaves that seam alone.
 func stubCgroupSeams(t *testing.T, self func() (string, error), newCmd func(string, ...string) *exec.Cmd) string {
 	t.Helper()
 
@@ -2941,8 +2849,7 @@ func TestBwrapListRunning_ReturnsLiveBoxNames(t *testing.T) {
 	}
 }
 
-// The orphan sweep (issue #7069) parses Connector sandbox names back from
-// cgroup dir names, so the current name format must survive ListRunning intact.
+// The orphan sweep parses Connector sandbox names back from cgroup dir names.
 // The name is spelled out because the runner family builds without the
 // connectorsandbox package that owns the format.
 func TestBwrapListRunning_ReturnsConnectorSandboxName(t *testing.T) {
@@ -3050,11 +2957,9 @@ func TestBwrapListRunning_EmptyWhenSelfCgroupDirMissing(t *testing.T) {
 	}
 }
 
-// A syscallFilterPath pointing at a nonexistent file (issue #2670) is a
-// hardening gap, not a safety blocker (ADR 0042's degrade-don't-lie posture):
-// Run still succeeds and prints a warning rather than failing the launch. On
-// the pasta chain the degrade must also leave no sh trampoline (see
-// seccompFilterFD): its failed redirect would kill the Box after pasta exec'd.
+// A missing filter is a hardening gap, not a blocker (ADR 0042). On the pasta
+// chain the degrade must also leave no sh trampoline, whose failed redirect
+// would kill the Box after pasta exec'd.
 func TestBwrapRun_MissingSyscallFilterWarnsAndProceeds(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -3204,10 +3109,8 @@ func TestReclaimStaleSnapshots_RemovesUnreferencedStaleGeneration(t *testing.T) 
 	if err := os.MkdirAll(stale, 0o755); err != nil {
 		t.Fatalf("MkdirAll(%q): %v", stale, err)
 	}
-	// The lock file must already exist before reclaim runs, matching what
-	// production always has (Run or a prior build created it): otherwise
-	// reclaimStaleSnapshots creates it mid-pass and the survival assertion
-	// below would pass for the wrong reason.
+	// Pre-created, as production always has it: otherwise reclaim creates it
+	// mid-pass and the survival assertion below passes for the wrong reason.
 	preLock, err := os.OpenFile(stale+".lock", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
 		t.Fatalf("OpenFile(%q): %v", stale+".lock", err)
@@ -3221,11 +3124,8 @@ func TestReclaimStaleSnapshots_RemovesUnreferencedStaleGeneration(t *testing.T) 
 	if _, err := os.Stat(stale); !os.IsNotExist(err) {
 		t.Errorf("os.Stat(%q) after reclaim = %v, want IsNotExist", stale, err)
 	}
-	// The lock file itself must survive, not just the generation dir it
-	// guards: a fresh Run for a same-named future generation reuses this path,
-	// and deleting it would let a later os.OpenFile recreate it as a distinct
-	// inode, breaking mutual exclusion between two callers that both believe
-	// they hold "the" lock on that name.
+	// Deleting the lock file would let a later open recreate it as a distinct
+	// inode, breaking mutual exclusion on that name.
 	if _, err := os.Stat(stale + ".lock"); err != nil {
 		t.Errorf("os.Stat(%q) after reclaim = %v, want nil (lock file must survive reclaim)", stale+".lock", err)
 	}
@@ -3297,9 +3197,7 @@ func TestReclaimStaleSnapshots_NonexistentRootReturnsNil(t *testing.T) {
 
 // A "<generation>.lock" sitting in root with no matching generation dir (left
 // by the open-then-lock race Run's re-verify guards against) must be removed
-// once nothing holds it, rather than accumulating forever:
-// reclaimStaleSnapshots previously skipped every non-directory entry
-// unconditionally (issue #2680).
+// once nothing holds it, rather than accumulating forever (issue #2680).
 func TestReclaimStaleSnapshots_SweepsOrphanedLockWithNoGenerationDir(t *testing.T) {
 	root := t.TempDir()
 	orphanLock := filepath.Join(root, "gen-gone.lock")
@@ -3341,11 +3239,9 @@ func TestReclaimStaleSnapshots_LeavesOrphanedLockStillHeld(t *testing.T) {
 	}
 }
 
-// runOrphanSweepAdversary mirrors sweepOrphanedLock's own steps against
-// lockPath in a loop until stop closes, incrementing *won every time it wins
-// the flock, whether or not the issue #3005 identity guard then vetoes the
-// removal, so the caller's vacuity assert measures contention rather than
-// deletion. openToFlockDelay widens the real, nanosecond-scale window.
+// runOrphanSweepAdversary mirrors sweepOrphanedLock's steps in a loop. *won
+// counts flock wins whether or not the identity guard vetoes the removal, so
+// the caller's vacuity assert measures contention rather than deletion.
 func runOrphanSweepAdversary(lockPath string, openToFlockDelay time.Duration, stop <-chan struct{}, won *int64, wg *sync.WaitGroup) {
 	defer wg.Done()
 	for {
@@ -3374,22 +3270,17 @@ func runOrphanSweepAdversary(lockPath string, openToFlockDelay time.Duration, st
 	}
 }
 
-// runLockSnapshotSharedRace races background runOrphanSweepAdversary
-// goroutines against repeated LockSnapshotShared(dir) calls until wins reaches
-// 5 or a 2-second deadline passes, checking on every call that the returned
-// *os.File still identifies SnapshotLockPath(dir). The adversaries are torn
-// down via defer, so a t.Fatalf unwinding this frame still stops them.
+// runLockSnapshotSharedRace races adversaries against LockSnapshotShared until
+// 5 wins or 2 seconds, checking each returned file still identifies the lock
+// path.
 func runLockSnapshotSharedRace(dir string, openToFlockDelay time.Duration) (wins int64, attempts int, err error) {
 	const adversaries = 4
 	const minWins = 5
 	deadline := time.Now().Add(2 * time.Second)
 	lockPath := SnapshotLockPath(dir)
 
-	// The adversaries add to winCount, not to the named return wins, which is
-	// assigned only in the deferred cleanup after wg.Wait() proves they have
-	// stopped. Reading it any earlier would still race: the return statement's
-	// store into the named return slot is a plain write, and an adversary can
-	// be mid-AddInt64 on the same address.
+	// wins is assigned only after wg.Wait(): the return statement's store into
+	// the named return is a plain write an adversary's AddInt64 would race.
 	var winCount int64
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
@@ -3426,12 +3317,8 @@ func runLockSnapshotSharedRace(dir string, openToFlockDelay time.Duration) (wins
 	return
 }
 
-// installOnceInodeSwapHook installs a once-only lockRaceWindowHook that
-// removes lockPath and recreates it, simulating a concurrent actor swapping
-// the inode inside the window between os.OpenFile and the flock attempt that
-// LockSnapshotShared, sweepOrphanedLock and tryLockIdle (reached from
-// reclaimGeneration, removeSnapshotVersion and retireFlatSnapshot) all call it
-// from. It returns the "did the hook fire" flag; t.Cleanup restores the hook.
+// installOnceInodeSwapHook makes lockRaceWindowHook swap lockPath's inode once,
+// between the open and the flock, and returns the "did it fire" flag.
 func installOnceInodeSwapHook(t *testing.T, lockPath string) *bool {
 	t.Helper()
 	orig := lockRaceWindowHook
@@ -3452,11 +3339,9 @@ func installOnceInodeSwapHook(t *testing.T, lockPath string) *bool {
 	return &swapped
 }
 
-// Issue #2680: EnsureReady calls LockSnapshotShared before the
-// generation dir exists, so a concurrent build's reclaim pass can see the lock
-// file as orphaned and win LOCK_EX in the open-then-lock window. The returned
-// *os.File must always identify whatever sits at SnapshotLockPath. A once-only
-// lockRaceWindowHook (issue #3005) forces that swap on every run.
+// EnsureReady locks before the generation dir exists, so a concurrent reclaim
+// can see the lock file as orphaned and win LOCK_EX in the open-then-lock
+// window.
 func TestLockSnapshotShared_SurvivesConcurrentOrphanSweep(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "gen-race")
 	lockPath := SnapshotLockPath(dir)
@@ -3478,11 +3363,8 @@ func TestLockSnapshotShared_SurvivesConcurrentOrphanSweep(t *testing.T) {
 	}
 }
 
-// The same race as TestLockSnapshotShared_SurvivesConcurrentOrphanSweep, but
-// widening runOrphanSweepAdversary's open-to-flock gap so the organic race
-// wins reliably too: a 50µs widening alone took the observed organic failure
-// rate against the unfixed sweepOrphanedLock from ~0.25% to ~65% (issue
-// #3005). It is the one place that widening is exercised.
+// Widens the adversary's open-to-flock gap so the organic race wins reliably
+// too (issue #3005).
 func TestLockSnapshotShared_SurvivesConcurrentOrphanSweep_WidenedGap(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "gen-race")
 	lockPath := SnapshotLockPath(dir)
@@ -3505,11 +3387,8 @@ func TestLockSnapshotShared_SurvivesConcurrentOrphanSweep_WidenedGap(t *testing.
 	}
 }
 
-// The open-failure branch: when os.OpenFile(lockPath, O_CREATE|...) fails, the
-// generation dir is left in place and a warning names the lock path (issue
-// #2680). root is chmod'd 0o555 so os.ReadDir still succeeds
-// but creating the sibling "<gen>.lock" fails; uid 0 ignores directory
-// permission bits entirely, hence the skip.
+// root is chmod'd 0o555 so ReadDir succeeds but creating "<gen>.lock" fails;
+// uid 0 ignores directory permission bits, hence the skip.
 func TestReclaimStaleSnapshots_OpenLockFailureLeavesGenerationAndWarns(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("running as root: directory permission bits are not enforced, so the lock file open cannot be made to fail this way")
@@ -3543,11 +3422,8 @@ func TestReclaimStaleSnapshots_OpenLockFailureLeavesGenerationAndWarns(t *testin
 	}
 }
 
-// The RemoveAll-failure branch: once the exclusive lock is acquired, a
-// RemoveAll failure is warned rather than propagated (best-effort), and the
-// lock is still released (issue #2680). genDir is chmod'd
-// 0o555 after seeding a file inside it, so RemoveAll fails partway rather
-// than up front. Skipped under uid 0, like the open-failure sibling.
+// genDir is chmod'd 0o555 after seeding a file inside it, so RemoveAll fails
+// partway. Skipped under uid 0.
 func TestReclaimStaleSnapshots_RemoveAllFailureWarnsButReturnsNilAndReleasesLock(t *testing.T) {
 	if os.Getuid() == 0 {
 		t.Skip("running as root: directory permission bits are not enforced, so RemoveAll cannot be made to fail this way")
@@ -3592,11 +3468,7 @@ func TestReclaimStaleSnapshots_RemoveAllFailureWarnsButReturnsNilAndReleasesLock
 	}
 }
 
-// Drives the issue #3005 race through reclaimStaleSnapshots deterministically
-// via lockRaceWindowHook rather than hoping a goroutine lands in the
-// nanosecond-scale open-to-flock window. The "identity unchanged" case rules
-// out the swapped case passing vacuously, by proving reclaim does remove a
-// stale generation when nothing races it.
+// The "identity unchanged" case rules out the swapped case passing vacuously.
 func TestReclaimStaleSnapshots_DoesNotRemoveGenerationWithSwappedLockIdentity(t *testing.T) {
 	t.Run("identity unchanged: stale generation is removed", func(t *testing.T) {
 		root := t.TempDir()
@@ -3629,10 +3501,8 @@ func TestReclaimStaleSnapshots_DoesNotRemoveGenerationWithSwappedLockIdentity(t 
 			t.Fatalf("Create(%q): %v", lockPath, err)
 		}
 
-		// Simulate a concurrent LockSnapshotShared O_CREATE'ing a fresh,
-		// live lock at lockPath between reclaimStaleSnapshots' os.OpenFile
-		// and its syscall.Flock, so the fd it is about to flock no longer
-		// identifies whatever now sits there.
+		// A concurrent LockSnapshotShared creates a fresh lock at lockPath
+		// between reclaim's open and its flock.
 		installOnceInodeSwapHook(t, lockPath)
 
 		if err := reclaimStaleSnapshots(root, t.TempDir(), "gen-a"); err != nil {
@@ -3645,11 +3515,8 @@ func TestReclaimStaleSnapshots_DoesNotRemoveGenerationWithSwappedLockIdentity(t 
 	})
 }
 
-// Drives the issue #3005 race through sweepOrphanedLock itself, unlike
-// runOrphanSweepAdversary above, which only mirrors its steps in a raced
-// duplicate. The "identity unchanged" case rules out the swapped case passing
-// vacuously, by proving sweepOrphanedLock does remove an orphaned lock when
-// nothing races it.
+// Through sweepOrphanedLock itself, not the adversary's raced duplicate. The
+// "identity unchanged" case rules out the swapped case passing vacuously.
 func TestSweepOrphanedLock_DoesNotRemoveLockWithSwappedIdentity(t *testing.T) {
 	t.Run("identity unchanged: lock is removed", func(t *testing.T) {
 		root := t.TempDir()
@@ -3672,10 +3539,8 @@ func TestSweepOrphanedLock_DoesNotRemoveLockWithSwappedIdentity(t *testing.T) {
 			t.Fatalf("Create(%q): %v", lockPath, err)
 		}
 
-		// Simulate a concurrent LockSnapshotShared O_CREATE'ing a fresh,
-		// live lock at lockPath between sweepOrphanedLock's os.OpenFile and
-		// its syscall.Flock, so the fd it is about to flock no longer
-		// identifies whatever now sits there.
+		// A concurrent LockSnapshotShared creates a fresh lock at lockPath
+		// between the sweep's open and its flock.
 		installOnceInodeSwapHook(t, lockPath)
 
 		sweepOrphanedLock(root, "gen-gone.lock", "gen-a", map[string]bool{})
@@ -3686,11 +3551,7 @@ func TestSweepOrphanedLock_DoesNotRemoveLockWithSwappedIdentity(t *testing.T) {
 	})
 }
 
-// End-to-end acceptance for "reclaiming never removes a snapshot a running
-// Box holds open" (issue #2680): a stale generation is seeded with its
-// sibling ".lock" held or not, EnsureReady runs end to end with execCommand
-// faked, and a locked stale generation must survive while an unlocked one is
-// reclaimed alongside the newly-snapshotted current generation.
+// End to end: reclaim never removes a snapshot a running Box holds open.
 func TestBwrapBuildEnsureReady_ReclaimSkipsGenerationWithLiveLock(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
@@ -3768,11 +3629,9 @@ func TestBwrapBuildEnsureReady_ReclaimSkipsGenerationWithLiveLock(t *testing.T) 
 	}
 }
 
-// Issue #2680: reclaimStaleSnapshots' root/keepGeneration must
-// not be re-derived by filepath.Dir/Base surgery on nixVarSnapshotDir. With
-// generation "" the flat path itself is the snapshot root, and its parent
-// .spindrift also holds unrelated siblings like accum.git, which that surgery
-// would delete. EnsureReady must never sweep in this case.
+// With generation "" the flat path itself is the snapshot root, and its parent
+// .spindrift holds unrelated siblings like accum.git, so EnsureReady must never
+// sweep.
 func TestBwrapBuildEnsureReady_EmptyGenerationDoesNotSweepSiblings(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0}, runnertest.Call{Exit: 0},
@@ -3813,11 +3672,8 @@ func TestBwrapBuildEnsureReady_EmptyGenerationDoesNotSweepSiblings(t *testing.T)
 	}
 }
 
-// Issue #2682: a swap must rebind AgentEnv too, not just
-// AgentFiles, or PATH/SSL_CERT_FILE/GIT_SSL_CAINFO keep pointing at the
-// pre-swap generation. A Box carrying ClosureGeneration.AgentEnv must
-// override the adapter's startup-baked a.agentEnv in the rendered --setenv
-// args.
+// A swap must rebind AgentEnv too, or PATH/SSL_CERT_FILE/GIT_SSL_CAINFO keep
+// pointing at the pre-swap generation.
 func TestBuildArgs_ClosureGenerationAgentEnvOverridesSetenv(t *testing.T) {
 	a := &bwrapAdapter{agentFiles: "/fake/agent", agentEnv: "/fake/env", bakedPrefetch: "echo ok", network: testNet(runner.NetworkModeHost)}
 	box := runner.Box{
@@ -3850,10 +3706,8 @@ func TestBuildArgs_ClosureGenerationAgentEnvOverridesSetenv(t *testing.T) {
 	}
 }
 
-// Every ClosureGeneration.PrefetchFile shape reaching the rendered --setenv
-// PREFETCH arg, against prefetchFor's override and fallback rules (issue
-// #2954: a bwrap hot-swap otherwise kept feeding every post-swap Box the
-// stale baked PREFETCH).
+// Every ClosureGeneration.PrefetchFile shape against prefetchFor's override and
+// fallback rules.
 func TestBuildArgs_PrefetchSetenv(t *testing.T) {
 	swappedWith := func(prefetchFile string) *runner.AgentGeneration {
 		return &runner.AgentGeneration{AgentFiles: "/swapped/agent", AgentEnv: "/swapped/env", PrefetchFile: prefetchFile, Generation: "swapped"}
@@ -3914,10 +3768,8 @@ func TestBuildArgs_PrefetchSetenv(t *testing.T) {
 	}
 }
 
-// An unreadable PrefetchFile logs its fallback diagnostic once per adapter, not
-// once per launch (issue #3356), while every launch still renders the baked
-// value; a different unreadable file is a different generation and logs again.
-// Not parallel: runnertest.CaptureStderrDuring swaps the global os.Stderr.
+// A different unreadable file is a different generation and logs again. Not
+// parallel: runnertest.CaptureStderrDuring swaps the global os.Stderr.
 func TestBuildArgs_PrefetchFallbackLoggedOncePerFile(t *testing.T) {
 	const diagnostic = "unreadable, falling back"
 	a := &bwrapAdapter{agentFiles: "/fake/agent", agentEnv: "/fake/env", bakedPrefetch: "echo baked", network: testNet(runner.NetworkModeHost)}
@@ -3959,11 +3811,9 @@ func setenvValue(t *testing.T, args []string, key string) string {
 	return ""
 }
 
-// reclaimFixture stubs the cgroup seams for a Run of "leftover-box" and
-// pre-creates the leftover per-Box dir a crashed launcher would have left,
-// seeded with procs as its cgroup.procs content. The execCommand seam snapshots
-// pids.max/memory.max into gotPidsMax/gotMemoryMax, since Run's cleanup has
-// removed a reclaimed dir by the time Run returns.
+// reclaimFixture pre-creates the leftover per-Box dir a crashed launcher
+// leaves. The execCommand seam snapshots the limits, since Run's cleanup
+// removes the dir before it returns.
 type reclaimFixture struct {
 	dir                      string
 	gotPidsMax, gotMemoryMax []byte
@@ -4042,11 +3892,9 @@ func TestBwrapRun_ReclaimsEmptyLeftoverCgroupDir(t *testing.T) {
 	}
 }
 
-// assertReclaimRefused asserts that reclaimLeftoverCgroupDir, called as the
-// sole provisioning Run for the fixture's name, leaves the dir alone with procs
-// intact. Run's own already-running check pre-empts these cases, so the guard is
-// exercised directly: it is the backstop when that check and the Mkdir race a
-// launcher in another process.
+// assertReclaimRefused calls the guard directly: Run's own already-running
+// check pre-empts these cases, so the guard is the backstop against a launcher
+// in another process.
 func (f *reclaimFixture) assertReclaimRefused(t *testing.T, procs string) {
 	t.Helper()
 	_, release, _ := f.adapter.beginProvisioning("leftover-box")

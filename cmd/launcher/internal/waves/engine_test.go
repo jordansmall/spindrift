@@ -9,10 +9,8 @@ import (
 )
 
 // TestWriteBlockedMarker verifies the marker annotates each blocker with the
-// source (native relationship vs body-text parsing) it was resolved from,
-// so the workflow's release comment — which interpolates this file's
-// contents verbatim — carries the same annotation without needing its own
-// source-formatting logic.
+// source it was resolved from: the workflow's release comment interpolates
+// this file's contents verbatim.
 func TestWriteBlockedMarker(t *testing.T) {
 	pwd := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(pwd, ".spindrift", "logs"), 0o755); err != nil {

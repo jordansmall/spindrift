@@ -2,10 +2,9 @@ package registryprobe
 
 import "testing"
 
-// TestReservedExitCodes_DistinctAndUnclaimed pins the properties the whole
-// scheme depends on: an old driver-exec (no probe verb) can only ever exit 0,
-// 1, or 2, so neither reserved code may equal any of those, and neither may
-// collide with docker/podman's own reserved 125/126/127.
+// TestReservedExitCodes_DistinctAndUnclaimed pins that neither code is one an
+// old driver-exec can exit with (0, 1, 2) or docker/podman reserve
+// (125/126/127).
 func TestReservedExitCodes_DistinctAndUnclaimed(t *testing.T) {
 	if ExitCapable == ExitIncapable {
 		t.Fatalf("ExitCapable and ExitIncapable must differ, both = %d", ExitCapable)

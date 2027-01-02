@@ -198,10 +198,9 @@ func TestPiAuthContentReachesPi(t *testing.T) {
 	}
 }
 
-// The path the Box takes for PI_MODELS_CONTENT: the Driver's envFiles write it
-// into $HOME/.pi/agent/models.json, which pi reads with PI_CODING_AGENT_DIR
-// unset. The harness writes no models.json of its own, so the Provider can only
-// come from the written file.
+// The Box's path for PI_MODELS_CONTENT: the Driver's envFiles write it into
+// $HOME/.pi/agent/models.json. The harness writes no models.json of its own,
+// so the Provider can only come from the written file.
 func TestPiModelsContentReachesPi(t *testing.T) {
 	t.Parallel()
 	const (
@@ -232,10 +231,9 @@ func TestPiModelsContentReachesPi(t *testing.T) {
 	assertPrivateFile(t, filepath.Join(dirs.agentDir, "models.json"), content)
 }
 
-// The path the Box takes for PI_SETTINGS_CONTENT: the Driver's envFiles write
-// it into $HOME/.pi/agent/settings.json, which pi reads with
-// PI_CODING_AGENT_DIR unset. The stub waits before its first byte, so the
-// request survives only when the written httpIdleTimeoutMs outlasts the wait.
+// The Box's path for PI_SETTINGS_CONTENT, via $HOME/.pi/agent/settings.json.
+// The stub waits before its first byte, so the request survives only when the
+// written httpIdleTimeoutMs outlasts the wait.
 func TestPiSettingsContentReachesPi(t *testing.T) {
 	t.Parallel()
 	const (

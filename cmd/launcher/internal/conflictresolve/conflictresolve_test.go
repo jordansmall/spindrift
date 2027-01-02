@@ -257,9 +257,8 @@ const (
 var fixtureRemovedIssue = "#" + strconv.Itoa(fixtureRemovedNumber)
 
 // withFixtureRemovedVar adds ${FIXTURE_REMOVED_STEP} to the real
-// removed-variable table as a removed row with fixture issue number 9001.
-// The seam swaps a package global unsynchronised, so no caller may run in
-// parallel.
+// removed-variable table. The seam swaps a package global unsynchronised, so no
+// caller may run in parallel.
 func withFixtureRemovedVar(t *testing.T) {
 	t.Helper()
 	t.Cleanup(promptassembly.RemovedVarForTest(fixtureRemovedName, fixtureRemovedNumber))

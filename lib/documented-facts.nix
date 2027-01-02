@@ -1,21 +1,7 @@
-# The documentedFact registry (issue #2948, spec #2921): one row per generated
-# marker-delimited span whose content must stay byte-for-byte in sync with a
-# source of truth, a Nix value or, for the GUARD RUNNER rows, a tracked JS
-# fragment. One shared list so each span's marker literals, host file, and
-# renderer call are typed once: regen.nix splices each span in place, "regen is
-# clean" (nix/checks/regen-clean.nix) guards it, and baked-skills.nix looks rows
-# up by name.
-
-# A row's name must stay stable, because baked-skills.nix and error messages key
-# off it, and baked-skills.nix throws on a duplicate. beginMarker carries a
-# trailing "\n" and endMarker does not, matching the splice in nix/regen.nix.
-
-# postSplice = "gofmt" marks a span inside Go source that `gofmt -w` reformats past
-# the span itself, so both checker and regenerator must run `gofmt -w` over the
-# whole file before comparing or writing, or a string diff reports false drift.
-
-# Each renderer here is the one `nix run .#regen` calls, so the check and the
-# regenerator cannot drift apart (issue #402).
+# The documentedFact registry: one row per generated marker-delimited span that
+# must stay byte-identical to its source of truth. baked-skills.nix looks rows
+# up by name, so names must stay stable. Only beginMarker carries a trailing
+# "\n".
 { lib }:
 let
   renderers = import ./renderers.nix;

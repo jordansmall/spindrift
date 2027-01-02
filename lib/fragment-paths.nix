@@ -1,21 +1,15 @@
-# Where a lib/fragments.nix row's file lives under prompts/fragments/ (issue
-# #5646, ADR 0068). A plain row is one root-level file; an `axis` row has one
-# `<folder>/<fragment>` per folder its signal can pick at render time, plus, if
-# `shared`, the root `<fragment>` that folders without their own fall back to.
-# mkHarness's scan sites iterate `pathsIn`; the shipped-tree checks (image
-# bake, golden coverage) iterate `pathsOf`. `axisSignals` exists only to render
-# the Go signal-parity fixture (issue #5727). A new axis row or per-backend file
-# is declared in `shipped`, independent of disk, so the shipped-tree checks fail
-# when a declared file goes missing instead of shrinking their expected set
-# (issue #5726).
+# Where a fragments.nix row's file lives under prompts/fragments/ (ADR 0068):
+# one root-level file, or for an `axis` row one `<folder>/<fragment>` per folder
+# its signal can pick, plus the root fallback if `shared`. Axis files are
+# declared in `shipped`, independent of disk, so a missing file fails the
+# checks.
 let
   backends = import ./backends/default.nix;
   connectorNames = import ./connector-names.nix;
 
   # An axis picks its folder by signal, not backend name (mirroring the Go
-  # assembler's axisFolder and the gates), so a backend riding another's arm
-  # (a local tracker's Filer on GH) has no folder of its own. The registry
-  # defaults for an omitted signal are documented in lib/backends/default.nix.
+  # assembler's axisFolder and the gates), so a backend riding another's arm (a
+  # local tracker's Filer on GH) has no folder of its own.
   axes = {
     tracker = {
       valid = "validAsTracker";
@@ -62,10 +56,9 @@ let
       forge = arm;
     };
 
-  # Per backend row, the raw signal and folder each axis it is valid for
-  # resolves to. The Go defaults are applied in backend's runtime accessors, not
-  # rendered into registry_gen.go, so the promptassembly parity test asserts
-  # them against this table (issue #5727).
+  # Per backend row, the raw signal and folder each axis resolves to. The Go
+  # defaults are applied in backend's runtime accessors, not rendered into
+  # registry_gen.go, so the promptassembly parity test pins them here.
   firstPartyAxisSignals = map (
     b:
     {
@@ -97,9 +90,8 @@ let
       map (f: "${f}/${row.fragment}") folders ++ (if row.shared or false then [ row.fragment ] else [ ]);
 
   # The tolerant listing mkHarness's scan sites use over whatever fragmentsDir
-  # they get (shipped, fixture, or override): a backend folder may legitimately
-  # lack a row's file (it renders empty), so only the files present are listed.
-  # A path a Connector declares is looked up in that Connector's dir.
+  # they get: a backend folder may legitimately lack a row's file (it renders
+  # empty), so only the files present are listed.
   pathsIn =
     connectors: fragmentsDir: row:
     pathsFor (builtins.filter
@@ -227,11 +219,10 @@ let
         )
     ) axes;
 
-  # Every way a Connector's declaration disagrees with the axes, the core
-  # `shipped` table, the other Connectors, or its own dir; each names the path
-  # and the Connector. A folder or fragment that is not a plain path component
-  # is reported and never looked up, so a Connector cannot reach outside its
-  # own `dir`.
+  # Every way a Connector's declaration disagrees with the axes, core's
+  # `shipped` table, the other Connectors or its own dir. A folder or fragment
+  # that is no plain path component is never looked up, so none escapes its
+  # `dir`.
   plain = s: s != "." && s != ".." && builtins.match "[^/]+" s != null;
   connectorProblemsWith =
     shipped: connectors:

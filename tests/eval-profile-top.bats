@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Issue #5861: eval-profile-top.sh renders a folded-stacks Nix eval profile as
+# eval-profile-top.sh renders a folded-stacks Nix eval profile as
 # a "where did eval time go" Markdown report.
 
 setup() {

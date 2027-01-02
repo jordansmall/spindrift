@@ -1,20 +1,11 @@
-# Single declaration of the built-in Security sources (ADR 0083): the
-# alerts-scoped sources the Security dispatch kind sweeps. The generated Go
-# (cmd/launcher/internal/chore/sources_gen.go) derives from this one list. A
-# Consumer cannot declare a Security source, so the catalog is the whole
-# set. A row declares a name, the forge.SecurityAlerts kind its source reads
-# (alertKind), a closed classList the Box classifies an alert into
-# (issue #4766), the neverPromote classes SECURITY_SOURCE_CLASSES may not
-# name (a worker has nothing to do for them), and the defaultClasses that
-# knob's default allow-list names.
+# Single declaration of the built-in Security sources (ADR 0083) the Security
+# dispatch kind sweeps; cmd/launcher/internal/chore/sources_gen.go derives from
+# it. A Consumer cannot declare one, so the catalog is the whole set.
 let
   isSlug = s: builtins.match "[A-Za-z0-9_][A-Za-z0-9_-]*" s != null;
   dups = xs: builtins.filter (x: builtins.length (builtins.filter (y: y == x) xs) > 1) xs;
 
-  # Throws unless every name, alertKind and class is a slug, every name is
-  # unique, every classList is non-empty with no repeated class, and
-  # neverPromote and defaultClasses draw only from the classList, the default
-  # naming no never-promote class. Exported so
+  # Throws on a malformed catalog. Exported so
   # nix/checks/security-source-catalog.nix can feed it broken catalogs.
   checkSources =
     cs:

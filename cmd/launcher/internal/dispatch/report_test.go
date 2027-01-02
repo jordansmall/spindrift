@@ -40,10 +40,8 @@ func TestDispatch_Run_EmitsBoxRecordAndUnchangedHumanLine(t *testing.T) {
 	}
 }
 
-// TestDispatch_Run_ChoreDispatch_EmitsChoreBoxRecord pins announce's other
-// branch (issue #3878): a Factory.NewChore Dispatch (ADR 0056) has no
-// tracker issue, so its box record must name the Chore instead — never
-// d.number, which is "butler-"+Name, not an issue.
+// A Factory.NewChore Dispatch (ADR 0056) has no tracker issue, so its box
+// record must name the Chore, never d.number, which is "butler-"+Name.
 func TestDispatch_Run_ChoreDispatch_EmitsChoreBoxRecord(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
 
@@ -111,13 +109,9 @@ func TestDispatch_ResolveConflict_EmitsBoxRecordWithConflictResolvePhase(t *test
 	}
 }
 
-// TestFD3ClosedAcrossDispatchSpawn covers what internal/report's
-// TestFromEnv_CloseOnExec cannot, since that test never runs Dispatch code: a
-// Box (or anything Dispatch's runner spawns) inheriting the report pipe's
-// write end would keep the daemon's readReports blocked past child exit
-// (issue #3627). It re-execs the test binary wired the way a real child is
-// -- SPINDRIFT_REPORT_FD via ExtraFiles, which clears FD_CLOEXEC -- because fd
-// inheritance across a real fork+exec can't be reproduced in-process.
+// Nothing Dispatch spawns may inherit the report pipe's write end, which
+// would block readReports past child exit. The test re-execs its binary: fd
+// inheritance across fork+exec cannot be reproduced in-process.
 func TestFD3ClosedAcrossDispatchSpawn(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -137,10 +131,8 @@ func TestFD3ClosedAcrossDispatchSpawn(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start helper: %v", err)
 	}
-	// Close this process's copy of the write end right after Start: the
-	// helper (and, if the bug this test guards against reappeared, anything
-	// it spawns) holds the only copies that matter from here on. Without
-	// this the scanner below never sees EOF, even once the helper exits.
+	// Close this process's copy of the write end, or the scanner below
+	// never sees EOF even once the helper exits.
 	w.Close()
 
 	scanner := bufio.NewScanner(r)
@@ -201,10 +193,9 @@ func TestFD3ClosedHelperProcess(t *testing.T) {
 	var writeErr error
 	fr := runner.NewFake()
 	fr.RunFunc = func(runner.Box) error {
-		// This is the subprocess a real Box's launch stands in for. If fd 3
-		// survived into it, this write lands on the report pipe as raw text
-		// ("leaked"), not a JSON record, which the parent scans for
-		// directly rather than trusting only this process's exit status.
+		// Stands in for a real Box's launch. If fd 3 survived into it, this
+		// write lands on the report pipe as raw text, which the parent scans
+		// for rather than trusting only this process's exit status.
 		writeErr = exec.Command("/bin/sh", "-c", "echo leaked >&3").Run()
 		return nil
 	}

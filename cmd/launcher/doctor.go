@@ -21,11 +21,9 @@ import (
 
 // cmdDoctor is the `doctor` subcommand. It probes each forge seam through its
 // own adapter, so a CODE_FORGE=git deployment checks the remote it will push
-// to rather than the IssueTracker's repo again. Needing no runner, dispatch or
-// settle wiring, it builds its own via newReadContext (issue #2941), not
-// bootstrap. opts.interactive is always overwritten from the stdin TTY probe.
+// to, and it builds its own read context rather than bootstrap.
 func cmdDoctor(connectors *connectorruntime.Runtime, opts doctorOptions, stdout, stderr io.Writer) int {
-	// doctor never dispatches, so it carries no dispatch kind (issue #2944).
+	// doctor never dispatches, so it carries no dispatch kind.
 	rc, err := newReadContext(connectors, nil, false)
 	var unregistered *unregisteredBackendError
 	if errors.As(err, &unregistered) {
@@ -42,7 +40,7 @@ func cmdDoctor(connectors *connectorruntime.Runtime, opts doctorOptions, stdout,
 
 // doctorOptions is doctorReport's last parameter. A struct rather than
 // adjacent same-typed bools because Go cannot catch swapped bools at a call
-// site (issue #3060).
+// site.
 type doctorOptions struct {
 	interactive bool
 	verbose     bool
@@ -130,17 +128,13 @@ func kindForDoctorFlag(flag string) *dispatchkind.Descriptor {
 	return nil
 }
 
-// requiredLabels names the labels, beyond the four work-tier ones, that the
-// selected kinds need the repo to carry, so a daemon preflight fails before a
-// kind that cannot file its labels starts. Research and butler labels stay
-// advisory without their flag; a Chore's own finding label joins the butler
-// tier only while that Chore is in BUTLER_CHORES.
+// requiredLabels names the labels, beyond the work-tier ones, that the selected
+// kinds need the repo to carry, so a daemon preflight fails before a kind that
+// cannot file its labels starts.
 func requiredLabels(opts doctorOptions, rc readContext) []string {
 	c := rc.config
-	// local, jira, and a third-party tracker have no label registry to list or
-	// create from, so doctor.Run skips the label section there (NoLabelRegistry,
-	// issue #5460); adding none keeps this answer honest for any caller that
-	// reads it directly.
+	// Trackers with no label registry get none: doctor.Run skips the label
+	// section there (NoLabelRegistry).
 	if row, _ := trackerStrategy(c.IssueTracker); !row.LabelRegistry {
 		return nil
 	}
@@ -173,14 +167,10 @@ func requiredLabels(opts doctorOptions, rc readContext) []string {
 	return labels
 }
 
-// securitySourceChecks probes each enabled Security source once through the
-// forge's alert reader. The rows are Advisory and never depend on --security:
-// the Daemon's preflight halts on a blocking row, and one Security source's
-// refusal must stop neither the other Security source nor the Daemon (the sweep
-// itself refuses it). A permission refusal wraps doctor.ErrPending so a quiet
-// run, the Daemon's preflight, still prints it. An unloadable SECURITY_SOURCES yields no rows:
-// the daemon's own startup refuses it. The probe runs here, not in the Check,
-// so each outcome can carry its own remedy.
+// securitySourceChecks probes each enabled Security source once. Always
+// Advisory: one source's refusal must stop neither the other sources nor the
+// Daemon. A permission refusal wraps doctor.ErrPending so a quiet run prints
+// it.
 func securitySourceChecks(rc readContext) []doctor.Check {
 	var checks []doctor.Check
 	for _, d := range doctorKinds {
@@ -225,13 +215,9 @@ func securitySourceCheck(rc readContext, src chore.Chore) doctor.Check {
 	}
 }
 
-// doctorReport runs cmdDoctor's exit-vocabulary classification (issue #2569).
-// An invalid configuration still runs runDoctor and prints the full report
-// (issue #2559), and both failures explain themselves on stderr so redirecting
-// stdout never loses the reason. Call rc.validation() once: it holds the
-// memoized Probes (issues #3144, #2992). opts.verbose gates the ok:/advisory:
-// rows (issue #3777) but never the exit code; the butler flag folds the butler's
-// config checks into configErr (issue #3920).
+// doctorReport still prints the full report under an invalid configuration, and
+// sends both failures to stderr so redirecting stdout never loses the reason.
+// Call rc.validation() once: it holds the memoized Probes.
 func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opts doctorOptions) int {
 	v := rc.validation()
 	configErr := doctorConfigErr(rc, v, opts)
@@ -250,10 +236,9 @@ func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opt
 	return doctorExitCodeFor(configErr, runErr)
 }
 
-// doctorConfigErr is v.configErr plus each selected Ledger-keyed kind's own
-// config checks and each require flag's promoted rows (issue #8467), so a
-// failing one exits 2 like any Required doctor-only row (issue #3544). The
-// probes are memoized, so judging them here costs doctor.Run no second probe.
+// doctorConfigErr is v.configErr plus each selected Ledger-keyed kind's config
+// checks and each require flag's promoted rows, so a failing one exits 2. The
+// probes are memoized, so doctor.Run pays no second probe.
 func doctorConfigErr(rc readContext, v readValidation, opts doctorOptions) error {
 	configErr := v.configErr
 	promoted := promotedChecks(v.reportChecks, opts.promotedPrerequisites())
@@ -282,10 +267,8 @@ func doctorConfigErr(rc readContext, v readValidation, opts doctorOptions) error
 }
 
 // doctorUnbuildableReport is doctorReport for a config naming an unregistered
-// backend: no adapter can be built, so it reports the config findings and skips
-// runDoctor's probes. The bad name is itself a config finding, so the exit is
-// 2, not 1 (issue #2569); unregistered stands in when validation finds
-// nothing, so it never prints a nil error or exits 0.
+// backend: no adapter can be built, so it skips runDoctor's probes. The exit is
+// 2; unregistered stands in when validation finds nothing.
 func doctorUnbuildableReport(rc readContext, unregistered error, stderr io.Writer, opts doctorOptions) int {
 	configErr := doctorConfigErr(rc, rc.validation(), opts)
 	if configErr == nil {
@@ -295,10 +278,9 @@ func doctorUnbuildableReport(rc readContext, unregistered error, stderr io.Write
 	return doctorExitCodeFor(configErr, nil)
 }
 
-// doctorExitCodeFor maps cmdDoctor's two failure sources to an
-// exitcode.Doctor code (issues #2569, #2942). Both errors can be non-nil at
-// once, and configErr wins because an invalid configuration makes runDoctor's
-// findings unreliable.
+// doctorExitCodeFor maps cmdDoctor's two failure sources to an exitcode.Doctor
+// code. configErr wins when both are set: an invalid configuration makes
+// runDoctor's findings unreliable.
 func doctorExitCodeFor(configErr, runErr error) int {
 	switch {
 	case configErr != nil:
@@ -318,11 +300,7 @@ func doctorExitCodeFor(configErr, runErr error) int {
 
 // runDoctor adapts the launcher's config to doctor.Config and delegates to
 // internal/doctor (ADR 0027). extraChecks come from the caller, since building
-// them here would re-run each credential Probe un-memoized (issue #3144).
-// checkW is a gate Check's own operator-facing writer (issue #2942 AC5),
-// distinct from the rep report stream; `spindrift doctor` passes rep's
-// AdvisoryWriter() so a passing gate's prose (e.g. the Connector write
-// gate's WARNING: line) obeys the same quiet gate as an advisory row (#3777).
+// them here would re-run each credential Probe un-memoized.
 func runDoctor(it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, c config, rep *doctor.Reporter, checkW io.Writer, stdin io.Reader, interactive, runtimeRequired bool, extraChecks []doctor.Check, requiredLabels ...string) error {
 	row, _ := trackerStrategy(c.IssueTracker)
 	if err := doctor.Run(it, cf, doctor.Config{
@@ -359,17 +337,15 @@ func runDoctor(it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilitie
 			}
 		}
 	}
-	// Walk the launch gates (issue #2942) through the same
-	// splitGateRegistryByNetwork construction gatedContext enforces with, not
-	// gateRegistry's raw declaration order, so doctor cannot report a different
-	// set or order from what gatedContext enforces.
+	// Walk the launch gates through the same splitGateRegistryByNetwork
+	// construction gatedContext enforces with, so doctor cannot report a
+	// different set or order.
 	return walkSplitGateRegistry(gateRegistry, c, caps, checkW, rep, walkReport)
 }
 
 // trackerTokenHint is the variable doctor names when the tracker rejects its
-// credential: a registered backend's token variable, else (a third-party
-// tracker, whose Descriptor has none) the credential variable of its row in
-// the config's own runtime.
+// credential: a registered backend's token variable, else its Connector row's
+// credential variable.
 func trackerTokenHint(c config, s backendkit.Strategy) string {
 	if _, registered := backendkit.ByName(s.Name); registered {
 		return s.TokenEnvVar
@@ -378,15 +354,9 @@ func trackerTokenHint(c config, s backendkit.Strategy) string {
 	return r.CredentialEnv
 }
 
-// doctorRuntimeOnlyReport is `doctor --runtime-only`: the runner rows alone,
-// from a plain config, so it needs no credential and builds no Issue Tracker
-// or Code Forge client. It writes one doctor.RuntimeResult JSON line to
-// stdout, every row listed whatever --verbose says. Its exit is
-// exitcode.RuntimeCheck: pass iff no row blocks. runtime and runtime-start
-// are always Required here, and a missing RUNTIME or an unregistered
-// RUNNER_KIND fails rather than leaving nothing to check. A LaunchGate row
-// keeps the Tier the launch gate gives it for c, so it blocks here exactly
-// when the launch would refuse (issue #8540).
+// doctorRuntimeOnlyReport is `doctor --runtime-only`: the runner rows from a
+// plain config, needing no credential and no forge client. runtime and
+// runtime-start are always Required here; a LaunchGate row keeps its own Tier.
 func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int {
 	rt := doctor.RuntimeCheck(doctor.Config{Runtime: c.runtime, RuntimeProbe: runtimePrerequisiteProbe(c)})
 	if c.runtime == "" {

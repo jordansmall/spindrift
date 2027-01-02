@@ -6,10 +6,9 @@ import (
 	"testing"
 )
 
-// Assemble's reviewer drop, for a kind with no reviewer prompt of its own: the
-// model and effort are extracted before the reviewer key is deleted (issue
-// #2277), and every other agent still gets its prompt. With no reviewer key or
-// no template, the extraction stays empty and review-prompt.md still renders.
+// For a kind with no reviewer prompt of its own, the model and effort are
+// extracted before the reviewer key is deleted. With no reviewer key or no
+// template, the extraction stays empty and review-prompt.md still renders.
 func TestAssembleOrchestratorReviewerKeyDrop(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -61,7 +60,7 @@ func TestAssembleOrchestratorReviewerKeyDrop(t *testing.T) {
 			if !strings.Contains(result.ReviewPromptText, "review 2349") {
 				t.Errorf("ReviewPromptText = %q, want it rendered with the substituted ISSUE_NUMBER", result.ReviewPromptText)
 			}
-			// Issue #3445: the issue text is appended to the review prompt
+			// The issue text is appended to the review prompt
 			// whenever env.IssueText is set, whichever fragments render.
 			if !strings.Contains(result.ReviewPromptText, "Issue #2349's body") {
 				t.Errorf("ReviewPromptText missing the appended issue text section:\n%s", result.ReviewPromptText)
@@ -90,11 +89,9 @@ func TestAssembleOrchestratorReviewerKeyDrop(t *testing.T) {
 	}
 }
 
-// Issues #2698 and #3214: commit-rework-orchestrator.md and
-// land-pass-order-orchestrator.md are ungated rows, so they render on every
-// fresh-work prompt whichever skill, scout, or worker state the run is in. The
-// rows use the real var names; the production prose is pinned by the clause
-// contracts.
+// commit-rework-orchestrator.md and land-pass-order-orchestrator.md are ungated
+// rows, so they render on every fresh-work prompt. The rows use the real var
+// names; the production prose is pinned by the clause contracts.
 func TestAssembleOrchestratorFragmentsAreUngated(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{

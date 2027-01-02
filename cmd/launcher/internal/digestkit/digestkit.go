@@ -1,17 +1,6 @@
-// Package digestkit is the kit a Chore's package calls from its own tests: Run
-// replays a corpus of Record (or alert) fixtures through a Digest Strategy's
-// renderer and checks the digest text and the latest Record ID it covers
-// against the goldens beside each case (ADR 0070). It takes the renderer and a
-// directory, never a Chore registry, so a Chore proves itself over its own
-// corpus alone.
-//
-// A corpus directory holds one subdirectory per case, each with a case.json
-// (the Case fields other than Records and Alerts), exactly one of records.json
-// (a JSON array of dispatchrecord.Record) or alerts.json (raw JSON the renderer
-// decodes itself, so the kit stays forge-agnostic), and the digest.golden.md
-// and latest.golden.txt the kit compares (or rewrites under UPDATE_GOLDENS).
-// Importing this package from non-test code pulls in testing; only _test.go
-// files should do so.
+// Package digestkit replays a corpus through a Digest Strategy's renderer and
+// checks the goldens beside each case (ADR 0070). It imports testing, so only
+// _test.go files should import it.
 package digestkit
 
 import (

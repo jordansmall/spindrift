@@ -57,8 +57,7 @@ func newRepoNoFeatureCommits(t *testing.T) (dir, base, branch string) {
 	return dir, "main", "feature"
 }
 
-// Issue #1808: the harness, not the Agent, bundles base..branch under
-// CODE_FORGE=local.
+// The harness, not the Agent, bundles base..branch under CODE_FORGE=local.
 func TestRun_NonEmptyRange_CreatesBundle(t *testing.T) {
 	dir, base, branch := newRepoWithFeatureBranch(t)
 	outbox := t.TempDir()
@@ -87,7 +86,7 @@ func TestRun_NonEmptyRange_CreatesBundle(t *testing.T) {
 	}
 }
 
-// A false ready must not settle silently (issue #1808). The corrective line is
+// A false ready must not settle silently. The corrective line is
 // read back through outcome.Resolve, the launcher's own scan, not by matching
 // stdout.
 func TestRun_EmptyRangeAfterReadyClaim_AppendsCorrectiveOutcome(t *testing.T) {
@@ -122,8 +121,8 @@ func TestRun_EmptyRangeAfterReadyClaim_AppendsCorrectiveOutcome(t *testing.T) {
 		t.Fatalf("bundle created for an empty range, want none")
 	}
 
-	// ADR 0055, issue #2274: the outcome scan does not gate on a nonce, so
-	// Resolve must find the corrective line without one.
+	// The outcome scan does not gate on a nonce (ADR 0055), so Resolve must find
+	// the corrective line without one.
 	resolved, err := outcome.Resolve([]outcome.PassLog{{Path: logPath}}, "")
 	if err != nil {
 		t.Fatalf("outcome.Resolve: %v", err)
@@ -144,7 +143,7 @@ func TestRun_EmptyRangeAfterReadyClaim_AppendsCorrectiveOutcome(t *testing.T) {
 }
 
 // A legitimate "no change needed" (status=blocked, no commits) must not get a
-// corrective line clobbering the Agent's own note (issue #1808).
+// corrective line clobbering the Agent's own note.
 func TestRun_EmptyRangeAfterBlockedClaim_WritesNothing(t *testing.T) {
 	dir, base, branch := newRepoNoFeatureCommits(t)
 	outbox := t.TempDir()

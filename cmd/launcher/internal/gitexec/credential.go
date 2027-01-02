@@ -74,12 +74,9 @@ func (c Credential) String() string { return "Credential{redacted}" }
 // GoString redacts the password for %#v.
 func (c Credential) GoString() string { return c.String() }
 
-// SplitCredential splits the userinfo off an http or https URL, returning the
-// credential-free URL and the credential. A username-only URL is split too:
-// the username may be the token (the Forgejo and Gitea shape). Any other input
-// (a local path, file://, ssh://, scp-style, unparseable) comes back unchanged
-// with the zero Credential: an ssh user is not a secret and git needs it in
-// the URL.
+// SplitCredential splits the userinfo off an http or https URL. A
+// username-only URL is split too: the username may be the token. Any other
+// input comes back unchanged: an ssh user is no secret and git needs it.
 func SplitCredential(rawURL string) (string, Credential) {
 	u, err := url.Parse(rawURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User == nil {
@@ -101,23 +98,9 @@ const (
 		usernameEnv + `" "$` + passwordEnv + `"; }; f`
 )
 
-// Apply makes cmd's git authenticate with c against repoURL and returns cmd.
-// repoURL is the exact URL git talks to (for a push to origin, origin's URL):
-// the helper is registered as credential.<repoURL>.helper with useHttpPath, so
-// an LFS endpoint or a second repository on the same host is never offered the
-// token. http.<repoURL>.followRedirects=false stops git carrying an
-// Authorization header it already holds across a redirect. A zero Credential,
-// or a repoURL that is not http(s), makes Apply a no-op: other remotes carry no
-// credential.
-//
-// The secret travels only as an environment value read by an inline credential
-// helper, never in argv, a URL, or on-disk config. Ambient helpers are reset
-// first, unscoped, since a scoped entry cannot clear them: git offers every
-// helper the credential on success, so one could store it in
-// ~/.git-credentials. A `-c credential.helper` on cmd's argv is not reset (git
-// reads GIT_CONFIG_PARAMETERS after GIT_CONFIG_COUNT), so callers must not pair
-// one with a non-zero Credential. Both fields are always emitted, or git would
-// prompt and fail under GIT_TERMINAL_PROMPT=0.
+// Apply makes cmd's git authenticate with c against repoURL, the exact URL git
+// talks to, so no other endpoint is offered the token. The secret travels only
+// in the environment. A `-c credential.helper` on argv is not reset.
 func (c Credential) Apply(cmd *exec.Cmd, repoURL string) *exec.Cmd {
 	c = c.resolved()
 	if u, err := url.Parse(repoURL); c == (Credential{}) || err != nil || (u.Scheme != "http" && u.Scheme != "https") {
@@ -191,8 +174,6 @@ var redirectFailure = regexp.MustCompile(`could not read Username|returned error
 // Explain says why a failed git run reached a URL other than repoURL: the
 // remote redirected (a renamed or transferred repository). git's own message
 // names only the host, so Explain wraps err naming repoURL minus any userinfo.
-// out is the run's output; a *exec.ExitError's captured Stderr is read too.
-// Any other failure, and a zero Credential, come back unchanged.
 func (c Credential) Explain(err error, out []byte, repoURL string) error {
 	if err == nil || c.resolved() == (Credential{}) {
 		return err

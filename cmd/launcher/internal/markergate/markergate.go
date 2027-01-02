@@ -1,8 +1,6 @@
 // Package markergate decides how to recover when a Driver pass exits cleanly
-// but leaves a required marker missing or malformed (issue #2511). It scans
-// logs with the outcome package's own scanners, never its own marker grammar,
-// and it logs nothing: on a scan error it returns the fail-safe "marker
-// absent" decision alongside the error, which the caller logs.
+// but leaves a required marker missing or malformed. It logs nothing: on a
+// scan error it returns the fail-safe "marker absent" decision with the error.
 package markergate
 
 import (
@@ -17,11 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// signalCarrierSocket is the BOX_SIGNAL_CARRIER value (issue #3725) that
-// routes the PR-intent presence check through the Signal socket's status
-// route instead of a log scan (issue #3726). Every other value, including
-// "log" and an empty string from an older host launcher (issue #4376), keeps
-// the log scan.
+// signalCarrierSocket is the BOX_SIGNAL_CARRIER value that routes the
+// PR-intent presence check through the Signal socket's status route. Every
+// other value, an empty string included, keeps the log scan.
 const signalCarrierSocket = "socket"
 
 // Marker identifies which required-marker gate row a decision is for.
@@ -46,14 +42,12 @@ type NudgeConfig struct {
 	// resumed pass must repeat verbatim as its final message.
 	OriginalOutcomeLine string
 
-	// LogPath is scanned to detect whether the marker is already present: for
-	// MarkerOutcome, the Driver's unwrapped and markdown-stripped final-message
-	// text, not the raw stream-json log; for MarkerPRIntent, the raw Driver
-	// stream_log. Under SignalCarrier == "socket", MarkerPRIntent ignores it
-	// (issue #3726): a socket-mode marker line in the log carries no data.
+	// LogPath is scanned for the marker: for MarkerOutcome, the Driver's unwrapped
+	// final-message text, not the raw stream-json log; for MarkerPRIntent, the raw
+	// Driver log, ignored under SignalCarrier == "socket".
 	LogPath string
 
-	// SignalCarrier is the BOX_SIGNAL_CARRIER knob value (issue #3725). Under
+	// SignalCarrier is the BOX_SIGNAL_CARRIER knob value. Under
 	// "socket", MarkerPRIntent calls SignalStatus instead of scanning LogPath;
 	// the outcome marker has no socket carrier.
 	SignalCarrier string
@@ -76,15 +70,12 @@ func RenderNudgePrompt(cfg NudgeConfig) (string, error) {
 }
 
 // recheckRule is shared by both outcome nudge variants: a resumed session
-// that re-runs the full gate over an unchanged tree burns minutes for nothing
-// (issue #4407).
+// that re-runs the full gate over an unchanged tree burns minutes for nothing.
 const recheckRule = "Do not re-run checks or gates by default: re-run them only if the working tree changed since your last green check run in this session."
 
 // RenderOutcomeNudge quotes the rejected SPINDRIFT_OUTCOME line and why it was
-// rejected when the final message printed one, and uses the generic wording
-// otherwise, including on a scan error. reason is the marker_retry op's: the
-// rejection reason, or that no line was printed. Both come from one scan of the
-// log, so a scan error reads as nothing printed.
+// rejected when the final message printed one, else uses the generic wording.
+// reason is the marker_retry op's.
 func RenderOutcomeNudge(cfg NudgeConfig) (prompt, reason string, err error) {
 	rejected, why, found, err := outcome.LastRejectedOutcomeLine(cfg.LogPath, outcome.WorkStatuses)
 	if err != nil {
@@ -132,14 +123,9 @@ func renderPRIntentNudge(cfg NudgeConfig) string {
 	)
 }
 
-// ShouldNudgeOutcome reports whether the SPINDRIFT_OUTCOME gate should fire
-// its corrective resume: false only when cfg.LogPath carries a token-leading
-// line with both a landing= and a status= field marker, and the last such
-// line's status is a work status. Field presence, not outcome.Parse validity:
-// Parse nudges spuriously on an empty landing, and it takes the last
-// token-leading line, so a later paraphrase masks a real one. Only work Boxes
-// reach this gate (advise-only kinds skip it), so outcome.WorkStatuses is the
-// whole valid set.
+// ShouldNudgeOutcome is false only when the log's last fielded outcome line
+// carries a work status. Field presence, not outcome.Parse validity: Parse
+// rejects an empty landing.
 func ShouldNudgeOutcome(cfg NudgeConfig) (bool, error) {
 	_, _, rejected, err := outcome.LastRejectedOutcomeLine(cfg.LogPath, outcome.WorkStatuses)
 	if err != nil {
@@ -156,10 +142,8 @@ func ShouldNudgeOutcome(cfg NudgeConfig) (bool, error) {
 }
 
 // ShouldNudgePRIntent reports whether the PR-intent gate should fire its
-// corrective resume: cfg.OriginalOutcomeLine must claim status=ready before
-// its note field, and cfg.LogPath must not already carry a nonce-verified
-// SPINDRIFT_PR_INTENT line. A not-ready line short-circuits before the scan,
-// so that case reports no error either.
+// corrective resume: the outcome line claims status=ready and no
+// nonce-verified SPINDRIFT_PR_INTENT line is present yet.
 func ShouldNudgePRIntent(cfg NudgeConfig) (bool, error) {
 	if !outcome.ReadyBeforeNote(cfg.OriginalOutcomeLine) {
 		return false, nil
@@ -168,11 +152,9 @@ func ShouldNudgePRIntent(cfg NudgeConfig) (bool, error) {
 	return !present, err
 }
 
-// prIntentPresent is the one presence rule both ShouldNudgePRIntent and
-// Resolve gate on. Under signalCarrierSocket it asks statusFn and never
-// touches path. Otherwise a scan error means every token-bearing line failed
-// to verify (a spoof or a corrupted line), never that the token was absent;
-// the message carries the rejected-line count but never the nonce.
+// prIntentPresent is the one presence rule ShouldNudgePRIntent and Resolve
+// share. A scan error means every token-bearing line failed to verify, never
+// that the token was absent; its message never carries the nonce.
 func prIntentPresent(path, nonce, carrier string, statusFn func() (signalwire.Status, error)) (bool, error) {
 	if carrier == signalCarrierSocket {
 		if statusFn == nil {
@@ -225,10 +207,9 @@ type ResolveConfig struct {
 	// ResumedOutcomeLine is the resumed pass's own SPINDRIFT_OUTCOME line;
 	// empty means it produced no valid outcome line of its own.
 	ResumedOutcomeLine string
-	// ResumedDriverTextLogPath is the resumed pass's unwrapped-text log, with
-	// the same meaning as NudgeConfig.LogPath under MarkerOutcome. Scanning it
-	// for a near-miss detects whether the resumed pass shadowed the original
-	// outcome line in the container log with a garbled one of its own.
+	// ResumedDriverTextLogPath is the resumed pass's unwrapped-text log. A
+	// near-miss in it means the resumed pass shadowed the original outcome line
+	// with a garbled one of its own.
 	ResumedDriverTextLogPath string
 	// OriginalOutcomeLine is the status=ready line captured before the resume
 	// ran, the restore fallback's source of truth.
@@ -262,9 +243,7 @@ type Resolution struct {
 
 // Resolve decides what to do with the corrective PR-intent resume's result.
 // Giving up (OpLine) and restoring (OutcomeLine) answer orthogonal questions,
-// so both, either, or neither may fire; one switch would force an arbitrary
-// precedence. Both scanners' errors are joined rather than one shadowing the
-// other.
+// so both, either, or neither may fire.
 func Resolve(cfg ResolveConfig) (Resolution, error) {
 	var r Resolution
 
@@ -297,18 +276,9 @@ func Resolve(cfg ResolveConfig) (Resolution, error) {
 	return r, errors.Join(prIntentErr, nearMissErr)
 }
 
-// RenderVerdictRestate renders the formatting-only prompt that asks a reviewer
-// to print its final message again with an accepted verdict line, and the
-// reason for the marker_retry op. The review pass has no resumable session, so
-// original, the review's own final message, travels inside the prompt for the
-// findings to be reproduced; latest is the most recent attempt's output, whose
-// rejected line and reason the diagnosis quotes (equal to original on the first
-// attempt). ok is false when latest holds no rejected
-// verdict line: the reviewer then made no decision whose format could be
-// repaired, and a restate session with no review context would invent one.
-//
-// pinned is the verdict the rejected line already named, which the prompt fixes
-// so the restate cannot change it; it is empty when the line named none.
+// RenderVerdictRestate renders the prompt asking a reviewer to reprint original
+// with an accepted verdict line. ok is false when latest holds no rejected
+// verdict line: a restate with no decision to repair would invent one.
 func RenderVerdictRestate(latest, original string) (prompt, reason string, pinned passmachine.Verdict, ok bool) {
 	line, why, found := passmachine.RejectedVerdictLine(latest)
 	if !found {

@@ -27,10 +27,9 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Resul
 	defer func() { st = s.flushSettled(d, num) }()
 	RecordSettleWarnings(d, num, "", result)
 	if result.ParseErr != nil {
-		// A malformed outcome line gets the same PR-adoption safety net as no
-		// outcome line at all (issue #1898): the Box may still have landed a
-		// real, open, green PR before mangling its last print, and ADR 0012
-		// reserves agent-failed for "never produced a green PR".
+		// A malformed outcome line gets the same PR-adoption safety net as none at
+		// all: the Box may still have landed a green PR before mangling its last
+		// print, and ADR 0012 reserves agent-failed for "never produced a green PR".
 		s.settleUnresolved(num, "", fmt.Sprintf("unparseable outcome line: %v", result.ParseErr))
 		return
 	}
@@ -46,10 +45,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Resul
 		}
 		// A read-only Box cut short before any outcome line leaves no ADR 0036
 		// synthetic backstop to key off (issue #2253), so the Lander salvages
-		// from the run's own evidence: a PR forge adopts the relayed branch and
-		// a push-only forge with a BundleRelay (ADR 0039) promotes to Recoverable
-		// on a tracker that holds it as a state (local), else parks Failed for
-		// `spindrift recover`; either fails an unreviewed run.
+		// from the run's own evidence.
 		if s.lander.salvage(d, num, result) {
 			return
 		}
@@ -74,10 +70,8 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Resul
 	// Best-effort, like reportFiled (issue #3811).
 	postSkippedComment(s.it, num, filed)
 
-	// An already-resolved claim with commits behind it must not close the
-	// issue (issue #4016, ADR 0039). The Box's harness demotes one it can
-	// count commits for to a synthetic blocked line; an outbox bundle is the
-	// launcher's own evidence of commits the claim still stands over.
+	// An already-resolved claim with commits behind it must not close the issue
+	// (ADR 0039); an outbox bundle is the launcher's own evidence of such commits.
 	if o.Status == outcome.StatusAlreadyResolved && s.bundlePresent(num) {
 		o.Status = outcome.StatusBlocked
 		o.Note = fmt.Sprintf("agent reported already-resolved but a bundle of commits exists for %s", s.agentBranch(num))
@@ -86,9 +80,8 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Resul
 	switch o.Status {
 	case outcome.StatusBlocked:
 		// A synthetic status=blocked (the ADR 0036 backstop) may cover a Box cut
-		// short before its final print (issue #2224), so the Lander salvages
-		// from the driver's last genuine self-report (issue #2223). A genuine
-		// status=blocked is authoritative and still parks Failed below.
+		// short before its final print, so the Lander salvages from the Driver's last
+		// genuine self-report. A genuine status=blocked still parks Failed below.
 		if result.Resolved.Provenance == outcome.ProvenanceSynthetic && s.lander.salvage(d, num, result) {
 			return
 		}
@@ -128,10 +121,9 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Resul
 		}
 		s.postUsageComment(num, d)
 	case "merged":
-		// status=merged is off-script: no prompt asks for it, so o.Landing has
-		// no legitimate provenance and settleReportedMerge ignores it. It is
-		// absent from lib/prompt-contract.nix's outcomeStatusSets (issue
-		// #2504), hence the literal.
+		// status=merged is off-script: no prompt asks for it, so o.Landing has no
+		// legitimate provenance and settleReportedMerge ignores it. It is absent from
+		// lib/prompt-contract.nix's outcomeStatusSets, hence the literal.
 		if errors.Is(s.lander.settleReportedMerge(num), errAbandoned) {
 			return
 		}
@@ -173,14 +165,9 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Resul
 	return
 }
 
-// RecordSettleWarnings is the one seam that prints a settle's rejection
-// warnings to stderr and records result.Warnings plus those rejections to d's
-// sidecar (issue #3744). tag prefixes every entry ("fix pass N: " for a fix
-// pass); an empty fix-pass batch records nothing, so a clean pass cannot
-// delete an earlier run's file. An issue-intent or thread-reply rejection
-// leaves no other trace, so it always warns; dispatch's scan already warns
-// when every comment or pr-intent line was rejected, so for those two this
-// adds only the mixed case.
+// RecordSettleWarnings prints a settle's rejection warnings to stderr and
+// records them with result.Warnings to d's sidecar. An empty fix-pass batch
+// records nothing, so a clean pass cannot delete an earlier run's file.
 func RecordSettleWarnings(d dispatch.Dispatcher, num, tag string, result dispatch.Result) {
 	var rejections []string
 	if result.CommentFound {
@@ -235,20 +222,14 @@ func (s *Settle) settleUnresolved(num, clsNote, missingNote string) {
 		s.transitionState(num, ForReason(dispatchrecord.ReasonNoOutcome), note)
 		return
 	}
-	// No transitionState, draft or not (issue #1654): an open PR is a real
-	// result, and ADR 0012 reserves agent-failed for "never produced a green
-	// PR". A non-draft PR only got that way via the launcher's own MarkReady
-	// at green (issue #1651).
+	// No transitionState, draft or not: an open PR is a real result, and ADR 0012
+	// reserves agent-failed for "never produced a green PR".
 	s.cfg.Progress.Step(Step{Key: num, Landing: res.URL, Status: StatusBlocked, Detail: fmt.Sprintf("note=no outcome line; PR on %s left for manual adopt", branch)})
 }
 
-// Transition moves num from one dispatch state to v's state and is the one
-// place a refused TransitionState (a status-lifecycle tracker that could not
-// move the card, issue #6353) is recognised. A refusal is commented, since
-// the card would otherwise carry no trace of it, and settles as
-// transition-refused keeping v's state, since the displaced outcome still
-// happened; otherwise v and note come back unchanged. The TransitionState
-// error is returned for the caller to log.
+// Transition moves num to v's state and is the one place a refused
+// TransitionState is recognised. A refusal is commented and settles as
+// transition-refused keeping v's state, since the displaced outcome happened.
 func Transition(it forge.IssueTracker, num string, from forge.DispatchState, v Verdict, note string) (Verdict, string, error) {
 	err := it.TransitionState(num, from, v.State())
 	refusal, _ := forge.CommentRefusal(it, num, err)
@@ -264,10 +245,9 @@ func Transition(it forge.IssueTracker, num string, from forge.DispatchState, v V
 	return refused(v), fmt.Sprintf("%s (settle reason was %s)", refusal.Error(), displaced), err
 }
 
-// TransitionLive is a live launcher's best-effort move off in-progress: it logs
-// a failed write rather than returning it. clearReleaseRecord (nil disables it) drops
-// num's release record, but only once the write landed: a failed one
-// leaves the issue in progress for recover to count again.
+// TransitionLive is a live launcher's best-effort move off in-progress. It
+// drops num's release record only once the write landed: a failed one leaves
+// the issue in progress for recover to count again.
 func TransitionLive(it forge.IssueTracker, num string, v Verdict, note string, clearReleaseRecord func(num string) error) (Verdict, string) {
 	v, note, err := Transition(it, num, forge.InProgress, v, note)
 	switch {
@@ -322,9 +302,7 @@ type settledLatch struct {
 }
 
 // transitionState is a best-effort dispatch-state transition that logs but
-// does not propagate errors. note is the most specific reason live at the
-// call site, "" where none exists; v carries that site's status= class and
-// the state it fixes.
+// does not propagate errors.
 func (s *Settle) transitionState(num string, v Verdict, note string) {
 	// An unclaimed issue (issue #4076) never went agent-in-progress, so there
 	// is nothing to leave and no agent-failed to apply here — only a real
@@ -333,10 +311,9 @@ func (s *Settle) transitionState(num string, v Verdict, note string) {
 		return
 	}
 	v, note = TransitionLive(s.it, num, v, note, s.cfg.ClearReleaseRecord)
-	// Latched, not emitted (issue #3627): verifyMerged can demote a
-	// Complete to Failed on the same run, and emitting per call would let
-	// the stale Complete race the real Failed to the daemon. Last write
-	// wins. Locked because dispatchWave settles issues concurrently.
+	// Latched, not emitted: verifyMerged can demote a Complete to Failed on the
+	// same run, and emitting per call would let the stale Complete race the real
+	// Failed to the daemon. Locked because dispatchWave settles concurrently.
 	s.settledMu.Lock()
 	if s.settledLatch == nil {
 		s.settledLatch = make(map[string]settledLatch)
@@ -360,10 +337,8 @@ func (s *Settle) latchUnrecorded(num string, v Verdict, note string) {
 	s.settledLatch[num] = settledLatch{verdict: v, note: note, unrecorded: true}
 }
 
-// flushSettled settles num's latched decision, if any, exactly once
-// (issue #3627); defer it at every settle entry point. A terminal latch is
-// emitted as one dispatch_settled op; an unrecorded one is only returned. The
-// returned Settlement is that decision, zero when nothing latched.
+// flushSettled settles num's latched decision, if any, exactly once; defer it
+// at every settle entry point. An unrecorded latch is returned, not emitted.
 func (s *Settle) flushSettled(d dispatch.Dispatcher, num string) Settlement {
 	s.settledMu.Lock()
 	rec, ok := s.settledLatch[num]
@@ -407,9 +382,7 @@ func (s *Settle) flushSettled(d dispatch.Dispatcher, num string) Settlement {
 }
 
 // Settled is the single terminal-record emitter for every settle path (only
-// LateMerges' reconcile upgrade appends outside it): it records ds, with v's
-// State and Reason, as a dispatch_settled op in the primary Pass log and the
-// Record store, then reports it. Best-effort; see
+// LateMerges' upgrade appends outside it). Best-effort; see
 // dispatchrecord.AppendSettled for what gates the append.
 func Settled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set) Settlement {
 	return settled(key, logPath, v, ds, drivers, false)
@@ -453,8 +426,7 @@ func RecoverSettled(key dispatchkey.Key, logPath string, v Verdict, ds hostop.Di
 }
 
 // settledPrior is Settled for a Dispatch that never Ran and so minted no
-// Record ID (recover's, an adopt's): the Record it settles is the prior
-// Dispatch's, so a ds with no RecordID takes the one stamped at the head of
+// Record ID: a ds with no RecordID takes the one stamped at the head of
 // logPath. Use it only where that prior Record is genuinely the target.
 func settledPrior(key dispatchkey.Key, logPath string, v Verdict, ds hostop.DispatchSettled, drivers *driver.Set, recovering bool) Settlement {
 	if ds.RecordID == "" && logPath != "" {
@@ -473,10 +445,8 @@ func SettledBy(d dispatch.Dispatcher, key dispatchkey.Key, v Verdict, note strin
 }
 
 // latchPR records the PR num's gate is working, for flushSettled to name on
-// the settled record. Only host-proven URLs latch, each at its source: Open's
-// result, the agent branch's open PR, and settleAdopted's prURL. The Box's own
-// landing= is never latched. Latching is not tied to merge, so a red-CI or
-// failed landing still names its PR.
+// the settled record. Only host-proven URLs latch, never the Box's own
+// landing=, and a failed landing still names its PR.
 func (s *Settle) latchPR(num, pr string) {
 	s.settledMu.Lock()
 	defer s.settledMu.Unlock()
@@ -502,11 +472,8 @@ const (
 	noteKindDeltaFindings = "delta-review-findings"
 )
 
-// postNoteComment posts note host-side: the Box has no write token, so its
-// blocked note travels via the outcome note= field (issue #1917), as do the
-// delta-review findings of a ready that landed the approved commit (issue
-// #8549). kind names the note in the failure log. Best-effort, matching
-// postUsageComment's log-but-don't-propagate contract.
+// postNoteComment posts note host-side, since the Box has no write token and
+// its note travels in the outcome's note= field. Best-effort.
 func (s *Settle) postNoteComment(num, kind, note string) {
 	if note == "" {
 		return
@@ -516,10 +483,9 @@ func (s *Settle) postNoteComment(num, kind, note string) {
 	}
 }
 
-// recordLanding persists landing onto the tracker issue via the optional
-// LandingRecorder (ADR 0029), then the pass that produced it. An empty
-// landing is a no-op, so it never clears a recorded ref; a failed landing
-// write skips the pass write so the pair never disagrees. Best-effort.
+// recordLanding persists landing onto the tracker issue (ADR 0029), then the
+// pass that produced it. An empty landing never clears a recorded ref, and a
+// failed landing write skips the pass write so the pair never disagrees.
 func (s *Settle) recordLanding(num, landing string, passes []passmanifest.Entry) {
 	if s.landing == nil || landing == "" {
 		return
@@ -531,12 +497,9 @@ func (s *Settle) recordLanding(num, landing string, passes []passmanifest.Entry)
 	s.recordLandingPass(num, passes)
 }
 
-// recordLandingPass persists which pass produced the landing just recorded
-// (issue #2983): the last entry with OutcomeFound, else the last entry. It runs
-// only from recordLanding, never off the Box-controlled outcome line (issue
-// #5189). With no manifest evidence it clears the pass, so a landing written without
-// it (e.g. by `spindrift recover`) never inherits an earlier run's.
-// Best-effort.
+// recordLandingPass persists which pass produced the landing just recorded,
+// never off the Box-controlled outcome line. With no manifest evidence it
+// clears the pass, so the landing never inherits an earlier run's.
 func (s *Settle) recordLandingPass(num string, passes []passmanifest.Entry) {
 	if s.landingPass == nil {
 		return
@@ -563,10 +526,9 @@ func reportCloseErr(num string, err error) {
 	}
 }
 
-// closeIssue closes num through the tracker's optional MergeCloser (issue
-// #1892), a backstop for github's auto-close, which needs a literal Closes
-// #<N> in the PR body. Not IssueCloser, so it is a no-op for local, whose
-// closed: axis is reconcile's alone (ADR 0029). Reports whether the tracker implements MergeCloser.
+// closeIssue closes num through the tracker's optional MergeCloser, a backstop
+// for github's auto-close. Not IssueCloser, so it is a no-op for local, whose
+// closed: axis is reconcile's alone (ADR 0029).
 func (s *Settle) closeIssue(num string) bool {
 	closer, ok := forge.As[forge.MergeCloser](s.it)
 	if !ok {
@@ -576,10 +538,9 @@ func (s *Settle) closeIssue(num string) bool {
 	return true
 }
 
-// closeResolvedIssue closes num for a status=already-resolved outcome (issue
-// #4017). With no merge, reconcile would never close a local issue, so this is
-// the one direct close outside ADR 0029's reconcile-only closed: axis. It uses
-// MergeCloser when present, else IssueCloser.
+// closeResolvedIssue closes num for a status=already-resolved outcome. With no
+// merge, reconcile would never close a local issue, so this is the one direct
+// close outside ADR 0029's reconcile-only closed: axis.
 func (s *Settle) closeResolvedIssue(num string) {
 	if s.closeIssue(num) {
 		return
@@ -599,11 +560,7 @@ func (s *Settle) unreviewedLanding(num string, result dispatch.Result) string {
 }
 
 // failUnreviewed settles num as agent-failed for a run the review loop never
-// carried through its land pass: a ready from another pass (issue #5973) or a
-// signal-killed run stopped before land (issue #5984). Nothing is landed and
-// selfHeal never runs. When the land pass and its format retries printed only
-// rejected outcome lines, the reason names that format and quotes the last
-// attempt instead.
+// carried through its land pass. Nothing is landed.
 func (s *Settle) failUnreviewed(d dispatch.Dispatcher, num string, result dispatch.Result) {
 	landing := s.unreviewedLanding(num, result)
 	reason, note := dispatchrecord.ReasonUnreviewed, dispatchrecord.UnreviewedNote
@@ -627,7 +584,9 @@ func (s *Settle) failUnreviewed(d dispatch.Dispatcher, num string, result dispat
 	s.postUsageComment(num, d)
 }
 
-// SettleBoxFailed moves num off in-progress to Failed after its Box failed (oom-killed when the out-of-memory killer fired in it), and returns the settlement recorded.
+// SettleBoxFailed moves num off in-progress to Failed after its Box failed
+// (oom-killed when the out-of-memory killer fired in it), and returns the
+// settlement recorded.
 func (s *Settle) SettleBoxFailed(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
 	return settleBoxFailed(d, s.it, num, result, s.cfg.ClearReleaseRecord)
 }

@@ -84,7 +84,7 @@ func TestDiscoverIssues_OldestFirst(t *testing.T) {
 	}
 }
 
-// Priority (ADR 0040, issue #2281) must survive the conversion chain from
+// Priority (ADR 0040) must survive the conversion chain from
 // forge.Issue through the local issue type to waves.Issue, so that NewPlan's
 // priority sort can read it.
 func TestDiscoverIssues_PriorityPropagatesToWaveIssues(t *testing.T) {
@@ -107,10 +107,9 @@ func TestDiscoverIssues_PriorityPropagatesToWaveIssues(t *testing.T) {
 	}
 }
 
-// TestQueryOpenIssues covers the cross-family in-progress filter added for
-// issue #3541 (a work dispatch must skip an issue a researcher already has
-// in flight, and vice versa) plus the no-op cases that prove the filter
-// stays out of the way otherwise.
+// TestQueryOpenIssues covers the cross-family in-progress filter (a work
+// dispatch must skip an issue a researcher has in flight, and vice versa) plus
+// the no-op cases that prove the filter stays out of the way otherwise.
 func TestQueryOpenIssues(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -135,9 +134,8 @@ func TestQueryOpenIssues(t *testing.T) {
 			wantHeld: []heldIssue{{"1", "agent-research-in-progress"}},
 		},
 		{
-			// Uses the configured work in-progress label rather than a
-			// hardcoded "agent-in-progress" — proves applyDispatchKind
-			// captures c.InProgressLabel before swapping it for the
+			// A custom label, not the default "agent-in-progress", proves
+			// applyDispatchKind captures c.InProgressLabel before swapping in the
 			// research family's.
 			name: "research skips work in progress",
 			setup: func() (config, *forge.Fake) {
@@ -184,10 +182,8 @@ func TestQueryOpenIssues(t *testing.T) {
 			want: []string{"1", "2"},
 		},
 		{
-			// An issue carrying the *same* family's in-progress label
-			// (rather than the other family's) is excluded already,
-			// upstream, by the dispatchable-label ListIssues query — this
-			// filter has no opinion on it one way or the other.
+			// An issue carrying the same family's in-progress label is excluded
+			// upstream, by the dispatchable-label ListIssues query.
 			name: "same family in progress excluded upstream not by this filter",
 			setup: func() (config, *forge.Fake) {
 				c := baseConfig()
@@ -223,8 +219,7 @@ func TestQueryOpenIssues(t *testing.T) {
 }
 
 // The first call always announces the baseline query, whatever the seen set
-// already holds. A continuous run's very first discover must preserve that
-// (#1645).
+// already holds. A continuous run's very first discover must preserve that.
 func TestLogDiscoveryPoll_First_AlwaysAnnounces(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -324,7 +319,7 @@ func TestLogHeldIssues_AnnouncesEachIssueOncePerRun(t *testing.T) {
 }
 
 // With ISSUE_TRACKER=jira the discovery lines name the Jira project, not the
-// Code Forge repo slug the query never touches (#6774).
+// Code Forge repo slug the query never touches.
 func TestDiscovery_JiraNamesProjectNotRepoSlug(t *testing.T) {
 	c := baseConfig()
 	c.IssueTracker = "jira"
@@ -388,10 +383,9 @@ func TestIssueScope_FallsBackToRepoSlug(t *testing.T) {
 	}
 }
 
-// The Signal socket's issue reader takes its scope from resolved config: the
-// repo slug for github/forgejo, the project key for Jira, and none (never the
-// slug) for a tracker without one. The scope is not exposed, so each case
-// probes it: an own-scope ref reads, a foreign one is refused.
+// Scope comes from resolved config: the repo slug for github/forgejo, the
+// project key for Jira, and none for a tracker without one. It is not exposed,
+// so each case probes it: an own-scope ref reads, a foreign one is refused.
 func TestIssueReader_ScopeFromConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name, tracker string

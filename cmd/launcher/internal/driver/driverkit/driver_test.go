@@ -15,17 +15,8 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// tabDecoder reads tab-separated lines: kind, then that kind's fields.
-//
-//	text	id	body
-//	model	id
-//	usage	msgid	model	input	output
-//	result	body	output
-//	tool	id	name	target
-//	toolres	id	output
-//	err	text
-//
-// Any other line is KindUnparsed.
+// tabDecoder reads tab-separated lines: kind, then that kind's fields. Any
+// other line is KindUnparsed.
 func tabDecoder() Decoder {
 	return func(line string) []Event {
 		f := strings.Split(line, "\t")
@@ -277,7 +268,7 @@ func TestStrategyDriverExtractUsageAfter(t *testing.T) {
 	})
 
 	// SessionTotals matters for the agent section: withSessionOutput must not
-	// invent a main-loop row when the agent rows are absent (issue #674).
+	// invent a main-loop row when the agent rows are absent.
 	for _, totals := range []struct {
 		name string
 		src  TotalsSource

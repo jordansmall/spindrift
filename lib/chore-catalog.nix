@@ -1,29 +1,10 @@
-# Single declaration of the built-in butler Chores (ADR 0056, issue #3991).
-# lib/env-schema.nix's butlerChoreClasses default, the generated Go builtins
-# (cmd/launcher/internal/chore/builtins_gen.go), and docs all derive from
-# this one list. List order is load-bearing: it fixes classesDefault's byte
-# layout, which the generated docs and flag table render verbatim. A row
-# declares a name, a closed classList (the classes its Box classifies a
-# finding into, issue #4766), and default promotion/patch classes; prompt
-# files resolve by name from mkHarness's choresDir, which a Consumer may
-# replace.
-#
-# Optional row fields: scopeSource ("tree", the default, or "records" for the
-# dispatch record store, ADR 0062); every (a default sweep interval, Go
-# duration); findingLabel (a provenance label every finding wears, ADR 0062);
-# mergeByHand (the host never merges a PR closing a finding, ADR 0070); knobs
-# (env-schema entries the row owns, folded in by lib/row-knobs.nix; a row
-# with knobs must live in lib/chores/<name>.nix, per nix/checks/row-knobs.nix);
-# and minRecordsKnob (required of a records-scoped row: its own knob holding the
-# minimum new-Record count, issue #5700).
+# The built-in butler Chores (ADR 0056). List order is load-bearing: it fixes
+# classesDefault's byte layout, which the docs and flag table render verbatim. A
+# row with knobs must live in lib/chores/<name>.nix (nix/checks/row-knobs.nix).
+# Row fields: docs/reference.md "Chore catalog rows".
 let
-  # Throws unless every scopeSource is "tree" or "records", every
-  # promotionClasses and patchClasses sits on its classList, a records-scoped
-  # chore declares neither (it never promotes or patches, ADR 0062), a
-  # mergeByHand chore carries a non-empty findingLabel (the hold's comment
-  # names it, ADR 0070), and a records-scoped chore's minRecordsKnob names one
-  # of its own knobs. Exported so nix/checks/chore-catalog.nix can feed it
-  # broken catalogs.
+  # Throws on a row that breaks the catalog's rules (ADR 0062, ADR 0070).
+  # Exported so nix/checks/chore-catalog.nix can feed it broken catalogs.
   checkClassLists =
     cs:
     let

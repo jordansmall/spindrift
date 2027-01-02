@@ -23,18 +23,9 @@ import (
 // should move on; a Failed take may have posted a give-up comment.
 var errRecoverIneligible = errors.New("recover: issue not eligible for queue recovery")
 
-// recoverQueueScan is `spindrift recover` with no issue number: it walks
-// recover's plans (recovery.Plans) and takes the first Take or GiveUpPending
-// one through the recovery module's Taker, whatever its source, doing in
-// process the label work agent-recover.yml does around a manual recover. At most
-// one issue is attempted. It returns errQueueEmpty when none qualified and
-// waves.ErrSignalledStop on an operator stop; a drain stop during a failing
-// settle, or an abort that reclaimed nothing, still parks the issue first; an
-// abort that took the issue is left to the watcher's reclaim. A tracker or
-// forge outage during the scan is an error, never "nothing eligible", as is a
-// failed restore or park that would strand the issue on agent-in-progress. The
-// caller owns the one signal install, handed to every candidate: a second
-// install inside a take would miss a stop sent during these reads.
+// recoverQueueScan attempts at most one issue, the first Take or GiveUpPending
+// plan. An outage during the scan is an error, never "nothing eligible". The
+// caller owns the signal install: one inside a take would miss an earlier stop.
 func recoverQueueScan(stopCh, abortCh <-chan struct{}, c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.MergeSettler, terminated *terminate.Registry, includeStranded bool, stdout, stderr io.Writer) error {
 	if caps.PRForge == nil {
 		return errors.New("recover: queue mode needs a PR-shaped Code Forge (github or forgejo); a CODE_FORGE=local Recoverable issue stays manual, run `spindrift recover <n>` (ADR 0039)")
@@ -113,11 +104,9 @@ func recoveryConfig(c config) recovery.Config {
 	}
 }
 
-// recoverTake takes one plan through the recovery module and renders what came
-// of it. A plan gone stale since planning is errRecoverIneligible, so the scan
-// moves to the next; anything tried ends the scan, with waves.ErrSignalledStop
-// if a stop arrived. A missed landing's line and a Parked status line are
-// printed even when Take returned an error: the verdict they report had landed.
+// recoverTake takes one plan and renders the outcome. A stale plan is
+// errRecoverIneligible, so the scan moves on; anything tried ends it. A missed
+// landing or Parked line prints even when Take errored: it had landed.
 func recoverTake(c config, taker recovery.Taker, p recovery.Plan, stdout, stderr io.Writer) error {
 	out, err := taker.Take(p)
 	renderOutcome(c, p.Num, out, stdout, stderr)
@@ -147,9 +136,8 @@ func recoverTake(c config, taker recovery.Taker, p recovery.Plan, stdout, stderr
 }
 
 // renderOutcome prints the lines every recover verb shares for a take's
-// outcome: its warnings, a missed landing, and the Declined, Parked, Stopped
-// and Released verdicts. Verb-specific lines (a NotTaken reason) and the exit
-// verdict stay with the caller.
+// outcome. Verb-specific lines (a NotTaken reason) and the exit verdict stay
+// with the caller.
 func renderOutcome(c config, num string, out recovery.Outcome, stdout, stderr io.Writer) {
 	for _, w := range out.Warnings {
 		fmt.Fprintf(stderr, "    ?? %s\n", w)

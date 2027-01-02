@@ -28,9 +28,8 @@ type Row struct {
 	// empty for a host that needs no credential.
 	AuthScheme string
 	// BareTokenScheme is the scheme a bare store token authenticates with when
-	// the probe answers basic; empty when the host has no such fact. Discovery
-	// keeps it over the basic answer, since no credential store yields the
-	// user:secret a basic route needs.
+	// the probe answers basic. Discovery keeps it over the basic answer, since no
+	// credential store yields the user:secret a basic route needs.
 	BareTokenScheme string
 	// BasicUsername is display text describing the username convention.
 	BasicUsername string

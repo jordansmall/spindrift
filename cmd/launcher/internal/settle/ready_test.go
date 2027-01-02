@@ -8,8 +8,7 @@ import (
 )
 
 // rewaitAfterForcePush's gateResult-to-error mapping names gateTerminal and
-// gateRedRetry explicitly rather than folding them into a catch-all default
-// (issue #1175).
+// gateRedRetry explicitly rather than folding them into a catch-all default.
 // Internal seam: rewaitGateResultErr is a pure mapping; reaching each variant
 // through Settle would take a force-push landing per gateResult.
 func TestInternalSeam_RewaitGateResultErr_ExplicitCases(t *testing.T) {
@@ -46,8 +45,7 @@ func TestInternalSeam_RewaitGateResultErr_ExplicitCases(t *testing.T) {
 }
 
 // A gateResult outside the four known variants panics rather than silently
-// mapping to errLandingNeverGreen, so a new variant must be handled explicitly
-// (issue #1175).
+// mapping to errLandingNeverGreen, so a new variant must be handled explicitly.
 // Internal seam: an out-of-range gateResult cannot be produced through Settle.
 func TestInternalSeam_RewaitGateResultErr_UnhandledVariantPanics(t *testing.T) {
 	defer func() {

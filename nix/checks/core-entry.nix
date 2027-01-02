@@ -1,4 +1,4 @@
-# Issue #6765: the root flake takes its module from the core entry point; these
+# The root flake takes its module from the core entry point; these
 # pin what the root module adds on top of it and that core/flake.lock tracks the
 # root lock.
 {
@@ -20,9 +20,8 @@ let
   ) (builtins.filter (n: n != "root") (builtins.attrNames coreLock.nodes));
 
   # The root module already registers github and forgejo, so a Consumer
-  # registering either again is refused, not deduplicated (issue #7562): a name
-  # has one definer. The message is pinned on its pure function, as
-  # builtins.tryEval cannot read a thrown message.
+  # registering either again is refused, not deduplicated. tryEval cannot read
+  # a thrown message, so the message is pinned on its pure function.
   rootConfigWith =
     modules: (fixtures.connectorConsumerVia ([ rootFlakeModule ] ++ modules)).debug.config.spindrift;
   rootControl = (rootConfigWith [ ]).connectors;
@@ -60,7 +59,7 @@ let
   jiraData = ((import ../../connectors/jira).lib.connector { core = import ../../core; }).data;
 in
 {
-  # Issue #7139: a Consumer importing the root's `flakeModules.default` still
+  # A Consumer importing the root's `flakeModules.default` still
   # gets the github backend row, carrying neither `primary` nor `shadow`.
   core-entry-root-module-carries-github-row =
     pkgs.runCommand "core-entry-root-module-carries-github-row" { nativeBuildInputs = [ pkgs.jq ]; }
@@ -71,7 +70,7 @@ in
         touch $out
       '';
 
-  # Issue #6868: the same for the forgejo row, which is the Code Forge for
+  # The same for the forgejo row, which is the Code Forge for
   # every forgejo run and so must exist for a Consumer that never imported it.
   core-entry-root-module-carries-forgejo-row =
     pkgs.runCommand "core-entry-root-module-carries-forgejo-row" { nativeBuildInputs = [ pkgs.jq ]; }
@@ -87,7 +86,7 @@ in
     data = forgejoConnectorData;
   };
 
-  # Issue #7417: the batteries root does not carry jira, so a Consumer registers
+  # The batteries root does not carry jira, so a Consumer registers
   # it from its own flake input; registering it twice fails evaluation.
   core-entry-jira-connector-data-registered-once =
     assert assertMsg (

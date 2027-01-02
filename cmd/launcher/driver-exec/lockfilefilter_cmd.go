@@ -7,12 +7,9 @@ import (
 	"spindrift.dev/launcher/internal/bindregistry"
 )
 
-// runLockfileFilter runs the lockfile-filter subcommand (issue #7965): git's
-// clean or smudge filter over a lockfile, invoked as
-// `lockfile-filter clean|smudge <map-file>` with content on stdin. Failures
-// go to stderr, never stdout: git marks the filter required, so a nonzero
-// exit fails the git command rather than staging or checking out a lockfile
-// carrying the wrong URLs.
+// runLockfileFilter is git's clean or smudge filter over a lockfile, with
+// content on stdin. git marks the filter required, so a nonzero exit fails the
+// git command rather than staging or checking out wrong URLs.
 func runLockfileFilter(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, "driver-exec lockfile-filter: usage: lockfile-filter clean|smudge <map-file>")

@@ -54,13 +54,9 @@ func (l *Log) Each(fn func(Event)) {
 	}
 }
 
-// Rebased returns the Log with every KindResult carrying a SessionID reporting
+// Rebased returns a copy in which each KindResult with a SessionID reports
 // its session-cumulative cost, API time and per-model output as the increment
-// since the session's previous result, in event order (issue #6706). It starts
-// from its own clone of base, which seeds the sessions earlier logs already
-// reported. A result with no SessionID or with NoTotals passes through
-// untouched, as does a session's first result when base has none of it. The
-// receiver and base are left untouched.
+// since that session's previous result, seeded from base.
 func (l *Log) Rebased(base SessionBaselines) *Log {
 	seen := base.clone()
 	out := &Log{path: l.path, oversized: l.oversized, lines: make([]decodedLine, len(l.lines))}
@@ -121,10 +117,9 @@ func (p PassLog) SessionBaselinesAfter(base SessionBaselines) SessionBaselines {
 	return p.log.baselinesAfter(base)
 }
 
-// ClassifyTransient is Driver.ClassifyTransient. A Driver that scans oversized
-// lines in chunks (ChunkOversized) rescans the file at the log's path when the
-// log held one. That rescan reads the path afresh, so call this before the log
-// is rotated or rewritten, while it is unchanged since Decode.
+// ClassifyTransient is Driver.ClassifyTransient. A ChunkOversized Driver
+// rescans the file at the log's path when the log held an oversized line, so
+// call this before the log is rotated or rewritten.
 func (p PassLog) ClassifyTransient() (Classification, error) {
 	opts := p.s.Classify
 	if opts.Oversized != logscan.SkipOversized && p.log.oversized {

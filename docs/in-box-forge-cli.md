@@ -51,8 +51,9 @@ issue <ref>` (issue #6894), a Signal-socket verb the host answers from the
 Dispatch's tracker, and no forge CLI. They render only when the host built an
 issue reader for a `socket`-carrier dispatch and forwarded
 `BOX_SIGNAL_ISSUE_READ` (issue #6924); otherwise, and always under the `log`
-carrier, which has no socket, the `*-unreadable` sibling renders instead, and
-`local` keeps its own folder fragment.
+carrier, which has no socket, the `*-unreadable` sibling renders instead.
+`local` keeps its own folder fragment for the first two and renders no scout
+step at all.
 
 The Filer's dedup has moved the same way: `github/filer-dedup.md`,
 `forgejo/filer-dedup.md` and `jira/filer-dedup.md` run `driver-exec signal

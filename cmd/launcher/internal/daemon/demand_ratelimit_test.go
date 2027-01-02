@@ -183,10 +183,9 @@ func TestLoopRateLimitNeverTripsBreaker(t *testing.T) {
 	}
 }
 
-// probe_failed and probe_resumed mark transitions only: a repeat of the same
-// outcome says nothing. probe_rate_limited fires each time a pause begins, so a
-// second pause after the first lapsed announces itself even with no successful
-// probe between.
+// probe_failed and probe_resumed mark transitions only. probe_rate_limited
+// fires each time a pause begins, so a second pause after the first lapsed
+// announces itself even with no successful probe between.
 func TestLoopProbeEventsFireOnTransitionsOnly(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

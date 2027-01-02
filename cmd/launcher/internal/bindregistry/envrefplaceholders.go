@@ -12,9 +12,8 @@ import (
 )
 
 // readRegularFile reads path only if it is a regular file, following symlinks.
-// Anything else is absent, not an error: a directory, fifo or device errors,
-// hangs, or exhausts memory when read (issue #2933), and a repo-controlled
-// symlink loop (ELOOP) must not fail the best-effort bind.
+// Anything else is absent, not an error: a directory, fifo or device errors or
+// hangs when read, and a symlink loop must not fail the best-effort bind.
 func readRegularFile(path string) (content []byte, ok bool, err error) {
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() {
@@ -43,12 +42,8 @@ func identityLockfilesAmong(repoDir string, tracked []string, row ecosystem.Stra
 }
 
 // EnvRefPlaceholderExports returns an InertPlaceholder export for every env
-// var the row's tracked EnvRefPlaceholders config references, as its Refs hook
-// reports them, that lookupEnv reports unset. It is nil unless the row
-// declares EnvRefPlaceholders and the config is tracked; a row that also
-// declares IdentityLockfile additionally needs a tracked identity lockfile. A
-// name set to the empty string counts as set, since box's Setenv would
-// overwrite it.
+// var the row's tracked EnvRefPlaceholders config references that lookupEnv
+// reports unset. An empty value counts as set: box's Setenv would overwrite it.
 func EnvRefPlaceholderExports(repoDir string, row ecosystem.Strategy, lookupEnv func(string) (string, bool)) ([]ecosystem.EnvExport, error) {
 	if row.EnvRefPlaceholders == nil {
 		return nil, nil
@@ -62,9 +57,7 @@ func EnvRefPlaceholderExports(repoDir string, row ecosystem.Strategy, lookupEnv 
 }
 
 // envRefPlaceholders is EnvRefPlaceholderExports that also returns the
-// identity lockfiles that triggered it, for the bind summary (none for a row
-// without IdentityLockfile). tracked is the repo's git-tracked paths, listed
-// once by the caller.
+// identity lockfiles that triggered it, for the bind summary.
 func envRefPlaceholders(repoDir string, tracked []string, row ecosystem.Strategy, lookupEnv func(string) (string, bool)) ([]ecosystem.EnvExport, []string, error) {
 	spec := row.EnvRefPlaceholders
 	if spec == nil {
@@ -96,9 +89,7 @@ func envRefPlaceholders(repoDir string, tracked []string, row ecosystem.Strategy
 }
 
 // envRefPlaceholderExportsForRows appends each row's placeholder exports,
-// printing one summary line per row that exports any. A read error is printed
-// and reported as !ok. Tracked paths are listed once, and only if a row needs
-// them.
+// printing one summary line per row that exports any.
 func envRefPlaceholderExportsForRows(stdout io.Writer, workDir string, rows []ecosystem.Strategy) ([]ecosystem.EnvExport, bool) {
 	var exports []ecosystem.EnvExport
 	ok := true

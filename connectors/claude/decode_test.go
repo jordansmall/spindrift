@@ -12,8 +12,8 @@ import (
 )
 
 // edgeLines are the shapes where encoding/json's lenient decoding and the
-// scanner port could diverge (#7107): repeated and case-variant keys, nulls,
-// mistyped fields, malformed blocks and unusual escapes.
+// scanner could diverge: repeated and case-variant keys, nulls, mistyped
+// fields, malformed blocks and unusual escapes.
 var edgeLines = []string{
 	`{"type":"assistant","message":{"id":"m1","model":"claude-opus-4","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":3,"output_tokens":4,"cache_read_input_tokens":5,"cache_creation_input_tokens":6}}}`,
 	`{"TYPE":"assistant","Message":{"ID":"m2","MODEL":"x","Content":[{"TYPE":"text","TEXT":"cased"}]}}`,
@@ -151,8 +151,8 @@ func deeplyNested(n int) []string {
 
 var epoch = time.Date(2025, 1, 2, 3, 4, 5, 0, time.UTC)
 
-// assertSameAsReference feeds lines in order through a fresh port and a fresh
-// frozen reference, so state carried across lines must agree too.
+// assertSameAsReference feeds lines in order through a fresh decoder and a
+// fresh frozen reference, so state carried across lines must agree too.
 func assertSameAsReference(t testing.TB, lines []string) {
 	t.Helper()
 	got, want := newDecoderAt(epoch), newRefDecoder(epoch)
@@ -214,9 +214,8 @@ func TestDecodeMatchesReference(t *testing.T) {
 	})
 }
 
-// FuzzDecodeMatchesReference decodes newline-separated lines, state carried
-// across them, and fails on any event the frozen encoding/json reference
-// would not produce.
+// FuzzDecodeMatchesReference decodes newline-separated lines, so state is
+// carried across them.
 func FuzzDecodeMatchesReference(f *testing.F) {
 	f.Add(strings.Join(edgeLines, "\n"))
 	for _, line := range edgeLines {

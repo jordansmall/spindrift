@@ -1,10 +1,7 @@
 // Command connectorname is a forge Connector (ADR 0073): REST calls sent
-// through the host's http_request Host call, which attaches the credential.
-// The scaffold answers core's branch and PR primitives against a
-// forgejo-shaped REST backend, which is what the conformance suite's scripted
-// backend serves. Make each function below speak your forge's API instead, and
-// declare the routes it calls in routes.nix. Set forge.PRs.Open to let the host
-// open the PR for a branch it pushed itself.
+// through the host, which attaches the credential. The scaffold speaks the
+// conformance suite's forgejo-shaped API: speak your forge's instead and list
+// its routes in routes.nix. Set forge.PRs.Open to let the host open the PR.
 package main
 
 import (
@@ -381,8 +378,7 @@ func comment(t forge.Target, number, body string) error {
 
 // postMerge always rebases: the protocol carries no method. A 405 or 409 is the
 // forge refusing an unmergeable PR, reported as NotMergeable so core re-reads
-// the PR to tell why; core retries only a Transient failure. enqueueAutoMerge
-// shares it, so a refused enqueue reports NotMergeable too.
+// the PR to tell why. enqueueAutoMerge shares it.
 func postMerge(t forge.Target, number string, extra map[string]any) error {
 	u, err := pullURL(t, number)
 	if err != nil {

@@ -3,15 +3,15 @@ package waves
 import "time"
 
 // staleDrainTracker holds the stale-drain report state RunContinuous accumulates
-// across a single stale transition and drain-out (#2678, #2774). RunContinuous's
+// across a single stale transition and drain-out. RunContinuous's
 // mu serializes every access, so this type keeps no lock of its own.
 type staleDrainTracker struct {
-	// heldBack is queue.Pending() at the stale verdict (#2678, #2939); zero
+	// heldBack is queue.Pending() at the stale verdict; zero
 	// when heldBackUnknown is set.
 	heldBack int
 
 	// heldBackUnknown is set when that Pending call errors, so the report
-	// renders "unknown" rather than a fabricated 0 (#2678).
+	// renders "unknown" rather than a fabricated 0.
 	heldBackUnknown bool
 
 	// The zero value of start and end doubles as a single-emit guard: the

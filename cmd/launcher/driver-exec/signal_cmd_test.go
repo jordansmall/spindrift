@@ -206,9 +206,8 @@ func TestRunSignal_BodyFile(t *testing.T) {
 	})
 }
 
-// An input past the verb's own limit must error client-side on every source
-// (body file, patch file, stdin) rather than silently truncating or reporting
-// a size the agent never sent. Bodies under it still reach the socket, which
+// An input past the verb's limit must error client-side on every source
+// rather than truncating. Bodies under it still reach the socket, which
 // enforces the smaller per-field MaxBodyBytes itself.
 func TestRunSignal_InputOverLimit(t *testing.T) {
 	t.Setenv("SIGNAL_SOCKET_ENDPOINT", "unix://"+filepath.Join(t.TempDir(), "unused.sock"))
@@ -381,8 +380,8 @@ func TestRunSignal_TCPSecret(t *testing.T) {
 		if rc != 1 {
 			t.Fatalf("exit = %d, want 1 (out=%q)", rc, out)
 		}
-		// The gate rejects through the socket's own {status, reason} shape
-		// (issue #3724), not a synthesised http_401.
+		// The gate rejects through the socket's own {status, reason} shape,
+		// not a synthesised http_401.
 		if !strings.Contains(out, "unauthorized") {
 			t.Fatalf("output = %q, want the socket's own unauthorized status", out)
 		}
@@ -405,11 +404,9 @@ func TestRunSignal_TCPSecret(t *testing.T) {
 	})
 }
 
-// The per-run signal secret and RUN_NONCE are separate credentials: the Box
-// sees both, and neither may be derivable from the other. internal/dispatch's
-// newNonce is unexported, so the nonce is asserted as the Box receives it,
-// through RUN_NONCE: two NewSecret mints differ from each other and from it,
-// so a constant or nonce-derived implementation fails.
+// The signal secret and RUN_NONCE are separate credentials, neither derivable
+// from the other: two NewSecret mints must differ from each other and from the
+// nonce the Box receives.
 func TestRunSignal_SecretIsNotTheRunNonce(t *testing.T) {
 	t.Setenv("RUN_NONCE", "0123456789abcdef0123456789abcdef")
 	srv := startSignalServer(t, "tcp", signalsocket.Config{Consumes: allKinds()})
@@ -469,8 +466,8 @@ func TestRunSignal_ReplaceDedupAppend(t *testing.T) {
 	})
 }
 
-// TestRunSignal_IssueIntentDedupTerms pins -dedup's repeatability (issue
-// #3609): each occurrence appends, and the terms arrive in the buffered
+// TestRunSignal_IssueIntentDedupTerms pins -dedup's repeatability:
+// each occurrence appends, and the terms arrive in the buffered
 // intent's DedupTerms in the order given.
 func TestRunSignal_IssueIntentDedupTerms(t *testing.T) {
 	forEachTransport(t, func(t *testing.T, transport string) {
@@ -503,8 +500,8 @@ func TestRunSignal_IssueIntentDedupTerms(t *testing.T) {
 	})
 }
 
-// TestRunSignal_IssueIntentClassAndConcurrence pins -class/-concurrence
-// (issue #3880): both are optional, and each lands in the buffered intent's
+// TestRunSignal_IssueIntentClassAndConcurrence pins -class/-concurrence:
+// both are optional, and each lands in the buffered intent's
 // matching field unaltered.
 func TestRunSignal_IssueIntentClassAndConcurrence(t *testing.T) {
 	forEachTransport(t, func(t *testing.T, transport string) {
@@ -538,10 +535,9 @@ func TestRunSignal_IssueIntentClassAndConcurrence(t *testing.T) {
 	})
 }
 
-// TestRunSignal_IssueIntentClassList pins the Box-side guard (issue #4766):
-// with CHORE_CLASS_LIST set, -class is required and must be on it, and a
-// failure sends nothing so the Box can pick again in the same run. With it
-// unset the flag stays free-form and optional.
+// TestRunSignal_IssueIntentClassList: with CHORE_CLASS_LIST set, -class is
+// required and must be on it, and a failure sends nothing so the Box can pick
+// again. Unset, the flag is free-form and optional.
 func TestRunSignal_IssueIntentClassList(t *testing.T) {
 	const list = "error-handling resource-leak flaky-test"
 	base := []string{"issue-intent", "-title", "t", "-type", "bug"}
@@ -596,10 +592,8 @@ func TestRunSignal_IssueIntentClassList(t *testing.T) {
 	})
 }
 
-// TestRunSignal_IssueIntentTuningCitesMetric pins the Box-side guard for a
-// tuning finding (issue #4952): with CHORE_INPUT set (only a records-scoped
-// Chore gets a host-rendered digest), -cite and -metric are required and a
-// failure sends nothing; a code Chore, with CHORE_INPUT unset, needs neither.
+// TestRunSignal_IssueIntentTuningCitesMetric: with CHORE_INPUT set, -cite and
+// -metric are required and a failure sends nothing; a code Chore needs neither.
 func TestRunSignal_IssueIntentTuningCitesMetric(t *testing.T) {
 	base := []string{"issue-intent", "-title", "t", "-type", "chore"}
 
@@ -651,8 +645,8 @@ func TestRunSignal_IssueIntentTuningCitesMetric(t *testing.T) {
 	})
 }
 
-// TestRunSignal_IssueIntentPatchFile pins -patch-file (ADR 0057, issue
-// #4072): its absence carries no Patch, and it reads the named file's
+// TestRunSignal_IssueIntentPatchFile pins -patch-file (ADR 0057):
+// its absence carries no Patch, and it reads the named file's
 // content verbatim into the buffered intent's Patch field.
 func TestRunSignal_IssueIntentPatchFile(t *testing.T) {
 	forEachTransport(t, func(t *testing.T, transport string) {
@@ -955,10 +949,9 @@ func lastNonEmptyLine(s string) string {
 	return ""
 }
 
-// TestRunSignal_UsageFailureRejectedLine pins issue #3867: every usage
-// failure's last line is "signal <kind> rejected (usage): <reason>", shaped
-// like a server rejection, whatever kind word (or none, or an unrecognised
-// one) the agent gave, and no usage failure buffers an intent.
+// TestRunSignal_UsageFailureRejectedLine: every usage failure's last line is
+// "signal <kind> rejected (usage): <reason>", whatever kind word the agent
+// gave, and none buffers an intent.
 func TestRunSignal_UsageFailureRejectedLine(t *testing.T) {
 	srv := startSignalServer(t, "unix", signalsocket.Config{Consumes: allKinds()})
 
@@ -1084,12 +1077,9 @@ func TestRunSignal_UsageFailureReportsOverSocket(t *testing.T) {
 	})
 }
 
-// TestRunSignal_UsageReportTruncatesOversizeReason exercises
-// reportSignalUsage's truncation: an unknown flag long enough to clear
-// signalwire.MaxUsageReasonBytes, built of a 3-byte character so the
-// byte-1024 cut lands one byte into a rune. That pins strings.ToValidUTF8
-// running on the truncated copy, not just a clean prefix. The printed line
-// keeps the reason whole.
+// TestRunSignal_UsageReportTruncatesOversizeReason builds the oversize reason
+// of a 3-byte character so the cut lands inside a rune, pinning
+// strings.ToValidUTF8 on the truncated copy.
 func TestRunSignal_UsageReportTruncatesOversizeReason(t *testing.T) {
 	srv := startSignalServer(t, "unix", signalsocket.Config{Consumes: allKinds()})
 

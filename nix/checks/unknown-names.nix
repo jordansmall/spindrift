@@ -1,9 +1,7 @@
 # Eval-level pins that a mistyped key in mkHarness.nix's `byName` fails
-# evaluation whether or not an explicit `roster` is set. An explicit `roster`
-# wins over `byName`, so defaultRoster (where the validation used to live)
-# never ran on that path and a typo evaluated clean. The same holds for a
-# mistyped key in `defaults` and, once the document forces it, in a
-# `backendRows` row (its message is pinned in connector-backend-rows).
+# evaluation whether or not an explicit `roster` is set: an explicit `roster`
+# wins over `byName`, so defaultRoster never runs on that path. The same holds
+# for `defaults` and, once the document forces it, a `backendRows` row.
 {
   pkgs,
   fixtures,

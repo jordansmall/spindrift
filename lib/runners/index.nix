@@ -1,11 +1,7 @@
-# Derives the runtime enum and the runtime-to-row lookup from the runner rows
-# (lib/runners/default.nix). `rows` is an argument only so
-# nix/checks/schema-drift.nix and nix/checks/runner-unhonoured.nix can feed it
-# a malformed row set. A runtime listed by two rows, an unknown artifact, or a
-# network mode outside the NETWORK_MODE enum throws when `rows`, `runtimes`, or
-# `forRuntime` is forced, so a bad family never reaches the enum, the harness,
-# or the generated Go. A malformed `unhonoured` declaration throws only when
-# `unhonoured` itself is forced.
+# Derives the runtime enum and the runtime-to-row lookup from the runner rows.
+# `rows` is an argument only so checks can feed it a malformed row set. A bad
+# family (a runtime listed twice, an unknown artifact or network mode) throws
+# when forced, so it never reaches the enum, the harness or the generated Go.
 {
   rows ? import ./default.nix,
 }:

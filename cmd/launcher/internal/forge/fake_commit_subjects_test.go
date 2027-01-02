@@ -5,10 +5,8 @@ import (
 	"testing"
 )
 
-// commitSubjects stays unexported on HostMediationFake, the same isolation
-// relayBundle and createDraftPR have, so a bare *Fake used as a CodeForge
-// elsewhere never silently starts satisfying forge.BundleCommitSubjects. See
-// HostMediationFake's doc comment in fake_hostmediation.go.
+// commitSubjects stays unexported on HostMediationFake so a bare *Fake used as
+// a CodeForge never satisfies forge.BundleCommitSubjects.
 func TestFake_BareFakeDoesNotSatisfyBundleCommitSubjects(t *testing.T) {
 	f := NewFake()
 	if _, ok := any(f).(BundleCommitSubjects); ok {

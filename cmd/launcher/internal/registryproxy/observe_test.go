@@ -14,9 +14,8 @@ import (
 )
 
 // Under Intercept Binding a matched response is observed, not rewritten (ADR
-// 0079, #8124): the client already addressed the real host, so the body must
-// reach it unchanged while the row's same-host edits still teach the proxy
-// the subtrees ADR 0047 learns under Config Binding.
+// 0079): the client already addressed the real host, but the row's same-host
+// edits still teach the proxy what ADR 0047 learns under Config Binding.
 
 const observeAsset = "https://registry.example.com/downloads/pkg-1.0.tar.gz"
 
@@ -147,7 +146,7 @@ func TestNewIntercept_ObservedStreamRowKeepsContentLengthAndLearns(t *testing.T)
 	}
 }
 
-// An observed stream must not be buffered whole (#5003): the client gets the
+// An observed stream must not be buffered whole: the client gets the
 // first bytes while the upstream is still mid-body.
 func TestNewIntercept_ObservedStreamRowRelaysBeforeUpstreamEOF(t *testing.T) {
 	release := make(chan struct{})

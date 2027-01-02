@@ -12,8 +12,7 @@ const autoMergeGateName = "auto-merge"
 
 // autoMergeGate refuses a launch that would land a PR under MERGE_MODE=auto
 // when the repo does not allow the forge's native auto-merge. It keys on the
-// kind's LandsPR axis, not a kind name, so every verb that can land a PR is
-// held to it; doctor and preview carry the default kind.
+// kind's LandsPR axis, not a kind name.
 var autoMergeGate = launchGate{
 	Name:       autoMergeGateName,
 	Applicable: func(c config) bool { return c.MergeMode == "auto" && c.kind().LandsPR },

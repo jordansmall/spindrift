@@ -7,9 +7,7 @@ import (
 
 // UncoveredHosts returns each host declared under repoDir that matches none of
 // covered, deduped in first-occurrence order. Both sides normalize through
-// registryvocab.HostKey so doctor and `registry discover` agree (issue #3144).
-// registryproxy routes by MatchHost, so comparing hosts is the whole of
-// coverage.
+// registryvocab.HostKey so doctor and `registry discover` agree.
 func UncoveredHosts(repoDir string, covered []string, rows []ecosystem.Strategy) ([]string, error) {
 	declared, _, err := Extract(repoDir, rows)
 	if err != nil {

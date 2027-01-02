@@ -108,10 +108,8 @@ func TestSettleRun_FilesFindingsWithProvenanceLabelAndBacklink(t *testing.T) {
 	}
 }
 
-// (b) Done commit contents: after a clean run, the Chore's tip is a Done
-// state carrying scope.Head/NextCursor, the filed URLs, and the
-// Dispatcher's cumulative usage; settle's own return also reports the run
-// landed, with the same counts.
+// (b) After a clean run the Chore's tip is a Done state carrying
+// scope.Head/NextCursor, the filed URLs, and the Dispatcher's cumulative usage.
 func TestSettleRun_DoneCommitContents(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -169,10 +167,9 @@ func TestSettleRun_DoneCommitContents(t *testing.T) {
 	}
 }
 
-// TestSettleRun_ReportsChoreSettledNotIssue pins issue #3878: a butler run's
-// terminal report.Record must carry the Chore, not num (the
-// dispatchkey.Chore-shaped "butler-bugs"), since the report wire's Issue
-// field means a tracker issue and a Chore is not one.
+// TestSettleRun_ReportsChoreSettledNotIssue pins that a butler run's terminal
+// report.Record carries the Chore, not num: the report wire's Issue field means
+// a tracker issue.
 func TestSettleRun_ReportsChoreSettledNotIssue(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
 
@@ -204,10 +201,8 @@ func TestSettleRun_ReportsChoreSettledNotIssue(t *testing.T) {
 	}
 }
 
-// (c) A partial filing failure still writes a done commit, recording only
-// the intent that actually filed -- not the one whose PostIssue call failed
-// -- so the next run doesn't refile the success and can still re-find the
-// failure's own dedup keys via the backlog.
+// (c) A partial filing failure still writes a done commit recording only what
+// filed, so the next run neither refiles the success nor loses the failure.
 func TestSettleRun_PartialFilingFailure_RecordsOnlyWhatFiled(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -302,11 +297,9 @@ func TestSettleRun_CapDropsOverflowAndRecordsDropped(t *testing.T) {
 	}
 }
 
-// (c2b) A log-carrier Box is capped the same as any other carrier: settle
-// only sees the populated dispatch.Result, never which channel filled it, so
-// a plain readyResult stands in for one. The log carrier's own scanner takes
-// every verifying line unbounded, so the cap enforced here is what actually
-// bounds a run at twelve (issue #3994).
+// (c2b) A log-carrier Box is capped like any other carrier: settle only sees
+// the populated dispatch.Result, so a plain readyResult stands in. The log
+// carrier's scanner is unbounded, so this cap is what bounds a run at twelve.
 func TestSettleRun_LogCarrierHonoursCapOfTwelve(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -441,10 +434,8 @@ func TestSettleRun_MalformedPayloadDoesNotCountTowardCap(t *testing.T) {
 	}
 }
 
-// (d) A crashed run -- no outcome line at all, or a non-ready status like
-// blocked -- files nothing and leaves the claim exactly where it was: no
-// done commit, lastSwept/cursor unadvanced, and settle reports it never
-// landed.
+// (d) A crashed run (no outcome line, or a non-ready status like blocked) files
+// nothing and leaves the claim unadvanced.
 func TestSettleRun_CrashedRun_LeavesClaimUnadvanced(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -520,7 +511,7 @@ func TestSettleRun_CrashedRun_LeavesClaimUnadvanced(t *testing.T) {
 
 // (e) A crashed run -- no ready outcome line at all -- still warns about any
 // rejected signal lines: the warning must run ahead of both crash guards, or
-// a crashed run's rejected lines are dropped with no trace (issue #3990).
+// a crashed run's rejected lines are dropped with no trace.
 func TestSettleRun_CrashedRun_StillWarnsAboutRejectedSignals(t *testing.T) {
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
 	fc := forge.NewFake()
@@ -556,7 +547,7 @@ func labelsForFinding(fc *forge.Fake, title string) []string {
 
 // (e) All four gates pass: the finding files carrying both labels, a body
 // naming the class and quoting the reviewer's own concurrence, and the
-// Ledger done commit records the URL in Promoted (issue #3880).
+// Ledger done commit records the URL in Promoted.
 func TestSettleRun_Promotion_AllGatesPass(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -607,8 +598,7 @@ func TestSettleRun_Promotion_AllGatesPass(t *testing.T) {
 }
 
 // (e2) A Consumer-configured non-default work label (LABEL=agent-go) is what
-// a promoted finding actually carries, not a hardcoded "ready-for-agent"
-// (issue #3880).
+// a promoted finding actually carries, not a hardcoded "ready-for-agent".
 func TestSettleRun_Promotion_CustomLabel(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -941,7 +931,7 @@ func TestSettleRun_Promotion_ConcurrenceCollapsedToOneLine(t *testing.T) {
 	}
 }
 
-// (i) promotion.decide's promote/skip gates in isolation (issue #3993). No
+// (i) promotion.decide's promote/skip gates in isolation. No
 // case sets Patch, so decide never reaches its patch branch (see
 // TestPromotion_DecidePatch).
 func TestPromotion_Decide(t *testing.T) {
@@ -1095,13 +1085,9 @@ func TestPromotion_Decide(t *testing.T) {
 	}
 }
 
-// (i2) promotion.decide's patch branch (ADR 0057, issues #4074, #4075): every
-// way a single patch gate can fail must fall through to exactly what
-// decidePromote returns for the same finding with Patch cleared, under both a
-// promotion-on and a promotion-off policy -- a failed patch gate must never
-// change what promote/skip decide reaches. wantSkip pins that the failing
-// gate names itself in decision.patchSkip (empty for the two gates decide
-// checks before calling patchBlocker: rung off, blank patch).
+// (i2) Every way a single patch gate can fail must fall through to exactly
+// what decidePromote returns for the same finding with Patch cleared (ADR
+// 0057). wantSkip pins that the failing gate names itself in patchSkip.
 func TestPromotion_DecidePatch(t *testing.T) {
 	t.Parallel()
 	patchable := newPromotion(
@@ -1133,10 +1119,8 @@ func TestPromotion_DecidePatch(t *testing.T) {
 		return fmt.Sprintf("--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-old\n+new\n", path, path)
 	}
 
-	// (i2) The file cap counts distinct paths, not diff entries: the same
-	// path split across two sections (e.g. two separate hunks git chose to
-	// emit as their own "--- "/"+++ " pairs) still spends only one of the
-	// cap's slots.
+	// (i2) The file cap counts distinct paths, not diff sections: one path split
+	// across two sections spends one slot.
 	t.Run("same path split across two sections counts once against the file cap", func(t *testing.T) {
 		p := newPromotion(
 			[]string{"error-handling"}, 4, 1, "ready-for-agent",
@@ -1211,7 +1195,7 @@ func TestPromotion_DecidePatch(t *testing.T) {
 		}, nil, "deleted"},
 		{"deleted file inferred from hunk shape", func(p promotion, f settle.Finding) (promotion, settle.Finding) {
 			// No /dev/null side -- git apply infers delete from the single
-			// hunk's all-old shape alone (issue #4116).
+			// hunk's all-old shape alone.
 			f.Patch = "--- a/docs/deleted.md\n+++ b/docs/deleted.md\n@@ -1 +0,0 @@\n-old\n"
 			return p, f
 		}, nil, "not modification-only: docs/deleted.md deleted"},
@@ -1269,9 +1253,7 @@ func TestPromotion_DecidePatch(t *testing.T) {
 		{"CLAUDE.md smuggled behind a second header pair under one diff --git section", func(p promotion, f settle.Finding) (promotion, settle.Finding) {
 			// A second "--- "/"+++ " pair under one "diff --git" section is
 			// its own file to `git apply`; ParseUnifiedDiff must surface it
-			// as its own entry so the smuggled CLAUDE.md still hits the
-			// patchPaths gate rather than riding along under the admitted
-			// docs/a.md path.
+			// so the smuggled CLAUDE.md still hits the patchPaths gate.
 			f.Patch = "diff --git a/CLAUDE.md b/CLAUDE.md\nindex 1111111..2222222 100644\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1 +1 @@\n-x\n+y\n--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-p\n+q\n"
 			return p, f
 		}, nil, "outside patch paths"},
@@ -1332,10 +1314,8 @@ func TestPromotion_DecidePatch(t *testing.T) {
 	}
 }
 
-// TestNewPromotion_Enabled pins newPromotion's "any one of the three unset
-// reads as off" rule from its own doc comment: a positive per-day budget, a
-// configured label, and at least one allow-listed class must all hold, or
-// enabled is false regardless of the others.
+// TestNewPromotion_Enabled pins that a positive per-day budget, a configured
+// label, and an allow-listed class must all hold for enabled.
 func TestNewPromotion_Enabled(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1361,10 +1341,8 @@ func TestNewPromotion_Enabled(t *testing.T) {
 	}
 }
 
-// (i2) promotionNote renders raw Box-supplied markdown/HTML in Concurrence as
-// literal code-span text (issue #3928), exercised through a real settle run
-// so parseIssueIntent's sanitization actually runs before promotionNote sees
-// it -- promotionNote itself only collapses to one line.
+// (i2) Runs through a real settle so parseIssueIntent's sanitization happens
+// before promotionNote, which itself only collapses to one line.
 func TestPromotionNote_ConcurrenceMarkdownNeutralized(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1421,7 +1399,7 @@ func TestPromotionNote_ConcurrenceMarkdownNeutralized(t *testing.T) {
 
 // doneAppendErr wraps a ledger.Backend and fails any Done-phase Append with a
 // plain (non-CAS) error, simulating a push failure after a reservation
-// already landed cleanly (issue #3926).
+// already landed cleanly.
 type doneAppendErr struct {
 	ledger.Backend
 	err error
@@ -1434,10 +1412,9 @@ func (w doneAppendErr) Append(choreName, old string, s ledger.State, at time.Tim
 	return w.Backend.Append(choreName, old, s, at)
 }
 
-// takeoverOnDone wraps a ledger.Backend and, on any Done-phase Append, first
-// lands a rival Claim on the current tip before delegating -- so the done
-// write's own compare-and-swap loses to a real takeover that happened after
-// this run's reservation, rather than a synthetic error (issue #3926).
+// takeoverOnDone lands a rival Claim on the tip before any Done-phase Append,
+// so the done write loses its compare-and-swap to a real takeover rather than a
+// synthetic error.
 type takeoverOnDone struct {
 	ledger.Backend
 }
@@ -1457,7 +1434,7 @@ func (w takeoverOnDone) Append(choreName, old string, s ledger.State, at time.Ti
 
 // (j) The reservation Reserve writes before filing survives a non-CAS Finish
 // failure: the promotion is already posted and labelled, so DayTotals must
-// still count it even though the done commit never landed (issue #3926).
+// still count it even though the done commit never landed.
 func TestSettleRun_Promotion_ReserveCountsDespiteDoneAppendFailure(t *testing.T) {
 	t.Parallel()
 	inner := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1504,7 +1481,7 @@ func TestSettleRun_Promotion_ReserveCountsDespiteDoneAppendFailure(t *testing.T)
 
 // (k) A rival takeover lands between this run's reservation and its done
 // write: the done commit's own CAS legitimately loses, but the reservation
-// still stands in the chain and must still count (issue #3926).
+// still stands in the chain and must still count.
 func TestSettleRun_Promotion_ReserveCountsDespiteTakeoverBeforeDone(t *testing.T) {
 	t.Parallel()
 	inner := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1548,7 +1525,7 @@ func TestSettleRun_Promotion_ReserveCountsDespiteTakeoverBeforeDone(t *testing.T
 
 // (l) A takeover before Settle even starts: the claim this run holds is
 // already stale by the time Reserve runs, so Reserve itself loses its CAS.
-// The run must not promote (issue #3926).
+// The run must not promote.
 func TestSettleRun_Promotion_StaleClaimReserveFailsNeverPromotes(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1674,7 +1651,7 @@ func TestSettleRun_Promotion_NoReservationCommitWhenNothingEligible(t *testing.T
 
 // patchReservePromotion builds a promotion with the patch rung always on and
 // the promotion rung on iff promoteEnabled, pinning that a patch candidate's
-// eligibility never depends on the promotion rung (issue #4111).
+// eligibility never depends on the promotion rung.
 func patchReservePromotion(promoteEnabled bool) promotion {
 	perDay := 0
 	if promoteEnabled {
@@ -1693,20 +1670,16 @@ func patchReserveResult() dispatch.Result {
 	return readyResult(fmt.Sprintf(`{"title":"fix typo","body":"repro","dedupTerms":["docs/a.md:Foo"],"class":"docs-drift","concurrence":"agreed","patch":%q}`, testPatchDiff))
 }
 
-// patchReserveRig is the tree/forge/gate a patch-landing settleRun test
-// needs: fakeTree answers CommitPatch, fc is both the IssueTracker and (via
-// AsIssueFiler/embedding) the fakePatchForge's IssueLabeler, and pf answers
-// PushBranch/CreateDraftPR.
+// patchReserveRig is the tree/forge/gate a patch-landing settleRun test needs.
+// fc is both the IssueTracker and the fakePatchForge's IssueLabeler.
 func patchReserveRig(fc *forge.Fake) (fakeTree, *fakePatchForge, *fakePatchGate) {
 	tree := fakeTree{head: "headsha", files: []string{"docs/a.md"}, commitPatch: PatchCommit{Dir: "/repo", Ref: "refs/butler/patch"}}
 	pf := &fakePatchForge{IssueLabeler: fc, draftURL: "https://example.com/pull/1"}
 	return tree, pf, &fakePatchGate{}
 }
 
-// (o) A landed patch's own reservation survives a lost Finish (non-CAS
-// error): the PR is already open and the finding already filed, so
-// DayTotals must count it even though the done commit never landed (issue
-// #4111, mirrors (j) for promotions).
+// (o) A landed patch's reservation survives a lost Finish (non-CAS error): the
+// PR is already open, so DayTotals must count it. Mirrors (j) for promotions.
 func TestSettleRun_Patch_ReserveCountsDespiteDoneAppendFailure(t *testing.T) {
 	t.Parallel()
 	inner := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1749,10 +1722,9 @@ func TestSettleRun_Patch_ReserveCountsDespiteDoneAppendFailure(t *testing.T) {
 	}
 }
 
-// (p) A rival takeover lands between this run's reservation and its done
-// write: the done commit's own CAS legitimately loses, but the patch
-// reservation still stands in the chain and must still count (issue #4111,
-// mirrors (k) for promotions).
+// (p) A rival takeover lands between the reservation and the done write: the
+// done CAS loses, but the patch reservation must still count. Mirrors (k) for
+// promotions.
 func TestSettleRun_Patch_ReserveCountsDespiteTakeoverBeforeDone(t *testing.T) {
 	t.Parallel()
 	inner := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1792,10 +1764,8 @@ func TestSettleRun_Patch_ReserveCountsDespiteTakeoverBeforeDone(t *testing.T) {
 	}
 }
 
-// (q) The patch rung reserves and lands independently of the promotion
-// rung: with promotion off (perDay 0, so decidePromote itself never fires)
-// and only patch room, a landed patch's reservation still survives a lost
-// Finish (issue #4111).
+// (q) The patch rung reserves independently of the promotion rung: with
+// promotion off, a landed patch's reservation still survives a lost Finish.
 func TestSettleRun_Patch_ReservesWithPromotionOff(t *testing.T) {
 	t.Parallel()
 	inner := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1876,10 +1846,8 @@ func TestSettleRun_Patch_SuccessNoDoubleCount(t *testing.T) {
 	}
 }
 
-// (s) A takeover before Settle even starts leaves the claim stale by the
-// time Reserve runs, so Reserve itself loses its CAS: the run must not land
-// the patch (no push, no draft PR), the same contract (l) pins for
-// promotions (issue #4111).
+// (s) A takeover before Settle starts makes Reserve lose its CAS: the run must
+// not land the patch, as (l) pins for promotions.
 func TestSettleRun_Patch_StaleClaimReserveFailsNeverLands(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1929,7 +1897,7 @@ func TestSettleRun_Patch_StaleClaimReserveFailsNeverLands(t *testing.T) {
 }
 
 // (t) A promote-only finding and a separate patch finding in the same sweep
-// share one reservation commit (issue #4111). The patch finding's class is
+// share one reservation commit. The patch finding's class is
 // only on the patch allow-list, so it never counts toward Reserved.
 func TestSettleRun_ReservesPromotionAndPatchInOneCommit(t *testing.T) {
 	t.Parallel()
@@ -1984,12 +1952,9 @@ func TestSettleRun_ReservesPromotionAndPatchInOneCommit(t *testing.T) {
 	}
 }
 
-// (u) A lost Finish still hands each landed patch to the merge gate, on both
-// failure shapes -- a non-CAS error and a rival takeover's CAS win -- since
-// skipping it would orphan the already-open draft PR (issue #4118). The gate
-// runs after the lost Finish attempt -- the takeover shape's rival claim lands
-// inside that attempt -- so no Ledger write follows the gate call on either
-// shape.
+// (u) A lost Finish, by a non-CAS error or a rival takeover's CAS win, still
+// hands each landed patch to the merge gate: skipping it would orphan the open
+// draft PR.
 func TestSettleRun_Patch_GateRunsDespiteLostFinish(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -2062,10 +2027,8 @@ func TestButlerBacklink_AllJunkTermsOmitsFilesSentence(t *testing.T) {
 	}
 }
 
-// TestPatchCommitSubject pins two invariants (issue #4074) on top of the
-// ordinary prefix-if-not-conventional behavior: a breaking-change "!" must
-// never survive into the squash/PR title, and the subject is capped rather
-// than left to whatever length a Box happened to title the finding.
+// TestPatchCommitSubject pins that a breaking-change "!" never survives into
+// the squash/PR title and that the subject is capped.
 func TestPatchCommitSubject(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2101,7 +2064,7 @@ func TestPatchCommitSubject(t *testing.T) {
 }
 
 // A butler settle records its warnings to the Dispatcher's sidecar, keyed by
-// the Chore, even on a crashed run (issue #3744).
+// the Chore, even on a crashed run.
 func TestSettleRun_RecordsWarnings(t *testing.T) {
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -2129,11 +2092,9 @@ func TestSettleRun_RecordsWarnings(t *testing.T) {
 	}
 }
 
-// Issue #4400: every finding failing to file (e.g. the provenance label could
-// not be created) must read as a failed sweep, not a quiet one -- no Done
-// commit, so the cursor stays put and the non-zero exit feeds the daemon
-// breaker -- while a partial success keeps the Done path. Issue #4532: the
-// settled record is the operator's signal for the stall, so it is pinned too.
+// Every finding failing to file must read as a failed sweep, not a quiet one:
+// no Done commit, so the cursor stays put and the non-zero exit feeds the
+// daemon breaker. The settled record is the operator's signal for the stall.
 func TestSettleRun_AllFindingsFailToFile_LeavesClaimStanding(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
 
@@ -2382,9 +2343,7 @@ func TestSettleRun_AllFindingsFiledWithUnusableURL_FinishesAndNeverRefiles(t *te
 }
 
 // An unusable-URL filing still wears every label it was posted with, so it
-// spends the promotion slot: with room 1, only the first of three eligible
-// findings may carry the promote label, and the ledger counts all three as
-// filed.
+// spends the promotion slot.
 func TestSettleRun_Promotion_UnusableURLSpendsRoom(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}

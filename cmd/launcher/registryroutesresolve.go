@@ -19,15 +19,9 @@ import (
 	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
-// buildRegistryProxyRoutes resolves dispatch.Config's registry-proxy route
-// table (issue #3139) from the routes file (ADR 0045). AssignPrefixes runs
-// here, not in the parser, so every production table carries a Prefix (issue
-// #3142) while the parser stays testable alone. rows is the Strategies to
-// resolve over: ecosystem.Registered() in production.
-//
-// The returned Binding is the file's setting (ADR 0079), "" with no routes
-// file. Intercept Binding errors here, before any Box or manifest exists, on a
-// route it cannot serve rather than falling back to Config.
+// buildRegistryProxyRoutes resolves the route table from the routes file (ADR
+// 0045). AssignPrefixes runs here so the parser stays testable alone, and
+// Intercept Binding errors here, before any Box exists (ADR 0079).
 func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registryproxy.Route, registryvocab.Binding, error) {
 	if c.RegistryProxyRoutesFile == "" {
 		return nil, "", nil
@@ -46,10 +40,9 @@ func buildRegistryProxyRoutes(c config, rows []ecosystem.Strategy) ([]registrypr
 	return registryproxy.AssignPrefixes(routes), binding, nil
 }
 
-// checkBinding is the one place launch and Doctor refuse a Binding whose
-// routes it cannot serve: under Intercept, any non-443 route and any route
-// whose ecosystem runs on a runtime with no Runtime trust table row. routes is
-// lazy because Doctor derives upstreams only when the check applies.
+// checkBinding is the one place launch and Doctor refuse a Binding whose routes
+// it cannot serve. routes is lazy because Doctor derives upstreams only when
+// the check applies.
 func checkBinding(binding registryvocab.Binding, routes func() []registryproxy.Route, rows []ecosystem.Strategy) error {
 	if binding != registryvocab.BindingIntercept {
 		return nil
@@ -69,11 +62,9 @@ type routeEcosystemRuntime struct {
 	Supported          bool
 }
 
-// routeEcosystemRuntimes lists r's distinct ecosystems with their runtimes, in
-// first-seen order: its PinnedEcosystems' then its EnforcedSubtrees', so a
-// Declared-path pin on a host no Ecosystem Strategy derives yields nothing. An
+// routeEcosystemRuntimes lists r's distinct ecosystems with their runtimes. An
 // ecosystem with no Strategy in rows is reported unsupported, so Intercept
-// fails closed rather than serving a route whose runtime it cannot name.
+// fails closed rather than serve a route whose runtime it cannot name.
 func routeEcosystemRuntimes(r registryproxy.Route, rows []ecosystem.Strategy) []routeEcosystemRuntime {
 	names := slices.Clone(r.PinnedEcosystems)
 	for _, st := range r.EnforcedSubtrees {
@@ -100,10 +91,9 @@ func routeEcosystemRuntimes(r registryproxy.Route, rows []ecosystem.Strategy) []
 	return out
 }
 
-// checkInterceptRuntimes rejects a route whose ecosystem runs on a runtime
-// Intercept Binding cannot make trust the Box CA, or that has no runtime to
-// trust at all. A Declared-path route on a host no Ecosystem Strategy derives
-// has no ecosystem and is exempt.
+// checkInterceptRuntimes rejects a route whose ecosystem's runtime Intercept
+// Binding cannot make trust the Box CA, or that has none. A Declared-path route
+// on a host no Ecosystem Strategy derives has no ecosystem and is exempt.
 func checkInterceptRuntimes(routes []registryproxy.Route, rows []ecosystem.Strategy) error {
 	for _, r := range routes {
 		for _, er := range routeEcosystemRuntimes(r, rows) {
@@ -119,13 +109,9 @@ func checkInterceptRuntimes(routes []registryproxy.Route, rows []ecosystem.Strat
 	return nil
 }
 
-// checkInterceptPorts rejects any route not on port 443: Intercept Binding
-// serves only 443 (ADR 0079). Both the match-host's explicit port and the
-// upstream's effective port must be 443; the upstream defaults by scheme, so
-// http://host is port 80. The match-host is checked first. The upstream is the
-// derived Upstream, else the declared UpstreamOrigin, which is known even when
-// derivation failed. A route with neither has no upstream to check, so only
-// its match-host port is.
+// checkInterceptPorts rejects any route not on port 443, the only port
+// Intercept Binding serves (ADR 0079). The upstream's port defaults by scheme,
+// and the declared UpstreamOrigin stands in when derivation failed.
 func checkInterceptPorts(routes []registryproxy.Route) error {
 	for _, r := range routes {
 		port, err := matchHostPort(r.MatchHost)
@@ -167,12 +153,9 @@ func matchHostPort(host string) (string, error) {
 	return port, nil
 }
 
-// resolveHostRootedUpstreams fills Upstream and EnforcedPaths for every route
-// (all host-rooted since ADR 0047, issue #3261). Derivation runs even for a
-// route declaring its own upstream-origin: that origin replaces the derived
-// origin, never the derived subtrees, so what a route enforces never depends
-// on whether a checkout was reachable. It runs for a Declared-path route too:
-// every route derives, and every failure fails the launch closed.
+// resolveHostRootedUpstreams derives even for a route declaring its own
+// upstream-origin: that origin replaces the derived origin, never the derived
+// subtrees. Every derivation failure fails the launch closed (ADR 0047).
 func resolveHostRootedUpstreams(c config, routes []registryproxy.Route, rows []ecosystem.Strategy) ([]registryproxy.Route, error) {
 	if len(routes) == 0 {
 		return routes, nil
@@ -189,8 +172,6 @@ func resolveHostRootedUpstreams(c config, routes []registryproxy.Route, rows []e
 	return applyPathSets(routes, sets, rows)
 }
 
-// applyPathSets fills each route's Upstream and enforced paths from the
-// derived sets.
 func applyPathSets(routes []registryproxy.Route, sets []registrypathset.HostPathSet, rows []ecosystem.Strategy) ([]registryproxy.Route, error) {
 	byHost := make(map[string]registrypathset.HostPathSet, len(sets))
 	for _, s := range sets {
@@ -209,16 +190,8 @@ func applyPathSets(routes []registryproxy.Route, sets []registrypathset.HostPath
 }
 
 // resolvePreSeedUpstreams is resolveHostRootedUpstreams for validate(), which
-// runs before the seed pushes pwd's baseBranch into the Accumulation repo. A
-// host-mediated forge derives from that same pwd snapshot, since the
-// Accumulation repo may not exist yet or may hold the previous launch's copy.
-//
-// It feeds the Intercept refusal and the doctor registry-route-runtime rows, so
-// it is best-effort: a derivation failure, or a route
-// registrypathset.ApplyToRoute rejects, leaves that route un-derived rather
-// than discarding its siblings' upstreams. The map carries each un-derived
-// route's reason by MatchHost, naming the route (every route's, for a failure
-// that spans the derivation); it is nil when every route derived.
+// runs before the seed pushes pwd's baseBranch into the Accumulation repo, so a
+// host-mediated forge derives from pwd. Best-effort: errors key on MatchHost.
 func resolvePreSeedUpstreams(c config, routes []registryproxy.Route, rows []ecosystem.Strategy) ([]registryproxy.Route, map[string]error) {
 	failAll := func(err error) ([]registryproxy.Route, map[string]error) {
 		errs := make(map[string]error, len(routes))
@@ -266,11 +239,9 @@ func resolvePreSeedUpstreams(c config, routes []registryproxy.Route, rows []ecos
 	return resolved, errs
 }
 
-// deriveHostRootedPathSets keys on c.CodeForge's HostMediatedRemote row rather
-// than comparing c.CodeForge against "local", which a future host-mediated
-// backend would miss. Such a forge derives from the Accumulation repo's
-// baseBranch ref (issue #3310), the one snapshot no in-Box agent can widen, and
-// skips checkoutIsTargetRepo, whose contract is remote-based identity.
+// deriveHostRootedPathSets keys on c.CodeForge's HostMediatedRemote row, not
+// the name "local". Such a forge derives from the Accumulation repo's
+// baseBranch ref, the one snapshot no in-Box agent can widen.
 func deriveHostRootedPathSets(c config, hostRootedHosts []string, rows []ecosystem.Strategy) ([]registrypathset.HostPathSet, error) {
 	row, _ := backendkit.ByName(c.CodeForge)
 	if row.HostMediatedRemote {
@@ -294,16 +265,9 @@ func deriveHostRootedPathSets(c config, hostRootedHosts []string, rows []ecosyst
 	return sets, nil
 }
 
-// resolveRegistryRoutesFromFile parses routesFile (ADR 0045) and resolves each
-// route's credential exactly once: resolving an env-var source unsets it, so a
-// second resolve would find nothing. A failure names the route's match-host.
-//
-// Resolution runs in two file-order passes (issue #3151): pass 1 resolves, and
-// so unsets, every route whose credential consumes a process env var
-// (credresolver.ResolveUnsetsEnv); pass 2 resolves the rest, exec sources
-// included. Every env var the file names is thus gone before any exec helper
-// runs, whatever the route order. As a consequence, when an env-sourced and a
-// non-env route would both fail, the env failure always surfaces first.
+// resolveRegistryRoutesFromFile resolves each route's credential exactly once:
+// resolving an env-var source unsets it. Env-consuming routes resolve first,
+// so every env var the file names is gone before any exec helper runs.
 func resolveRegistryRoutesFromFile(routesFile string, rows []ecosystem.Strategy) ([]registryproxy.Route, registryvocab.Binding, error) {
 	data, err := os.ReadFile(routesFile)
 	if err != nil {

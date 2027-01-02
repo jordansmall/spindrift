@@ -31,10 +31,9 @@ func CompareOrUpdateText(goldenPath string, produced []byte, update bool) error 
 	return nil
 }
 
-// CompareOrUpdateJSON is CompareOrUpdateText over canonical JSON: both sides
-// are projected onto project's keys (every key when empty) and canonicalised,
-// so key order never causes a spurious diff and a golden written in update
-// mode is always canonical.
+// CompareOrUpdateJSON is CompareOrUpdateText over canonical JSON projected
+// onto project's keys (every key when empty), so key order never causes a
+// spurious diff.
 func CompareOrUpdateJSON(goldenPath string, produced []byte, update bool, project ...string) error {
 	got, err := CanonicalJSON(produced, project...)
 	if err != nil {

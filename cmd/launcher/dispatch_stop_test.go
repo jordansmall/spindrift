@@ -1,7 +1,6 @@
 // This file drives run and selectiveListDispatch through the same
-// installStopSignal seam continuous_stop_test.go uses for
-// runContinuousDispatch (#3522), so there is one way to exercise operator
-// shutdown in launcher tests rather than several.
+// installStopSignal seam continuous_stop_test.go uses, so launcher tests
+// exercise operator shutdown one way.
 package main
 
 import (
@@ -54,7 +53,7 @@ func TestRunExitCode_SignalledStop_NoBoxLaunched(t *testing.T) {
 
 // A pre-closed stop must win over errQueueEmpty: run's own empty-queue
 // branch would otherwise exit 2 before waves.Dispatch is ever reached, a
-// return dispatchWave's Gate never gets a chance to observe (#3522).
+// return dispatchWave's Gate never gets a chance to observe.
 func TestRunExitCode_SignalledStop_WinsOverEmptyQueue(t *testing.T) {
 	withClosedStopSignal(t)
 
@@ -79,7 +78,7 @@ func TestRunExitCode_SignalledStop_WinsOverEmptyQueue(t *testing.T) {
 
 // A pre-closed stop must also win over ErrOpenNoneDispatchable: drainMaxJobs
 // selects zero issues without ever calling dispatchWave, so its own Gate
-// check is never reached for an all-blocked batch (#3522).
+// check is never reached for an all-blocked batch.
 func TestRunExitCode_SignalledStop_WinsOverAllBlocked(t *testing.T) {
 	withClosedStopSignal(t)
 
@@ -109,12 +108,9 @@ func TestRunExitCode_SignalledStop_WinsOverAllBlocked(t *testing.T) {
 	}
 }
 
-// TestRunExitCode_SignalledStop_WinsOverClaimedBlocked pins a #3522
-// regression: ISSUE_NUMBER=42 with #42 blocked writes the blocked marker and
-// returns a bare nil from drainMaxJobs's OriginClaimed branch, which
-// signalledOr, once applied only to waves.Dispatch's non-nil returns, missed.
-// A Stop closed by then must still exit exitcode.SignalledStop and never reach
-// the completion banner or reconcileAfterDispatch.
+// TestRunExitCode_SignalledStop_WinsOverClaimedBlocked: ISSUE_NUMBER=42 with
+// #42 blocked returns a bare nil from drainMaxJobs's OriginClaimed branch. A
+// Stop closed by then must still exit exitcode.SignalledStop.
 func TestRunExitCode_SignalledStop_WinsOverClaimedBlocked(t *testing.T) {
 	withClosedStopSignal(t)
 
@@ -171,7 +167,7 @@ func TestRunExitCode_SignalledAbort_ExitsSameCodeAsStop(t *testing.T) {
 }
 
 // An abort closed with stop still open must exit like a stop at run's
-// empty-queue early return (#3639).
+// empty-queue early return.
 func TestRunExitCode_AbortOnly_WinsOverEmptyQueue(t *testing.T) {
 	withAbortOnlySignal(t)
 
@@ -195,9 +191,8 @@ func TestRunExitCode_AbortOnly_WinsOverEmptyQueue(t *testing.T) {
 }
 
 // With a dispatchable issue and only abort closed, run must hand abortCh to
-// the wave engine so no Box launches and nothing is claimed (#3639). Runner is
-// a fake, never nil: a Box launching under regression must fail the
-// assertion, not panic the binary.
+// the wave engine so no Box launches and nothing is claimed. Runner is a fake,
+// never nil: a Box launching must fail the assertion, not panic the binary.
 func TestRunExitCode_AbortOnly_NoBoxLaunched(t *testing.T) {
 	withAbortOnlySignal(t)
 
@@ -229,10 +224,9 @@ func TestRunExitCode_AbortOnly_NoBoxLaunched(t *testing.T) {
 	}
 }
 
-// selectiveDispatchExitCode must map a pre-closed stop to exitcode.SignalledStop
-// ahead of its own 3 (ErrOpenNoneDispatchable) and 1 (default) verdicts, and
-// must not print anything to stderr for it -- a requested stop is not a
-// failure (mirrors runExitCode's own silence on ErrSignalledStop).
+// selectiveDispatchExitCode must map a pre-closed stop to
+// exitcode.SignalledStop ahead of its own verdicts, and print nothing to
+// stderr for it: a requested stop is not a failure.
 func TestSelectiveDispatchExitCode_SignalledStop(t *testing.T) {
 	withClosedStopSignal(t)
 
@@ -295,8 +289,7 @@ func TestSelectiveDispatchExitCode_SignalledStop_BeatsNonTTYUnlabeledAbort(t *te
 
 // The abort counterpart of the stop case above, in the both-closed shape a
 // real second Ctrl-C delivers. It does not isolate abort (the closed stop wins
-// first); TestSelectiveListDispatch_ResearchAbort_ReclaimsOntoResearchFamily
-// isolates selective's abort wiring.
+// first); the ResearchAbort test below does.
 func TestSelectiveDispatchExitCode_SignalledAbort(t *testing.T) {
 	withClosedAbortSignal(t)
 
@@ -382,9 +375,8 @@ func TestCmdDispatchSelective_SignalledStop_StillRunsCleanup(t *testing.T) {
 }
 
 // killHook wraps runner.Fake so a test can wait for terminate.Reclaim's Kill
-// to land, like waves/continuous_test.go's killHook (#3521/#3522): in
-// production Kill is what makes a Box's Run() return, which the plain Fake,
-// recording Kill only, cannot reproduce.
+// to land: in production Kill is what makes a Box's Run() return, which the
+// plain Fake, recording Kill only, cannot reproduce.
 type killHook struct {
 	*runner.Fake
 	killed chan string
@@ -412,13 +404,9 @@ func waitOn[T any](t *testing.T, ch <-chan T, msg string) T {
 	panic("unreachable")
 }
 
-// TestSelectiveListDispatch_ResearchAbort_ReclaimsOntoResearchFamily proves
-// applyDispatchKind's label swap reaches terminate.Reclaim's
-// TransitionState(InProgress, Dispatchable): an abort mid-flight moves a
-// research issue back onto agent-research, never the work family's
-// ready-for-agent (#3522). It stubs installStopSignal directly because it
-// needs a live abort channel closed only after the Box has started, which
-// withClosedAbortSignal's pre-closed channels cannot give.
+// An abort mid-flight moves a research issue back onto agent-research, never
+// ready-for-agent. installStopSignal is stubbed because the abort channel must
+// close only after the Box has started.
 func TestSelectiveListDispatch_ResearchAbort_ReclaimsOntoResearchFamily(t *testing.T) {
 	orig := installStopSignal
 	stopCh := make(chan struct{})

@@ -12,7 +12,7 @@ const (
 
 // The nix-baked agents JSON template is the roster; Assemble forwards its
 // members, filling each prompt from the agent's prompt file, and drops the
-// reviewer because the code-owned review pass replaced it (issue #2037).
+// reviewer because the code-owned review pass replaced it.
 func TestAssembleAgentsJSONRosterMembership(t *testing.T) {
 	reg, baseEnv := syntheticRegistry(t, nil, map[string]string{
 		"scout-prompt.md":   "scout stub\n",
@@ -76,7 +76,7 @@ func TestAssembleAgentsJSONRosterMembership(t *testing.T) {
 		},
 		{
 			// No per-name branch: any agent named in the prompt-file map gets
-			// its prompt injected (issue #264).
+			// its prompt injected.
 			name:      "a custom agent's prompt is injected generically",
 			template:  `{"scout":{"description":"scout","model":"opus","prompt":"","tools":["Read"]},"auditor":{"description":"audit","model":"haiku","prompt":"","tools":["Read"]}}`,
 			promptMap: `{"scout":"scout-prompt.md","auditor":"auditor-prompt.md"}`,

@@ -8,21 +8,17 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 )
 
-// KnobLookup resolves one knob's env name to its already-resolved value (after
-// any _CMD resolution) and whether it is set. A family hands it to its
-// generated ReadKnobs, so its own knobs never widen Config (ADR 0068 decision
-// 3). An alias of os.LookupEnv's unnamed func type, identical to each generated
-// Lookup.
+// KnobLookup resolves one knob's env name to its resolved value and whether it
+// is set. A family hands it to its generated ReadKnobs, so its own knobs never
+// widen Config (ADR 0068 decision 3).
 type KnobLookup = func(env string) (value string, ok bool)
 
 // Strategy is one runner family's entry in the registry (ADR 0069 decision 2;
 // CONTEXT.md "Runner Strategy"). Name is the family's RUNNER_KIND string.
 type Strategy struct {
 	Name string
-	// New constructs the Runner for every runner-building command but build,
-	// through runner.New; a malformed family knob read through l
-	// is an error. Each family reads only its own part of art: only the
-	// selected RUNNER_KIND's part is non-nil.
+	// New constructs the Runner for every runner-building command but build.
+	// Only the selected RUNNER_KIND's part of art is non-nil.
 	New func(cfg Config, art inputdoc.Artifacts, l KnobLookup, pwd string) (Runner, error)
 	// NewBuild constructs the Runner for the build command.
 	NewBuild func(cfg Config, art inputdoc.Artifacts, l KnobLookup, pwd string) (Runner, error)
@@ -31,16 +27,14 @@ type Strategy struct {
 	// through l; nil means none.
 	Prerequisites func(cfg Config, art inputdoc.Artifacts, l KnobLookup) []Prerequisite
 	// PrepareHotSwap prepares a realized store-closure before a hot-swap binds
-	// it as the new agent generation, nixInBox or not (issue #5996); a family
-	// keys nixInBox-only work off its nix-config artifact. nil means none (ADR
-	// 0069 decision 2). art holds the startup-config artifacts a hot-swapped
-	// Box still mounts, which the family must keep alive alongside closure.
+	// it as the new agent generation; nil means none. art holds the
+	// startup-config artifacts a hot-swapped Box still mounts, which the family
+	// must keep alive alongside closure.
 	PrepareHotSwap func(art inputdoc.Artifacts, pwd, closure string) error
 	// EnsureConnectorSandbox makes the Connector sandbox ready to start, so a
-	// build leaves nothing for a later run to realize: oci loads the sandbox
-	// image when absent, bwrap realizes connector-host when absent. It is not
-	// part of Runner.EnsureReady, which dispatch also calls, so only build
-	// pays for the sandbox. nil means the family has none.
+	// build leaves nothing for a later run to realize. It is not part of
+	// Runner.EnsureReady, which dispatch also calls, so only build pays for it.
+	// nil means the family has none.
 	EnsureConnectorSandbox func(cfg Config, art inputdoc.Artifacts, l KnobLookup, pwd string) error
 	// RawNetworkKnobs returns the env names of the family's raw network knobs
 	// set in l, read through the family's own reader; core refuses a non-open
@@ -70,10 +64,9 @@ type Prerequisite struct {
 	Name string
 	// Launch says where the launch path enforces this check when Required.
 	Launch Launch
-	// LaunchOrder orders a stage's checks at launch, ascending, ties in
-	// declaration order. Launch stops at the first failure, so this decides
-	// which error a host failing several checks sees, independent of doctor's
-	// declaration-order report.
+	// LaunchOrder orders a stage's checks at launch, ascending. Launch stops at
+	// the first failure, so this decides which error a host failing several
+	// checks sees.
 	LaunchOrder int
 	// Required is the check's tier for this Config; false is Advisory.
 	Required bool
@@ -99,9 +92,8 @@ func LaunchGates(ps []Prerequisite, stage Launch) []Prerequisite {
 }
 
 // ErrDegraded marks a Prerequisite Probe error as indeterminate: the probe
-// could not determine the condition it checks, as distinct from affirmatively
-// detecting it. Doctor treats a Required failure wrapping it as non-blocking
-// and still prints it, with its Remedy, as an advisory line.
+// could not tell. Doctor treats a Required failure wrapping it as non-blocking
+// and still prints it as an advisory line.
 var ErrDegraded = errors.New("check degraded: probe could not determine result")
 
 // PrerequisitesFor returns the family's prerequisites for cfg, art and l, or

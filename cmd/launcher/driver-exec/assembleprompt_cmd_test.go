@@ -17,14 +17,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil/repopath"
 )
 
-// coveredCellArgs puts runAssemblePrompt's Env in promptassembly.Assemble's
-// covered cell (issue #2540). The Box-env-sourced fields arrive via t.Setenv
-// (issue #2979), so every one is set explicitly, even to "", or a value in the
-// test process's own environment leaks in; blanking the generated
-// promptassembly.BoxEnvVarNames keeps that true as rows are added (#4044).
-// Its registry holds only the PR-intent row: every dispatch is read-only, so
-// without it the validator's pr-intent warning lands on stdout and corrupts a
-// composition report streamed there. Tests caring about a row's effect supply their own.
+// coveredCellArgs puts runAssemblePrompt's Env in Assemble's covered cell. Every
+// Box-env-sourced field is blanked, or the test process's environment leaks in.
+// The PR-intent row keeps the validator's warning off stdout.
 func coveredCellArgs(t *testing.T, promptOutput, agentsJSONOutput, handoffOutput string) []string {
 	t.Helper()
 	for _, name := range promptassembly.BoxEnvVarNames {
@@ -61,9 +56,8 @@ func coveredCellArgs(t *testing.T, promptOutput, agentsJSONOutput, handoffOutput
 }
 
 // withGateProbes points args at a temp prompts dir and registry holding one
-// row per gate. Each row's fragment body is gateProbe(gate), so a test sees
-// whether a gate fired without depending on production fragment prose, and the
-// run is hermetic to the real registry and fragment set.
+// row per gate, whose body is gateProbe(gate), so a test sees whether a gate
+// fired without depending on production fragment prose.
 func withGateProbes(t *testing.T, args []string, gates ...string) []string {
 	t.Helper()
 	dir := t.TempDir()
@@ -87,7 +81,7 @@ func withGateProbes(t *testing.T, args []string, gates ...string) []string {
 func gateProbe(gate string) string { return "probe fired: " + gate }
 
 // Pins that flag parsing reaches promptassembly.Assemble with the right Env
-// and Registry, and that the run writes all three output files (issue #2349).
+// and Registry, and that the run writes all three output files.
 func TestRunAssemblePrompt_CoveredCellWritesOutputs(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -129,8 +123,8 @@ func TestRunAssemblePrompt_CoveredCellWritesOutputs(t *testing.T) {
 	}
 }
 
-// The dispatch kind is the one axis checkCoveredCell still validates (issue
-// #2540): unlike IssueTracker and CodeForge it has no eval-time or
+// The dispatch kind is the one axis checkCoveredCell still validates:
+// unlike IssueTracker and CodeForge it has no eval-time or
 // launcher-side guard. An unsupported value must be a CLI failure, not a panic.
 func TestRunAssemblePrompt_UnsupportedCellReturnsNonZero(t *testing.T) {
 	dir := t.TempDir()
@@ -168,7 +162,7 @@ func TestRunAssemblePrompt_MissingRequiredFlagReturnsNonZero(t *testing.T) {
 }
 
 // A missing -validate-markers-registry must fail loudly instead of running
-// Assemble and Validate against a zero-value registry path (issue #2356).
+// Assemble and Validate against a zero-value registry path.
 func TestRunAssemblePrompt_ValidateMarkersRegistryRequired(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -224,10 +218,9 @@ func issuePromptDirLackingSpindriftPRIntent(t *testing.T) string {
 	return dir
 }
 
-// replaceArg drops flag in either the two-token or "--flag=value" form
-// coveredCellArgs mixes, then re-adds it as one "--flag=value" token: Go's
-// flag package needs the "=" for an explicit bool value, or it reads the next
-// token as a positional and halts parsing.
+// replaceArg re-adds flag as one "--flag=value" token: Go's flag package
+// needs the "=" for an explicit bool value, or it reads the next token as a
+// positional and halts parsing.
 func replaceArg(args []string, flag, value string) []string {
 	out := make([]string, 0, len(args)+1)
 	for i := 0; i < len(args); i++ {
@@ -245,9 +238,8 @@ func replaceArg(args []string, flag, value string) []string {
 }
 
 // validatorCarrierCases pairs each BOX_SIGNAL_CARRIER value with the call the
-// validator names for a missing reject (comment) and warn (pr-intent) row:
-// the log carrier (unset; Gates reads anything but "socket" as log) names the
-// marker, the socket carrier the driver-exec signal call (issue #4044).
+// validator names for a missing row: the log carrier (anything but "socket")
+// names the marker, the socket carrier the driver-exec signal call.
 var validatorCarrierCases = []struct {
 	carrier, reject, warn string
 }{
@@ -264,7 +256,7 @@ func carrierName(carrier string) string {
 
 // A reject-severity validate row with its gate active and its marker missing
 // must exit non-zero and write none of the three output files: the Driver
-// must never run against an unmet contract (issue #2356).
+// must never run against an unmet contract.
 func TestRunAssemblePrompt_ValidatorRejectBlocksOutputs(t *testing.T) {
 	for _, tc := range validatorCarrierCases {
 		t.Run(carrierName(tc.carrier), func(t *testing.T) {
@@ -299,7 +291,7 @@ func TestRunAssemblePrompt_ValidatorRejectBlocksOutputs(t *testing.T) {
 }
 
 // The warn counterpart: a warn-severity row is advisory, so the run still
-// succeeds and writes all three output files (issue #2356).
+// succeeds and writes all three output files.
 func TestRunAssemblePrompt_ValidatorWarnStillWritesOutputs(t *testing.T) {
 	for _, tc := range validatorCarrierCases {
 		t.Run(carrierName(tc.carrier), func(t *testing.T) {
@@ -340,10 +332,9 @@ func TestRunAssemblePrompt_ValidatorWarnStillWritesOutputs(t *testing.T) {
 	}
 }
 
-// The BOX_TRACKER_AXIS_* env vars must reach Env's TrackerAxis* fields (issue
-// #2533): gates_tracker.go reads them directly and checkCoveredCell does not
-// validate IssueTracker (issue #2540), so they are the sole gate input. With
-// ISSUE_TRACKER=github, a LOCAL read axis fires the local-only search gate.
+// The BOX_TRACKER_AXIS_* env vars are the tracker gates' sole input:
+// gates_tracker.go reads Env's TrackerAxis* fields directly and
+// checkCoveredCell does not validate IssueTracker.
 func TestRunAssemblePrompt_TrackerAxisEnvVarsReachGates(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -375,7 +366,7 @@ func TestRunAssemblePrompt_TrackerAxisEnvVarsReachGates(t *testing.T) {
 }
 
 // BOX_FORGE_BACKEND must reach Env.ForgeBackend: a forge axis row's folder
-// follows it rather than CODE_FORGE (issue #2533 slice 2), so FORGEJO reads
+// follows it rather than CODE_FORGE, so FORGEJO reads
 // fragments/forgejo even with CODE_FORGE left at "github".
 func TestRunAssemblePrompt_ForgeBackendEnvVarReachesFolder(t *testing.T) {
 	dir := t.TempDir()
@@ -441,7 +432,7 @@ func assemblePromptForTest(t *testing.T, dir string, args []string) string {
 }
 
 // BOX_FILER_ENABLED must reach Env.FilerEnabled and, through it, the
-// FILER_ENABLED gate (issue #2533 slice 2).
+// FILER_ENABLED gate.
 func TestRunAssemblePrompt_FilerEnabledEnvVarReachesPrompt(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		name := "disabled"
@@ -467,7 +458,7 @@ func TestRunAssemblePrompt_FilerEnabledEnvVarReachesPrompt(t *testing.T) {
 }
 
 // BOX_WORKER_PROVISIONED must reach Env.WorkerProvisioned and, through it,
-// the WORKER_PROVISIONED gate (issue #2533 slice 2).
+// the WORKER_PROVISIONED gate.
 func TestRunAssemblePrompt_WorkerProvisionedEnvVarReachesPrompt(t *testing.T) {
 	for _, provisioned := range []bool{true, false} {
 		name := "unprovisioned"
@@ -492,10 +483,8 @@ func TestRunAssemblePrompt_WorkerProvisionedEnvVarReachesPrompt(t *testing.T) {
 	}
 }
 
-// Turning on exactly one of BOX_FILER_ENABLED and BOX_WORKER_PROVISIONED must
-// render only that one's marker. A bug that swapped the two Env destinations
-// would show both markers together or neither (issue #2533 slice 2, the
-// review finding this pins closed).
+// Exactly one of BOX_FILER_ENABLED and BOX_WORKER_PROVISIONED must render
+// only its own marker: swapped Env destinations would show both or neither.
 func TestRunAssemblePrompt_FilerAndWorkerEnvVarsNotCrossWired(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -530,7 +519,7 @@ func TestRunAssemblePrompt_FilerAndWorkerEnvVarsNotCrossWired(t *testing.T) {
 }
 
 // A presence-kind Env field tests os.Getenv(k) != "", so false must be the
-// empty string, not "false" (issue #2979).
+// empty string, not "false".
 func presenceEnvValue(b bool) string {
 	if b {
 		return "1"
@@ -540,7 +529,7 @@ func presenceEnvValue(b bool) string {
 
 // The passthrough flags must reach result.Handoff untouched by Assemble, and
 // PromptFile, AgentsFile and Issue must come from the output and issue flags
-// this command already parsed (issue #2975).
+// this command already parsed.
 func TestRunAssemblePrompt_PopulatesPassthroughHandoffFields(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -644,10 +633,8 @@ func TestRunAssemblePrompt_PopulatesPassthroughHandoffFields(t *testing.T) {
 	}
 }
 
-// Pins the graceful-degrade contract for the budget caps (issue #2975):
-// entrypoint.sh forwards the values verbatim, so an operator typo must degrade
-// to 0 here rather than fail fs.Parse and kill the Box run under
-// set -euo pipefail (#2694).
+// entrypoint.sh forwards the budget caps verbatim, so an operator typo must
+// degrade to 0 here rather than fail fs.Parse and kill the Box run.
 func TestRunAssemblePrompt_MalformedBudgetCapsDegradeToZero(t *testing.T) {
 	tests := []struct {
 		name            string
@@ -696,10 +683,9 @@ func TestRunAssemblePrompt_MalformedBudgetCapsDegradeToZero(t *testing.T) {
 	}
 }
 
-// The default-work, FixPass==0 cell is the only one that
-// renders a review prompt at all, so both subtests set it up. Omitting the
-// flag on that same cell must still exit 0: a rendered but unrequested review
-// prompt is not an error (issue #2975).
+// The default-work, FixPass==0 cell is the only one that renders a review
+// prompt. Omitting the flag there must still exit 0: a rendered but
+// unrequested review prompt is not an error.
 func TestRunAssemblePrompt_ReviewPromptOutput(t *testing.T) {
 	orchestratorOnArgs := func(t *testing.T, promptOutput, agentsJSONOutput, handoffOutput string) []string {
 		args := coveredCellArgs(t, promptOutput, agentsJSONOutput, handoffOutput)
@@ -771,17 +757,15 @@ func TestRunAssemblePrompt_ReviewPromptOutput(t *testing.T) {
 	})
 }
 
-// The default-work, FixPass==0 path is the one cell Compose
-// reports five passes for (implement, fix and land share the base body;
-// review and deltaReview share the review body), so the composition tests
-// exercise more than the single-pass legacy default.
+// The default-work, FixPass==0 path is the one cell Compose reports five
+// passes for, so the composition tests exercise more than a single pass.
 func newOrchestratorOnArgs(t *testing.T, promptOutput, agentsJSONOutput, handoffOutput string) []string {
 	args := coveredCellArgs(t, promptOutput, agentsJSONOutput, handoffOutput)
 	return args
 }
 
 // Omitting --composition-output must leave the existing outputs untouched and
-// write no composition report at all (issue #3444 slice 3).
+// write no composition report at all.
 func TestRunAssemblePrompt_CompositionOutputOmittedIsANoop(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -808,7 +792,7 @@ func TestRunAssemblePrompt_CompositionOutputOmittedIsANoop(t *testing.T) {
 }
 
 // A zero Remainder on every pass is how the report says the per-source totals
-// reconcile (issue #3444 slice 3).
+// reconcile.
 func TestRunAssemblePrompt_CompositionOutputFile(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -847,7 +831,7 @@ func TestRunAssemblePrompt_CompositionOutputFile(t *testing.T) {
 }
 
 // "-" must write the JSON to the command's own stdout writer, and no file
-// literally named "-" may appear (issue #3444 slice 3).
+// literally named "-" may appear.
 func TestRunAssemblePrompt_CompositionOutputStdout(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -876,7 +860,7 @@ func TestRunAssemblePrompt_CompositionOutputStdout(t *testing.T) {
 }
 
 // A ":" inside <path> must never be mistaken for the pass separator, with or
-// without a pass prefix (issue #3444 slice 3 review finding).
+// without a pass prefix.
 func TestCarriedTextFlag_SetColonInPath(t *testing.T) {
 	var f carriedTextFlag
 	if err := f.Set("name=/tmp/a:b/c.md"); err != nil {
@@ -935,7 +919,7 @@ func TestCarriedTextFlag_SetAccumulates(t *testing.T) {
 }
 
 // An empty <name> must be rejected rather than silently accepted as a blank
-// name (issue #3444 slice 3 non-blocking finding).
+// name.
 func TestCarriedTextFlag_SetEmptyNameRejected(t *testing.T) {
 	for _, v := range []string{"=/tmp/a.md", "review:=/tmp/a.md"} {
 		var f carriedTextFlag
@@ -988,7 +972,7 @@ func TestCarriedTextFlag_String(t *testing.T) {
 
 // --composition-carried must land its named block on the right passes, only
 // the named pass with a prefix and every pass without one, and count the block
-// in that pass's own Bytes total (issue #3444 slice 3).
+// in that pass's own Bytes total.
 func TestRunAssemblePrompt_CompositionCarried(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -1059,7 +1043,7 @@ func TestRunAssemblePrompt_CompositionCarried(t *testing.T) {
 }
 
 // A --composition-carried value missing "=" must fail loudly instead of
-// silently dropping the block (issue #3444 slice 3).
+// silently dropping the block.
 func TestRunAssemblePrompt_CompositionCarriedMalformedValue(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -1081,7 +1065,7 @@ func TestRunAssemblePrompt_CompositionCarriedMalformedValue(t *testing.T) {
 }
 
 // An unreadable --composition-carried file must fail loudly, naming the file
-// on the output writer (issue #3444 slice 3).
+// on the output writer.
 func TestRunAssemblePrompt_CompositionCarriedUnreadableFile(t *testing.T) {
 	dir := t.TempDir()
 	promptOutput := filepath.Join(dir, "prompt.txt")
@@ -1104,7 +1088,7 @@ func TestRunAssemblePrompt_CompositionCarriedUnreadableFile(t *testing.T) {
 }
 
 // --fragments-output writes Result.Fragments one name per line so a harness
-// can pin it per golden cell (issue #3838); omitted, it writes nothing.
+// can pin it per golden cell; omitted, it writes nothing.
 func TestRunAssemblePrompt_FragmentsOutput(t *testing.T) {
 	t.Run("with fragments-output", func(t *testing.T) {
 		dir := t.TempDir()

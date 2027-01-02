@@ -1,7 +1,5 @@
-# The claude Driver: pure data only (ADR 0009, issue #624). ./default.nix
-# validates this entry's shape and renders it into what lib/mkHarness.nix
-# bakes into the image; the bats harness sources the same rendered preamble
-# (mkHarness.internals.driverPreambleFile, issue #433).
+# The claude Driver: pure data only (ADR 0009). ./default.nix validates this
+# entry's shape and renders it into what lib/mkHarness.nix bakes into the image.
 { lib }:
 {
   name = "claude";
@@ -29,18 +27,14 @@
     }
   ];
 
-  # Space-separated so driver-exec can word-split these (strings.Fields).
-  # --disallowedTools removes the tools that promise a later re-invocation the
-  # headless runner never makes (issue #1609; #1542 lost a run when the Driver
-  # backgrounded its test gate behind ScheduleWakeup). Keep the tool names one
-  # comma-separated token: driver-exec/args.go splits this value on whitespace.
+  # Space-separated so driver-exec can word-split these, so keep the tool names
+  # one comma-separated token. --disallowedTools removes the tools that promise
+  # a later re-invocation the headless runner never makes.
   flagsCommon = "--verbose --output-format stream-json --dangerously-skip-permissions --disallowedTools ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger,Monitor";
 
-  # Issue #2011: with this set, claude omits run_in_background from the Bash, Agent/Task,
-  # and PowerShell input schemas, so the model cannot park a headless turn on a
-  # notification a one-shot `claude -p` never receives. --disallowedTools reaches
-  # a tool name, never a parameter. reject-background-bash.sh still covers
-  # shell-level backgrounding (`&`, nohup, setsid, coproc).
+  # Makes claude omit run_in_background from its tool input schemas, so the
+  # model cannot park a headless turn on a notification a one-shot `claude -p`
+  # never receives. reject-background-bash.sh covers shell backgrounding.
   envCommon = {
     CLAUDE_CODE_DISABLE_BACKGROUND_TASKS = "1";
   };
@@ -60,9 +54,8 @@
   sessionCacheDirRelative = ".claude/projects";
 
   # Rendered at eval time by builtins.toJSON (ADR 0007 tier-1) so model names
-  # never reach bash as interpolated strings (issue #264). rosterLib.dropOptedOut
-  # already dropped empty-model entries. `prompt` stays "" because promptassembly
-  # injects it at runtime; claude's schema has no `mode` key.
+  # never reach bash as interpolated strings. `prompt` stays "" because
+  # promptassembly injects it at runtime; claude's schema has no `mode` key.
   agentsJsonTemplate =
     { roster }:
     let

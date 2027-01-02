@@ -91,10 +91,9 @@ func TestStrategies_BindingEnvVarPresence(t *testing.T) {
 	}
 }
 
-// A single Strategy's own EnvExports output cannot always be diffed against its
-// BindingEnvVar: a renderer may emit its vars conditionally. So this checks
-// each BindingEnvVar against the whole export file, walking EnvExportRows
-// the way bindings mode does.
+// A renderer may emit its vars conditionally, so each BindingEnvVar is
+// checked against the whole export file, walking EnvExportRows the way
+// bindings mode does.
 func TestStrategies_BindingEnvVarMatchesRenderedExports(t *testing.T) {
 	renderedNames := map[string]bool{}
 	for _, row := range ecosystem.EnvExportRows(strategies) {
@@ -114,7 +113,7 @@ func TestStrategies_BindingEnvVarMatchesRenderedExports(t *testing.T) {
 }
 
 // No npm-family Strategy re-renders its home config once the Target repo is on
-// disk (issue #3201); a Strategy that does must fail here rather than pass
+// disk; a Strategy that does must fail here rather than pass
 // silently.
 func TestStrategies_RepoAwareHomeConfigPresence(t *testing.T) {
 	want := map[string]bool{
@@ -135,8 +134,7 @@ func TestStrategies_RepoAwareHomeConfigPresence(t *testing.T) {
 }
 
 // The only caller reaches repo-aware Strategies by filtering HomeConfigRows, so
-// a Strategy setting RepoAwareHomeConfig with a nil HomeConfig never runs at all
-// (issue #3201).
+// a Strategy setting RepoAwareHomeConfig with a nil HomeConfig never runs at all.
 func TestStrategies_RepoAwareHomeConfigRequiresHomeConfig(t *testing.T) {
 	for _, row := range strategies {
 		if row.RepoAwareHomeConfig != nil && row.HomeConfig == nil {
@@ -197,11 +195,9 @@ func TestStrategies_InTreeConfigPath(t *testing.T) {
 	}
 }
 
-// Nothing else in this package asserts on the collected slice's contents, so
-// a Strategy the collector forgets to gather would fail silently: New would just
-// never see it.
-// Without this pin, dropping Npm's RewriteRows shows up only indirectly,
-// as a proxy round-trip failure a package away from the cause.
+// Nothing else here asserts on the collected slice's contents, so dropping
+// Npm's RewriteRows would show up only as a proxy round-trip failure a
+// package away from the cause.
 func TestResponseRewriteRows_ContainsNpmPackumentRow(t *testing.T) {
 	rows := ecosystem.ResponseRewriteRows([]ecosystem.Strategy{Npm, Yarn, Pnpm})
 	if len(rows) == 0 {

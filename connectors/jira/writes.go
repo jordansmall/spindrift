@@ -25,10 +25,9 @@ type transitionsPayload struct {
 	} `json:"transitions"`
 }
 
-// checkMapping rejects a mapping in which two states name the same status
-// (case-insensitively) other than failed and ambiguous, the one pair a
-// workflow may legitimately fold into a single parking status. Keys are
-// sorted so the error names the same pair on every run.
+// checkMapping rejects a mapping in which two states share a status, other
+// than failed and ambiguous, the one pair a workflow may fold into a single
+// parking status. Keys are sorted so the error names the same pair every run.
 func checkMapping(m map[string]tracker.StatusTarget) error {
 	keys := slices.Sorted(maps.Keys(m))
 	for i, k := range keys {
@@ -46,12 +45,10 @@ func checkMapping(m map[string]tracker.StatusTarget) error {
 	return nil
 }
 
-// transition performs the workflow transition on issue number to the status
-// r.Mapping names for r.State. A mapping that breaks the shared-status rule is
-// an error, as is a transition that needs a field the request cannot supply or
-// a resolution its screen cannot take, which fail before any POST (Jira would
-// answer 400): none is an Unavailable outcome, because falling back would hide
-// a mapping the operator must fix.
+// transition moves issue number to the status r.Mapping names for r.State. A
+// bad mapping, a field the request cannot supply and a resolution the screen
+// cannot take are errors before any POST, never an Unavailable outcome:
+// falling back would hide a mapping the operator must fix.
 func transition(t tracker.Target, number string, r tracker.TransitionRequest) (tracker.TransitionResult, error) {
 	if err := checkMapping(r.Mapping); err != nil {
 		return tracker.TransitionResult{}, err

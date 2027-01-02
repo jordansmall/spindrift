@@ -22,10 +22,9 @@ func withRelayIncapableGit(t *testing.T) {
 	t.Cleanup(backendkit.ReplaceRegistryForTest(rows))
 }
 
-// mkHarness's readOnlyCapabilityOk eval assert (issue #2526) already proves
-// every combination a Consumer can bake into an image, so this Go gate is a
-// registry lookup by name backstopping a runtime override of these three
-// knobs, and the cases need no live cf/it fixtures.
+// mkHarness's readOnlyCapabilityOk eval assert already proves every combination
+// a Consumer can bake, so this gate is a by-name registry lookup backstopping a
+// runtime override, and the cases need no live cf/it fixtures.
 func TestReadOnlyCapabilityGate_Table(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -205,10 +204,9 @@ func TestReadOnlyCapabilityGate_Table(t *testing.T) {
 	}
 }
 
-// Issue #2942 AC5 keeps this gate's wording byte-identical to the older gates:
-// fmt.Errorf("%w: ...", errLaunchGateConfigInvalid, ...) would prepend the
-// sentinel's text to the message dispatch, recover and preview print verbatim,
-// yet errors.Is must still hold for doctorExitCodeFor.
+// The wording stays byte-identical to the older gates: wrapping with "%w: ..."
+// would prepend errLaunchGateConfigInvalid's text to a message printed
+// verbatim, yet errors.Is must still hold for doctorExitCodeFor.
 func TestReadOnlyCapabilityGate_ErrorTextHasNoSentinelPrefix(t *testing.T) {
 	withRelayIncapableGit(t)
 	c := minimalValidConfig()

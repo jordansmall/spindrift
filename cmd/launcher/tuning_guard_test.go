@@ -21,9 +21,7 @@ const (
 	tuningChoreLit = "chore=tuning"
 )
 
-// tuningViolations returns why src, read from path, names tuning outside the
-// places allowed to: an identifier containing "tuning", an import of a package
-// called tuning, or -- under settle -- a `chore=tuning` string constant.
+// tuningViolations returns why src names tuning outside the places allowed to.
 // Parsing rather than line-matching keeps strings and comments (env names, the
 // "agent-tuning-finding" label, historical migration SQL) out of scope.
 func tuningViolations(filePath string, src []byte) []string {
@@ -91,10 +89,9 @@ func stringConst(e ast.Expr) (string, bool) {
 	return "", false
 }
 
-// TestTuningNamedOnlyByItsPackageBundleAndGeneratedCode pins the ADR 0070
-// registry boundary (issue #5701): non-test code names tuning only from
-// internal/tuning, the host bundle internal/hostbundle, and generated files,
-// so the core stays blind to which Digests exist.
+// ADR 0070's registry boundary: non-test code names tuning only from
+// internal/tuning, the host bundle internal/hostbundle, and generated files, so
+// the core stays blind to which Digests exist.
 func TestTuningNamedOnlyByItsPackageBundleAndGeneratedCode(t *testing.T) {
 	settleFiles, tuningFiles := 0, 0
 	err := walkOwnSource(".", func(p string, d fs.DirEntry, err error) error {

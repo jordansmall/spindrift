@@ -1,23 +1,8 @@
-# Launcher-recognised CLI flags that are not schema knobs (those live in
-# lib/env-schema.nix). One row per flag: `flag` (name without the leading --),
-# `doc`, `verb` (the parser accepts the flag only after this verb, or after any
-# verb in a list of verbs; null = anywhere) and `arg` (placeholder when the flag
-# takes a value; null = boolean).
-# Two optional fields, defaulted where read: `short` (single-letter short form
-# without the dash, e.g. "h"; absent/null = none) and `intercepted` (bool,
-# default false: mainRun acts on the flag before parseFlags runs, so parseFlags
-# rejects it as unknown and the row only feeds completions, the man page, and
-# `spindrift --help --all`).
-#
-# A short form is a `short` field on its long flag's row, never its own row
-# and never only doc text.
-#
-# `nix run .#regen` renders this into cmd/launcher/cliflags_gen.go, and the
-# completion renderers and man page read it too, so a new flag here reaches
-# the parser, `--help --all`, completions, and man page together.
-#
-# `--input` (the Launcher input document path, ADR 0020) is deliberately not a
-# row: the Nix wrapper/daemon passes it (lib/mkHarness.nix), users never type it.
+# Launcher CLI flags that are not schema knobs, rendered into
+# cmd/launcher/cliflags_gen.go. A short form is a `short` field on its long
+# flag's row. An `intercepted` row only feeds completions and help: mainRun acts
+# on it before parseFlags. `--input` is deliberately not a row.
+# Row fields: docs/reference.md "CLI flag rows".
 [
   {
     flag = "no-build";

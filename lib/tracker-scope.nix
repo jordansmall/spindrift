@@ -11,11 +11,8 @@
       mergedDefaults.repoSlug or "";
 
   # On a `bareRefClosesIssues` row the tracker is the repo's own issue list, so
-  # a scope other than the repo slug would let a bare `Closes #N` in this repo's
-  # PR close the same-numbered issue of another repo. Returns true so mkHarness
-  # can `assert` it.
-  # The assert holds even where no scope knob exists yet, so a row that gains
-  # one cannot diverge silently.
+  # a scope other than the repo slug would let a bare `Closes #N` close another
+  # repo's same-numbered issue. Returns true so mkHarness can `assert` it.
   sameRepoOk =
     {
       row,

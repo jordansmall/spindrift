@@ -27,44 +27,10 @@ import (
 	"spindrift.dev/launcher/internal/runner/oci"
 )
 
-// The Connector sandbox benchmarks (issue #7018): the claude Connector's decode
-// and load, a sandbox's start, and one http_request Host call, each in the
-// Launcher (in-process, the interpreter a Connector sandbox's host also runs)
-// and through the Sandbox the Launcher starts, over each runner that can start
-// one. They live here because only the runner families and seam tests may import
-// a runner family (ADR 0069), and they are not part of the gate:
-//
-//	SPINDRIFT_DRIVER_CONNECTOR_WASM=<claude.wasm> \
-//	  go test -tags integration -run '^$' -bench ConnectorSandbox ./internal/seamtest/
-//
-// -count repeats each row as one block, in row order, so a host whose load
-// drifts during the run charges the drift to the later rows (issue #7074). To
-// compare rows, run one row per invocation (-bench .../sandbox-bwrap$ and so
-// on), interleaved in a shuffled order, and compare each row against the
-// process row from the same round.
-//
-// The Start and HostCall benchmarks also have a -x2 and -x3 row per sandbox row
-// (sandbox-bwrap-x2): that many sandboxes over one runner, all live together,
-// as a dispatch has the Drivers' shared sandbox and its backend rows' own. Read
-// them against the plain row from the same round.
-//
-// A sandbox row's ns/line less in-process is the per-call overhead; the
-// HostCall row's ns/op less in-process is the per-call and per-Host-call
-// overhead together. hop-ns/call is the sandbox's own measure of a call, and
-// includes the guest's run inside it, not only the transport. The rows skip
-// until their input is named. A runtime row's env var is the operator's opt-in:
-// once set, a missing runtime or connector-host, or a sandbox that fails to
-// start, fails the benchmark rather than skipping it:
-//
-//	SPINDRIFT_DRIVER_CONNECTOR_WASM  the compiled claude Connector (Decode, Load, Start)
-//	SPINDRIFT_CONNECTOR_FIXTURES_DIR the fixture Connectors (HostCall); else nix builds them
-//	SPINDRIFT_CONNECTOR_HOST         connector-host, at <pkg>/bin/connector-host for the bwrap row; else nix builds it
-//	SPINDRIFT_BENCH_SANDBOX_IMAGE    the connector-sandbox-image tag, podman load'ed (podman row)
-//	SPINDRIFT_BENCH_SECCOMP_FILTER   the compiled BPF filter, lib/seccomp.nix (bwrap row)
-//
-// Benchmarks run with -run '^$', so the fakes other tests put on PATH
-// (UsePodman, UseBwrap) are never installed here: t.Setenv scopes them to their
-// test, and a row's LookPath finds only a real runtime.
+// The Connector sandbox benchmarks, in-process and through each runner's
+// Sandbox. They are not in the gate: run them with -tags integration -run '^$'
+// -bench ConnectorSandbox, one row per invocation, since -count charges host
+// load drift to the later rows.
 const (
 	benchImageEnv  = "SPINDRIFT_BENCH_SANDBOX_IMAGE"
 	benchFilterEnv = "SPINDRIFT_BENCH_SECCOMP_FILTER"
@@ -285,10 +251,8 @@ func BenchmarkConnectorSandboxLoad(b *testing.B) {
 }
 
 // BenchmarkConnectorSandboxStart is a sandbox's start: a fresh sandbox per
-// iteration over one runner, started by its first load, then closed. start-ns is the start
-// alone (runner start to the host's hello); ns/op adds the first load and the
-// teardown. An -xN row starts N such sandboxes one after another and holds them
-// all live before closing them, and its start-ns is the sum of their starts.
+// iteration, started by its first load, then closed. start-ns is the start
+// alone; ns/op adds the first load and the teardown.
 func BenchmarkConnectorSandboxStart(b *testing.B) {
 	wasm := benchWasm(b)
 	for _, r := range append(sandboxRows(), multiSandboxRows()...) {
@@ -327,9 +291,8 @@ func BenchmarkConnectorSandboxStart(b *testing.B) {
 }
 
 // BenchmarkConnectorSandboxHostCall is one Connector call that makes one
-// http_request Host call against a local backend. An -xN row loads the Connector
-// into N sandboxes and rotates the calls across them, so ns/op stays one call
-// and hop-ns/call and host-calls/call are over every sandbox's calls.
+// http_request Host call against a local backend. An -xN row rotates the calls
+// across N sandboxes, so ns/op stays one call.
 func BenchmarkConnectorSandboxHostCall(b *testing.B) {
 	dir, err := fixturebuild.ConnectorDir()
 	if err != nil {

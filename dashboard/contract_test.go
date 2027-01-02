@@ -10,9 +10,8 @@ import (
 )
 
 // The fixture is written from the Daemon's own code by the launcher's
-// TestContractFixture (`nix run .#regen-goldens`). Reading it through the
-// Dashboard's real decoders pins every name, field and constant the Dashboard
-// mirrors, so a Daemon-side rename fails here once the fixture is regenerated.
+// TestContractFixture (`nix run .#regen-goldens`), so a Daemon-side rename of
+// anything the Dashboard mirrors fails here once it is regenerated.
 const contractDir = "testdata/contract"
 
 const (

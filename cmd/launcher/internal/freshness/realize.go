@@ -9,19 +9,15 @@ import (
 // the local nix store. The real implementation shells out to `nix build`;
 // tests substitute a RealizerFake so no nix round-trip is required.
 type Realizer interface {
-	// Start forks a build of attr in the flake rooted at pwd, at rev, a
-	// fetched commit-ish rather than the working tree, so nothing touches
-	// pwd's checkout. It blocks only long enough to fork, so the realize
-	// survives a caller that exits immediately afterward, including via
-	// os.Exit, which does not wait for goroutines. wait blocks for the outcome.
+	// Start forks a build of attr in the flake rooted at pwd, at rev, never the
+	// working tree. It blocks only long enough to fork, so the realize survives a
+	// caller that exits right after, even via os.Exit. wait blocks for the outcome.
 	Start(pwd, rev, attr string) (wait func() error, err error)
 }
 
 // RealizeTip starts realizing the base-tip image artifact res describes and
-// waits for it in a background goroutine. It calls Start in the caller's own
-// goroutine so the build process is forked before RealizeTip returns: the
-// caller reaches main()'s os.Exit right after, and os.Exit would otherwise win
-// the race, leaving the realize silently undone.
+// waits for it in a background goroutine. Start runs in the caller's own
+// goroutine so the build is forked before the caller reaches os.Exit.
 func RealizeTip(r Realizer, pwd string, res Result, flakeImageAttr string) {
 	wait, attr, skipped, err := startRealize(r, pwd, res, flakeImageAttr)
 	if skipped {
@@ -40,7 +36,7 @@ func RealizeTip(r Realizer, pwd string, res Result, flakeImageAttr string) {
 
 // startRealize holds the guard, attr trimming, and Start call that RealizeTip
 // and RealizeSync share. Callers must check skipped before err: a Start that
-// returns (nil, nil) on success would otherwise read as a skip (issue #2682).
+// returns (nil, nil) on success would otherwise read as a skip.
 func startRealize(r Realizer, pwd string, res Result, flakeImageAttr string) (wait func() error, attr string, skipped bool, err error) {
 	// A non-empty TipTag is Probe's only genuine "rebuild needed, tag differs"
 	// verdict. Its error branches and its launcher-only-stale verdict all leave
@@ -56,10 +52,8 @@ func startRealize(r Realizer, pwd string, res Result, flakeImageAttr string) (wa
 }
 
 // RealizeSync blocks on the realize and returns its outcome, for a caller that
-// must know the build succeeded before it acts on the result: the store-closure
-// Box-only staleness hot-swap (issue #2682) binds the new closure for
-// subsequent Box launches. Its caller handles the error, so unlike RealizeTip
-// it never writes to stderr.
+// must know the build succeeded before acting on it. Unlike RealizeTip it
+// never writes to stderr.
 func RealizeSync(r Realizer, pwd string, res Result, flakeImageAttr string) error {
 	wait, attr, skipped, err := startRealize(r, pwd, res, flakeImageAttr)
 	if skipped {

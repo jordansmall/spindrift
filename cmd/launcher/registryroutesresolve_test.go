@@ -31,10 +31,8 @@ var (
 	threeRows   = []ecosystem.Strategy{synthetic.Strategy, twinRow, otherRow}
 )
 
-// Production reaches resolveRegistryRoutesFromFile's read-error wrapper only
-// through buildRegistryProxyRoutes, which the checks.go registry-proxy-routes
-// row's identical read always shadows by failing first, so this test calls it
-// directly.
+// Called directly: in production the checks.go registry-proxy-routes row's
+// identical read always fails first and shadows this wrapper.
 func TestResolveRegistryRoutesFromFile_MissingFile_WrapsReadError(t *testing.T) {
 	missing := t.TempDir() + "/does-not-exist.toml"
 
@@ -70,10 +68,9 @@ func TestResolveRegistryRoutesFromFile_InvalidTOML_PropagatesParseError(t *testi
 	}
 }
 
-// The wrap under test is resolveRegistryRoutesFromFile's own; production
-// reaches the checks.go Peek gate's wrap instead, and
-// TestBootstrap_RegistryProxyRoutesFile_ResolveFailure_ChecksGateNamesRoute
-// covers that gate.
+// Tests resolveRegistryRoutesFromFile's own wrap; production reaches the
+// checks.go Peek gate's, covered by
+// TestBootstrap_RegistryProxyRoutesFile_ResolveFailure_ChecksGateNamesRoute.
 func TestResolveRegistryRoutesFromFile_ResolveFailure_NamesRoute(t *testing.T) {
 	path := writeRoutesFile(t, `
 [[routes]]
@@ -124,10 +121,9 @@ credential = { env = "SPINDRIFT_TEST_ROUTES_HAPPY_CRED" }
 	}
 }
 
-// A [routes.ecosystems.<name>] block (ADR 0048, issue #3405) is read onto the
-// Route's Ecosystems block, the only place a per-ecosystem declaration travels
-// (issues #3259, #3404); the fixture carries the generic path key and a
-// Strategy-only key.
+// A [routes.ecosystems.<name>] block (ADR 0048) is read onto the Route's
+// Ecosystems block, the only place a per-ecosystem declaration travels; the
+// fixture carries the generic path key and a Strategy-only key.
 func TestResolveRegistryRoutesFromFile_RouteDeclarationBlockReadIntoEcosystems(t *testing.T) {
 	path := writeRoutesFile(t, `
 [[routes]]
@@ -191,8 +187,8 @@ mirror-path = "/other"
 	}
 }
 
-// Issue #3145: with no routes file, dispatch behaves exactly as a proxy-less
-// one; the scalar REGISTRY_PROXY_* knobs are retired (ADR 0044/0045).
+// With no routes file, dispatch behaves exactly as a proxy-less one (ADR
+// 0044/0045).
 func TestBuildRegistryProxyRoutes_NoRoutesFile_ReturnsNil(t *testing.T) {
 	c := config{}
 
@@ -481,10 +477,9 @@ allow = ["/dl"]
 	}
 }
 
-// Issue #3258's acceptance demo: wired into registryproxy.New, a request under
-// the allow-only "/dl" path forwards like one under the derived "/index" path,
-// while a path under neither still 403s; allow never loosens host-rooted
-// enforcement.
+// Wired into registryproxy.New, a request under the allow-only "/dl" path
+// forwards like one under the derived "/index" path, while a path under neither
+// still 403s: allow never loosens host-rooted enforcement.
 func TestBuildRegistryProxyRoutes_HostRooted_AllowPathForwardsLikeDerivedPath(t *testing.T) {
 	var gotPaths []string
 	var gotAuths []string
@@ -708,8 +703,8 @@ func TestApplyToRoute_AllowDuplicatingDerivedPathIsNotRepeated(t *testing.T) {
 	}
 }
 
-// The pre-#3400 shape kept only one ecosystem's subtrees; on a host declaring
-// two ecosystems, one ecosystem's filter must not drop the other's tag.
+// On a host declaring two ecosystems, one ecosystem's filter must not drop
+// the other's tag.
 func TestApplyToRoute_EnforcedSubtreesKeepsEveryEcosystemTagFromMixedEcosystems(t *testing.T) {
 	route := registryproxy.Route{MatchHost: "host.example.com"}
 	sets := map[string]registrypathset.HostPathSet{
@@ -793,10 +788,9 @@ func TestApplyToRoute_EcosystemsBlockDeclaredPathLandsTaggedSubtree(t *testing.T
 	}
 }
 
-// The paths dedupe must never suppress the subtree tag when a declared path
-// duplicates an Allow entry, or a binding renderer finds no entry tagged for
-// the declaring ecosystem and silently renders an inert binding even though
-// the path itself is enforced.
+// The paths dedupe must not suppress the subtree tag when a declared path
+// duplicates an Allow entry, or the declaring ecosystem's binding renderer
+// finds no tagged entry and silently renders an inert binding.
 func TestApplyToRoute_DeclaredPathCollidingWithAllowStillTagsSubtree(t *testing.T) {
 	route := registryproxy.Route{MatchHost: "host.example.com", Allow: []string{"/mirror"}, Ecosystems: registryvocab.RouteEcosystems{twinRow.Name: registryvocab.RouteDeclaration{"path": "/mirror"}}}
 	sets := map[string]registrypathset.HostPathSet{
@@ -930,10 +924,9 @@ path = "/mirror"
 	}
 }
 
-// A route declaring no path for a Strategy must leave EnforcedSubtrees free of
-// any entry tagged for it, even with another Strategy's declared path present:
-// a stray tag would make that Strategy's binding renderer bind a registry the
-// operator never asked for, aimed at another ecosystem's subtree.
+// A stray tag for a Strategy with no declared path would make its binding
+// renderer bind a registry the operator never asked for, aimed at another
+// ecosystem's subtree.
 func TestApplyToRoute_UndeclaredRowTagsNoSubtree(t *testing.T) {
 	route := registryproxy.Route{MatchHost: "host.example.com", Ecosystems: registryvocab.RouteEcosystems{twinRow.Name: registryvocab.RouteDeclaration{"path": "/declared"}}}
 	sets := map[string]registrypathset.HostPathSet{
@@ -986,10 +979,9 @@ func TestApplyToRoute_TwoDeclaredPathsCoexistBothTaggedInRowOrder(t *testing.T) 
 	}
 }
 
-// Issue #3403: one host-rooted route may declare several Strategies' blocks,
-// applied in Strategy order. A block with no path, only a Strategy-specific
-// key, adds nothing to EnforcedPaths or EnforcedSubtrees and needs no origin,
-// but the key must survive resolution.
+// One host-rooted route may declare several Strategies' blocks, applied in
+// Strategy order. A pathless block with only a Strategy-specific key enforces
+// nothing and needs no origin, but the key must survive resolution.
 func TestBuildRegistryProxyRoutes_HostRooted_DeclarationBlocksCoexist(t *testing.T) {
 	repoDir := t.TempDir()
 	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
@@ -1135,18 +1127,16 @@ func assertRouteCredentials(t *testing.T, routes []registryproxy.Route, want map
 	}
 }
 
-// execEchoOrAbsentArgv is the TOML `exec` array for a credential helper that
-// echoes envVar's value if set in the child, or ABSENT if unset. It tests
-// `${VAR+set}` rather than `[ -z "$VAR" ]` because only the former tells unset
-// from set-but-empty, the distinction execCredentialEnv's os.LookupEnv uses.
+// execEchoOrAbsentArgv is the TOML `exec` array for a helper that echoes
+// envVar's value, or ABSENT if unset. `${VAR+set}`, not `[ -z "$VAR" ]`, tells
+// unset from set-but-empty, as execCredentialEnv's os.LookupEnv does.
 func execEchoOrAbsentArgv(envVar string) string {
 	return fmt.Sprintf(`["/bin/sh", "-c", "if [ -z \"${%s+set}\" ]; then echo ABSENT; else echo \"$%s\"; fi"]`, envVar, envVar)
 }
 
-// Issue #3151 regression: an exec route listed before an env route must never
-// see the env route's credential var. A non-allowlisted name exercises the
-// child-process boundary (execCredentialEnv's allowlist), not the pass order;
-// TestResolveRegistryRoutesFromFile_OrderOfSourcesDoesNotAffectResult pins that.
+// An exec route listed before an env route must never see its credential var. A
+// non-allowlisted name tests execCredentialEnv's allowlist, not pass order (see
+// TestResolveRegistryRoutesFromFile_OrderOfSourcesDoesNotAffectResult).
 func TestResolveRegistryRoutesFromFile_ExecBeforeEnv_ExecNeverSeesEnvRouteCredential(t *testing.T) {
 	t.Setenv("SPINDRIFT_TEST_ROUTES_ORDER_ENV_CRED", "should-not-leak")
 
@@ -1170,11 +1160,9 @@ credential = { env = "SPINDRIFT_TEST_ROUTES_ORDER_ENV_CRED" }
 	})
 }
 
-// This pins the two-pass ordering itself: SSH_AUTH_SOCK is on
-// execCredentialEnv's allowlist, so the exec route could see it unless the env
-// route's Resolve (and its Unsetenv) ran first. A non-allowlisted name would
-// pass under either order for the wrong reason. Pass 1 unsets every env source
-// before any exec source runs in pass 2.
+// SSH_AUTH_SOCK is on execCredentialEnv's allowlist, so the exec route could
+// see it unless the env route's Resolve (and its Unsetenv) ran first. A
+// non-allowlisted name would pass under either order for the wrong reason.
 func TestResolveRegistryRoutesFromFile_OrderOfSourcesDoesNotAffectResult(t *testing.T) {
 	argv := execEchoOrAbsentArgv("SSH_AUTH_SOCK")
 	envThenExec := fmt.Sprintf(`
@@ -1242,9 +1230,8 @@ credential = { env = "SPINDRIFT_TEST_ROUTES_BOTH_FAIL_ENV_DOES_NOT_EXIST" }
 }
 
 // mustLocalAccumulationRepo seeds a bare Accumulation repo through
-// local.SeedAccumulationRepo, the seed path bootstrap()'s
-// seedAccumulationRepoIfHostSeeded runs. An empty registryConfig leaves the
-// checkout declaring no registry.
+// local.SeedAccumulationRepo, the path bootstrap() runs. An empty
+// registryConfig leaves the checkout declaring no registry.
 func mustLocalAccumulationRepo(t *testing.T, relPath, registryConfig string) string {
 	t.Helper()
 	checkout := mustSeedableCheckout(t)
@@ -1271,10 +1258,9 @@ func minimalValidLocalConfigForRoutes(accumRepo string) config {
 	return c
 }
 
-// Issue #3310 AC1 and AC2's positive half: under CODE_FORGE=local the route
-// derives from the Accumulation repo's baseBranch snapshot. t.Chdir to an
-// unrelated dir and a t.Fatal registryRouteDriftRepoDirFn make any fallback to
-// the cwd checkout fail loudly.
+// Under CODE_FORGE=local the route derives from the Accumulation repo's
+// baseBranch snapshot. An unrelated cwd and a t.Fatal
+// registryRouteDriftRepoDirFn make any fallback to the cwd checkout fail.
 func TestBuildRegistryProxyRoutes_HostRooted_Local_DerivesFromAccumulationRepo(t *testing.T) {
 	accumRepo := mustLocalAccumulationRepo(t, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
 
@@ -1360,8 +1346,8 @@ match-host = "host.example.com"
 }
 
 // Issue #3310 AC3's other half: a reachable Accumulation repo whose baseBranch
-// snapshot declares no registry still fails the route closed, the same way the
-// pre-#3310 cwd-checkout path does for an unmatched host.
+// snapshot declares no registry still fails the route closed, as the
+// cwd-checkout path does for an unmatched host.
 func TestBuildRegistryProxyRoutes_HostRooted_Local_NoMatchingHost_FailsClosed(t *testing.T) {
 	accumRepo := mustLocalAccumulationRepo(t, "", "")
 
@@ -1381,10 +1367,9 @@ match-host = "host.example.com"
 	}
 }
 
-// ADR 0047's optional upstream-origin, non-default scheme and port half: a
-// repo's committed config names the paths but its URL cannot always name the
-// origin the launcher must dial (here a non-default port), so the declared
-// origin wins while the derived subtrees stay as they were.
+// ADR 0047: a repo's committed config names the paths but its URL cannot always
+// name the origin to dial (here a non-default port), so the declared origin
+// wins while the derived subtrees stay.
 func TestBuildRegistryProxyRoutes_UpstreamOrigin_OverridesDerivedOrigin(t *testing.T) {
 	repoDir := t.TempDir()
 	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://host.example.com/index\n")
@@ -1424,10 +1409,9 @@ upstream-origin = "https://host.example.com:8443"
 	}
 }
 
-// ADR 0047's other upstream-origin case: on a host no committed config names,
-// the declared origin alone establishes the route and the enforced set is empty,
-// which registryproxy reads as "refuse everything", the correct default-deny
-// outcome for a route that declares no path to admit.
+// ADR 0047: on a host no committed config names, the declared origin alone
+// establishes the route and the enforced set is empty, which registryproxy
+// reads as "refuse everything": default-deny.
 func TestBuildRegistryProxyRoutes_UpstreamOrigin_UndeclaredHost_ResolvesEmpty(t *testing.T) {
 	repoDir := t.TempDir()
 	testutil.WriteFixture(t, repoDir, synthetic.Strategy.InTreeConfigPath, "main = https://other.example.com/index\n")
@@ -1539,10 +1523,9 @@ match-host = "host.example.com"
 	}
 }
 
-// An operator-declared [routes.ecosystems.<name>] path is never scoped, even
-// when it duplicates a derived scoped path: EnforcedPaths dedupes it, but
-// EnforcedSubtrees keeps a separate unscoped entry, so the npm-family binding
-// still counts the declared path.
+// A declared [routes.ecosystems.<name>] path is never scoped, even when it
+// duplicates a derived scoped path: EnforcedPaths dedupes it, but
+// EnforcedSubtrees keeps an unscoped entry the npm-family binding counts.
 func TestApplyToRoute_DeclaredPathLandsUnscopedEvenBesideDerivedScopedDuplicate(t *testing.T) {
 	route := registryproxy.Route{
 		MatchHost: "host.example.com",
@@ -1756,10 +1739,9 @@ func TestValidate_InterceptPortNamesRoute_PreSeedSiblingRouteUnderivable(t *test
 	}
 }
 
-// Under a host-mediated forge validate() runs before the seed creates (or
-// refreshes) the Accumulation repo, so the doctor row derives from the
-// checkout's base branch, the snapshot the seed is about to push. The route
-// declares no upstream-origin, so only the derivation can name its 8443 port.
+// validate() runs before the seed creates or refreshes a host-mediated forge's
+// Accumulation repo, so the doctor row derives from the checkout's base branch.
+// With no upstream-origin declared, only the derivation can name the 8443 port.
 func TestValidate_InterceptPortNamesRoute_HostMediatedPreSeed(t *testing.T) {
 	tests := []struct {
 		name  string

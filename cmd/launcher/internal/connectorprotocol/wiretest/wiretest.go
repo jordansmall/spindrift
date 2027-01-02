@@ -1,7 +1,6 @@
 // Package wiretest holds a core struct to the wire shape the Connector protocol
-// description gives it, for tests only: the SDK renders its twin of the same
-// shape from the same description, so a struct that agrees here cannot drift
-// from the SDK's.
+// description gives it, for tests only. The SDK renders its twin from the same
+// description, so a struct that agrees here cannot drift from the SDK's.
 package wiretest
 
 import (
@@ -14,11 +13,8 @@ import (
 )
 
 // Agree fails t unless the JSON field names of v's struct type are exactly
-// those the description lists under key, in connectorprotocol.WireFields. A
-// field without a json tag counts under its Go name (driverkit.Event has no
-// tags), and an embedded struct is flattened as encoding/json does. exempt
-// names core-only fields the description leaves out; each must still exist, so
-// an exemption cannot outlive its field.
+// those connectorprotocol.WireFields lists under key. exempt names core-only
+// fields, each of which must still exist.
 func Agree(t *testing.T, key string, v any, exempt ...string) {
 	t.Helper()
 	want, ok := connectorprotocol.WireFields[key]

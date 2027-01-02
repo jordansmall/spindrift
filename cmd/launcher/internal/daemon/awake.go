@@ -23,8 +23,7 @@ var windowFormat = regexp.MustCompile(`^([0-9]{2}):([0-9]{2})-([0-9]{2}):([0-9]{
 
 // Window is a daily local-time span, e.g. "sleep 22:00-06:00 London time".
 // start/end are minutes since local midnight, so Open is two integer
-// comparisons and the end < start midnight wraparound needs no separate
-// path.
+// comparisons and the midnight wraparound needs no separate path.
 type Window struct {
 	start, end int // minutes since local midnight, each in [0, minutesPerDay)
 	loc        *time.Location
@@ -121,19 +120,9 @@ func minutesSinceMidnight(t time.Time) int {
 // signals a bug in the walk rather than an operator input.
 const untilHorizon = 8 * 24 * time.Hour
 
-// Until reports how long until the window next opens, measured from now.
-// It is 0 while the window is already open, including the nil-receiver
-// always-awake case.
-//
-// Otherwise it walks forward one zone period (constant UTC offset) at a
-// time via ZoneBounds. Every DST skip or repeat lies at a period boundary,
-// so when the computed candidate falls past one, Until checks Open at the
-// boundary instant instead: a window opening mid-skip resolves to the
-// transition, and one re-opening inside a repeated hour is seen at all.
-//
-// exhausted is true only when the walk passes untilHorizon without an
-// opening, so a caller can tell it from a genuine long park; wait is then
-// untilHorizon, a re-check interval.
+// Until reports how long until the window next opens, 0 while it is open.
+// exhausted means the walk passed untilHorizon; wait is then untilHorizon, a
+// re-check interval.
 func (w *Window) Until(now time.Time) (wait time.Duration, exhausted bool) {
 	if w == nil || w.Open(now) {
 		return 0, false

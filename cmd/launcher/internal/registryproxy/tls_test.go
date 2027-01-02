@@ -21,9 +21,8 @@ import (
 )
 
 // tlsHarness serves NewIntercept over a unix-socket TLS listener behind a Box
-// CA for hosts, and returns a client that trusts that CA and reaches the
-// socket whatever host the URL names, as the Box's /etc/hosts-style redirect
-// will.
+// CA for hosts. Its client trusts that CA and reaches the socket whatever host
+// the URL names, as the Box's redirect will.
 func tlsHarness(t *testing.T, routes []Route, hosts ...string) *http.Client {
 	t.Helper()
 	return tlsHarnessRows(t, nil, routes, hosts...)

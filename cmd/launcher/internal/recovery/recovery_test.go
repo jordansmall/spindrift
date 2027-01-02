@@ -90,7 +90,6 @@ func (x *fixture) addStranded(num string, claimed time.Time) {
 	x.addStrandedMarker(num, fmt.Sprintf(`{"kind":"work","claim_time":%q}`, claimed.Format(time.RFC3339Nano)))
 }
 
-// addStrandedNoClaimTime is addStranded for a marker that records no claim time.
 func (x *fixture) addStrandedNoClaimTime(num string) {
 	x.addStrandedMarker(num, `{"kind":"work"}`)
 }
@@ -112,7 +111,6 @@ func (x *fixture) addFailed(num string) {
 	x.must(os.WriteFile(filepath.Join(logs, "issue-"+num+".log"), []byte(report), 0o644))
 }
 
-// attempts writes num's attempt record for its current bundle.
 func (x *fixture) attempts(num string, count int, last time.Time, gaveUp bool) {
 	id, err := record.BundleID(x.pwd, num)
 	x.must(err)
@@ -188,8 +186,6 @@ func TestPlans_HeldLockIsLockHeldAndLeavesStrandedOut(t *testing.T) {
 	}
 }
 
-// requireSelfReport fails unless p carries num's ready self-report, as
-// addFailed seeds it.
 func requireSelfReport(t *testing.T, p recovery.Plan, num string) {
 	t.Helper()
 	r := p.Evidence.Resolved

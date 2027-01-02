@@ -11,20 +11,16 @@ import (
 )
 
 // The env vars nix/quickstart.nix's wrapper sets to the github Connector's
-// compiled wasm and its Route table (JSON), the two facts a Consumer flake's
-// backend row would carry. Quickstart runs before any Consumer flake, so it
-// has no input document to read them from.
+// compiled wasm and Route table (JSON): quickstart runs before any Consumer
+// flake, so it has no input document to read them from.
 const (
 	connectorWasmEnv   = "SPINDRIFT_BACKEND_CONNECTOR_WASM"
 	connectorRoutesEnv = "SPINDRIFT_BACKEND_CONNECTOR_ROUTES"
 )
 
-// decodeBakedGithubRow decodes the github backend row the build baked in, so the
-// wizard's identity probe and token scope audit go through the Connector and
-// never reach gh. With neither var set (a plain `go run`), or under a GH_HOST
-// other than the api.github.com the baked routes pin, it returns no row and the
-// probe and audit fail with ErrNoRoute. The wizard's token is the row's
-// credential: runQuickstart exports it as GH_TOKEN before the probe.
+// decodeBakedGithubRow decodes the baked github backend row, so the wizard's
+// identity probe and token audit go through the Connector and never reach gh.
+// Unbaked, or under a non-default GH_HOST, it returns no row (ErrNoRoute).
 func decodeBakedGithubRow(getenv func(string) string) (backendrows.Set, error) {
 	wasm, routes := getenv(connectorWasmEnv), getenv(connectorRoutesEnv)
 	if wasm == "" && routes == "" {

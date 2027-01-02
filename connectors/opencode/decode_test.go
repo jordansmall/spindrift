@@ -12,7 +12,6 @@ import (
 	"spindrift.dev/sdk/event"
 )
 
-// decode runs line through a fresh decoder.
 func decode(line string) []event.Event { return newDecoder(time.Time{})(line) }
 
 func TestDecode(t *testing.T) {
@@ -210,7 +209,7 @@ func TestDecode_ResetAtNeedsAnchorOrHeader(t *testing.T) {
 }
 
 // A host line is the host's to decode: the guest yields nothing for it, whether
-// or not its payload is well-formed, and only follows its state.
+// or not its payload is well-formed.
 func TestDecode_HostLinesYieldNothing(t *testing.T) {
 	for _, line := range []string{
 		`{"type":"spindrift_op","spindrift_op":{"op":"pass_start","pass":2,"role":"review"}}`,
@@ -262,8 +261,7 @@ func stepFinish(id string) string {
 	return `{"type":"step_finish","part":{"messageID":"` + id + `","tokens":{"input":10,"output":5}}}`
 }
 
-// usageAndModel feeds lines through one decoder and returns the KindUsage and
-// KindModel events, in order.
+// usageAndModel feeds lines through one decoder.
 func usageAndModel(lines ...string) (usage, models []event.Event) {
 	dec := newDecoder(time.Time{})
 	for _, l := range lines {
@@ -279,8 +277,6 @@ func usageAndModel(lines ...string) (usage, models []event.Event) {
 	return usage, models
 }
 
-// Real opencode never puts modelID on step_finish; the pass_model op that
-// driver-exec prints after pass_start is the only source of the pass's model.
 func TestNewDecoder_PassModelAttributesStepFinish(t *testing.T) {
 	usage, models := usageAndModel(passStart1, passModelA, stepFinish("m1"), stepFinish("m2"))
 	if len(usage) != 2 || usage[0].Model != modelA || usage[1].Model != usage[0].Model {
@@ -308,8 +304,7 @@ func TestNewDecoder_PassStartClearsModel(t *testing.T) {
 	}
 }
 
-// A step_finish that names its own modelID beats the model a pass_model op
-// announced, and carries no effort.
+// A step_finish naming its own modelID carries no effort.
 func TestNewDecoder_ModelIDWinsOverOp(t *testing.T) {
 	line := `{"type":"step_finish","part":{"messageID":"m1","modelID":"gpt-5","tokens":{"input":1}}}`
 	usage, models := usageAndModel(passStart1, passModelA, line)
@@ -321,8 +316,8 @@ func TestNewDecoder_ModelIDWinsOverOp(t *testing.T) {
 	}
 }
 
-// pass_start's role maps through the pass-role table; an unmapped role keeps
-// the prior one, and a repeated pass re-announces its model.
+// An unmapped role keeps the prior one, and a repeated pass re-announces its
+// model.
 func TestNewDecoder_PassRoleOnModel(t *testing.T) {
 	unmapped := `{"type":"spindrift_op","spindrift_op":{"op":"pass_start","pass":3,"role":"bogus"}}`
 	_, models := usageAndModel(
@@ -340,7 +335,6 @@ func TestNewDecoder_PassRoleOnModel(t *testing.T) {
 	}
 }
 
-// Decoders share no state: a second one starts with no model or role.
 func TestNewDecoder_StateIsPerDecoder(t *testing.T) {
 	usageAndModel(passStart1, passModelA)
 	usage, models := usageAndModel(stepFinish("m1"))

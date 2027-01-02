@@ -77,15 +77,11 @@ runs:
   using: composite
   steps:
     # No checkout step here: the calling workflow must check out the repo
-    # before this `uses: ./.github/actions/agent-setup` step runs, since
-    # GitHub resolves and loads this action.yml from the checked-out tree.
+    # first, since this action.yml is loaded from the checked-out tree.
 
-    # $GITHUB_ENV persists across the rest of the job. Only RUNTIME (a nix
-    # plumbing artifact, not a knob) and the secrets live here — knob values
-    # (repo, base branch, bot identity) are surfaced as outputs below and
-    # passed as --flags, since ambient knob env now exits 6
-    # (ADR 0020). Exported before the build step below: spindrift's
-    # build() reads RUNTIME directly and fails if it's unset.
+    # Only RUNTIME (plumbing, not a knob) and the secrets go in $GITHUB_ENV:
+    # ambient knob env exits 6 (ADR 0020), so knob values are outputs passed as
+    # flags. Exported before the build, which fails when RUNTIME is unset.
     - name: Export shared env
       shell: bash
       run: |
@@ -103,20 +99,9 @@ runs:
         echo "git-user-name=${{ inputs.git-user-name || 'spindrift-agent' }}" >> "$GITHUB_OUTPUT"
         echo "git-user-email=${{ inputs.git-user-email || 'spindrift-agent@users.noreply.github.com' }}" >> "$GITHUB_OUTPUT"
 
-    # Rate-limit smoke test: before the claim write below and the ~2m40s Nix
-    # build, confirm the minted token authenticates and its GitHub API bucket
-    # has headroom. The launcher makes many GitHub calls per run — label edits,
-    # PR create, check polls, rebase-merge — so a near-exhausted bucket dies
-    # mid-run *after* the build is already spent; failing here aborts cheaply
-    # and hands the operator a clean "rate limit" reason instead of a confusing
-    # claim/merge failure downstream. `gh api rate_limit` does not itself draw
-    # down the core quota, so the preflight is free. GH_TOKEN comes from the
-    # env export above.
-    #
-    # The remaining/limit/reset triple is also appended to $GITHUB_STEP_SUMMARY
-    # so it renders on the run's overview page at a glance — a step's display
-    # name can't be set dynamically, so the job summary is the only surface
-    # that shows the numbers without expanding this step's log.
+    # Runs before the claim write and the build so an exhausted API bucket
+    # aborts cheaply rather than mid-run. `gh api rate_limit` does not draw
+    # down the core quota.
     - name: Rate-limit smoke test
       # GitHub-only: `gh api rate_limit` targets api.github.com, which a Forgejo
       # token cannot authenticate against. The forgejo forge skips it (issue
@@ -144,23 +129,19 @@ runs:
           exit 1
         fi
 
-    # Claim up front, before nix install and the ~2m40s build, so ownership
-    # is atomic and visible the instant the runner has the repo. Targets
-    # only the triggering issue: never scans or strips labels across other
-    # issues.
+    # Claim before nix install and the build, so ownership is visible the
+    # instant the runner has the repo.
     - name: Claim the issue
       # GitHub-only: `gh issue edit` targets api.github.com. The forgejo forge
       # claims the issue itself via the forgejo-label-swap composite before
-      # calling this action, so this step is skipped there (issue #1967).
+      # calling this action, so this step is skipped there.
       if: inputs.forge != 'forgejo'
       shell: bash
       run: |
         remove_args=()
         declare -A seen
-        # Every claim strips both recover hand-off labels (#8545), but no
-        # GitHub workflow's claim-remove-labels names agent-recover, and
-        # the ones that name agent-recover-trigger must not repeat it in
-        # one gh call.
+        # Every claim strips both recover hand-off labels; deduplicated
+        # because gh rejects a label repeated in one call.
         for label in agent-recover agent-recover-trigger ${{ inputs.claim-remove-labels }}; do
           [[ -n ${seen[$label]:-} ]] && continue
           seen[$label]=1
@@ -174,18 +155,9 @@ runs:
     - name: Install Nix
       uses: DeterminateSystems/nix-installer-action@v23
 
-    # Restore-only: piggyback on the /nix store that ci.yml
-    # (nix-community/cache-nix-action) already saves on every push to main.
-    # Default-branch caches are visible to every run in the repo, so these short,
-    # event-driven agent jobs read the warmed store without saving their own — CI
-    # on main stays the sole writer, so concurrent dispatch/recover/research runs
-    # never thrash or evict each other under the 10 GB repo cap. The key matches
-    # ci.yml's x86_64-linux leg exactly (the arch of every GitHub caller, all
-    # ubuntu-latest; Forgejo callers never see a ci.yml-saved cache and always
-    # miss): a default-branch head main CI already built is a full hit, any
-    # other commit degrades to a prefix restore of main's newest store, and a
-    # total miss to the cold build below. Pure accelerator — a miss only costs
-    # the old cold time.
+    # Restore-only: ci.yml on main is the sole writer, so concurrent agent
+    # runs never evict each other under the 10 GB repo cap. The key must match
+    # ci.yml's x86_64-linux leg exactly; a miss only costs the cold build.
     - name: Restore the warmed nix store
       uses: nix-community/cache-nix-action/restore@v7
       with:

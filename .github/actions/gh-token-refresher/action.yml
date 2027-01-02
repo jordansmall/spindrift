@@ -52,12 +52,9 @@ runs:
         key_file="$RUNNER_TEMP/gh-app-private-key.pem"
         printf '%s\n' "$APP_PRIVATE_KEY" > "$key_file"
 
-        # Re-mints via the App's own installation-token endpoint (the same
-        # one actions/create-github-app-token calls) rather than that
-        # action, since a composite action step can't be re-invoked from
-        # inside a background loop. JWT signing follows GitHub's documented
-        # recipe: RS256 over base64url(header).base64url(payload), a <=10m
-        # exp, and iss set to the numeric App ID.
+        # Re-mints via the App's installation-token endpoint because a composite
+        # action step cannot be re-invoked from a background loop. The JWT is
+        # GitHub's documented recipe: RS256, a <=10m exp, iss the numeric App ID.
         b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
         mint_token() {
@@ -78,19 +75,9 @@ runs:
           mv "$token_file.tmp" "$token_file"
         }
 
-        # Backgrounded past this step's own lifetime: stdin/stdout/stderr are
-        # redirected away from the step's pipes (an inherited open fd would
-        # otherwise hang the step waiting for this loop to exit), and disown
-        # detaches it from the shell that's about to return. A single failed
-        # mint (network blip, transient API error) logs and retries in 5m
-        # rather than waiting out the full 45m cycle — the gap between a
-        # failure and the next attempt must stay well inside the ~1h token
-        # lifetime it's protecting. `if mint_token` suspends this script's
-        # errexit (GitHub Actions runs `run:` under `set -e -o pipefail`)
-        # for the duration of the call, so any step that could otherwise
-        # reach the token file on failure (the curl/jq fetch, the empty
-        # check, the write) must `return 1` explicitly; the trailing mv's
-        # status is the return value.
+        # The loop outlives this step: an inherited open fd would hang the step,
+        # hence the redirects and disown. `if mint_token` suspends errexit, so
+        # each failing command in mint_token must `return 1` explicitly.
         (
           trap 'rm -f "$key_file"' EXIT
           sleep_secs=2700 # 45m: comfortably inside the ~1h installation-token lifetime

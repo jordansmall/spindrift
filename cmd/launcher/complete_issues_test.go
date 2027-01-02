@@ -16,7 +16,7 @@ const completionHangGuard = time.Minute
 
 // The completion helper must list only issues carrying the tracker's
 // Dispatchable label, the same candidate set that dispatch, preview and
-// recover discovery use (issue #556).
+// recover discovery use.
 func TestDiscoverCompletionIssues_ReturnsDispatchableIssues(t *testing.T) {
 	f := forge.NewFake(testDispatchLabels)
 	f.SetIssue(forge.Issue{Number: "12", Title: "Fix the thing", State: forge.IssueOpen, Labels: []string{"ready-for-agent"}})
@@ -74,7 +74,7 @@ func (s slowTracker) ListIssues(state forge.DispatchState) ([]forge.Issue, error
 
 // A query that outlives timeout must return empty in roughly timeout, not
 // the full query duration, so a hung tracker cannot stall an interactive
-// shell's tab-completion (issue #556).
+// shell's tab-completion.
 func TestDiscoverCompletionIssues_SlowTracker_BoundedByTimeout(t *testing.T) {
 	// timeout and delay are far apart and the ceiling is well under delay,
 	// so scheduler jitter on a loaded CI runner does not fail this test.
@@ -94,10 +94,8 @@ func TestDiscoverCompletionIssues_SlowTracker_BoundedByTimeout(t *testing.T) {
 	}
 }
 
-// The `__complete-issues` stdout contract is one `<number>\t<title>` line
-// per candidate, in discovery order. fish's `complete -a` splits a
-// tab-separated candidate into value and description, so the fish renderer
-// (issue #556) passes this output through with no shell-side parsing.
+// The `__complete-issues` stdout contract is one `<number>\t<title>` line per
+// candidate, in discovery order; fish's `complete -a` splits on the tab.
 func TestPrintCompletionIssues_TabSeparatedNumberAndTitle(t *testing.T) {
 	f := forge.NewFake(testDispatchLabels)
 	f.SetIssue(forge.Issue{Number: "12", Title: "Fix the thing", State: forge.IssueOpen, Labels: []string{"ready-for-agent"}})

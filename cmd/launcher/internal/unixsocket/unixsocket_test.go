@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// The made-up GOOS confirms 108 is the default branch, not a "linux" match
-// (issue #3077).
+// The made-up GOOS confirms 108 is the default branch, not a "linux" match.
 func TestSunPathCap(t *testing.T) {
 	cases := []struct {
 		goos string
@@ -26,7 +25,7 @@ func TestSunPathCap(t *testing.T) {
 	}
 }
 
-// A path exactly at the sun_path cap does not fit (issue #3077): the kernel
+// A path exactly at the sun_path cap does not fit: the kernel
 // needs the last byte for its NUL terminator.
 func TestTooLong_Boundary(t *testing.T) {
 	sunPathLimit := sunPathCap(runtime.GOOS)

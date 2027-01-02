@@ -11,10 +11,9 @@ import (
 	"time"
 )
 
-// answerCacheVersion tags the on-disk payload shape. Within one breaking series
-// a new field must be optional and additive, so an older or newer build still
-// reads the file; bump it only for a breaking shape change, which makes an old
-// file load as empty rather than being misread.
+// answerCacheVersion tags the on-disk payload shape. Bump it only for a breaking
+// change, which makes an old file load as empty; any other new field must be
+// optional so older and newer builds still read the file.
 const answerCacheVersion = 1
 
 // answerCacheMaxBytes bounds the encoded cache file.
@@ -60,10 +59,9 @@ type AnswerCache struct {
 	seq     uint64
 }
 
-// ReadAnswerCache reads the cache file under pwd. A missing, unreadable,
-// corrupt or wrong-version file yields an empty cache, never an error: the
-// cost is one full read, not a failed probe. An entry that fails to decode is
-// skipped; the rest load. pwd == "" disables persistence.
+// ReadAnswerCache reads the cache file under pwd. A missing, corrupt or
+// wrong-version file yields an empty cache, never an error: the cost is one
+// full read, not a failed probe. pwd == "" disables persistence.
 func ReadAnswerCache(pwd string) *AnswerCache {
 	c := &AnswerCache{
 		maxBytes: answerCacheMaxBytes,
@@ -112,10 +110,9 @@ func (c *AnswerCache) put(key string, a cachedAnswer) {
 // keys, so the two kinds of entry share one file without colliding.
 func notDueKey(key string) string { return "security " + key }
 
-// NotDueUntil reports the instant stored for key when it is still after now.
-// An elapsed instant is a miss and is not marked used, so it ages out on Save
-// unless re-put. A nil cache always misses, so a caller without --answer-cache
-// needs no branch.
+// NotDueUntil reports the instant stored for key when it is still after now. An
+// elapsed instant is a miss and is not marked used, so it ages out on Save. A
+// nil cache always misses.
 func (c *AnswerCache) NotDueUntil(key string, now time.Time) (time.Time, bool) {
 	if c == nil {
 		return time.Time{}, false
@@ -146,11 +143,9 @@ func (c *AnswerCache) markUsed(key string) {
 	c.lastUse[key] = c.seq
 }
 
-// encode returns the payload holding this run's used entries within maxBytes.
-// Entries are taken most recently used first and one that does not fit is
-// skipped, so a smaller older entry can still be kept after a larger recent
-// one is dropped. Sizes are summed from each entry's own encoding plus the
-// fixed envelope, so the bound holds for the bytes actually written.
+// encode returns the payload holding this run's used entries within maxBytes,
+// most recently used first. One that does not fit is skipped rather than ending
+// the walk, so a smaller older entry can still be kept.
 func (c *AnswerCache) encode() ([]byte, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

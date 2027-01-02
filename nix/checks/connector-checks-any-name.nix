@@ -1,11 +1,6 @@
-# Issue #7420: core.lib.connectorChecks runs a Driver Connector named after no
-# core Driver over the corpus it carries. The test-only `echo` fixture is that
-# Connector; its connector-echo-* checks are the proof. The Driver Connector
-# scaffold (templates/connector-driver) is the second: it must start green and
-# fail on a drifted golden, so a generated Connector does too. It also holds
-# `connector-scaffold-builds`, the placeholder-name wasm build of the tracker
-# and forge templates, kept out of the docs-lane connector-scaffold checks, and
-# `connector-forge-template-go-test`, the forge template's starter Go test.
+# core.lib.connectorChecks runs a Driver Connector named after no core Driver:
+# the `echo` fixture and the Driver scaffold. The templates' wasm build and the
+# forge template's Go test live here too, out of the docs-lane scaffold checks.
 {
   nixpkgs,
   system,
@@ -71,10 +66,9 @@ echo
 // {
   connector-echo-conformance-golden-drift = goldenDrift echo.connector-echo-conformance;
 
-  # Only the conformance checks: the template's go fmt/vet/test are the
-  # Connector lane's, as for every Connector. The forge template's go test is
-  # the exception: the lane runs it too, but this copy fails a broken starter
-  # test in the gate, before push.
+  # Only the conformance checks: go fmt/vet/test are the Connector lane's. The
+  # forge template's go test is repeated here so a broken starter test fails in
+  # the gate, before push.
   connector-driver-template-conformance = driverTemplate.connector-connectorname-conformance;
   connector-driver-template-golden-drift = goldenDrift driverTemplate.connector-connectorname-conformance;
 

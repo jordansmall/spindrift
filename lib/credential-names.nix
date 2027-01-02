@@ -1,14 +1,7 @@
 # The credential names a Harness reads, from one exported `mkHarness` argument
-# set (issue #8443): `legacyPackages.<system>.spindriftHarnessArguments.drivers.<name>`.
-# Pure over `args.nixpkgs.lib`; it never forces a Harness.
-#
-# It assumes an argument set mkHarness accepts and does not re-run mkHarness's
+# set; pure, it never forces a Harness. It does not re-run mkHarness's
 # backend-row checks, so a refused set can yield names for a Harness that never
-# builds. Driver rows do go through the checks mkHarness applies.
-#
-# `driver.credentials` has one entry per rule, and any one name in `anyOf`
-# satisfies it. `envMerges` lists the `env` names only: `into` is a scrub-list
-# name, not a credential.
+# builds. `envMerges` lists `env` names only, as `into` is no credential.
 args:
 let
   lib = args.nixpkgs.lib;

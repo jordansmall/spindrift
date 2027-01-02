@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Forgejo REST label swap: optionally post a comment, then add and remove labels
-# on one issue, for the .forgejo/workflows control plane (issue #1967). A
-# self-hosted runner may have no `fj`/`gh` label verb, and a Forgejo token cannot
-# authenticate against api.github.com, so label mutations go through REST here.
+# Forgejo REST label swap: optionally post a comment, then add and remove
+# labels on one issue. A self-hosted runner may have no `fj` label verb, and
+# `gh` cannot authenticate to Forgejo.
 set -euo pipefail
 
 : "${SWAP_BASE_URL:?}" "${SWAP_TOKEN:?}" "${SWAP_REPO:?}" "${SWAP_ISSUE:?}"

@@ -86,11 +86,8 @@ func shortRev(r string) string {
 }
 
 // findDispatch returns the Dispatch on slot that began with the child_start
-// whose time is exactly at (empty: the slot's latest), with its later events
-// folded in. A Dispatch has no id, so slot plus child_start time names it, and
-// n picks the (n+1)-th of consecutive child_starts sharing that time.
-// Ownership is dispatchOwners.claim's, so a history row's link resolves to its
-// Dispatch.
+// whose time is exactly at (empty: the slot's latest). A Dispatch has no id,
+// so n picks the (n+1)-th of consecutive child_starts sharing that time.
 func (s *server) findDispatch(slot int, at string, n int) (*dispatchView, bool) {
 	f := s.followDispatch(slot, at, n)
 	f.Close()
@@ -155,10 +152,8 @@ func (f *dispatchFollow) fold(ev Event) {
 }
 
 // scanGenerations calls fn for each well-formed event in the older Events
-// generation then the current one, oldest first, reading as openEvents does so
-// nothing is read twice. The current generation's last line is skipped while it
-// lacks its newline; a generation that fails to read partway yields only the
-// events before the failure.
+// generation then the current one, reading as openEvents does so nothing is
+// read twice. A generation that fails partway yields the events before it.
 func scanGenerations(eventsPath string, fn func(Event)) {
 	t := eventsTail{path: eventsPath}
 	t.open(fn)
@@ -223,12 +218,8 @@ func writeRenderError(w io.Writer, err error) {
 }
 
 // dispatchEvents streams a Dispatch's header and Pass logs as Server-Sent
-// Events: a head frame with the header's HTML on connect and whenever it
-// changes, a pass frame per Pass log (all current ones on connect, then each
-// new one), and a closed frame once the Dispatch has ended. Pass frames carry
-// JSON, as dispatch.js builds the tabs from text. A query without at is pinned
-// to the Dispatch it first resolves, so a later child_start closes the stream
-// rather than swapping it.
+// Events. A query without at is pinned to the Dispatch it first resolves, so
+// a later child_start closes the stream rather than swapping it.
 func (s *server) dispatchEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")

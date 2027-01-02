@@ -1,8 +1,6 @@
-// Package freshness answers whether the loaded Box artifact (an OCI image or a
-// store closure; see Artifact) would be rebuilt if dispatch ran against the
-// current base-branch tip (ADR 0019, #478). Probe evaluates the image attr at
-// the fetched base rev, never a checkout or pull, and compares the identity
-// build/EnsureReady gates on. It mutates nothing.
+// Package freshness answers whether the loaded Box artifact would be rebuilt at
+// the current base-branch tip (ADR 0019). Probe evaluates at the fetched base
+// rev, never a checkout or pull, and mutates nothing.
 package freshness
 
 import (
@@ -28,34 +26,27 @@ type Result struct {
 	Applicable bool
 	// Fresh is true when the evaluated identity matches the loaded one, a
 	// content-hash tag for an OCI image or a raw nix store path for a store
-	// closure (#2667). Meaningless when Applicable is false.
+	// closure. Meaningless when Applicable is false.
 	Fresh bool
 	// Message is a human-readable summary safe to print on `preview`.
 	Message string
 	// Rev is the fetched base-tip sha Eval was evaluated at, empty when
-	// Applicable is false or the fetch failed. A caller that rebuilds against
-	// this same tip (#652) can recognize "already rebuilt this tip" from Rev
-	// without re-parsing Message.
+	// Applicable is false or the fetch failed.
 	Rev string
-	// TipTag is the identity a rebuild would load: the "<repo>:<hash>" tag for
-	// an OCI image, the raw nix store outPath for a store closure. Empty when the
-	// probe never derived it, when the image dimension is fresh (no divergence
-	// to name), or on a launcher eval/hash-derive failure. The non-convergence
-	// diagnostic (#2113) names it alongside the loaded value.
+	// TipTag is the identity a rebuild would load. Empty when the probe never
+	// derived it, when the image dimension is fresh, or on a launcher
+	// eval/hash-derive failure.
 	TipTag string
-	// LauncherFresh is true when no host-launcher rebuild would be needed:
-	// false (fail-closed) until the comparison is known, true when
-	// flakeLauncherAttr is empty ("not configured" is not "stale"). Fresh
-	// requires both this and the image comparison.
+	// LauncherFresh is true when no host-launcher rebuild would be needed: false
+	// (fail-closed) until the comparison is known, true when flakeLauncherAttr is
+	// empty ("not configured" is not "stale").
 	LauncherFresh bool
 	// ImageFresh is true only when the image dimension matched, independent of
 	// the launcher dimension. False (fail-closed) until the image comparison
 	// is known; it then survives a launcher eval/hash-derive failure.
 	ImageFresh bool
 	// TipLauncherHash is the bare 32-char store hash flakeLauncherAttr would
-	// produce at the base tip. Empty when flakeLauncherAttr is empty or the
-	// probe never got far enough to derive it. Mirrors TipTag for the launcher
-	// dimension (#2682).
+	// produce at the base tip, empty when the probe never derived it.
 	TipLauncherHash string
 }
 
@@ -66,11 +57,9 @@ const (
 	storeHashLen       = 32
 )
 
-// imageTagFromOutPath derives the "<repo>:<hash>" tag the same way
-// mkHarness.nix's imageHash does, so a fresh verdict matches the tag
-// build/EnsureReady gates on. repo is the loaded image's own repo, so a
-// driver-scoped image (e.g. "spindrift-opencode") compares against the repo it
-// was loaded under rather than a hardcoded "spindrift".
+// imageTagFromOutPath derives the "<repo>:<hash>" tag the way mkHarness.nix's
+// imageHash does, so a fresh verdict matches the tag build/EnsureReady gates
+// on. repo is the loaded image's own, never a hardcoded "spindrift".
 func imageTagFromOutPath(outPath, repo string) (string, error) {
 	hash, err := storeHash(outPath)
 	if err != nil {
@@ -79,9 +68,8 @@ func imageTagFromOutPath(outPath, repo string) (string, error) {
 	return repo + ":" + hash, nil
 }
 
-// storeHash extracts the bare 32-char content hash, without the "<repo>:"
-// prefix imageTagFromOutPath adds. The launcher dimension (#1364) compares this
-// bare hash: a host-launcher binary has no repo concept.
+// storeHash extracts the bare 32-char content hash, which the launcher
+// dimension compares: a host-launcher binary has no repo concept.
 func storeHash(outPath string) (string, error) {
 	if !strings.HasPrefix(outPath, "/nix/store/") || len(outPath) < storeHashPrefixLen+storeHashLen {
 		return "", fmt.Errorf("not a nix store path: %q", outPath)
@@ -106,16 +94,14 @@ type ProbeSpec struct {
 	// OCIImage, a bare nix store path for StoreClosure.
 	FlakeImageAttr, ImageTag string
 	// FlakeLauncherAttr and LoadedLauncherHash drive the optional
-	// host-launcher freshness dimension (#1364); a non-empty FlakeLauncherAttr
+	// host-launcher freshness dimension; a non-empty FlakeLauncherAttr
 	// turns it on.
 	FlakeLauncherAttr, LoadedLauncherHash string
 }
 
-// Probe answers whether the loaded Box artifact would be rebuilt if dispatch
-// ran against the current base-branch tip. The artifact comes from the run
-// document's BOX_ARTIFACT, never the raw RUNTIME value: a store-closure
-// harness can carry an OCI runtime name. The launcher dimension (#1364)
-// evaluates at the same fetched rev.
+// Probe reports whether the loaded Box artifact is stale at the base-branch
+// tip. spec.Artifact comes from the run document's BOX_ARTIFACT, never the raw
+// RUNTIME value: a store-closure harness can carry an OCI runtime name.
 func Probe(spec ProbeSpec, eval Evaluator) Result {
 	rev, err := fetchBaseTip(spec.Pwd, spec.BaseBranch)
 	if err != nil {
@@ -218,10 +204,7 @@ func Probe(spec ProbeSpec, eval Evaluator) Result {
 }
 
 // freshnessMessage names whichever dimensions drove a rebuild-needed verdict.
-// With launcherConfigured false it keeps the original image-only wording.
-// loaded is the artifact's noun for the loaded value: "image" for an OCI
-// image, "closure" for a store closure (#2667), whose slot holds a raw nix
-// store path.
+// loaded is the artifact's noun for the loaded value.
 func freshnessMessage(loaded, baseBranch, rev string, launcherConfigured, imageFresh, launcherFresh bool, tipTag, imageTag, tipLauncherHash, loadedLauncherHash string) string {
 	if !launcherConfigured {
 		if imageFresh {
@@ -250,10 +233,9 @@ func freshnessMessage(loaded, baseBranch, rev string, launcherConfigured, imageF
 // fetchTimeout bounds the base-branch fetch; a var so a test can shrink it.
 var fetchTimeout = gitexec.CloneTimeout
 
-// fetchBaseTip fetches baseBranch from origin at pwd with no checkout, pull, or
-// working-copy mutation, giving up after fetchTimeout. It returns the
-// full-length sha: no --short/--abbrev is passed, so the format matches the
-// launcher's own revision strings.
+// fetchBaseTip fetches baseBranch from origin at pwd with no working-copy
+// mutation and returns the full-length sha, matching the launcher's own
+// revision strings.
 func fetchBaseTip(pwd, baseBranch string) (string, error) {
 	// "origin" is a remote name, not a URL, and the zero Credential adds none:
 	// the fetch deliberately uses pwd's configured origin and ambient credentials.
@@ -267,33 +249,30 @@ func fetchBaseTip(pwd, baseBranch string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// isNotAGitRepository distinguishes git's "not a git repository" diagnostic,
-// meaning pwd is in no worktree at all, from a transient failure inside a real
-// repository. Git uses that same wording whether it stops at the filesystem
-// root or at a mount boundary, so a substring match covers both.
+// isNotAGitRepository distinguishes git's "not a git repository" diagnostic
+// from a transient failure inside a real repository. Git words it the same at
+// the filesystem root and at a mount boundary, so a substring match covers both.
 func isNotAGitRepository(err error) bool {
 	return strings.Contains(err.Error(), "not a git repository")
 }
 
 // isRemoteRefMissing reports git's "couldn't find remote ref" diagnostic:
 // origin has no baseBranch. That is definitive, not transient, so the caller
-// should proceed rather than treat it as rebuild-needed (#1753).
+// should proceed rather than treat it as rebuild-needed.
 func isRemoteRefMissing(err error) bool {
 	return strings.Contains(err.Error(), "couldn't find remote ref")
 }
 
 // isImageAttrMissing reports nix's "does not provide attribute" diagnostic: the
-// flake at pwd is not the image-source flake, rather than an attr that exists
-// failing to evaluate. That is definitive, not transient, so the caller should
-// proceed rather than treat it as rebuild-needed (#1754).
+// flake at pwd is not the image-source flake. That is definitive, not
+// transient, so the caller proceeds rather than treating it as rebuild-needed.
 func isImageAttrMissing(err error) bool {
 	return strings.Contains(err.Error(), "does not provide attribute")
 }
 
 // isNoOriginRemote reports git's "does not appear to be a git repository"
-// diagnostic: no origin remote is configured, or it points somewhere
-// unreachable. A fully local repo (CODE_FORGE=local) has nothing to fetch, so
-// the caller should proceed rather than treat it as rebuild-needed (#2034).
+// diagnostic: no reachable origin. A fully local repo has nothing to fetch, so
+// the caller proceeds rather than treating it as rebuild-needed.
 func isNoOriginRemote(err error) bool {
 	return strings.Contains(err.Error(), "does not appear to be a git repository")
 }

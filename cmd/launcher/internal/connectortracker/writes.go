@@ -15,8 +15,7 @@ import (
 
 // transitionLayer performs TransitionState and CompleteVerdict through the
 // Connector's transition and label-edit primitives. It exists only when the
-// Connector advertises both; the Connector does each write it is asked for and
-// every decision stays here.
+// Connector advertises both; every decision stays here.
 type transitionLayer struct {
 	forge.IssueTracker
 	r *reads
@@ -26,7 +25,7 @@ func (l transitionLayer) Unwrap() forge.IssueTracker { return l.IssueTracker }
 
 // alreadyClaimedNative reports whether the issue's status already equals the
 // InProgress mapping. A from state mapped to the same status is exempt, so the
-// dispatch-workflow re-entry case is not mistaken for a stolen claim (#3887).
+// dispatch-workflow re-entry case is not mistaken for a stolen claim.
 func (l transitionLayer) alreadyClaimedNative(status string, from forge.DispatchState) bool {
 	target := l.r.lifecycle.Statuses[forge.InProgress]
 	if target == "" || l.r.lifecycle.Statuses[from] == target {
@@ -36,17 +35,10 @@ func (l transitionLayer) alreadyClaimedNative(status string, from forge.Dispatch
 }
 
 // TransitionState moves num from state from to state to through the Connector,
-// falling back to a label swap when the status is unmapped or unavailable
-// (ADR 0013) unless the lifecycle is status-only, which refuses instead.
-//
-// A claim first reads num and returns forge.ErrAlreadyClaimed when the fallback
-// label or the native status already reads InProgress (#3887); the read-then-
-// write is not atomic, and handing the read to the label swap stretches that
-// window over the transition and the add, so a label someone else adds in it is
-// left on. A native claim then strips settled labels and fails if that strip
-// does: nothing has moved yet, whereas a surviving settled label makes
-// shutdown.unsettled read the live Box as already settled (#4917). The strip
-// after a successful transition stays best-effort.
+// falling back to a label swap (ADR 0013) unless the lifecycle is status-only.
+// A claim first reads num and returns forge.ErrAlreadyClaimed if it already
+// reads InProgress; the read-then-write is not atomic. A native claim fails if
+// its settled-label strip does, as a surviving one reads the Box as settled.
 func (l transitionLayer) TransitionState(num string, from, to forge.DispatchState) error {
 	lc := l.r.lifecycle
 	status := lc.Statuses[to]
@@ -138,9 +130,8 @@ func (l transitionLayer) refuse(num string, refusal *forge.TransitionRefusedErro
 }
 
 // CompleteVerdict swaps num's InProgress label for verdict's label, first
-// asserting the InProgress label is present as a double-dispatch guard (#701);
-// the check-then-edit has a TOCTOU window, widened by handing the read to the
-// swap.
+// asserting the InProgress label is present as a double-dispatch guard; the
+// check-then-edit has a TOCTOU window.
 func (l transitionLayer) CompleteVerdict(num string, verdict forge.Verdict) error {
 	lc := l.r.lifecycle
 	add := lc.VerdictLabels.Label(verdict)
@@ -284,12 +275,8 @@ func (l filerLayer) PostIssue(title, body string, labels []string) (forge.IssueR
 }
 
 // filedIssue builds the reference for a filed issue's URL, or names why raw
-// cannot be one: an https URL with no userinfo, opaque part, percent-escaped
-// path, query or fragment whose path is exactly the tracker's
-// Lifecycle.IssueURL shape.
-// Filing and the butler turn the trailing id into a branch name and PR target,
-// so a same-host URL for another repo, a pull request or a deeper path must not
-// pass, and an escaped path must not read differently to the two.
+// cannot be one. The trailing id becomes a branch name and PR target, so a URL
+// for another repo, a pull request or a deeper path must not pass.
 func (t *reads) filedIssue(raw string) (forge.IssueRef, string) {
 	u, err := url.Parse(raw)
 	switch {
@@ -358,10 +345,9 @@ func cutPrefixFold(s, prefix string) (string, bool) {
 	return s[len(prefix):], true
 }
 
-// closerLayer closes a merged issue through the Connector. It exists only when
-// the Connector advertises CapCloseIssue; the Connector's close is
-// unconditional, so the already-closed no-op the interface promises is core's
-// own read.
+// closerLayer closes a merged issue through the Connector (CapCloseIssue). The
+// Connector's close is unconditional, so the already-closed no-op the interface
+// promises is core's own read.
 type closerLayer struct {
 	forge.IssueTracker
 	r *reads

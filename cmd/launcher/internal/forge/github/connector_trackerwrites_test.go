@@ -20,11 +20,10 @@ import (
 // maps no status, so core swaps labels.
 var trackerWriteLifecycle = connectortracker.Lifecycle{Labels: testLabels, VerdictLabels: forge.ResearchVerdictLabels()}
 
-// trackerWriteHarness drives the tracker contracts through the Connector's write
-// primitives. It forwards only what the contracts drive and omits
-// forgetest.StateSeeder, so state moves through TransitionState; the native
-// adapter behind connectortracker.New still fails every call, so a write that
-// reaches it fails the run.
+// trackerWriteHarness drives the tracker contracts through the Connector's
+// write primitives. It omits forgetest.StateSeeder, so state moves through
+// TransitionState; the native adapter behind connectortracker.New fails every
+// call, so a write that reaches it fails the run.
 type trackerWriteHarness struct{ h *connectorHarness }
 
 var (
@@ -70,10 +69,9 @@ func (w trackerWriteHarness) SeedCommentTarget(failing bool) string {
 	return "902"
 }
 
-// PostedComments reads the bodies the scripted backend recorded from each POST:
-// the contract is that they reached the forge, whatever the Connector's read
-// path serves.
-// The backend keeps POSTed bodies apart from the seeded GraphQL thread.
+// PostedComments reads the bodies the scripted backend recorded from each POST,
+// kept apart from the seeded GraphQL thread: the contract is that they reached
+// the forge, whatever the Connector's read path serves.
 func (w trackerWriteHarness) PostedComments(num string) []string {
 	w.h.backend.mu.Lock()
 	defer w.h.backend.mu.Unlock()
@@ -239,10 +237,9 @@ func TestConnector_UndeclaredTrackerWritesAreRefusedUnsentAndAudited(t *testing.
 	}
 }
 
-// A lifecycle label with a "/" in it moves through the real host: the claim
-// removes agent/ready and adds agent-in-progress. Removal must ride a Route the
-// host's canonical-path check admits; an escaped "/" in a REST DELETE path
-// would be refused after the add had already landed.
+// A lifecycle label with a "/" in it moves through the real host. Removal must
+// ride a Route the host's canonical-path check admits; an escaped "/" in a REST
+// DELETE path would be refused after the add had already landed.
 func TestConnectorClaimRemovesSlashBearingLabel(t *testing.T) {
 	lc := trackerWriteLifecycle
 	lc.Labels.Dispatchable = "agent/ready"
@@ -270,10 +267,9 @@ func TestConnector_TransitionOfMissingIssueIsAnError(t *testing.T) {
 	}
 }
 
-// A claim, a release and a completion each leave the issue with the labels they
-// always did, and look up a node id only for the labels the issue carries: the
-// claim's removal set names every settled, verdict and recover label, nearly
-// all of which an issue never holds.
+// A claim, a release and a completion look up a node id only for the labels the
+// issue carries: the claim's removal set names every settled, verdict and
+// recover label, nearly all of which an issue never holds.
 func TestConnectorTransitionsLookUpOnlyCarriedLabels(t *testing.T) {
 	for _, c := range []struct {
 		name        string

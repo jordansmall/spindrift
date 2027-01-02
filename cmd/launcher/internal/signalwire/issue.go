@@ -13,11 +13,9 @@ const IssueRoute = "issue"
 // MaxIssueRefBytes bounds the ref query parameter of a read request.
 const MaxIssueRefBytes = 256
 
-// MaxIssueReplyBytes bounds the text of an IssueSnapshot (title, body, labels
-// and comment fields). It is the same budget the host's ISSUE TEXT snapshot
-// uses (internal/forge's maxIssueTextBytes), restated here because this
-// package imports nothing outside the standard library. Worst-case JSON
-// escaping can multiply it by six, which still fits signalclient's reply limit.
+// MaxIssueReplyBytes bounds the text of an IssueSnapshot. It restates
+// internal/forge's maxIssueTextBytes, which this stdlib-only package cannot
+// import.
 const MaxIssueReplyBytes = 64 * 1024
 
 // IssueComment is one comment of an IssueSnapshot.
@@ -28,9 +26,8 @@ type IssueComment struct {
 }
 
 // IssueSnapshot is the read verb's reply: the Dispatch's tracker issue as the
-// host sees it. Comments run oldest first, so the tail is the most recent.
-// Truncated reports that the snapshot is incomplete: the MaxIssueReplyBytes cap
-// cut something, or the tracker could not list the comments.
+// host sees it, comments oldest first. Truncated reports that the cap cut
+// something or the tracker could not list the comments.
 type IssueSnapshot struct {
 	Ref       string         `json:"ref"`
 	Title     string         `json:"title"`
@@ -55,9 +52,8 @@ func (s IssueSnapshot) TextBytes() int {
 }
 
 // CapIssueSnapshot returns s within MaxIssueReplyBytes of text, setting
-// Truncated when it had to cut. The order is fixed so the reply is
-// deterministic: oldest comments go first, then the body is cut on a rune
-// boundary, then (only for a pathological reader) the title and labels.
+// Truncated when it had to cut: oldest comments first, then the body, then
+// the title and labels.
 func CapIssueSnapshot(s IssueSnapshot) IssueSnapshot {
 	if s.TextBytes() <= MaxIssueReplyBytes {
 		return s

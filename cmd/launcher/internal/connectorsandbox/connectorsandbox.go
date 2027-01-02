@@ -1,12 +1,6 @@
 // Package connectorsandbox is where the Launcher loads a Connector it hosts
-// into a Connector sandbox of the run. connectorsetup.New builds the Connector
-// runtime with the sandbox package's Loader: the runtime's own Load is the
-// sandbox every Driver Connector shares, and an OwningLoader also starts one
-// of its own for each credential-holding Connector. A runtime built with none
-// fails every load with ErrNoConnectorSandbox, so the Launcher never loads a
-// Connector in its own address space. The Box loads its first-party Drivers
-// in-process through its InProcess runtime, never through this package, and
-// this package imports no runner so the Box's binary does not link one.
+// into a Connector sandbox of the run. It imports no runner, so the Box's
+// binary does not link one.
 package connectorsandbox
 
 import (
@@ -18,15 +12,13 @@ import (
 )
 
 // ErrConnectorSandboxStart is why the run's Connector sandbox could not be
-// started or restarted. It fails that load and the run, though the next load
-// tries again; no load falls back to loading in-process, which would hand the
-// Connector the Launcher's own address space.
+// started or restarted. No load falls back to loading in-process, which would
+// hand the Connector the Launcher's own address space.
 var ErrConnectorSandboxStart = errors.New("the Connector sandbox did not start")
 
 // ErrNoConnectorSandbox is a load through a Connector runtime built with no
 // sandbox: unlike ErrConnectorSandboxStart, the run's wiring, not the runner,
-// is at fault. The refusal is a property of how the runtime is built, so it
-// holds whatever else the process does.
+// is at fault.
 var ErrNoConnectorSandbox = errors.New("the Connector runtime has no Connector sandbox")
 
 // Loader is a sandbox that loads Connectors.

@@ -41,10 +41,8 @@ let
 in
 {
   # The Box loads a Driver Connector in-process only when its wire row carries
-  # the first-party mark, and mkHarness alone derives it: a row renders it iff
-  # its module is the wasm the batteries flake builds under that name. A row
-  # setting the attribute fails closed (tryEval cannot read the message, so the
-  # unmarked controls pin that the same rows evaluate without it).
+  # the first-party mark, which mkHarness alone derives from the batteries
+  # flake's wasm of that name. A row setting the attribute itself fails closed.
   connector-driver-rows-first-party-mark =
     let
       markedWith =
@@ -69,7 +67,7 @@ in
       claudeWasmDir = builtins.unsafeDiscardStringContext (builtins.dirOf (claudeRow.module pkgs));
       # A Connector registered as data reaches mkHarness through
       # `spindrift.connectorData`, so a claim made there meets the same row
-      # validation (issue #7559). Forcing the app program's length reaches it.
+      # validation. Forcing the app program's length reaches it.
       dataEvaluates =
         data:
         let
@@ -169,10 +167,9 @@ in
         touch $out
       '';
 
-  # Issue #6799: claude's Connector row is rendered for every Consumer, with no
-  # batteries wasm, marked first-party, in both the launcher input document
-  # and the Box's rows file.
-  # the launcher input document and the Box's rows file.
+  # Every Harness, even one given no Driver rows or running another Driver,
+  # renders exactly one claude row: the batteries wasm, marked first-party, in
+  # both the launcher input document and the Box's rows file.
   connector-driver-rows-claude-row-always-rendered =
     let
       row = pkgs.lib.removeSuffix "\n" ''
@@ -205,11 +202,9 @@ in
         touch $out
       '';
 
-  # Issue #6799: claude's host half is its Connector, so mkHarness needs a row
-  # for it with a module that evaluates for the host, from the Consumer's
-  # `driverRows` or else the batteries flake. checkConnectorRow admits a
-  # core-named row without `module` (its facts equal core's) and `module` is
-  # lazy, so each guard in `hostedRowOf` is reached and must still throw.
+  # claude's host half is its Connector, so mkHarness needs a row whose module
+  # evaluates for the host. checkConnectorRow admits a core-named row without
+  # `module` and `module` is lazy, so each guard in `hostedRowOf` must throw.
   connector-driver-rows-claude-hosted-row-needs-evaluating-module =
     let
       overridden = claudeRow // {
@@ -242,11 +237,9 @@ in
         touch $out
       '';
 
-  # Issues #6799, #6878, #6877: claude's, pi's and opencode's Connector rows
-  # are always rendered, first-party, in every Harness's Box rows file and in
-  # the input document. The real flake's default app (flake.nix through the
-  # module) must equal the direct mirror's, which carries the same rows: the
-  # app program embeds both, so dropping flake.nix's wiring changes it.
+  # The real flake's default app must equal the direct mirror's, which carries
+  # the same first-party rows: the app program embeds the rows file and the
+  # input document, so dropping flake.nix's wiring changes it.
   connector-driver-rows-dogfood-pins =
     assert assertMsg (config.apps.default.program == fixtures.harness.apps.default.program)
       "flake.nix must wire the same Connector rows as the mirror: the dogfood app differs from the mirror (fixtures.harness)";

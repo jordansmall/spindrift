@@ -9,10 +9,8 @@ import (
 	"spindrift.dev/launcher/internal/forge/forgetest"
 )
 
-// fakePRForgeHarness adapts forge.Fake to forgetest.PRForgeHarness. It
-// exposes the Fake's full PRForge surface — the github-shaped side of the
-// contract — and also its AsPushOnly() wrapper, so the same harness proves
-// both halves of the optional-interface discovery scenario.
+// fakePRForgeHarness adapts forge.Fake to forgetest.PRForgeHarness, exposing
+// both the Fake's full PRForge surface and its AsPushOnly() wrapper.
 type fakePRForgeHarness struct {
 	f *forge.Fake
 }

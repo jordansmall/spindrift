@@ -33,8 +33,7 @@ func TestHostLine(t *testing.T) {
 	}
 }
 
-// hostLineViaJSON is the encoding/json reference HostLine must agree with on
-// every line (#7107).
+// hostLineViaJSON is the encoding/json reference HostLine must agree with.
 func hostLineViaJSON(line string) (passRole string, ok bool) {
 	var l struct {
 		Type        string `json:"type"`

@@ -29,11 +29,9 @@ func createdNames(fc *forge.Fake) []string {
 	return out
 }
 
-// Issue #4400: GitHub rejects `gh issue create --label X` when X is missing, so
-// the provenance label of every kind must be ensure-created or each finding is
-// dropped. Each kind is driven through its real settle entry point. Once
-// created, a second intent in the same pass must not re-create it. Issue
-// #5929: the same entry point built with an empty label files nothing.
+// GitHub rejects `gh issue create --label X` when X is missing, so every kind's
+// provenance label must be ensure-created, once per pass, or each finding is
+// dropped. The same entry point built with an empty label files nothing.
 func TestSettleEntryPoints_EnsureFilingLabelPerKind(t *testing.T) {
 	withIntents := func(r dispatch.Result) dispatch.Result {
 		w := twoIntents()

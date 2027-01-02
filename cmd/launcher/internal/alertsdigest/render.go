@@ -75,11 +75,9 @@ var kindText = map[string]struct{ heading, empty string }{
 	forge.AlertKindCode:       {"# Code scanning alerts needing a decision", "No code scanning alert needs a decision."},
 }
 
-// Render writes the digest of items, all of the given alert kind. Items failing
-// Validate, of another kind, naming an unknown reason, or repeating an earlier
-// id are dropped, never rendered. Rendered alerts are ordered by severity
-// (critical first) then id, so the digest does not depend on the order the
-// forge listed them.
+// Render writes the digest of items, all of the given alert kind, dropping any
+// that fail Validate, name an unknown reason, or repeat an id. Order is
+// severity then id, never the order the forge listed them.
 func Render(kind string, items []Item) Rendered {
 	var out Rendered
 	text, ok := kindText[kind]
@@ -176,11 +174,9 @@ func quoteID(id string) string {
 	return strconv.Quote(id)
 }
 
-// cleanMessage flattens and caps a code alert's analysis message. It is the one
-// free-text field the forge controls and the Box reads it as prompt input, so
-// it is sanitised rather than rejected: control and format characters (line
-// breaks, ANSI escapes, bidi overrides) become a single space, which leaves it
-// one line that cannot open a heading or a section of its own.
+// cleanMessage flattens and caps a code alert's analysis message, the one
+// free-text field the forge controls. Control and format characters become a
+// space, so it stays one line that cannot open a heading or section.
 func cleanMessage(m string) string {
 	out := strings.Join(strings.Fields(strings.Map(func(r rune) rune {
 		if breaksLine(r) || r == utf8.RuneError {

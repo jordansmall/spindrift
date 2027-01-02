@@ -11,11 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// TestRunContinuousDispatch_CleanSuccessPreservesHostTaintGuard_Halts pins the
-// fix for #2128 (root cause diagnosed in #2127): runContinuousDispatch's
-// success path used to clear the freshness guard unconditionally, so a clean
-// run wiped the rev recorded by an earlier stale run and the next same-rev
-// stale verdict became a rebuild (exit 4) instead of a host-taint halt (exit 5).
+// Were a clean run to wipe the rev an earlier stale run recorded, the next
+// same-rev stale verdict would be a rebuild (exit 4) instead of a host-taint
+// halt (exit 5).
 func TestRunContinuousDispatch_CleanSuccessPreservesHostTaintGuard_Halts(t *testing.T) {
 	const freshHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" // 32 chars
 	const staleHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" // 32 chars, distinct
@@ -63,9 +61,8 @@ func TestRunContinuousDispatch_CleanSuccessPreservesHostTaintGuard_Halts(t *test
 	}
 
 	// Call 2: a fresh probe dispatches and settles issue #1, so
-	// runContinuousDispatch takes its success path. After #2128 that path no
-	// longer clears the tracker, so the guard armed by call 1 survives any
-	// clean success, not just the issue-close originally reported.
+	// runContinuousDispatch takes its success path, which must leave the guard
+	// armed by call 1 in place.
 	err2 := runContinuousDispatch(c, it, cf, dir, f, s, terminate.NewRegistry(), freshEval, realizeFake, lp, io.Discard, io.Discard)
 	if err2 != nil {
 		t.Fatalf("call 2: runContinuousDispatch = %v, want nil (fresh probe + one dispatchable issue settles cleanly)", err2)
@@ -78,10 +75,8 @@ func TestRunContinuousDispatch_CleanSuccessPreservesHostTaintGuard_Halts(t *test
 	}
 
 	// Call 3: stale again at the same rev R is the host-taint signature. The
-	// guard survived call 2, so Guard.Classify's NonConverging check matches and
-	// halts with exit 5 rather than reporting content staleness again.
-	// TestGuard_Classify_NonConverging_HostTaintedAndClears drives the same
-	// shape straight at Guard.Classify with no intervening success.
+	// guard survived call 2, so it halts with exit 5 rather than reporting content
+	// staleness again.
 	err3 := runContinuousDispatch(c, it, cf, dir, f, s, terminate.NewRegistry(), staleEval, realizeFake, lp, io.Discard, io.Discard)
 	if got := exitCodeFor(err3); got != 5 {
 		t.Fatalf("call 3: exitCodeFor(err3) = %d, want 5 (errImageHostTainted — same-rev repeat after the guard survived call 2's clean success)", got)

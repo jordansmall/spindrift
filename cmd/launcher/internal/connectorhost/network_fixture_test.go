@@ -129,8 +129,6 @@ func TestNetworkFixtureRefusesUndeclaredRequestsUnsent(t *testing.T) {
 	}
 }
 
-// A write whose answer is over the response cap fails closed: the Connector
-// gets no body and the request, which did reach the backend, is audited once.
 func TestNetworkFixtureOversizedWriteResponseFailsClosed(t *testing.T) {
 	t.Parallel()
 	c, b, audit, params := loadNetworkFixtureWith(t, "network-write-oversize.wasm", func(n *connectorhost.Network) {
@@ -181,10 +179,9 @@ func TestNetworkFixtureMalformedOutputFailsClosedAfterItsAuditedRequest(t *testi
 	}
 }
 
-// The guest sees a fixed reason for a failed send, never the Authorize detail.
-// The fixture hands what the guest saw back in its error, which is the
-// CallError's message; the host keeps the detail in Call's error and the audit
-// entry.
+// The guest sees a fixed reason for a failed send, never the Authorize detail,
+// which the host keeps in Call's error and the audit entry. The fixture hands
+// what the guest saw back as the CallError's message.
 func TestNetworkFixtureSendFailureShowsTheGuestOnlyAFixedReason(t *testing.T) {
 	const detail = "TOKEN_UNDER_TEST is not set"
 	c, _, audit, params := loadNetworkFixtureWith(t, "network.wasm", func(n *connectorhost.Network) {

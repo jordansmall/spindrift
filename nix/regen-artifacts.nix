@@ -1,14 +1,7 @@
-# The table of everything `nix run .#regen` writes: one row per generated file,
-# per spliced region, and per path regen deletes. nix/regen.nix renders it into
-# the regen script; nix/checks/regen-clean.nix reads it to compare every row with
-# the committed tree. A new generated artifact is one row here.
-#
-# Row shapes (a closed key set; anything else throws at evaluation, so a
-# mistyped field can never silently skip gofmt or the comparison):
-#   whole file:      { path; content; gofmt ? false; }
-#   spliced region:  { path; content; beginMarker; endMarker; gofmt ? false; }
-#   deleted path:    { path; absent = true; }
-# `gofmt` on a spliced row formats the whole file after the splice.
+# Everything `nix run .#regen` writes: one row per generated file, spliced
+# region, or deleted path. nix/regen.nix renders it into the regen script and
+# nix/checks/regen-clean.nix compares every row with the committed tree. The
+# row key set is closed, so a mistyped field cannot skip gofmt or the compare.
 { lib }:
 let
   inherit (lib) escapeShellArg removeSuffix;
@@ -126,9 +119,7 @@ let
   };
   # A whole-file copy of a core Go file for the SDK, which cannot import core.
   # Only the package clause differs, so the original must open with one; the
-  # copy's package is named after its SDK directory. It is a row builder like
-  # goFile, not a renderer of Nix data, so it lives here rather than in
-  # lib/renderers.nix; regen and regen-clean share it through these rows.
+  # copy's package is named after its SDK directory.
   goCopy =
     path: from:
     let
@@ -142,9 +133,8 @@ let
       + lib.concatStringsSep "\n" ([ "package ${baseNameOf (dirOf path)}" ] ++ builtins.tail lines)
     );
   # The check-hygiene fallback fragment is the vendored skill's timing-failure
-  # section, heading and the blank line after it excluded, so a Box without the
-  # skill still gets it in CHECK. The section runs to the next "## " heading or
-  # the end of the file.
+  # section, minus the heading and the blank line after it, so a Box without the
+  # skill still gets it in CHECK.
   checkHygieneUnbaked =
     let
       heading = "## A check that fails intermittently or on time";
@@ -327,11 +317,9 @@ let
     else
       builtins.deepSeq checked checked;
 
-  # escapeShellArg puts each rendered artifact in a single-quoted shell word,
-  # where a `$` or backtick is a literal byte that must not expand, so
-  # ShellCheck's SC2016 is a false positive at every call site below. The
-  # directive is emitted per call so ShellCheck still catches a genuine SC2016
-  # elsewhere in the script.
+  # escapeShellArg single-quotes each rendered artifact, where a `$` or backtick
+  # is a literal byte, so SC2016 is a false positive at every call site below.
+  # Emitted per call so ShellCheck still catches a genuine SC2016 elsewhere.
   disableSC2016 = call: ''
     # shellcheck disable=SC2016
     ${call}'';

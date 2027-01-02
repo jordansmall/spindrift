@@ -1,14 +1,7 @@
-# The rendered artifacts the Go seam tests (issue #4280) read as fixtures: a
-# pure copy of what the bats harness renders, plus the nix-checks skill (out
-# of the Go check sandbox's relative reach) and each Driver's baked
-# agent-files tree. regen renders the names from nix/seam-fixture-files.nix
-# into cmd/launcher/internal/seamtest/fixtures.json. No "code-comments" fixture:
-# that policy is inlined into the prompts (#3505).
-# Store paths the fixtures name but do not carry (the run-input docs discard
-# their artifacts' context) are rewritten to the zero-hash sentinel: a Box
-# (sandbox=false) sees the whole store and CI's sandbox does not, so a real
-# path passes in one and breaks in the other (issue #7082). A seam test
-# needing an artifact supplies its own through its input document.
+# The rendered artifacts the Go seam tests read as fixtures: a pure copy of what
+# the bats harness renders, plus the nix-checks skill and each Driver's baked
+# agent-files tree. Store paths the fixtures name but do not carry become the
+# zero-hash sentinel: a Box sees the whole store and CI's sandbox does not.
 {
   pkgs,
   batsHarness,

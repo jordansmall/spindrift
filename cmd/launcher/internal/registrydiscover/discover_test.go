@@ -289,10 +289,8 @@ func TestDiscover_NoteFlowsToReportNoRegistry(t *testing.T) {
 	}
 }
 
-// A registry URL the Strategy's parser rejects yields no route and is reported
-// like any other unusable one. Discover has no empty-MatchHost guard:
-// registryroutes.Parse rejects such a route, so keeping it out is the
-// parser's job.
+// Discover has no empty-MatchHost guard: registryroutes.Parse rejects such a
+// route, so keeping it out is the parser's job.
 func TestDiscover_UnusableURLYieldsNoRouteReportedAsSkipped(t *testing.T) {
 	dir := t.TempDir()
 	testutil.WriteFixture(t, dir, cfgPath, "main = ftp://registry.example.com/\n")
@@ -430,10 +428,9 @@ func TestDiscover_ThreeWayEnvPlaceholderCollisionDisambiguated(t *testing.T) {
 }
 
 func TestDisambiguateEnvPlaceholders_BoundExhaustedNamesEveryContestedPlaceholder(t *testing.T) {
-	// Two pairs, each sharing one CredentialValue, that genuinely collide
-	// under hostHash (brute-forced, not stubbed), so the round bound trips
-	// for real. The error must name every
-	// contested placeholder, or an operator misses hosts still sharing a var.
+	// Two pairs that genuinely collide under hostHash (brute-forced, not stubbed),
+	// so the round bound trips for real. The error must name every contested
+	// placeholder, or an operator misses hosts still sharing a var.
 	const aHost1, aHost2 = "host-322383.example.com", "host-139598.example.com"
 	const bHost1, bHost2 = "host-322382.example.com", "host-139599.example.com"
 	if hostHash(aHost1) != hostHash(aHost2) {

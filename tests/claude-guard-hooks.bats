@@ -1,10 +1,8 @@
 #!/usr/bin/env bats
 # Claude Code treats a PreToolUse hook exiting anything but 0 or 2 as a
-# non-blocking error and runs the tool anyway (issue #5400), so a guard hook
-# that cannot start would fail open; so would one that hangs past Claude's own
-# hook timeout (issue #5413), so the wrapper bounds it itself. This runs each
-# rendered settings.json command the way Claude does (through sh) against
-# stand-in hooks.
+# non-blocking error and runs the tool anyway, so a guard hook that cannot
+# start or hangs would fail open. This runs each rendered settings.json
+# command the way Claude does (through sh) against stand-in hooks.
 
 load helper
 
@@ -24,9 +22,8 @@ setup() {
 }
 
 # Prints each PreToolUse command with the baked hooks dir pointed at $HOOKS
-# and the wrapper's bound shrunk to HOOK_BOUND seconds (default 1) so the hang
-# tests are quick (the literal-present test keeps this rewrite from silently
-# no-opping).
+# and the wrapper's bound shrunk to HOOK_BOUND seconds so the hang tests are
+# quick.
 commands() {
   jq -r '.hooks.PreToolUse[].hooks[].command' "$SETTINGS" |
     sed -e "s#/home/agent/.claude/hooks/#$HOOKS/#g" \
@@ -35,9 +32,7 @@ commands() {
 
 # Runs every PreToolUse command with the hook body in $1 (or no file when
 # empty) and requires exit status $2 and output matching the glob $3 (@NAME@
-# stands for the hook's file name). RUN_PATH, when set, is the PATH the
-# command runs under. Stops at the first mismatch and fails when no command
-# was registered at all.
+# is the hook's file name). Fails when no command was registered at all.
 each_hook() {
   local body="$1" want_status="$2" want_out="$3" run_path="${RUN_PATH:-$PATH}"
   local cmd name want n=0

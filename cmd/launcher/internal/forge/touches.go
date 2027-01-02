@@ -7,11 +7,9 @@ import (
 
 var touchesHeader = regexp.MustCompile(`(?i)^#+\s*touches\s*:?\s*$`)
 
-// ParseTouchPaths extracts the declared touch-set from a "## Touches" section
-// — a bullet list of path globs — following the same section-parsing
-// conventions as ParseBlockerRefs. Unlike blockers, touches have no inline
-// form; only the header section is recognised. Order is preserved and
-// duplicates are dropped.
+// ParseTouchPaths extracts the path globs bulleted under a "## Touches"
+// section, in order and deduplicated. Unlike blockers, touches have no inline
+// form.
 func ParseTouchPaths(body string) []string {
 	seen := map[string]bool{}
 	var paths []string

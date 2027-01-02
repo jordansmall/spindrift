@@ -1,4 +1,4 @@
-# Eval-level pins over docs/adr/'s four-digit ADR number prefix (issue #3631).
+# Eval-level pins over docs/adr/'s four-digit ADR number prefix.
 # The uniqueness pin only ever sees wellFormed, so without the well-formedness
 # pin a badly named ADR escapes it instead of tripping it.
 { pkgs, ... }:

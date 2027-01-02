@@ -1,25 +1,8 @@
 name: Agent research close
 
-# `agent-research-reject` is a terminal research verdict (ADR 0022): the issue
-# is a false positive, not worth doing, or a duplicate named in the verdict
-# comment, and the lifecycle's next step is to close it. This workflow performs
-# that close, so the verdict label and the issue state cannot drift apart.
-#
-# The close is load-bearing beyond tidiness: the Filer treats a *closed* issue
-# carrying `agent-research-reject` as a suppressing match and never refiles a
-# finding matching one (see docs/reference.md, "Filer"). While closing depended
-# on a human remembering, every still-open rejection left the same false
-# positive free to be filed again.
-#
-# This is the Forgejo Actions mirror of
-# .github/workflows/agent-research-close.yml (issue #1967). Two differences
-# from the GitHub set, both forced by the platform: Forgejo issues have no
-# `state_reason`, so the close cannot be marked **not planned** the way the
-# GitHub mirror marks it — the `agent-research-reject` label left on the issue
-# is the record of why; and there is no ambient GITHUB_TOKEN, so the job
-# authenticates with the single `FORGEJO_TOKEN` repository secret (ADR 0038)
-# over REST. Requires a registered self-hosted runner (the `self-hosted`
-# label) — see docs/reference.md, "Forgejo Actions dispatch templates".
+# Closes an issue labeled `agent-research-reject` (ADR 0022): the Filer only
+# suppresses a refile against a *closed* rejected issue. Forgejo has no
+# `state_reason`, so the label left on the issue records why it closed.
 on:
   issues:
     types: [labeled]

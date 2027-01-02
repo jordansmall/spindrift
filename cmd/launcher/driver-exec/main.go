@@ -1,5 +1,5 @@
 // Command driver-exec runs one Driver invocation, direct or inside the Target's
-// devShell (ADR 0009, ADR 0014, issue #626): it spawns the Driver, tees the
+// devShell (ADR 0009, ADR 0014): it spawns the Driver, tees the
 // stream to a log path, filters heartbeats, and returns the Driver's exit code.
 package main
 
@@ -18,7 +18,7 @@ import (
 	"spindrift.dev/launcher/internal/promptassembly"
 )
 
-// boxHeartbeatLog is the path a human tails inside the Box (issue #183).
+// boxHeartbeatLog is the path a human tails inside the Box.
 const boxHeartbeatLog = "/tmp/heartbeat.log"
 
 // defaultHeartbeatLog is a var so tests can keep off the shared /tmp.
@@ -28,7 +28,7 @@ var defaultHeartbeatLog = boxHeartbeatLog
 // it repeatedly. The FlagSet is scoped because the global flag package panics
 // on re-registering flags across calls in one test binary.
 func mainRun(argv []string, stdout, stderr io.Writer) int {
-	// A verb is argv's first word, never a top-level flag (issue #2349).
+	// A verb is argv's first word, never a top-level flag.
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "assemble-prompt":
@@ -75,7 +75,7 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	// Not a connectorruntime runtime: its package closure carries the backend
-	// adapters, which driver-exec must not link (issue #5738).
+	// adapters, which driver-exec must not link.
 	drivers := rows.InProcess()
 
 	if *promptFile == "" {
@@ -168,10 +168,9 @@ func main() {
 	os.Exit(mainRun(os.Args[1:], os.Stdout, os.Stderr))
 }
 
-// resolveExit asks the Driver for the final exit code (issue #2263); each
-// Driver applies its own exit-code correction, so this call site carries no
-// per-Driver knowledge. A ResolveExit error degrades to rc rather than
-// masking a possibly successful run.
+// resolveExit asks the Driver for the final exit code, so this call site
+// carries no per-Driver knowledge. A ResolveExit error degrades to rc rather
+// than masking a possibly successful run.
 func resolveExit(d driver.Driver, rc int, logPath string) int {
 	resolved, err := d.ResolveExit(logPath, rc)
 	if err != nil {

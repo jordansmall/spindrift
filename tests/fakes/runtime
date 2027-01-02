@@ -6,12 +6,9 @@ set -euo pipefail
 
 log="${PODMAN_LOG:?}"
 
-# Appends one record to $1 as a single write(). A bash `printf >>file` flushes
-# through stdio in buffer-sized chunks, so a long `podman run` argv from one
-# concurrent invocation can land mid-line inside another's. `cat` is no fix
-# (its buffer is bounded and can be smaller than a long record); `dd` with a
-# large bs reads the whole here-string and writes it back in one O_APPEND
-# write. That holds for records up to bs (1 MiB); longer ones would split.
+# One write() per record: a bash `printf >>file` flushes in buffer-sized
+# chunks, so a long `podman run` argv from one concurrent invocation can land
+# mid-line inside another's. Holds for records up to bs (1 MiB).
 _append() {
   dd of="$1" oflag=append conv=notrunc bs=1M iflag=fullblock status=none <<<"$2"
 }

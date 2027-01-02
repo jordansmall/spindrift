@@ -33,13 +33,9 @@ func trackerProbe(t tracker.Target) (int, error) {
 	return 0, err
 }
 
-// allDefined reports whether every label exists on the repository or its
-// owner, reading the registry once. Forgejo resolves a labels= filter by name
-// and silently drops it when none resolve, answering every issue (#3944,
-// #3952), so the issue queries below skip an undefined label. When the
-// registry cannot rule a label out (an unreadable repo or org lookup, or an
-// org-only label the token cannot see) it counts as defined and the
-// client-side re-check decides.
+// allDefined guards against Forgejo silently dropping a labels= filter that
+// resolves no name and answering every issue. A label the registry cannot rule
+// out counts as defined, and the client-side re-check decides.
 func allDefined(t tracker.Target, labels []string) bool {
 	registry, orgUnreadable, err := labelUnion(t)
 	if err != nil || orgUnreadable {
@@ -58,11 +54,9 @@ func hasAll(i tracker.Issue, labels []string) bool {
 	return !slices.ContainsFunc(labels, func(l string) bool { return !hasLabel(i, l) })
 }
 
-// count reads the open issues carrying q.Label and every route label from the
-// X-Total-Count of one page rather than walking them, clamped to limit when
-// limit > 0. The page is one item, or a full page when a route is set: Forgejo
-// can drop a single route label from a multi-label filter, so every issue on
-// the page is re-checked before the total is trusted.
+// count reads the total from the X-Total-Count of one page. With a route the
+// page is a full one: Forgejo can drop a single route label from a multi-label
+// filter, so every issue on it is re-checked before the total is trusted.
 func count(t tracker.Target, q tracker.Query, limit int, _ bool) (int, error) {
 	required, err := tracker.RouteLabels(q.Label, q.Route)
 	if err != nil {
@@ -109,12 +103,9 @@ func count(t tracker.Target, q tracker.Query, limit int, _ bool) (int, error) {
 	return total, nil
 }
 
-// labeledPage returns one page of the issues in state carrying label and every
-// route label, newest first, with the close date of a closed one. Forgejo
-// records no close reason, so ClosedNotPlanned stays false. The cursor is the
-// page number ("" is page 1); next follows Forgejo's Link header, since an
-// instance may cap a page below limit, and falls back to a full page when the
-// header is absent.
+// labeledPage returns one page, newest first. Forgejo records no close reason,
+// so ClosedNotPlanned stays false. next follows the Link header, since an
+// instance may cap a page below limit.
 func labeledPage(t tracker.Target, label string, route []tracker.Selector, state, cursor string, limit int) ([]tracker.Issue, string, error) {
 	if limit < 1 {
 		return nil, "", fmt.Errorf("list labeled issues: limit %d < 1", limit)
@@ -175,18 +166,9 @@ func labeledPage(t tracker.Target, label string, route []tracker.Selector, state
 // the Filer's "up to six terms" guidance.
 const maxSearchTerms = 6
 
-// search returns up to limit issues matching any word of text in state, best
-// match first. text travels only as url-encoded q values.
-//
-// Forgejo parses q as a query string. A bare or quoted term is optional, but
-// the keyword parser promotes every term to required when none carries +/-, so
-// one joined q would AND the terms (checked against Forgejo
-// 17.0.0-178-4e13368+gitea-1.22.0 on Codeberg). Each term is therefore its own
-// request (a repeated word is one term), and the ranking counts a match only
-// within each term's first limit hits. Quoting makes each term an exact
-// literal, not a fuzzy match, so is:all, author:, +x and -x stay inert. A
-// quote or backslash would break out of that quoting, so text carrying one, or
-// a control character, is refused.
+// search ranks issues matching any word of text. Forgejo's keyword parser ANDs
+// the terms of one q, so each term is its own request. Quoting keeps is:all,
+// author:, +x and -x inert; text that could break out of it is refused.
 func search(t tracker.Target, text, state, label string, limit int) ([]tracker.Issue, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("search issues: limit %d < 1", limit)

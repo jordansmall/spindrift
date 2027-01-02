@@ -12,25 +12,21 @@ import (
 	"spindrift.dev/launcher/internal/flock"
 )
 
-// checkoutLockFileName is the well-known lock file name within a checkout's
-// git dir. It is never removed on Release: the kernel releases a flock when
-// the holder dies (even on SIGKILL), so nothing goes stale, and deleting the
-// file would race a concurrent acquirer.
+// checkoutLockFileName is never removed on Release: the kernel releases a flock
+// when the holder dies (even on SIGKILL), so nothing goes stale, and deleting
+// the file would race a concurrent acquirer.
 const checkoutLockFileName = "spindrift-daemon.lock"
 
-// CheckoutLock is a held, per-checkout exclusive lock enforcing that at
-// most one spindrift daemon drives a given checkout at a time (issue
-// #3543). Without it, two daemons against one checkout would make the
-// configured concurrency a lie.
+// CheckoutLock is a held, per-checkout exclusive lock: at most one spindrift
+// daemon drives a checkout, or the configured concurrency would be a lie.
 type CheckoutLock struct {
 	path string
 	file *os.File
 }
 
-// acquireGraceTotal bounds how long AcquireCheckoutLock retries a held
-// lock (flock.ErrHeld), telling a status reader's momentary LOCK_SH probe
-// (probeCheckoutLock) from a genuine daemon holding LOCK_EX for life. Kept
-// short so a mistaken second daemon still sees "already running" promptly.
+// acquireGraceTotal bounds how long AcquireCheckoutLock retries a held lock,
+// telling a status reader's momentary LOCK_SH probe from a daemon's lifelong
+// LOCK_EX. Short, so a second daemon still sees "already running" promptly.
 const acquireGraceTotal = 50 * time.Millisecond
 
 // acquireGraceStep is the sleep between retries within acquireGraceTotal.
@@ -41,14 +37,9 @@ const acquireGraceStep = 2 * time.Millisecond
 // instead of racing acquireGraceTotal on a loaded machine.
 var acquireSleep = time.Sleep
 
-// AcquireCheckoutLock takes a non-blocking exclusive lock on
-// filepath.Join(dir, "spindrift-daemon.lock") and stamps the holder's
-// identity into the file. dir must already exist (a git dir); a missing dir
-// is a real error.
-//
-// Every attempt uses LOCK_NB, but flock.ErrHeld is retried for up to
-// acquireGraceTotal, so a status reader's transient LOCK_SH probe is not
-// mistaken for a second daemon.
+// AcquireCheckoutLock takes a non-blocking exclusive lock on dir's lock file
+// and stamps the holder's identity into it. dir must already exist (a git
+// dir). flock.ErrHeld is retried for up to acquireGraceTotal.
 func AcquireCheckoutLock(dir string, kinds []Kind) (*CheckoutLock, error) {
 	lockPath := filepath.Join(dir, checkoutLockFileName)
 
@@ -90,11 +81,8 @@ func AcquireCheckoutLock(dir string, kinds []Kind) (*CheckoutLock, error) {
 }
 
 // InheritCheckoutLock wraps a lock descriptor inherited across an in-place exec
-// (ADR 0063). The old image's open file description already holds LOCK_EX, so
-// TryExclusive on the shared description succeeds, while a description held
-// by anyone else fails with flock.ErrHeld. The descriptor is not closed on any
-// failure: a forged handoff document may name an fd this process uses for
-// something else. The path is unknown until Claim.
+// (ADR 0063). It is not closed on failure: a forged handoff document may name
+// an fd this process uses for something else. The path is unknown until Claim.
 func InheritCheckoutLock(fd int) (*CheckoutLock, error) {
 	var st syscall.Stat_t
 	if err := syscall.Fstat(fd, &st); err != nil {
@@ -159,16 +147,13 @@ func (l *CheckoutLock) Release() error {
 	return l.file.Close()
 }
 
-// writeHolderIdentity stamps a single greppable line naming this process
-// into the just-acquired lock file, for a refused second acquirer to read
-// back and report. A failing Hostname/Executable must not fail the acquire
-// itself — the identity line is a diagnostic, not the lock.
+// writeHolderIdentity stamps a greppable line naming this process into the
+// just-acquired lock file, for a refused second acquirer to report. A failing
+// Hostname/Executable does not fail the acquire: the line is a diagnostic.
 func writeHolderIdentity(file *os.File, kinds []Kind) error {
 	// Truncate first so a killed predecessor's identity line is invalidated
-	// as soon as the flock is ours. This narrows the window in which a
-	// reader sees it but does not close it; ReadStatus's pid probe closes it
-	// for a same-host holder short of pid recycling or a separate pid
-	// namespace (see docs/reference.md "Status file").
+	// as soon as the flock is ours. That only narrows the window a reader sees
+	// it in; ReadStatus's pid probe closes it for a same-host holder.
 	if err := file.Truncate(0); err != nil {
 		return err
 	}
@@ -197,10 +182,9 @@ func writeHolderIdentity(file *os.File, kinds []Kind) error {
 	return file.Sync()
 }
 
-// readHolderIdentity reads back whatever identity line a lock-holding
-// process wrote, for a refused acquirer's error message. The file may be
-// empty while the holder has flocked but not yet written its line; say so
-// rather than inventing a PID.
+// readHolderIdentity reads back the holder's identity line for a refused
+// acquirer's error. The file may be empty while the holder has flocked but not
+// yet written; say so rather than inventing a PID.
 func readHolderIdentity(file *os.File) string {
 	buf := make([]byte, 4096)
 	// ReadAt returns an error at EOF even on a successful partial read; n

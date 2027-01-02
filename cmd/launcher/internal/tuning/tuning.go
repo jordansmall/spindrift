@@ -1,38 +1,7 @@
-// Package tuning renders the Tuning digest: a deterministic markdown summary
-// of the Dispatch Records settled since a Chore's ledger cursor (the window),
-// each figure set beside the same figure over the trailing seven days of
-// older Records (the baseline), for the tuning Chore's Box to read (ADR 0062).
-//
-// Every row has a stable anchor derived from its identity alone, never from a
-// value, so a finding can cite a row and a later digest can be matched to it:
-//
-//	summary:<metric>          e.g. summary:usd-per-record
-//	role:<role>:<metric>      e.g. role:implement:avg-usd
-//	<dim>:<value>:<metric>    e.g. revision:abc123:usd-per-record
-//	finding:<number>          a Prior findings row (a tuning finding's issue)
-//	record:<id>               an Outliers row
-//	evidence:<id>:<ordinal>:verdict|dispositions
-//	                          a fenced Evidence item
-//
-// <dim> is revision, model, or prompt:<role> (so a prompt anchor carries a
-// second colon-joined name before its value). A value is sanitised to letters,
-// digits and . _ + - so it cannot break a table row or the anchor, and
-// suffixed _2, _3, ... if two values collapse to one. A split dimension is
-// shown only where the window and baseline hold more than one value of it.
-//
-// Quality rows (reverted, churn) join the summary, each role and each split
-// value; their n counts only the Records that have matured.
-//
-// Prior findings follow the tables: the newest PriorFindingsN tuning findings,
-// each with its state and, once merged, the change in its metric. Outliers
-// follow: every failed, blocked, or ambiguous Record of the window, then the
-// OutlierTopK dearest of the rest. Evidence quotes blocked review verdicts and
-// fix dispositions, each in a promptfence block; an <id> is sanitised like a
-// value.
-//
-// Each row also carries n, the window's sample size for that row; a row with
-// n below the floor is marked thin. The output is not fenced: the prompt
-// assembler fences it as untrusted input.
+// Package tuning renders the Tuning digest (ADR 0062): a deterministic markdown
+// summary of the Dispatch Records settled since a Chore's ledger cursor. A
+// row's anchor derives from its identity alone, never a value. The output is
+// unfenced: the prompt assembler fences it.
 package tuning
 
 import (
@@ -97,10 +66,9 @@ func (r row) cells() (win, base, delta string) {
 // Limits are the knobs a digest is rendered under.
 type Limits = recordsdigest.Limits
 
-// Render builds the digest for the settled Records of records after cursor,
-// against a baseline of the settled Records before them claimed within
-// BaselineWindow of now. merged, if non-nil, tells a prior finding's held PR
-// that a human has since merged.
+// Render builds the digest for the settled Records after cursor, against a
+// baseline of the settled Records before them claimed within BaselineWindow of
+// now. merged, if non-nil, says a human has since merged a finding's held PR.
 func Render(records []dispatchrecord.Record, cursor string, now time.Time, lim Limits, prior []Prior, merged MergeLookup) Digest {
 	window := chore.NewSettledRecords(records, cursor)
 	inWindow := make(map[string]bool, len(window))
@@ -157,11 +125,9 @@ func Render(records []dispatchrecord.Record, cursor string, now time.Time, lim L
 	return d
 }
 
-// trim appends the sections, given in display order, to the aggregate text,
-// dropping items from the tail of the last non-empty section backwards until
-// the result plus its trailer fits maxBytes. Sizes are sums of item lengths,
-// so it never re-renders. The aggregates are kept whole, so a cap below them
-// is exceeded. The trailer is written only when it fits beside what is kept.
+// trim appends the sections to the aggregate text, dropping items from the
+// tail of the last non-empty section until the result plus its trailer fits
+// maxBytes. The aggregates are kept whole, so a cap below them is exceeded.
 func trim(aggregates string, secs []section, maxBytes int) string {
 	total := len(aggregates)
 	kept := make([]int, len(secs))
@@ -220,10 +186,9 @@ func trim(aggregates string, secs []section, maxBytes int) string {
 	return b.String()
 }
 
-// groupRows builds the per-group figures for the Records of one group (the
-// whole window, or one value of a split) beside the same group's baseline
-// Records. prefix is the anchor stem (e.g. "revision:<value>:"), part of the
-// stable cite contract; tag distinguishes the group in each Metric cell.
+// groupRows builds the figures for the Records of one group (the whole window,
+// or one value of a split) beside the same group's baseline. prefix is the
+// anchor stem, part of the stable cite contract.
 func groupRows(prefix, tag string, window, baseline []dispatchrecord.Record) []row {
 	_, wPasses, wUSD := recordstats.AggregateRoles(window)
 	_, bPasses, bUSD := recordstats.AggregateRoles(baseline)
@@ -278,10 +243,9 @@ func qualityRows(prefix, revertedLabel, churnLabel string, window, baseline []di
 	}
 }
 
-// roleRows builds the per-role table. Every Δ compares like with like: the
-// window and the baseline differ in size, so passes are normalised per Record
-// rather than compared as raw counts. A role's reverted and churn figures are
-// read over the Records that ran the role.
+// roleRows builds the per-role table. The window and the baseline differ in
+// size, so passes are normalised per Record rather than compared as raw
+// counts.
 func roleRows(win, base []recordstats.RoleRow, window, baseline []dispatchrecord.Record) []row {
 	winRecords, baseRecords := len(window), len(baseline)
 	byRole := map[string]recordstats.RoleRow{}
@@ -341,9 +305,8 @@ type splitSection struct {
 }
 
 // splitSections compares the window and baseline by revision, model, and each
-// role's prompt hash. A dimension is shown only where the two between them
-// hold more than one value of it; Records the dimension does not label are not
-// a value, since "unknown" cannot be told apart from a change.
+// role's prompt hash. A dimension is shown only where they hold more than one
+// value of it; an unlabelled Record is not a value.
 func splitSections(window, baseline []dispatchrecord.Record) []splitSection {
 	byRecord := func(key func(dispatchrecord.Record) string) func([]dispatchrecord.Record) []recordstats.Group {
 		return func(rs []dispatchrecord.Record) []recordstats.Group { return recordstats.GroupRecords(rs, key) }
@@ -419,10 +382,9 @@ func (gs labelledGroups) find(key string) ([]dispatchrecord.Record, bool) {
 	return nil, false
 }
 
-// safe maps a stamped value onto the anchor alphabet. Anchors and Metric
-// cells are read back by a later digest and cited verbatim, and the values
-// come from Records, so anything outside letters, digits and . _ + - (a pipe,
-// a backtick, whitespace, the anchor separator) becomes "_".
+// safe maps a stamped value onto the anchor alphabet: anchors and Metric cells
+// are read back by a later digest and cited verbatim, so anything outside
+// letters, digits and . _ + - becomes "_".
 func safe(s string) string {
 	return strings.Map(func(r rune) rune {
 		switch {

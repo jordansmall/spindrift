@@ -11,7 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 )
 
-// quadKindConfig is triKindConfig's four-kind sibling (issue #4656): every
+// quadKindConfig is triKindConfig's four-kind sibling: every
 // kind the daemon can draw, in dispatchkind.All's declaration order.
 func quadKindConfig(slots int) Config {
 	cfg := testConfig(slots)
@@ -41,7 +41,7 @@ func runQuadKind(t *testing.T, byKind map[Kind][]ChildResult, stopWhen func(r *s
 	return kinds
 }
 
-// TestPoolRecoverIsTriedBeforeEveryOtherKind pins issue #4656's first tier:
+// TestPoolRecoverIsTriedBeforeEveryOtherKind pins the first tier:
 // with every kind holding work, a free slot picks recover ahead of work, so
 // stranded finished work lands before a new Box starts.
 func TestPoolRecoverIsTriedBeforeEveryOtherKind(t *testing.T) {
@@ -108,10 +108,9 @@ func kindStrings(ks []Kind) []string {
 	return out
 }
 
-// TestLoopRecoverOutboxDemandStartsNoChildUntilBundleAppears pins issue
-// #4657: a probed recover kind is drawn by the host's outbox count, so an
-// empty outbox starts no recover child (other kinds still run), and the child
-// starts within one probe interval of an eligible bundle appearing.
+// TestLoopRecoverOutboxDemandStartsNoChildUntilBundleAppears: a probed recover
+// kind follows the host's outbox count, so an empty outbox starts no recover
+// child and an eligible bundle starts one within a probe interval.
 func TestLoopRecoverOutboxDemandStartsNoChildUntilBundleAppears(t *testing.T) {
 	const interval = 10 * time.Second
 	recoverKind := KindOf(dispatchkind.Recover)
@@ -303,9 +302,8 @@ func TestLoopRecoverStartsWithinOneProbeAfterWorkChildLeavesBundle(t *testing.T)
 }
 
 // A gate the recover kind grew on an earlier exit 2 must not outlast the work
-// child's bundle: while the work child holds issue 7 the count stays at the
-// one other bundle the gate was grown against, and once the child finishes
-// the rise to two lifts the gate within one probe, not after the hour wait.
+// child's bundle: once the child holding issue 7 finishes, the count's rise to
+// two lifts the gate within one probe, not after the hour wait.
 func TestLoopRecoverGrownGateLiftsWithinOneProbeAfterWorkChildLeavesBundle(t *testing.T) {
 	const interval = 10 * time.Second
 	recoverKind := KindOf(dispatchkind.Recover)

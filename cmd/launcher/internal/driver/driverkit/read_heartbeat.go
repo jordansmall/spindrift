@@ -9,13 +9,10 @@ import (
 	"spindrift.dev/launcher/internal/hostop"
 )
 
-// HeartbeatWriter forwards every byte to raw unchanged and, as a side effect,
-// decodes the stream into per-issue heartbeat lines on out. Each message
-// narrates at most once, from its first KindText event, and only when that
-// event is top-level and non-empty after TrimNarration; a later text event
-// never stands in for it. Each KindHostOp payload gets one FormatSpindriftOp
-// line, except pass_model. With Track set it also emits per-role phase and
-// count lines, and a turn line at each KindResult.
+// HeartbeatWriter forwards every byte to raw unchanged and decodes the stream
+// into per-issue heartbeat lines on out. Each message narrates at most once.
+// With Track set it also emits per-role phase and count lines, and a turn
+// line at each KindResult.
 type HeartbeatWriter struct {
 	raw          io.Writer
 	issue        string
@@ -62,10 +59,9 @@ type HeartbeatTracking struct {
 	KindOrder []string
 	// KindPlurals maps a kind to its irregular plural; others append "s".
 	KindPlurals map[string]string
-	// NarrateReasoning opts the live heartbeat into narrating every decoded
-	// message, subagent ones included, from its first non-empty text event and
-	// falling back to its first reasoning event. Off, only a top-level
-	// message's first text event narrates.
+	// NarrateReasoning narrates every decoded message, subagent ones included,
+	// from its first non-empty text event, falling back to its first reasoning
+	// event. Off, only a top-level message's first text event narrates.
 	NarrateReasoning bool
 	// Family maps a model id to the label a switch header shows (the rank is
 	// ignored here). The live heartbeat groups by this coarse label, not the
@@ -73,8 +69,7 @@ type HeartbeatTracking struct {
 	Family ModelFamily
 }
 
-// NewHeartbeatWriter returns a HeartbeatWriter that forwards every byte to raw
-// and writes heartbeat lines to out. It decodes with one decoder from
+// NewHeartbeatWriter returns a HeartbeatWriter using one decoder from
 // newDecoder for its whole life. topLevelRole is the role reported for a model
 // event with no role of its own.
 func NewHeartbeatWriter(raw io.Writer, issue string, out io.Writer, newDecoder func() Decoder, topLevelRole string) *HeartbeatWriter {
@@ -135,10 +130,9 @@ func (w *HeartbeatWriter) parseLine(line string) {
 	}
 }
 
-// messageLen returns how many leading events form one message: those up to the
-// first non-empty MessageID that differs from the message's own. Splitting on
-// the id rather than on KindModel holds whether a decoder puts the KindModel
-// first or last; an event with no id joins its neighbours.
+// messageLen returns how many leading events form one message: those up to
+// the first non-empty MessageID that differs. Splitting on the id rather than
+// on KindModel holds whether a decoder puts the KindModel first or last.
 func messageLen(evs []Event) int {
 	id := ""
 	for i, ev := range evs {
@@ -192,10 +186,8 @@ func (w *HeartbeatWriter) parseMessage(evs []Event) {
 }
 
 // narration picks the text a message narrates, or "" for none. With
-// NarrateReasoning off only the message's first text event is a candidate, even
-// when it trims to nothing, and a subagent's never narrates. With it on, the
-// first text that trims to something wins, then the first such reasoning,
-// subagent or not.
+// NarrateReasoning off the first text event is the only candidate, even when
+// it trims to nothing.
 func (w *HeartbeatWriter) narration(texts, thoughts []Event) string {
 	if !w.track.NarrateReasoning {
 		if len(texts) > 0 && !texts[0].InSubagent {

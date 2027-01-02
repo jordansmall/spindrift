@@ -10,8 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// assertNoTransitionOrComment fails t if TransitionState, Comment, or
-// EnqueueAutoMerge was called, the shared "must not act after termination"
+// assertNoTransitionOrComment is the shared "must not act after termination"
 // check. MarkReady is deliberately left out: termination may land during or
 // after its round-trip, so a row asserts the landing calls it expects itself.
 func assertNoTransitionOrComment(t *testing.T, fc *forge.Fake) {
@@ -59,9 +58,8 @@ func TestDocComments_NoHardcodedLineNumbers(t *testing.T) {
 }
 
 // Registry is the Settle's own and never changes identity, so a mark written
-// through the handle any caller took is the mark the settle checkpoints read
-// (#3522): before this, a second caller could install a registry of its own
-// and strand the first caller's marks where nothing checks them.
+// through any caller's handle is the mark the settle checkpoints read: a second
+// caller's own registry would strand the first's marks.
 // Internal seam: asserts the checkpoint through prLander.gateToGreen, the narrowest reader of the registry mark.
 func TestInternalSeam_Registry_StableHandleIsWhatCheckpointsRead(t *testing.T) {
 	c := baseConfig()

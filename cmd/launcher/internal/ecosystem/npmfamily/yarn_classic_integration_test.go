@@ -15,7 +15,7 @@ import (
 )
 
 // yarnClassicBinEnv names a yarn 1.x binary; only a real one notices classic
-// aborting a script run on an unset .npmrc ${VAR} reference (issue #7964).
+// aborting a script run on an unset .npmrc ${VAR} reference.
 const yarnClassicBinEnv = "SPINDRIFT_YARN_CLASSIC_BIN"
 
 // hermeticYarn is yarn in dir with only exports in its environment: no ambient

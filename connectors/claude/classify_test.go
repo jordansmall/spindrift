@@ -7,9 +7,8 @@ import (
 	"spindrift.dev/sdk/driver"
 )
 
-// TestClassifyTurn_NonStringError pins how the top-level "error" field is read
-// when it is not a string (issue #5453): an object counts as present, while
-// null and "" are absent.
+// A non-string top-level "error" must not fail the envelope parse: an object
+// counts as present, while null and "" are absent.
 func TestClassifyTurn_NonStringError(t *testing.T) {
 	line := func(model, errField string) string {
 		return `{"type":"assistant","message":{"model":"` + model + `"},"error":` + errField + `}`
@@ -39,9 +38,8 @@ func TestClassifyTurn_NonStringError(t *testing.T) {
 	}
 }
 
-// TestParseResetsAtText pins parseResetsAtText's handling of the human-readable
-// "resets ..." markers (issue #2443). Cases that set no now of their own share a
-// fixed 2026-08-12 10:00 UTC, a Wednesday, so the weekday rolls are deterministic.
+// Cases that set no now of their own share 2026-08-12 10:00 UTC, a Wednesday,
+// so the weekday rolls are deterministic.
 func TestParseResetsAtText(t *testing.T) {
 	now := time.Date(2026, 8, 12, 10, 0, 0, 0, time.UTC)
 

@@ -33,9 +33,8 @@ const reportPipeFixture = "../../../../dashboard/testdata/report-pipe/records.js
 const daemonIgnoredFixture = "../../../../dashboard/testdata/report-pipe/daemon-ignored.jsonl"
 
 // TestReportPipeFixture is the producer-written fixture for the report pipe's
-// Published surface (ADR 0084): the real Reporter writes one of every record
-// type over a real pipe and the bytes are held equal to the committed files.
-// `nix run .#regen-goldens` rewrites them.
+// Published surface (ADR 0084): the real Reporter's bytes are held equal to
+// the committed files. `nix run .#regen-goldens` rewrites them.
 func TestReportPipeFixture(t *testing.T) {
 	for _, f := range []struct {
 		path     string
@@ -56,10 +55,8 @@ func TestReportPipeFixture(t *testing.T) {
 }
 
 // TestReportPipeFixture_CoversWriterRecordTypes holds the committed fixtures'
-// event set equal to the one the writer's source emits (writerRecordEvents), so
-// a record type added to the writer without a fixture line, or a stale fixture
-// line, fails here; the Daemon's reader drops unknown events silently, so
-// nothing else would.
+// event set equal to the one the writer's source emits. The Daemon's reader
+// drops unknown events silently, so nothing else would catch a gap.
 func TestReportPipeFixture_CoversWriterRecordTypes(t *testing.T) {
 	seen := map[string]bool{}
 	for _, path := range []string{reportPipeFixture, daemonIgnoredFixture} {
@@ -95,9 +92,8 @@ func TestReportPipeFixture_CoversWriterRecordTypes(t *testing.T) {
 }
 
 // writerRecordEvents parses the package's non-test source and returns the
-// sorted, de-duplicated Event value of every emit(Record{Event: EventX, ...})
-// call. An emit call of any other shape fails the test, so no record type
-// escapes the guard.
+// Event value of every emit(Record{Event: EventX, ...}) call. An emit call of
+// any other shape fails the test, so no record type escapes the guard.
 func writerRecordEvents(t *testing.T) []string {
 	t.Helper()
 	fset := token.NewFileSet()

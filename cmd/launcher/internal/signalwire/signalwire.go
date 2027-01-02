@@ -1,11 +1,5 @@
-// Package signalwire is the Signal socket's wire contract (ADR 0052, issue
-// #3724): the kinds, the request and reply shapes, and the byte limits both
-// ends of the socket agree on.
-//
-// It imports only the standard library, deliberately: the Box binary links
-// it, and living beside the listener in internal/signalsocket would drag
-// internal/doctor, internal/runner and internal/forge into the Box.
-// internal/registrymanifest does the same for the registry proxy.
+// Package signalwire is the Signal socket's wire contract (ADR 0052). It
+// imports only the standard library, deliberately: the Box binary links it.
 package signalwire
 
 import (
@@ -55,18 +49,14 @@ type UsageReport struct {
 // text bound, an argv (execve) constraint on text flowing into the Box.
 const MaxBodyBytes = 64 * 1024
 
-// MaxRequestBytes bounds a request body before decoding. JSON escaping can
-// turn one content byte into six (\u escape), and an issue-intent can carry a
-// max-size body and a max-size patch at once (ADR 0057, issue #4072), so it is
-// sized for two worst-case fields. That keeps the per-field "oversize" reject,
-// which names the field, the binding limit for any legitimate request. The
-// cost: every request kind may buffer up to this doubled bound.
+// MaxRequestBytes bounds a request body before decoding. It is sized for two
+// worst-case fields (a body and a patch, each inflated sixfold by JSON
+// escaping), so the per-field "oversize" reject stays the binding limit.
 const MaxRequestBytes = 12*MaxBodyBytes + 64*1024
 
-// SecretHeader is the signal socket's own TCP bearer header. It is
-// deliberately NOT registrymanifest.TCPSecretHeader: separate listeners,
-// separate credentials (ADR 0052), so compromising one gate never opens the
-// other and either listener can be deleted without disturbing the other.
+// SecretHeader is the signal socket's own TCP bearer header, deliberately not
+// registrymanifest.TCPSecretHeader: compromising one gate never opens the
+// other (ADR 0052).
 const SecretHeader = "X-Spindrift-Signal-Secret"
 
 // Comment is a comment signal's content.
@@ -82,7 +72,7 @@ type PRIntent struct {
 
 // Validate reports why p cannot be accepted, or nil. Dispatch joins the PR
 // text as title+"\n\n"+body and settle cuts the title at the first newline,
-// so a multi-line title accepted here would be split there (issue #5004).
+// so a multi-line title accepted here would be split there.
 func (p PRIntent) Validate() *Reject {
 	if rej := CheckFields(Field{"title", p.Title}, Field{"body", p.Body}); rej != nil {
 		return rej
@@ -109,12 +99,9 @@ const (
 	DispositionNoResponseNeeded Disposition = "no-response-needed"
 )
 
-// ThreadReply is the Box's disposition on one PR review target: a review
-// thread or one review summary (a PR can carry several fresh ones, each its
-// own target named by its review id). Latest per TargetID wins in the buffer.
-// Body is the reply text, and for DispositionDeclined it is the decline reason,
-// so it is required there, and for DispositionAddressed on a bot-only thread
-// it is the evidence of what was checked (ADR 0082); optional otherwise.
+// ThreadReply is the Box's disposition on one PR review target. Body is
+// required for DispositionDeclined (the reason) and for DispositionAddressed
+// on a bot-only thread (the evidence of what was checked, ADR 0082).
 type ThreadReply struct {
 	TargetID    string      `json:"target_id"`
 	TargetKind  TargetKind  `json:"target_kind"`
@@ -147,19 +134,9 @@ func (r ThreadReply) Validate(botOnly map[string]bool) *Reject {
 	return nil
 }
 
-// IssueIntent is an issue-intent finding's one wire shape, end to end:
-// driver-exec builds it, the socket buffers it, settle files it. Type is the
-// closed doctor.FindingTypeLabels vocabulary; DedupTerms is the Box's to
-// supply since only it knows the finding's site (issue #3609). Class (the
-// Box's own claim, checked against the host's allow-list only at settle) and
-// Concurrence (the in-Box reviewer's one-line agreement, empty when it
-// dissented or never ran) feed issue #3880's auto-promotion gate, but the host
-// holds the allow-list and daily budget, so neither promotes anything alone.
-// Cites (digest anchors) and Metric (a slug) are a tuning finding's evidence
-// (issue #4952): shape-checked on every intent, but only driver-exec requires
-// them, when CHORE_INPUT is set. Patch (ADR 0057, issue #4072) is an optional
-// unified diff of modification hunks only, no binary content; the host applies
-// it only for a Class on its own patch allow-list.
+// IssueIntent is an issue-intent finding's one wire shape, end to end. Class
+// and Concurrence are the Box's own claims: the host holds the allow-lists and
+// daily budget, so neither promotes anything, nor applies Patch, alone.
 type IssueIntent struct {
 	Title       string   `json:"title"`
 	Body        string   `json:"body"`
@@ -182,10 +159,9 @@ func (i IssueIntent) PruneBlankDedupTerms() IssueIntent {
 	return i
 }
 
-// Validate checks the rules every carrier shares: non-blank title and body,
-// well-formed UTF-8 within MaxBodyBytes for every field set, then a legal
-// Class slug. Type stays optional here because the log carrier lets the Box
-// omit it; the socket requires it itself, via ValidateTypeRequired.
+// Validate checks the rules every carrier shares. Type stays optional here
+// because the log carrier lets the Box omit it; the socket requires it via
+// ValidateTypeRequired.
 func (i IssueIntent) Validate() *Reject {
 	return i.validate(false)
 }
@@ -246,10 +222,9 @@ type Receipt struct {
 	Sequence int    `json:"sequence"`
 }
 
-// Reject is a reject reply's payload plus the HTTP status the handler answers
-// with. Reason stays one lower-case line that names no path, token, issue or
-// field value: it crosses back into the Box, which must learn what to fix and
-// nothing about the host.
+// Reject is a reject reply's payload plus the HTTP status. Reason stays one
+// lower-case line that names no path, token, issue or field value: it crosses
+// back into the Box, which must learn nothing about the host.
 type Reject struct {
 	Status string `json:"status"`
 	Reason string `json:"reason"`
@@ -305,19 +280,13 @@ type Status struct {
 	ThreadReplies []Receipt `json:"threadReplies,omitempty"`
 }
 
-// MaxThreadReplyTargets caps distinct thread-reply target ids per run. The
-// Box is untrusted, so an uncapped buffer is a host memory and O(n)-scan
-// exhaustion path; the bound sits well above a real PR's thread and review
-// summary count.
+// MaxThreadReplyTargets caps distinct thread-reply target ids per run: the
+// Box is untrusted, so an uncapped buffer is a host memory exhaustion path.
 const MaxThreadReplyTargets = 128
 
-// SupersedeByTarget returns list with item stored under its target id, and
-// the index it landed at: a replace in place when an earlier entry names the
-// same target, else an append. ok is false, and list unchanged, when item
-// names a new target and list already holds max entries. Both thread-reply
-// carriers (the socket buffer and the log scan) share it, passing
-// MaxThreadReplyTargets, so latest-per-target wins, ids keep first-arrival
-// order, and the cap applies identically.
+// SupersedeByTarget returns list with item replacing the entry for its target
+// id, or appended. ok is false when item names a new target and list already
+// holds max entries. Both thread-reply carriers share it.
 func SupersedeByTarget[T any](list []T, item T, targetID func(T) string, max int) (out []T, idx int, ok bool) {
 	id := targetID(item)
 	if i := slices.IndexFunc(list, func(o T) bool { return targetID(o) == id }); i >= 0 {

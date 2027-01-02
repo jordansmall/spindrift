@@ -66,9 +66,8 @@ type dispatchKey struct {
 }
 
 // dispatchOwners tracks each slot's latest child_start across a scan, so every
-// later row on the slot can name its Dispatch. Event times have one-second
-// resolution, so a row's own time cannot: a child_finish and the next
-// child_start can share a second, and so can two child_starts.
+// later row on the slot can name its Dispatch. A row's own time cannot: event
+// times have one-second resolution, and two events can share a second.
 type dispatchOwners map[int]dispatchKey
 
 // claim sets e's owning Dispatch from ev, which must be e's event.
@@ -151,10 +150,8 @@ func (ev Event) entry() historyEntry {
 	return e
 }
 
-// readHistory returns the newest historyLimit timeline entries across the
-// older generation then the current one, newest first. An absent generation
-// contributes nothing and a malformed line is skipped; any other failure to
-// read a generation is returned alongside whatever was read.
+// readHistory returns the newest historyLimit timeline entries, newest first.
+// A failure to read a generation is returned alongside whatever was read.
 func readHistory(eventsPath string) ([]historyEntry, error) {
 	f, entries, err := openEvents(eventsPath)
 	f.Close()

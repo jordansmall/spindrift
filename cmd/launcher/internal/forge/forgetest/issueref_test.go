@@ -7,10 +7,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// refRecorder counts failures; Fatal and Fatalf exit the goroutine like
-// FailNow, so run assertIssueRef in its own goroutine. assertIssueRef may call
-// only Helper, Errorf, Fatal and Fatalf: any other TB method hits the nil
-// embedded TB.
+// refRecorder counts failures. Fatal and Fatalf exit the goroutine like
+// FailNow, so run assertIssueRef in its own goroutine; any TB method but
+// Helper, Errorf, Fatal and Fatalf hits the nil embedded TB.
 type refRecorder struct {
 	testing.TB
 	failures int

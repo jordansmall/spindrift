@@ -55,10 +55,8 @@ func runIn(t *testing.T, dir, name string, args ...string) {
 	}
 }
 
-// chdir points the process cwd at dir and returns a restore func. buildCmd's
-// `nix develop .#<name>` resolves the flake against the process cwd, so
-// exercising a real devShell needs it on the throwaway flake this test writes,
-// not the package dir.
+// chdir points the process cwd at dir and returns a restore func: buildCmd's
+// `nix develop .#<name>` resolves the flake against the process cwd.
 func chdir(t *testing.T, dir string) func() {
 	t.Helper()
 	prev, err := os.Getwd()
@@ -75,11 +73,9 @@ func chdir(t *testing.T, dir string) func() {
 	}
 }
 
-// TestRunDevshellRealNixKeepsHarnessToolsReachable pins the invariant buildCmd
-// and ADR 0014 rely on but no earlier test checked (issue #798): a real
-// `nix develop` devShell naming neither git nor gh still leaves both reachable.
-// Non-pure nix develop prepends the devShell's own paths onto the existing PATH,
-// so the image's /bin bake survives at the tail, and the caller's PATH stands in.
+// TestRunDevshellRealNixKeepsHarnessToolsReachable: a real devShell naming
+// neither git nor gh still leaves both reachable, because non-pure nix develop
+// prepends its paths onto the existing PATH (ADR 0014).
 func TestRunDevshellRealNixKeepsHarnessToolsReachable(t *testing.T) {
 	for _, bin := range []string{"nix", "git", "gh"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -111,10 +107,8 @@ func TestRunDevshellRealNixKeepsHarnessToolsReachable(t *testing.T) {
 	runIn(t, dir, "git", "init", "-q")
 	runIn(t, dir, "git", "add", "-A")
 
-	// The shellHook marker tells a real devShell entry from run()'s
-	// relaunch-on-launch-failure fallback, which reruns the Driver with no
-	// devShell; without the marker check a broken throwaway devShell would
-	// degrade to that path and still pass.
+	// The shellHook marker tells a real devShell entry from run()'s relaunch
+	// fallback, under which a broken devShell would still pass.
 	bin := writeFakeDriver(t, dir, "fake-driver", `set -e
 [ "$SPINDRIFT_TEST_DEVSHELL_MARKER" = "798" ] || { echo "devshell not entered"; exit 1; }
 command -v git >/dev/null || { echo "git not on PATH"; exit 1; }

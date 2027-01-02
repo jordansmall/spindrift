@@ -13,9 +13,8 @@ import (
 )
 
 // Every RowKnobs key must be an env some backend, Chore, or runner row's
-// generated ReadKnobs looks up, and ReadKnobs over the config's lookup must
-// succeed: for the backend rows, the latter pins mustBuild's claim that its
-// error is unreachable.
+// generated ReadKnobs looks up. ReadKnobs succeeding over the config's lookup
+// pins mustBuild's claim that its error is unreachable for the backend rows.
 func TestRowKnobsKeysAreDeclaredByARow(t *testing.T) {
 	c := minimalValidConfig()
 	c.Knobs = loadSchemaConfig()

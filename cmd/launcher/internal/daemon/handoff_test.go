@@ -196,11 +196,9 @@ func TestHandoffDecodeAcceptsPreviousVersion(t *testing.T) {
 	}
 }
 
-// A gate carried across a handoff keeps the backoff step its predecessor
-// earned: the successor holds no jam baseline, so its first probe takes one
-// rather than lifting the gate (and resetting the step) on a flat count. An
-// exit from a child the successor inherited can land before that probe, and
-// must not take a zero baseline in its place.
+// A gate carried across a handoff keeps its backoff step: the successor's first
+// probe takes a jam baseline rather than lifting the gate on a flat count, and
+// an inherited child's earlier exit must not take a zero one.
 func TestScheduleRestoreRetakesJamBaseline(t *testing.T) {
 	recoverProbe := demandProbed{Kind: schedRecover, Ready: 1, IDs: []string{"7"}}
 	cases := []struct {

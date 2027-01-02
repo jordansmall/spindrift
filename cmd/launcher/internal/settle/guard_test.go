@@ -4,8 +4,6 @@ import "testing"
 
 // Internal seam: a pure glob-matching matrix; the Settle table pins the guard
 // hit and miss wiring, so each glob shape is cheaper to check directly.
-// It covers match, no-match, a deleted file's (still-reported) path, a nested
-// CLAUDE.md, and the empty-string opt-out that disables the guard entirely.
 func TestInternalSeam_MatchedGuardPaths(t *testing.T) {
 	const defaultPaths = ".github/**,.forgejo/**,**/CLAUDE.md,**/AGENTS.md,.claude/**,.opencode/**,.pi/**,spindrift-connector-routes.json"
 

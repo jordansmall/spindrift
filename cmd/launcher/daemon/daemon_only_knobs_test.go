@@ -20,11 +20,9 @@ var docLookupMethods = map[string]bool{
 	"Lookup":          true,
 }
 
-// TestDaemonOnlyKnobs_MatchesDocLookupSites pins the schema's launcherIgnores
-// set (inputdoc.IsDaemonOnly) to the keys the daemon still reads through
-// inputdoc.Document's ambient-wins Lookup path: a knob added via doc.Resolve
-// without being in that set, or moved to childKnob but left in it, would make
-// warnStrippedChildEnv's wording lie.
+// TestDaemonOnlyKnobs_MatchesDocLookupSites pins inputdoc.IsDaemonOnly to the
+// keys the daemon reads through Document.Lookup's ambient-wins path: a mismatch
+// either way would make warnStrippedChildEnv's wording lie.
 func TestDaemonOnlyKnobs_MatchesDocLookupSites(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

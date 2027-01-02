@@ -37,10 +37,9 @@ const stoppedLine = "==> stopped Connector sandbox: "
 // Driver's Connector and one for each github row load (sandboxesStarted).
 type sandboxExit struct {
 	name string
-	// mode wires the github row. Local runs on a local tracker and the git forge,
-	// with no github row, so the run proceeds; the zero mode is a routed fixture
-	// that is no tracker, and the run's first read is refused. Tracker is the
-	// compiled github Connector in the sandbox, against a fake backend.
+	// mode wires the github row. Local has none, so the run proceeds; the zero
+	// mode is a routed fixture that is no tracker, so the first read is refused;
+	// Tracker is the compiled github Connector against a fake backend.
 	mode sandboxMode
 	// box is the scripted Box run.
 	box seamtest.PodmanRun
@@ -77,15 +76,13 @@ var sandboxExits = []sandboxExit{
 	{name: "blocked-run", mode: sandboxLocal, box: seamtest.PodmanRun{Outcome: seamOutcome("blocked")}, wantBox: true, wantOut: "(blocked)"},
 	{name: "sigint", mode: sandboxTracker, wantLabel: "agent-complete", box: seamtest.PodmanRun{Outcome: seamOutcome("ready")}, signal: syscall.SIGINT, wantExit: 7, wantBox: true, wantOut: "<- #7 done"},
 	{name: "sigterm", mode: sandboxTracker, wantLabel: "agent-complete", box: seamtest.PodmanRun{Outcome: seamOutcome("ready")}, signal: syscall.SIGTERM, wantExit: 7, wantBox: true, wantOut: "<- #7 done"},
-	// The terminal's Ctrl-C also kills the Box client, so the run settles
-	// failed. Were the sandbox client in the group, the Connector host would die
-	// with it before that settle; the process-group assertion is the proof it
-	// did not (issue #7302).
+	// The terminal's Ctrl-C also kills the Box client, so the run settles failed.
+	// Were the sandbox client in the group, the Connector host would die before
+	// that settle; the process-group assertion proves it did not.
 	{name: "sigint-group", mode: sandboxTracker, wantLabel: "agent-failed", box: seamtest.PodmanRun{Outcome: seamOutcome("ready")}, signal: syscall.SIGINT, group: true, wantExit: 7, wantBox: true, wantOut: "#7: signal: interrupt"},
-	// The shutdown gate declines the issue left waiting on the one Box slot
-	// while the stop arrives, so no second Box launches. Which issue goes first
-	// is unordered, so the Box run may answer the other; the gate's own line is
-	// the proof it declined.
+	// The shutdown gate declines the issue left waiting on the one Box slot, so no
+	// second Box launches. Which issue goes first is unordered, so the gate's own
+	// line is the proof.
 	{name: "shutdown-gate", mode: sandboxLocal, box: seamtest.PodmanRun{Outcome: seamOutcome("ready")}, issues: []int{7, 8}, maxParallel: 1, signal: syscall.SIGTERM, wantExit: 7, wantBox: true, wantOut: "==> stop requested; nothing in flight"},
 }
 
@@ -134,15 +131,14 @@ const (
 	// sandboxLocal has no github row: the run reads a local issue and lands by
 	// plain git push, so the only Connector it loads is the Driver's.
 	sandboxLocal
-	// sandboxTracker is the compiled github Connector as the tracker,
-	// routed to a fake backend, with landing by plain git push. Every tracker
-	// read and write, the run's settle included, goes through the sandbox, so
-	// a dead sandbox fails the settle.
+	// sandboxTracker is the compiled github Connector as the tracker, against a
+	// fake backend. Every tracker read and write goes through the sandbox, so a
+	// dead sandbox fails the settle.
 	sandboxTracker
 )
 
 // sandboxRigOpts is what newSandboxRig varies; a struct so its fields cannot be
-// swapped silently (issue #3060).
+// swapped silently.
 type sandboxRigOpts struct {
 	mode sandboxMode
 	// runs script the Boxes in the order they start; running names the
@@ -229,10 +225,9 @@ func newSandboxRig(t *testing.T, runtime string, o sandboxRigOpts) sandboxRig {
 		if runs[i].HoldUntil != "" {
 			runs[i].HoldUntil = release
 		}
-		// The bundle is #7's work, written into #7's outbox. A second Box
-		// scripted beside the first would rewrite it there while #7's settle
-		// relays it, and a torn read costs that relay a 35s retry; runIssues
-		// gives each Box its own issue's outbox instead.
+		// A second Box scripted beside the first would rewrite #7's bundle in its
+		// outbox while #7's settle relays it, and a torn read costs a 35s retry;
+		// runIssues gives each Box its own issue's outbox.
 		issue := 7
 		if i < len(o.runIssues) {
 			issue = o.runIssues[i]
@@ -390,13 +385,9 @@ func runSandboxExit(t *testing.T, runtime string, x sandboxExit) {
 	}
 }
 
-// sandboxesStarted is how many Connector sandboxes a run in mode starts, each
-// of which must be stopped exactly once. Every run starts the one sandbox the
-// Driver's Connector shares. Each backend row's Connector holds a credential,
-// so it gets a sandbox of its own, started by its first load: the tracker mode's
-// github row adds one. A routed row adds two, because the write gate loads it a
-// second time under the token it introspects, in a short-lived runtime whose
-// sandbox is its own.
+// sandboxesStarted is how many Connector sandboxes a run in mode starts: the
+// Driver's, plus one per credential-holding backend row. A routed row adds two,
+// because the write gate loads it again in a short-lived runtime.
 func sandboxesStarted(t testing.TB, mode sandboxMode) int {
 	t.Helper()
 	switch mode {
@@ -417,13 +408,8 @@ func hasDuplicate(names []string) bool {
 	return len(slices.Compact(sorted)) != len(sorted)
 }
 
-// TestSeamConnectorSandboxReapsOrphans starts a launcher while the runtime
-// still lists a sandbox a hard-killed launcher left behind, and asserts it
-// removes that one and nothing that merely resembles it, whether or not the
-// Box image is loaded. Only podman has a seam to stage a leftover: bwrap lists
-// cgroup directories under the host's real cgroupfs, which a launcher
-// subprocess cannot be pointed away from, so bwrap's list-then-stop is pinned
-// at the runner (runnertest SandboxOrphan).
+// Only podman can stage a leftover; bwrap's list-then-stop is pinned at the
+// runner.
 func TestSeamConnectorSandboxReapsOrphans(t *testing.T) {
 	t.Parallel()
 	orphan, others := stageOrphan(t)
@@ -468,11 +454,9 @@ func TestSeamConnectorSandboxReapsOrphans(t *testing.T) {
 // alone matches any absent-Box refusal.
 var imageAbsentRefusal = []string{"image absent (", "run `spindrift build`"}
 
-// stageOrphan is the name of a sandbox a hard-killed launcher left behind (its
-// owner pid is dead) and the names a reap must leave alone: a sandbox whose
-// launcher still runs (this test process), a real Box, names that only resemble
-// a sandbox's, and two sandboxes with a dead pid it must not claim: one from an
-// older Launcher (no owner) and one from another pid namespace.
+// stageOrphan is a sandbox whose owner pid is dead, plus names a reap must
+// leave alone: a live launcher's sandbox, a real Box, lookalikes, and dead-pid
+// sandboxes with no owner or from another pid namespace.
 func stageOrphan(t *testing.T) (orphan string, others []string) {
 	t.Helper()
 	dead := exec.Command("true")
@@ -512,10 +496,9 @@ func assertOrphanReaped(t *testing.T, recs [][]string, orphan string, others []s
 	}
 }
 
-// awaitStopLatched gives a signalled launcher time to latch the stop. Its
-// dispatch gate observes the stop only at its next Launch or Settle and prints
-// nothing while a Box is in flight, so there is no trace to poll; releasing the
-// Box early would let the run end unsignalled.
+// awaitStopLatched sleeps because there is no trace to poll: the dispatch gate
+// observes the stop only at its next Launch or Settle and prints nothing while
+// a Box is in flight.
 func awaitStopLatched() { time.Sleep(300 * time.Millisecond) }
 
 func countArgv(recs [][]string, want ...string) int {
@@ -579,10 +562,8 @@ func sandboxName(argv []string) string {
 }
 
 // sandboxDoc writes a copy of the input document at docPath with row as its
-// github backend row, none in sandboxLocal mode. The fixture row is a routed
-// no-tracker Connector, so its lack of the
-// tracker capability refuses the first read. artifacts overrides keys of the
-// document's artifacts.
+// github backend row, none in sandboxLocal mode. artifacts overrides keys of
+// the document's artifacts.
 func sandboxDoc(t *testing.T, docPath string, row map[string]any, mode sandboxMode, artifacts map[string]string) string {
 	t.Helper()
 	data, err := os.ReadFile(docPath)
@@ -621,10 +602,8 @@ func sandboxDoc(t *testing.T, docPath string, row map[string]any, mode sandboxMo
 }
 
 // bwrapSandboxArtifacts points the bwrap fixture's baked artifacts and
-// connector-host at local paths. The fixture names absent sentinel store
-// paths, in a Box as in CI; --no-build refuses a Box whose artifact is absent
-// (exit 8), and a missing connector-host sends the launcher to `nix build` its
-// sentinel drv.
+// connector-host at local paths: the fixture names absent sentinel store paths,
+// which --no-build refuses (exit 8) or the launcher tries to `nix build`.
 func bwrapSandboxArtifacts(t *testing.T, host string) map[string]string {
 	t.Helper()
 	pkg := t.TempDir()
@@ -639,13 +618,8 @@ func bwrapSandboxArtifacts(t *testing.T, host string) map[string]string {
 	return artifacts
 }
 
-// TestSeamConnectorSandboxTotals runs a work dispatch under a routed
-// github row with the sandbox on and pins the totals line appended to the
-// run's Connector audit file once the sandbox closes. The fixture Connector
-// declares no forge.tokenGrant (the write gate warns and continues) and is no
-// tracker (the first routed read, listing issues, is refused: exit 1), so the
-// .log holds only the gate's token introspection and that read, and the audit
-// file only the totals.
+// The fixture Connector is no tracker, so the first routed read is refused
+// (exit 1) and the audit file holds only the totals line.
 func TestSeamConnectorSandboxTotals(t *testing.T) {
 	t.Parallel()
 	rig := newSandboxRig(t, "podman", sandboxRigOpts{mode: sandboxRouted, issues: []int{7}})
@@ -679,7 +653,7 @@ func TestSeamConnectorSandboxTotals(t *testing.T) {
 	}
 	// The call count is deterministic: four from the github fixture, the write
 	// gate's token introspection included, and three from claude's Driver
-	// Connector, which every run loads in the sandbox (issue #6799).
+	// Connector, which every run loads in the sandbox.
 	if totals["sandbox_calls"] != 7 {
 		t.Errorf("sandbox_calls = %d, want 7 (%s)", totals["sandbox_calls"], lines[0])
 	}
@@ -706,11 +680,9 @@ func TestSeamConnectorSandboxTotals(t *testing.T) {
 	}
 }
 
-// assertSandboxOwnGroup fails unless every Connector sandbox client the fake
-// recorded, which it replaces with the connector-host, leads a process group
-// other than the launcher's. A terminal's Ctrl-C reaches every process in the
-// launcher's group, so a sandbox left in it dies before the run's settle can
-// write through it (issue #7302).
+// assertSandboxOwnGroup fails if a sandbox shares the launcher's process group:
+// a terminal's Ctrl-C reaches that whole group, so the sandbox would die before
+// the run's settle can write through it.
 func assertSandboxOwnGroup(t *testing.T, record string, launcher int) {
 	t.Helper()
 	pids := seamtest.SandboxPids(t, record)

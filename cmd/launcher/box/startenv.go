@@ -3,9 +3,7 @@ package main
 import "strings"
 
 // exportStartEnv puts the values the shell preambles hold unexported into
-// box's own environment, so the orchestrator and the Driver it spawns inherit
-// them. Empty flag values export nothing: the preambles render them only when
-// set.
+// box's own environment, so the orchestrator and the Driver inherit them.
 func (r *boxRun) exportStartEnv() error {
 	set := func(k, v string) error {
 		if err := r.d.Setenv(k, v); err != nil {
@@ -31,9 +29,8 @@ func (r *boxRun) exportStartEnv() error {
 }
 
 // exportDriverBashTimeout exports the Consumer's Bash-timeout knob under each
-// env var name the Driver's registry entry lists (issue #4409). A value that
-// is not a positive integer is skipped with a warning rather than passed on:
-// Claude Code may silently fall back to its 10-minute cap on a bad value.
+// env var name the Driver's registry entry lists. A value that is not a
+// positive integer is skipped: Claude Code may silently fall back to its cap.
 func (r *boxRun) exportDriverBashTimeout(set func(k, v string) error) error {
 	ms := r.in.DriverBashTimeoutMS
 	if ms == "" {
@@ -52,9 +49,8 @@ func (r *boxRun) exportDriverBashTimeout(set func(k, v string) error) error {
 }
 
 // applyDriverEnvMerges folds each env var the Driver's registry entry names
-// into its baked JSON config, so a Consumer's knob adds to the config without
-// replacing the Driver's static pins. An unset knob touches nothing; a
-// malformed one fails the run before the Driver starts on a broken config.
+// into its baked JSON config, adding to the Driver's static pins rather than
+// replacing them. A malformed knob fails the run before the Driver starts.
 func (r *boxRun) applyDriverEnvMerges(driverName string) error {
 	for _, m := range r.in.Assembly.Drivers.EnvMergesFor(driverName) {
 		content := r.d.Getenv(m.Env)

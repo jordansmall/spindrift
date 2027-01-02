@@ -13,9 +13,7 @@ import (
 
 // issueOnlyTracker hides every optional interface the wrapped value also
 // implements, CommentLister included: Go promotes only the embedded
-// interface's own method set, not the dynamic value's extra methods. That
-// makes it a real "tracker that is not a CommentLister" built from the
-// Fake rather than a second hand-rolled tracker.
+// interface's own method set.
 type issueOnlyTracker struct {
 	forge.IssueTracker
 }

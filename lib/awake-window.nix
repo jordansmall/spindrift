@@ -1,9 +1,6 @@
-# Eval-level parse of the DAEMON_AWAKE_WINDOW knob (lib/env-schema.nix's
-# daemonAwakeWindow). cmd/launcher/internal/daemon/awake.go's ParseWindow
-# parses the same knob at runtime, so the accepted shape and rejections here
-# must agree with it (nix/checks/awake-window.nix runs both over one case
-# file). Pure builtins only, no pkgs.lib, so a bare `nix eval` tests this
-# file without a locked nixpkgs.
+# Eval-level parse of DAEMON_AWAKE_WINDOW. It must agree with ParseWindow in
+# cmd/launcher/internal/daemon/awake.go; nix/checks/awake-window.nix runs both
+# over one case file. Pure builtins, so a bare `nix eval` tests it.
 let
   trimSpace = import ./trim-space.nix;
 
@@ -46,11 +43,9 @@ let
       h * 60 + m;
 in
 {
-  # An empty or whitespace-only string (the empty string is the schema
-  # default) means no window (always awake), mirroring ParseWindow's
-  # (nil, nil). Nix cannot load the IANA zone database, so this only validates
-  # the zone token's shape (non-empty, no whitespace, not the literal
-  # "Local"); the runtime ParseWindow proves it resolves.
+  # Empty or whitespace-only means no window (always awake). Nix cannot load the
+  # IANA zone database, so this only validates the zone token's shape; the
+  # runtime ParseWindow proves it resolves.
   parse =
     raw:
     let

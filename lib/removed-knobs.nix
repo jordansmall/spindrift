@@ -1,19 +1,7 @@
-# Knobs deleted from lib/env-schema.nix whose old setting must fail loudly
-# instead of vanishing into "option does not exist" or an ignored key. Keyed by
-# the schema key mkHarness's `defaults` used. lib/flakeModule.nix declares each
-# flakePath and legacySection option as a never-set null and throws if a
-# Consumer sets it; lib/mkHarness.nix throws on the key in `defaults`. A row for
-# an env-only knob (a Connector module declared it, with no flake option) omits
-# flakePath and legacySection: the launcher's env/input-document check and the
-# `defaults` key catch it, and `defaults` was the only Nix-side setting path
-# such a knob had. The launcher's own env/settings-document check is the
-# table `nix run .#regen` renders from these rows into
-# cmd/launcher/removedknobs_gen.go, so `env` and `message` are the one source.
-# `flakePath` is the flake-module option path under perSystem.spindrift, and
-# `legacySection` the section of the settings.<legacySection>.<key> alias the
-# knob had; a knob that never had a legacy alias omits legacySection.
-# `removedIn` is the release the removal shipped in; lib/removed-surfaces.nix
-# holds the expiry rule.
+# Knobs deleted from lib/env-schema.nix whose old setting must fail loudly,
+# keyed by the schema key. lib/flakeModule.nix, lib/mkHarness.nix and the
+# regen-rendered launcher check each throw on one. An env-only knob's row omits
+# flakePath and legacySection.
 {
   boxGhToken = {
     env = "BOX_GH_TOKEN";

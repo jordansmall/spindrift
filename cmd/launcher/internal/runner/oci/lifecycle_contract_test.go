@@ -13,9 +13,8 @@ import (
 )
 
 // ociLifecycleHarness drives the real adapter against the recording fake CLI,
-// so the contract needs no container runtime. The fake dispatches on the
-// runtime subcommand, with marker files in its dir standing in for container
-// state.
+// which dispatches on the runtime subcommand with marker files in its dir
+// standing in for container state.
 type ociLifecycleHarness struct{}
 
 var _ contract.LifecycleHarness = ociLifecycleHarness{}

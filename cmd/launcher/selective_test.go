@@ -16,7 +16,6 @@ import (
 	"spindrift.dev/launcher/internal/waves"
 )
 
-// errBoom is a scripted error for tests that simulate a failing forge call.
 var errBoom = errors.New("boom")
 
 func TestSelectiveListDispatch_AllLabeledNoPrompt(t *testing.T) {
@@ -234,10 +233,9 @@ func TestSelectiveListDispatch_BlockerOrderedAhead(t *testing.T) {
 	}
 }
 
-// Regression test for #524: `dispatch 12 15`, where #15 is blocked by in-list,
-// unmerged #12, dispatches #12 only and never claims #15. The remaining-list
-// output is covered in the waves package, since drainMaxJobs writes it to
-// stdout directly rather than through the injected io.Writer.
+// `dispatch 12 15`, where #15 is blocked by in-list, unmerged #12, dispatches
+// #12 only and never claims #15 (#524). The remaining-list output is covered
+// in the waves package, since drainMaxJobs writes it to stdout directly.
 func TestSelectiveListDispatch_InListUnmergedBlocker_DispatchesOnlyBlocker(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -510,9 +508,8 @@ func TestEvictUnmetBlockers_KeepsMergedBlocker(t *testing.T) {
 	}
 }
 
-// Regression test for #2130 over the real seed-branch wiring: under
-// CODE_FORGE=local, evictUnmetBlockers resolves the dependent's own seed scope
-// live via localloop.SeedScopeResolver, so an external blocker whose landing
+// Under CODE_FORGE=local, evictUnmetBlockers resolves the dependent's seed
+// scope live via localloop.SeedScopeResolver, so a blocker whose landing
 // reached the dependent's integration/<parent> seed branch satisfies the edge.
 func TestEvictUnmetBlockers_LocalForge_SameParentBlockerLandingReleases(t *testing.T) {
 	fc := forge.NewFake()
@@ -660,8 +657,7 @@ func writeLocalReadyIssue(t *testing.T, dir, slug, label string) {
 	}
 }
 
-// Issue #3055 AC1: under a real local.LocalTracker a non-numeric slug ID
-// resolves via LocalTracker.Issue and dispatches only that issue. A second
+// A non-numeric slug ID resolves via the real LocalTracker.Issue. A second
 // ready-for-agent issue in the dir stays untouched, proving the selective path
 // ran, not a full-queue drain.
 func TestSelectiveListDispatch_LocalTrackerSlugID_ResolvesOnlyThatIssue(t *testing.T) {

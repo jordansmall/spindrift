@@ -87,7 +87,7 @@ func writeLog(t *testing.T, pwd, number string) {
 }
 
 // A probe for one checkout must not see another checkout's same-numbered Box
-// as live (issue #7378).
+// as live.
 func TestFSProbe_ContainerLive_OtherCheckoutsBoxNotLive(t *testing.T) {
 	pwdA, pwdB := t.TempDir(), t.TempDir()
 	r := runner.NewFake()

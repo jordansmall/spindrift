@@ -1,24 +1,15 @@
 name: Agent research
 
-# Adding the `agent-research-trigger` label to an issue fires one research
-# dispatch against it (ADR 0022): claim the issue (add
-# `agent-research-in-progress` up front), build the image, then run
-# `spindrift research` against that single issue — a fresh clone, a review of
-# the issue against the Target repo, and one posted verdict comment. Research
-# never lands code: no PR, no CI watch, no merge. The claim clears the trigger
-# and the standing `agent-research` before any build work, so the trigger
-# self-clears and will not re-fire, and a claimed issue also drops out of the
-# queue a daemon polls for `agent-research`.
+# Adding the `agent-research-trigger` label runs `spindrift research` on the
+# issue (ADR 0022), which posts one verdict comment and never lands code. The
+# claim clears the trigger before any build work, so it will not re-fire.
 on:
   issues:
     types: [labeled]
 
-# Serialise per kind per issue (ADR 0022): two labelings of the SAME issue
-# with `agent-research-trigger` queue behind each other (no double-dispatch),
-# but a research run on one issue and a work run on the same issue are separate
-# concurrency groups and may run simultaneously — permitted, operator's
-# responsibility, matching the existing dispatch rate-limit stance. Different
-# issues always run concurrently.
+# Serialise per kind per issue (ADR 0022): two research labelings of the same
+# issue queue behind each other, but a research run and a work run on one
+# issue are separate groups and may run at once.
 concurrency:
   group: agent-research-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -36,24 +27,9 @@ jobs:
       # ./.github/actions/agent-setup from the checked-out tree.
       - uses: actions/checkout@v4
 
-      # Claim (agent-research-trigger + agent-research ->
-      # agent-research-in-progress, up front so ownership is atomic before the
-      # build), Install Nix, and build — plus the plumbing env (RUNTIME +
-      # tokens) written to $GITHUB_ENV and the bot identity surfaced as step
-      # outputs for the research flags below.
-      #
-      # Token: the research GitHub App (SPINDRIFT_AGENT_RESEARCH_APP_*), when
-      # configured, is granted Issues RW + Contents R + Metadata R — the token
-      # is the enforcement boundary that makes advise-only real, since Contents
-      # read-only means even a fully injection-steered researcher cannot push
-      # code, open a PR, or merge. When the research App is unset the mint step
-      # is skipped and auth falls back to SPINDRIFT_GH_TOKEN (the dispatch PAT,
-      # scoped Issues/Contents/Pull requests RW + Metadata R) — research still
-      # can't merge without a PR to merge, but loses the read-only guarantee: a
-      # compromised researcher could push to a branch or open a PR with the
-      # broader token. Configure the dedicated App for the tightest blast
-      # radius. (Fail-closed instead of this PAT fallback is the open call in
-      # the research-token issue.)
+      # The research App's read-only Contents scope is what makes advise-only
+      # real. With the App unset auth falls back to SPINDRIFT_GH_TOKEN, which
+      # loses that guarantee.
       - name: Mint research App token
         id: app-token
         if: ${{ vars.SPINDRIFT_AGENT_RESEARCH_APP_ID != '' }}
@@ -71,14 +47,9 @@ jobs:
           issue-number: ${{ github.event.issue.number }}
           repo: ${{ github.repository }}
           claim-add-label: agent-research-in-progress
-          # List only the research-family labels (ADR 0022): the claim never
-          # touches ready-for-agent/agent-in-progress/agent-complete/
-          # agent-failed — an issue wearing a work lifecycle label keeps it
-          # through a research claim, since the two kinds are disjoint and a
-          # research dispatch may legitimately run alongside a work dispatch
-          # on the same issue. The exception is the recover pair: agent-setup
-          # itself strips agent-recover and agent-recover-trigger on every
-          # claim, this one included (#8545).
+          # Only the research-family labels (ADR 0022): an issue keeps its
+          # work lifecycle label through a research claim. agent-setup itself
+          # strips the agent-recover pair on every claim.
           claim-remove-labels: >-
             agent-research-trigger agent-research agent-research-recommend
             agent-research-reject agent-research-unclear agent-research-failed

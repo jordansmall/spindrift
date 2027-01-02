@@ -18,21 +18,16 @@ import (
 )
 
 // failingRuntimeCall is a runtime CLI that refuses to start a sandbox, with
-// distinct stdout and stderr so the goldens prove both streams reach the
-// operator verbatim. A Shell snippet rather than Stdout/Stderr, because
-// runnertest.Call double-quotes those and a "\n" in them stays a literal
-// backslash-n.
+// distinct stdout and stderr so the goldens prove both reach the operator. A
+// Shell snippet, because runnertest.Call double-quotes Stdout/Stderr and a
+// "\n" in them stays literal.
 var failingRuntimeCall = runnertest.Call{
 	Shell: `printf 'fake-runtime stdout: user namespaces are barred\n'; printf 'fake-runtime stderr: setting up uid map: Permission denied\n' >&2; exit 1`,
 }
 
-// hermeticRunnerRows installs the real, registered family under lookupRunnerStrategy
-// with every row but the search-path and runtime-start ones swapped for a
-// passing probe. The rest (bwrap overlay, pasta, cgroup delegation, podman
-// machine memory) read this host's kernel, cgroups and VM, which a golden
-// cannot pin; each keeps its name and tier so the report's shape stays real.
-// The bwrap runtime-start remedy reads the host's AppArmor sysctl, so it is
-// pinned to the generic text.
+// hermeticRunnerRows installs the real, registered family with every row but
+// the search-path and runtime-start ones swapped for a passing probe: the rest
+// read this host's kernel, cgroups and VM, which a golden cannot pin.
 func hermeticRunnerRows(t *testing.T, kind string) {
 	t.Helper()
 	real, err := runner.Lookup(kind)
@@ -60,10 +55,9 @@ var (
 	runtimeFocusRow = regexp.MustCompile(`^(ok|advisory|MISSING): (runtime|bwrap-cgroup-delegation)\b`)
 )
 
-// focusRuntimeRows keeps only the stdout rows these goldens are about, each
-// with its continuation lines (the probe's output and the "  remedy:" line).
-// The rest of the verbose report is pinned by the doctor goldens, and
-// repeating it per flag per runtime blows the testdata budget.
+// focusRuntimeRows keeps only the stdout rows these goldens are about, with
+// their continuation lines. Repeating the rest of the verbose report per flag
+// per runtime would blow the testdata budget.
 func focusRuntimeRows(stdout string) string {
 	var sb strings.Builder
 	keep := false
@@ -79,12 +73,8 @@ func focusRuntimeRows(stdout string) string {
 }
 
 // TestDoctorReport_RuntimeStart_Golden pins doctor's exit code, stderr and the
-// runtime, runtime-start and cgroup-delegation rows
-// for each runtime, passing and failing against a fake
-// runtime CLI, with no flag and with each require flag. The family, its
-// prerequisite rows and its probe argv are the real ones; only the CLI on PATH
-// is fake, so a fake that answers every argv alike stands in for `bwrap ...`,
-// `podman unshare true` and `<cli> info` alike.
+// runtime rows for each runtime, passing and failing, with no flag and with
+// each require flag. Only the CLI on PATH is fake; it answers every argv alike.
 func TestDoctorReport_RuntimeStart_Golden(t *testing.T) {
 	// podman's probe argv depends on whether it runs its own user namespace
 	// (oci's rootlessPodmanFn), which this test cannot reach, so its goldens

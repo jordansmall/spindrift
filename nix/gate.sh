@@ -1,15 +1,7 @@
 #!/usr/bin/env bash
-# Issue #5862: evaluate the inbox checks with nix-eval-jobs and build each
-# derivation as it arrives, so builds overlap eval. Builds run batch by batch:
-# each poll's newly evaluated jobs build in one `nix build`, so jobs evaluated
-# mid-build wait for that batch. Exits non-zero if any job fails to evaluate or
-# build, naming it.
-#
-#   GATE_INSTALLABLE      flake installable of the checks set (required)
-#   GATE_MEMORY_MAX_FILE  cgroup memory limit source (default: the cgroup v2 file)
-#   GATE_POLL_SECONDS     idle poll interval while eval runs (default 1)
-#   GATE_GC_LOCK_WAIT     seconds to wait for Nix GC before skipping stale-source
-#                         registration (default 30)
+# Evaluate the inbox checks with nix-eval-jobs and build each poll's newly
+# evaluated jobs in one `nix build`, so builds overlap eval. Exits non-zero,
+# naming the job, if any fails to evaluate or build.
 set -euo pipefail
 
 : "${GATE_INSTALLABLE:?GATE_INSTALLABLE must name the checks set, e.g. .#legacyPackages.<system>.checks-inbox-set}"
@@ -43,17 +35,10 @@ trap cleanup EXIT
 
 echo "gate: $workers eval workers" >&2
 
-# Issue #6095, ADR 0042: the Box's /nix/var DB is a snapshot taken at start, so a
-# `-source` path the host realised since is on disk (in the overlay's lower) yet
-# invalid. Eval's source copy then deletes it before re-adding, and the lower's
-# host-owned dir cannot be chmodded. Registering a path whose NAR hash proves it
-# content-addressed (no references) makes nix reuse it. Only top-level -source
-# entries: hashing every invalid path is too slow. A daemon client cannot
-# --load-db, hence the writable-DB guard.
-# A host user also passes the guard, and its concurrent GC could delete a path
-# just re-registered. A Box has no reliable signal to restrict this to (#6163,
-# ADR 0042), so a shared gc.lock is held across listing and registration and
-# dropped before eval.
+# ADR 0042: the Box's /nix/var DB is a snapshot taken at start, so a `-source`
+# path the host realised since is on disk yet invalid, and eval cannot replace
+# it. Registering one whose NAR hash proves it content-addressed makes nix reuse
+# it; a shared gc.lock is held since a host GC could delete it meanwhile.
 register_stale_sources() {
   local store=${NIX_STORE_DIR:-/nix/store} state=${NIX_STATE_DIR:-/nix/var/nix}
   [ -w "$state/db/db.sqlite" ] || return 0

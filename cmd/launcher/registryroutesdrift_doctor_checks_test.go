@@ -261,10 +261,9 @@ func TestDoctorCheckSets_UnreadableRoutesFileExcludesRegistryRouteDriftRow(t *te
 	assertNoDriftRow(t, report, "for an unreadable routes file")
 }
 
-// The parse-failure counterpart of the unreadable case above: the
-// registry-proxy-routes row already reports it, so the drift row stays out.
-// The drift seams are stubbed to yield the row, so only the parse failure can
-// suppress it.
+// The registry-proxy-routes row already reports the parse failure, so the drift
+// row stays out. The drift seams are stubbed to yield the row, so only the
+// parse failure can suppress it.
 func TestDoctorCheckSets_UnparsableRoutesFileExcludesRegistryRouteDriftRow(t *testing.T) {
 	withDriftRepoDir(t, t.TempDir())
 	withDriftMatchingRemote(t)
@@ -556,10 +555,9 @@ func TestCheckoutIsTargetRepo_GithubMismatch(t *testing.T) {
 	}
 }
 
-// The github case follows GH_HOST like the butler Ledger remote (issue
-// #3912): a GitHub Enterprise checkout matches on its own host, compared
-// case-insensitively, and github.com stops matching once GH_HOST names
-// another host.
+// The github case follows GH_HOST like the butler Ledger remote: a GitHub
+// Enterprise checkout matches on its own host, case-insensitively, and
+// github.com stops matching once GH_HOST names another host.
 func TestCheckoutIsTargetRepo_Github_FollowsGHHost(t *testing.T) {
 	c := minimalValidConfig() // repoSlug: "owner/repo"
 
@@ -647,7 +645,6 @@ func TestCheckoutIsTargetRepo_ForgejoMatch(t *testing.T) {
 	}
 }
 
-// The forgejo branch compares both host and slug case-insensitively.
 func TestCheckoutIsTargetRepo_ForgejoMatch_CaseInsensitive(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "forgejo"

@@ -1,18 +1,7 @@
 #!/usr/bin/env bash
-# Marginal-cost eval probe runner (issue #5860): prints the function calls of
-# nix/eval-probe.nix's `one` and `two` plus the second instance's marginal cost,
-# the per-system check attribute counts (`checkAttrs`), the number of checks
-# only the home system evaluates (`systemIndependentChecks`) and that system
-# (`homeSystem`) as JSON on stdout. The last three come from
-# nix/checks/default.nix (`checkSystemSplit`). `goLines` (per Go package
-# directory) and `batsLines` count test and code lines of the git work tree at
-# a local FLAKE_REF, null otherwise. `expiredSurfaces` lists the removed rows
-# whose expiry release is reached (lib/removed-surfaces.nix), null only when
-# the tree's evalProbe lacks the attribute. Reported, never gated; an eval
-# failure is still a real failure and exits non-zero. `costliestChecks` is the
-# five slowest checks of ci-partition-checks.sh's per-check times file, null
-# when that file is unset, missing or holds no parseable line.
-#
+# Marginal-cost eval probe runner: prints nix/eval-probe.nix's function-call
+# counts and the check, line and expiry counts CI reports, as JSON. Reported,
+# never gated, but an eval failure still exits non-zero.
 # usage: eval-probe.sh [FLAKE_REF]    (default ".")
 set -euo pipefail
 
@@ -44,14 +33,9 @@ system_independent=$(nix eval --json "$flake#legacyPackages.$system.checkSystemS
   --apply builtins.length)
 home_system=$(nix eval --raw "$flake#legacyPackages.$system.checkSystemSplit.home")
 
-# Test-to-code line counts (ADR 0077). Null when the tree cannot be counted: the
-# probe's other fields must survive that, so this never aborts the script.
-# Go: _test.go is test, other .go is code, per package directory; testdata/ and
-# vendor/ are skipped. Bats: .bats and shell under tests/ is test, shell
-# elsewhere is code, so the code side is a proxy for "the bash the suite
-# exercises" (every tracked .sh/.bash outside tests/), not the bats.nix wiring.
-# Counts key by filename, so xargs splitting the list is safe; NUL framing keeps
-# paths with spaces intact.
+# Test-to-code line counts (ADR 0077). Null when the tree cannot be counted:
+# the probe's other fields must survive that. Counts key by filename, so
+# xargs splitting the list is safe.
 count_lines() {
   [ -d "$flake" ] || return 1
   git -C "$flake" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 1

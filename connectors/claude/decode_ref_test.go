@@ -11,12 +11,9 @@ import (
 	"spindrift.dev/sdk/event"
 )
 
-// This file is a frozen encoding/json copy of the pre-#7107 decoder: the
-// reference TestDecodeMatchesReference and FuzzDecodeMatchesReference compare
-// decode.go against, so it must not change alongside decode.go. It shares the
-// live helpers driver.HostLine, matchMarker and extractResetsAt, so on host
-// lines it compares the scanner with itself; sdk/driver/hostline_test.go pins
-// that path against encoding/json.
+// This file is a frozen encoding/json copy of the decoder, the reference the
+// tests compare decode.go against: it must not change alongside decode.go.
+// sdk/driver/hostline_test.go pins the host-line path it shares with it.
 
 func newRefDecoder(now time.Time) driver.Decoder {
 	d := &refDecoder{

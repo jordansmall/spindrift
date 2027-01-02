@@ -33,11 +33,9 @@ import (
 	"spindrift.dev/launcher/internal/toolchain"
 )
 
-// Each corrective resume is a single pass: the launcher's retry path owns
-// anything beyond the cap, and a nudge that re-entered the implement/review/fix
-// cycle would loop (issues #2065, #2975). The outcome nudge allows up to
-// MARKER_FORMAT_RETRIES such resumes; a missing PR intent is a missing action,
-// not a rejected format, so it keeps a fixed single one.
+// Each corrective resume is a single pass: a nudge that re-entered the
+// implement/review/fix cycle would loop. A missing PR intent is a missing
+// action, not a rejected format, so it gets one resume, not MARKER_FORMAT_RETRIES.
 const prIntentNudgeCap = 1
 
 // inputs are the facts entrypoint.sh holds when it hands over.
@@ -45,12 +43,10 @@ type inputs struct {
 	WorkDir   string
 	OutboxDir string
 	// RepoMountDir is the host-seeded read-only mirror mount every
-	// non-self-contained Box clones from (ADR 0033, issues #1697, #6897).
+	// non-self-contained Box clones from (ADR 0033).
 	RepoMountDir string
-	// BranchPrefix, DriverBashTimeoutMS, DriverBashTimeoutEnv, DevShellName and
-	// DevShellProbeTimeout carry preamble values entrypoint.sh cannot export
-	// without changing the Driver's environment; box exports what the Driver
-	// is meant to inherit itself.
+	// These carry preamble values entrypoint.sh cannot export without changing
+	// the Driver's environment; box exports what the Driver is meant to inherit.
 	BranchPrefix         string
 	DriverBashTimeoutMS  string
 	DriverBashTimeoutEnv string
@@ -68,11 +64,9 @@ type inputs struct {
 	// DriverEnvFiles are the Driver's envFiles: environment values written to
 	// home-relative files before the Driver runs.
 	DriverEnvFiles []homelayout.EnvFile
-	// RunStateFile is the run-state handoff artifact the backstop reads the
-	// reviewer's last verdict from; a missing file degrades inside the
-	// backstop (issue #2459). Box also hands it to every orchestrator pass as
-	// --state-file, so the writer and the backstop share one path (issue #4468);
-	// empty disables both (the orchestrator skips the file, the backstop degrades).
+	// RunStateFile is the run-state handoff artifact: every orchestrator pass
+	// writes it as --state-file and the backstop reads the reviewer's last
+	// verdict from it, so both share one path. Empty disables both.
 	RunStateFile string
 }
 
@@ -92,8 +86,7 @@ type deps struct {
 	// Nix runs the devShell probe.
 	Nix toolchain.Nix
 	// Clone is boxclone.Clone, which runs real git.
-	Clone func(cfg boxclone.Config, stdout, stderr io.Writer) error
-	// Chdir is os.Chdir; Setenv is os.Setenv.
+	Clone  func(cfg boxclone.Config, stdout, stderr io.Writer) error
 	Chdir  func(dir string) error
 	Setenv func(key, value string) error
 	// Recover is branchrecovery.Recover, which runs real git in the work dir.
@@ -120,9 +113,9 @@ type deps struct {
 	Stderr      io.Writer
 }
 
-// phaseError names the phase whose failure aborted the entrypoint under
-// `set -e`; mainRun prints it as `box: <phase>: <err>` and exits 1, except a
-// validator rejection, which prints bare on stdout.
+// phaseError names the phase whose failure aborted the run; mainRun prints it
+// as `box: <phase>: <err>` and exits 1, except a validator rejection, which
+// prints bare on stdout.
 type phaseError struct {
 	phase string
 	err   error
@@ -140,7 +133,7 @@ type state struct {
 	streamLog   string
 	textLog     string
 	// viaBackstop marks a ready status manufactured by the synthetic backstop
-	// rather than reported by the driver (issue #2448).
+	// rather than reported by the driver.
 	viaBackstop bool
 }
 
@@ -158,8 +151,8 @@ type boxRun struct {
 	recovery    branchrecovery.Outcome // what the pre-work branch recovery left for conflictResolve
 }
 
-// run sequences the phases the package doc lists and returns the exit code the
-// entrypoint would have exited with.
+// run sequences the Box's phases and returns the exit code the entrypoint
+// exits with.
 func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	if err := checkEnvGuards(d.Getenv); err != nil {
 		return 0, phaseErr("env-guards", err)
@@ -182,9 +175,8 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	if r.carrier == "" {
 		r.carrier = "log"
 	}
-	// relay is the PR hand-off: a forge with pull requests
-	// (OutboxRelayCapable), so the PR-intent nudge never fires for git, which
-	// relays a bundle but has no PR (issues #2094, #2267, #6898). needsBox is
+	// relay is the PR hand-off (a forge with pull requests), so the PR-intent
+	// nudge never fires for git, which relays a bundle but has no PR. needsBox is
 	// the wider bundle hand-off, git included.
 	r.relay = env.OutboxRelayCapable
 	r.needsBox = env.HostMediatedRemote || backend.RelaysBundle(r.forgeDescriptor())
@@ -197,7 +189,7 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	}
 
 	// The guards come right after the clone, ahead of recovery, so no recovery
-	// step (its outbox bundle) runs unguarded (issue #4446).
+	// step (its outbox bundle) runs unguarded.
 	if err := r.installReadonlyGuards(); err != nil {
 		return 0, phaseErr("readonly-guards", err)
 	}
@@ -218,16 +210,13 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 	revertRegistry := sync.OnceFunc(func() { revert() })
 	defer revertRegistry()
 
-	// The toolchain decision comes next: the home layout and everything after
-	// it run on the devShell choice it records (issue #4297). On a conflict the
-	// rebase is still unfinished here, so the choice reflects the conflicted
-	// tree: only the conflict pass runs on it, and the main run on a second
-	// decision taken once the pass resolves the tree.
+	// The home layout and everything after it run on the devShell choice this
+	// records. On a conflict the rebase is still unfinished, so the choice
+	// reflects the conflicted tree and only the conflict pass runs on it.
 	r.decideToolchain()
 
-	// HOME must be laid out before the conflict-resolve pass (issue #2706) and
-	// before assembly, which rewrites opencode agent files in place in HOME
-	// (issue #2843).
+	// HOME must be laid out before the conflict-resolve pass and
+	// before assembly, which rewrites opencode agent files in place in HOME.
 	if err := r.layOutHome(); err != nil {
 		return 0, err
 	}
@@ -276,7 +265,7 @@ func run(in inputs, env promptassembly.Env, d deps) (int, error) {
 		return 0, err
 	}
 	// Only a self-contained dispatch has no clone to scan; a crashed run can
-	// still have committed a stale lockfile (issue #3199).
+	// still have committed a stale lockfile.
 	if !env.SelfContained {
 		// Revert first: an armed working tree names the Forwarder by design.
 		// The scan also reads each lockfile's HEAD blob, so a committed stale
@@ -302,9 +291,8 @@ func (r *boxRun) warn(phase string, err error) {
 }
 
 // outcomeNudge resumes the pinned session when a clean exit left no accepted
-// SPINDRIFT_OUTCOME marker (issues #1607, #2044, #2511, #2978), up to the
-// configured marker format-retry cap. Research pins no session and a non-zero
-// exit is the launcher's retry path. It returns how many resumes ran.
+// SPINDRIFT_OUTCOME marker, up to the format-retry cap, and returns how many
+// resumes ran. A non-zero exit is the launcher's retry path.
 func (r *boxRun) outcomeNudge() (int, error) {
 	retries := r.in.Assembly.Passthrough.Caps.MarkerFormatRetries
 	resumed := 0
@@ -344,7 +332,7 @@ func (r *boxRun) outcomeNudge() (int, error) {
 
 // backstop keeps a clean exit from going unreported. A non-zero exit
 // propagates untouched: forcing zero would turn a retryable transient failure
-// into a terminal blocked run (issue #593).
+// into a terminal blocked run.
 func (r *boxRun) backstop(recoveryAttempts int) error {
 	if r.st.rc != 0 || r.st.outcomeLine != "" {
 		return nil
@@ -365,9 +353,8 @@ func (r *boxRun) backstop(recoveryAttempts int) error {
 }
 
 // prIntentNudge covers a read-only Box that reached status=ready without the
-// SPINDRIFT_PR_INTENT marker, which leaves hostMediateDraftPR nothing to relay
-// (issues #2045, #2036, #2511, #2978). An advise-only kind never opens a PR
-// (issue #3906).
+// SPINDRIFT_PR_INTENT marker, which leaves hostMediateDraftPR nothing to relay.
+// An advise-only kind never opens a PR.
 func (r *boxRun) prIntentNudge() error {
 	for attempts := 1; attempts <= prIntentNudgeCap; attempts++ {
 		if r.st.rc != 0 || r.adviseOnly || !r.relay {
@@ -412,7 +399,7 @@ func (r *boxRun) prIntentNudge() error {
 		r.warn("marker-gate", rerr)
 
 		// A crash in this best-effort nudge must not undo a terminal
-		// backstop-declared ready run (issues #593, #2448).
+		// backstop-declared ready run.
 		if res.ForceExitZero {
 			r.say("==> PR-intent nudge resume failed (rc=%d) after a backstop-declared ready outcome — staying terminal (issue #593, #2448)", r.st.rc)
 			r.st.rc = 0
@@ -422,7 +409,7 @@ func (r *boxRun) prIntentNudge() error {
 		}
 		// The line must stay emitted exactly once: reprint the original only
 		// when the resume shadowed it with a near-miss, and leave a genuine
-		// resumed verdict alone (issue #2448).
+		// resumed verdict alone.
 		if r.st.outcomeLine == "" {
 			r.st.outcomeLine = original
 			if restore := trimNewlines(res.OutcomeLine); restore != "" {
@@ -435,9 +422,8 @@ func (r *boxRun) prIntentNudge() error {
 }
 
 // demoteAlreadyResolved stops a commit-carrying branch behind a
-// status=already-resolved claim from skipping review, CI and the merge gate
-// while still closing the issue (issue #4016). Unguarded by the exit code: a
-// crashed run's claim would close too.
+// status=already-resolved claim from skipping review, CI and the merge gate.
+// Unguarded by the exit code: a crashed run's claim would close the issue too.
 func (r *boxRun) demoteAlreadyResolved() error {
 	if r.adviseOnly || r.st.outcomeLine == "" {
 		return nil
@@ -457,7 +443,7 @@ func (r *boxRun) demoteAlreadyResolved() error {
 	return nil
 }
 
-// bundleOut is the harness-owned code-out (ADR 0033, issues #1808, #2082). An
+// bundleOut is the harness-owned code-out (ADR 0033). An
 // advise-only kind never cuts the branch it would resolve.
 func (r *boxRun) bundleOut() error {
 	if r.adviseOnly || !r.needsBox {
@@ -544,7 +530,7 @@ func (r *boxRun) resume(prompt string) error {
 	if err != nil {
 		return phaseErr("resume handoff", err)
 	}
-	// `cmd || claude_rc=$?`: a zero exit leaves the earlier code in place.
+	// A zero exit leaves the earlier code in place.
 	rc, err := r.pass(stripped, h.Driver, prompt, "resume")
 	if rc != 0 {
 		r.st.rc = rc
@@ -552,10 +538,8 @@ func (r *boxRun) resume(prompt string) error {
 	return err
 }
 
-// pass runs one orchestrator pass and refreshes the state the gates read: the
-// stream log, the unwrapped text log, and the outcome line, which it prints
-// when the pass reported one. A failed extraction after the pass still reports
-// the orchestrator's exit code.
+// pass runs one orchestrator pass and refreshes the state the gates read. A
+// failed extraction after the pass still reports the orchestrator's exit code.
 func (r *boxRun) pass(handoff, driverName, prompt, sessionMode string) (int, error) {
 	d, err := r.in.Assembly.Drivers.New(driverName)
 	if err != nil {
@@ -596,7 +580,7 @@ func (r *boxRun) pass(handoff, driverName, prompt, sessionMode string) (int, err
 	}
 
 	// "initial" pins a fresh session under the issue's fixed id, so the last
-	// run's cumulative figures for that id are void (issue #6706).
+	// run's cumulative figures for that id are void.
 	if sessionMode == "initial" {
 		if p := r.usageBaselineFile(); p != "" {
 			if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -644,9 +628,8 @@ func writeTemp(pattern, content string) (string, error) {
 }
 
 // strippedHandoff writes a throwaway copy of the shared handoff with
-// ReviewPromptFile cleared, so the resume stays a narrow single pass instead of
-// re-entering the full review loop (issues #2065, #2975). Left on disk: this
-// Box exits after one run.
+// ReviewPromptFile cleared, so the resume stays a single pass instead of
+// re-entering the review loop.
 func strippedHandoff(h promptassembly.Handoff) (string, error) {
 	h.ReviewPromptFile = ""
 
@@ -663,12 +646,9 @@ func strippedHandoff(h promptassembly.Handoff) (string, error) {
 	return f.Name(), f.Close()
 }
 
-// decideToolchain prints the toolchain hint, probes the Target for a devShell
-// and warms dependencies with the prefetch hook, then records whether the
-// Driver runs inside nix develop on the assembly inputs. A self-contained
-// dispatch has no clone, so all three are skipped. A prefetch failure is a
-// warning: the Driver still runs on whatever the hook warmed. Running it again
-// is safe: it resets the recorded choice, then re-probes and re-prefetches.
+// decideToolchain records whether the Driver runs inside nix develop: it
+// probes the Target for a devShell and runs the prefetch hook, whose failure
+// only warns. Running it again resets the choice.
 func (r *boxRun) decideToolchain() {
 	p := &r.in.Assembly.Passthrough
 	p.Devshell, p.DevshellName = false, "default"
@@ -716,7 +696,7 @@ func (r *boxRun) layOutHome() error {
 
 // orchestratorArgv is the one place an orchestrator pass's argv is built, so
 // every pass (main, nudge, conflict-resolve) forwards the same shared flags,
-// including the run-state path (issue #4468).
+// including the run-state path.
 func (r *boxRun) orchestratorArgv(handoff, prompt, session, streamLog string) []string {
 	argv := []string{
 		"--handoff-file", handoff,
@@ -738,9 +718,8 @@ func (r *boxRun) orchestratorArgv(handoff, prompt, session, streamLog string) []
 const usageBaselineFileName = ".spindrift-usage-baselines.json"
 
 // usageBaselineFile is where the orchestrator keeps each session's last
-// cumulative result (issue #6706). It lives beside the Driver's transcripts
-// because those carry the cumulative figures it rebases against, and share
-// their lifetime across Boxes. Empty when the Driver has no session cache.
+// cumulative result: beside the Driver's transcripts, which carry the figures
+// it rebases against. Empty when the Driver has no session cache.
 func (r *boxRun) usageBaselineFile() string {
 	if r.in.DriverSessionCacheDir == "" {
 		return ""

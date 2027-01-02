@@ -16,11 +16,9 @@ func resolveDriver() (driver, warning string) {
 	return inputdoc.ResolveDriver(docArtifacts().Shared.Driver.String(), os.Getenv("DRIVER"), inputdoc.DriverWarned())
 }
 
-// docArtifacts returns launcherInput's artifacts, or the zero value (every key
-// absent) when no document is loaded. Artifacts are nix-resolved
-// (capability, tracker/forge, agent presence, image and store references), so
-// they are read strictly from the document, never from os.Getenv: a stray
-// ambient env var must never override what nix baked in (issues #2527, #6611).
+// docArtifacts returns launcherInput's artifacts, or the zero value when no
+// document is loaded. Artifacts are read strictly from the document: a stray
+// ambient env var must never override what nix baked in.
 func docArtifacts() inputdoc.Artifacts { return launcherInput.Artifacts }
 
 // resolveChoreCatalog reads the CHORE_CATALOG artifact (lib/preambles.nix's
@@ -33,11 +31,9 @@ func resolveChoreCatalog() choreCatalog {
 	return choreCatalog{names: strings.Fields(raw), known: true}
 }
 
-// gitConfigLookup resolves a host git config key (e.g. "user.name"), the
-// fallback for GIT_USER_NAME/GIT_USER_EMAIL when neither the document, a
-// flag, nor env supplies one. It runs in-process so the generated wrapper
-// exports no knob env at all (ADR 0020), and it is a package var so tests can
-// substitute a fake instead of shelling out.
+// gitConfigLookup resolves a host git config key, the fallback for
+// GIT_USER_NAME/GIT_USER_EMAIL. It runs in-process because the generated
+// wrapper exports no knob env (ADR 0020); it is a var so tests can fake it.
 var gitConfigLookup = func(key string) string {
 	out, err := exec.Command("git", "config", "--get", key).Output()
 	if err != nil {
@@ -52,14 +48,12 @@ var gitConfigLookup = func(key string) string {
 var launcherInput inputdoc.Resolved
 
 // launcherDriverRows is the document's Driver rows, parsed by mainRun beside
-// launcherInput. connectorInput hands them to the Connector runtime, which owns
-// the Drivers; the zero value is no rows. Code that runs before the runtime
-// exists reads Descriptors from it through Hosted(nil), which loads nothing.
+// launcherInput. Code that runs before the Connector runtime exists reads
+// Descriptors from it through Hosted(nil), which loads nothing.
 var launcherDriverRows driverrows.Rows
 
 // launcherBackendRows is the document's backend rows, decoded by mainRun beside
-// launcherInput under the registered row gates. connectorInput hands them to
-// the Connector runtime; the zero value is no rows. Folds with launcherDriverRows
+// launcherInput under the registered row gates. Folds with launcherDriverRows
 // in #7437's driver-row staging.
 var launcherBackendRows backendrows.Set
 
@@ -68,11 +62,9 @@ var launcherBackendRows backendrows.Set
 // (ADR 0020).
 func resolvedKnob(key string) string { return launcherInput.Source().String(key) }
 
-// resolveBoxEnvVar resolves one BOX_ENV_VARS forwarding name from
-// launcherInput: a schema knob through its tiers (ADR 0020), anything else as
-// a secret read live from env, since the --secret-cmd fallback exports secrets
-// after Resolve. The host-derived commit identity is answered instead by
-// hostGitConfigResolver's startup snapshot (issue #5333).
+// resolveBoxEnvVar resolves one BOX_ENV_VARS forwarding name: a schema knob
+// through its tiers (ADR 0020), anything else as a secret read live from env,
+// since the --secret-cmd fallback exports secrets after Resolve.
 func resolveBoxEnvVar(name string) string {
 	return inputdoc.BoxEnv(launcherKnobSource{launcherInput.Source()}, name)
 }
@@ -95,10 +87,7 @@ func ambientKnobEnvError() error { return inputdoc.AmbientKnobError(processEnv()
 
 // launcherKnobSource layers onto Resolve's tiers the two reads that only
 // exist after it: secrets, which the --secret-cmd fallback exports later, and
-// the host git config behind GIT_USER_NAME/GIT_USER_EMAIL, which must run in
-// process since the wrapper exports no knob env (ADR 0020). The schema row's
-// hostGitConfigKey is the one place the key lives, so the startup snapshot the
-// Box env reuses reads the same keys (issues #5329, #5333).
+// the host git config behind GIT_USER_NAME/GIT_USER_EMAIL.
 type launcherKnobSource struct{ inputdoc.KnobSource }
 
 func (launcherKnobSource) Secret(env string) string { return os.Getenv(env) }
@@ -118,10 +107,8 @@ func loadSchemaConfig() inputdoc.Knobs {
 }
 
 // backendRowSetting resolves the knob a backend row names as its baseEnv. A
-// schema knob resolves through the flag, document and default tiers; a
 // Connector's own knob is in no document, so it comes from the environment,
-// where its credential lives too. The daemon's backendRowSetting
-// (daemon/demand.go) reads the environment first, then the document.
+// where its credential lives too.
 func backendRowSetting(r inputdoc.Resolved, env map[string]string) func(string) string {
 	return func(key string) string {
 		if _, ok := inputdoc.SchemaFlag(key); ok {

@@ -47,8 +47,6 @@ func TestRun_EmptyQueue_ReturnsErrQueueEmpty(t *testing.T) {
 	}
 }
 
-// Pins the translation from errQueueEmpty to exit code 2 that main once did
-// inline, against a fake-populated launchContext with no bootstrap.
 func TestRunExitCode_EmptyQueue_ReturnsExitCode2(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -482,9 +480,8 @@ func TestRunExitCode_ContinuousDispatch_Fresh_DispatchesAndReturns0(t *testing.T
 	}
 }
 
-// Regression test for #1645: a standalone empty-queue precheck plus
-// RunContinuous's bootstrap refill printed two "==> querying open" lines before
-// the first Box launched. Exactly one must appear.
+// Exactly one "==> querying open" line must appear before the first Box
+// launches (#1645).
 func TestRunExitCode_ContinuousDispatch_QueriesTrackerOnceBeforeFirstDispatch(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -519,10 +516,9 @@ func TestRunExitCode_ContinuousDispatch_QueriesTrackerOnceBeforeFirstDispatch(t 
 	}
 }
 
-// Regression test for #1666, driven through the real runContinuousDispatch
-// refill loop so it covers the wiring too. #1's Box adds #2 mid-run, so the
-// refill must log exactly one line naming #2 and not repeat the baseline
-// "querying open" line.
+// Driven through the real runContinuousDispatch refill loop to cover the
+// wiring. #1's Box adds #2 mid-run, so the refill must log one line naming #2
+// and not repeat the baseline "querying open" line.
 func TestRunExitCode_ContinuousDispatch_RefillAnnouncesOnlyNewIssue(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -562,11 +558,9 @@ func TestRunExitCode_ContinuousDispatch_RefillAnnouncesOnlyNewIssue(t *testing.T
 	}
 }
 
-// Regression test for #600: a bare agent-in-progress issue with an open
-// non-draft PR is what a live runner's work looks like, the same shape as a
-// crash-stranded issue, and the discovered-origin sweep once force-pushed and
-// merged over it. Two "runners" share one fake forge; this run must leave the
-// issue's PR and labels untouched.
+// A bare agent-in-progress issue with an open non-draft PR is what a live
+// runner's work looks like, the same shape as a crash-stranded issue (#600):
+// this run must leave the issue's PR and labels untouched.
 func TestRun_DoesNotAdoptLiveRunnersInProgressIssue(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -574,8 +568,6 @@ func TestRun_DoesNotAdoptLiveRunnersInProgressIssue(t *testing.T) {
 	dir := tempLogDir(t)
 
 	fc := forge.NewFake(testDispatchLabels)
-	// Issue #5 is another runner's live work: agent-in-progress with an open PR
-	// and no explicit recovery signal.
 	fc.SetIssue(forge.Issue{Number: "5", Labels: []string{c.InProgressLabel}})
 	fc.SetPR(forge.AgentBranchName(c.BranchPrefix, "5"), forge.PR{URL: "https://github.com/owner/repo/pull/5"})
 
@@ -604,11 +596,9 @@ func TestRun_DoesNotAdoptLiveRunnersInProgressIssue(t *testing.T) {
 	}
 }
 
-// Pins the exit code 4 case (#527): with the freshness probe reporting
-// rebuild-needed, no Box launches. The test forces that verdict with a base-branch
-// fetch that fails from a real repo whose configured origin is unreachable. #1579
-// carves the not-a-repo case and #2034 the no-origin case out of this same
-// fetch-failure path, so the fixture must be a genuine repo to still land here.
+// Pins exit code 4: with the freshness probe reporting rebuild-needed, no Box
+// launches. The fixture must be a genuine repo with an unreachable origin: the
+// not-a-repo and no-origin cases leave this fetch-failure path.
 func TestRunExitCode_ContinuousDispatch_ImageStale_ReturnsExitCode4(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -646,10 +636,9 @@ func TestRunExitCode_ContinuousDispatch_ImageStale_ReturnsExitCode4(t *testing.T
 	}
 }
 
-// Regression test for #2777: the stale-drain heldBack count comes from a
-// reporting-only queue.Pending() call, never the CLI's discover() closure. A
-// failing tracker query makes that call error, and the error must stay inert:
-// no "==> querying open" line, still exit 4, still no Box.
+// The stale-drain heldBack count comes from a reporting-only queue.Pending()
+// call, never the CLI's discover() closure. Its error under a failing tracker
+// must stay inert: no "==> querying open" line, still exit 4, still no Box.
 func TestRunExitCode_ContinuousDispatch_ImageStaleOnFirstRefillWithTransientDiscoverError_ReturnsExitCode4(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -689,10 +678,9 @@ func TestRunExitCode_ContinuousDispatch_ImageStaleOnFirstRefillWithTransientDisc
 	}
 }
 
-// Regression test for #2939: the headless pending closure once reported a raw
-// len(queryOpenIssues(...)) with no readiness filtering, so a blocked
-// candidate inflated heldBack. #1 is unblocked and #2 blocked by still-open
-// #9, with the probe stale from the first refill: heldBack must be 1, not 2.
+// A blocked candidate must not inflate heldBack (#2939): #1 is unblocked and
+// #2 blocked by still-open #9, with the probe stale from the first refill, so
+// heldBack must be 1, not 2.
 func TestRunExitCode_ContinuousDispatch_ImageStaleHeldBackExcludesBlockedIssue(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -754,8 +742,6 @@ func TestContinuousDispatchErr_ImageStaleWinsOverFirstQueryErr(t *testing.T) {
 	}
 }
 
-// Proves continuousDispatchErr's next priority: when err carries neither
-// sentinel, a non-nil firstQueryErr wins over err itself.
 func TestContinuousDispatchErr_FirstQueryErrWinsWhenNotStale(t *testing.T) {
 	firstQueryErr := errors.New("first query: distinct sentinel")
 	err := errors.New("some other refill error")
@@ -767,8 +753,6 @@ func TestContinuousDispatchErr_FirstQueryErrWinsWhenNotStale(t *testing.T) {
 	}
 }
 
-// Proves continuousDispatchErr's fallback: with neither ErrImageStale nor a
-// firstQueryErr in play, the raw err passes through unchanged.
 func TestContinuousDispatchErr_FallsBackToRawErr(t *testing.T) {
 	err := errors.New("raw refill error")
 
@@ -779,9 +763,9 @@ func TestContinuousDispatchErr_FallsBackToRawErr(t *testing.T) {
 	}
 }
 
-// continuousDispatchErr's top priority: a wrapped ErrSignalledStop wins even
-// when err also carries ErrImageStale (#3520). RunContinuous returns one sentinel per call today, so this guards
-// a future caller that could wrap both.
+// A wrapped ErrSignalledStop wins even when err also carries ErrImageStale
+// (#3520). RunContinuous returns one sentinel per call, so this guards a
+// future caller that could wrap both.
 func TestContinuousDispatchErr_SignalledStopWinsOverImageStale(t *testing.T) {
 	err := fmt.Errorf("refill: %w: %w", waves.ErrSignalledStop, waves.ErrImageStale)
 
@@ -792,9 +776,8 @@ func TestContinuousDispatchErr_SignalledStopWinsOverImageStale(t *testing.T) {
 	}
 }
 
-// Proves continuousDispatchErr's top priority also beats a stashed
-// firstQueryErr, not just ErrImageStale: an operator's stop request must
-// never be masked by a first-discover error either (#3520).
+// An operator's stop request must never be masked by a first-discover error
+// either (#3520).
 func TestContinuousDispatchErr_SignalledStopWinsOverFirstQueryErr(t *testing.T) {
 	err := waves.ErrSignalledStop
 	firstQueryErr := errors.New("transient: tracker hiccup")
@@ -806,10 +789,9 @@ func TestContinuousDispatchErr_SignalledStopWinsOverFirstQueryErr(t *testing.T) 
 	}
 }
 
-// The batch dispatch path (`run`) threads NewReadiness's failed set (#1103)
-// through to the wave engine: an issue whose own DepsOf call errored is held for
-// retry, not dispatched and not cascade-failed, while an unaffected sibling in the
-// same batch still dispatches.
+// An issue whose own DepsOf call errored is held for retry, not dispatched and
+// not cascade-failed, while an unaffected sibling in the batch still
+// dispatches.
 func TestRun_DepsOfCheckFailure_HoldsIssueNotDispatched(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -847,10 +829,9 @@ func TestRun_DepsOfCheckFailure_HoldsIssueNotDispatched(t *testing.T) {
 	}
 }
 
-// CONTINUOUS_DISPATCH's discover closure threads NewReadiness's failed set (#1103)
-// through to nextReady exactly as the batch path does: an issue whose own DepsOf
-// call errored is held for retry rather than dispatched, while an unaffected
-// sibling still dispatches.
+// The CONTINUOUS_DISPATCH discover closure holds an issue whose own DepsOf call
+// errored exactly as the batch path does, while an unaffected sibling
+// dispatches.
 func TestRunExitCode_ContinuousDispatch_DepsOfCheckFailure_HoldsIssueNotDispatched(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -996,11 +977,9 @@ func captureRunStdout(t *testing.T, lc *launchContext, want int) string {
 	})
 }
 
-// A MAX_JOBS-capped batch dispatch resolves blockers per candidate and stops
-// once the cap is met, so five discovered candidates with the first unblocked
-// cost one native-dependency read, not five (#8012). MAX_JOBS=0 keeps the
-// eager sweep: every discovered candidate is read up front, so the cycle check
-// sees the whole batch.
+// A MAX_JOBS-capped batch resolves blockers per candidate and stops once the
+// cap is met. MAX_JOBS=0 keeps the eager sweep, so the cycle check sees the
+// whole batch.
 func TestRun_MaxJobsReadsOnlyWhatItWalks(t *testing.T) {
 	cases := []struct {
 		name      string

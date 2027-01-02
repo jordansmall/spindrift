@@ -41,10 +41,9 @@ func TestLoopClosedStopHaltsWithNoChildStarted(t *testing.T) {
 	}
 }
 
-// TestLoopClosedStopEndsInProgressResolveTipPromptly closes Stop while
-// a slot is blocked inside ResolveTip (standing in for the production
-// adapter's git fetch), and asserts the pool's own cancelled context is what
-// unblocks it — Loop must not wait out any backoff or idle interval first.
+// TestLoopClosedStopEndsInProgressResolveTipPromptly closes Stop while a slot
+// is blocked inside ResolveTip: the pool's cancelled context must unblock it,
+// with no backoff or idle interval waited out first.
 func TestLoopClosedStopEndsInProgressResolveTipPromptly(t *testing.T) {
 	stop := make(chan struct{})
 	resolving := make(chan struct{})
@@ -99,10 +98,9 @@ func TestLoopClosedStopEndsInProgressResolveTipPromptly(t *testing.T) {
 	}
 }
 
-// TestLoopClosedStopEndsInProgressBackoffSleepPromptly pins that a slot parked
-// in the failure backoff sleep unblocks the instant Stop closes, not after
-// sleeping out FailureBackoff. testConfig's BreakerThreshold (1000) makes this one
-// unclassified exit back off rather than trip the breaker.
+// TestLoopClosedStopEndsInProgressBackoffSleepPromptly: a slot in the failure
+// backoff sleep unblocks the instant Stop closes. testConfig's BreakerThreshold
+// (1000) makes the one unclassified exit back off, not trip the breaker.
 func TestLoopClosedStopEndsInProgressBackoffSleepPromptly(t *testing.T) {
 	stop := make(chan struct{})
 
@@ -141,10 +139,8 @@ func TestChildRequestCarriesStopThenAbortInOrder(t *testing.T) {
 	order := make(chan string, 2)
 
 	r := &scriptedRunner{
-		// Exit 7 (signalled-stop) is HaltPool in Interpret's table: runSlot
-		// halts the pool and returns right after this one StartChild call, so
-		// there is no retry to race the order captured below against a
-		// second onStart invocation.
+		// Exit 7 halts the pool here, so runSlot returns after this one
+		// StartChild call and no second onStart races the order captured below.
 		results: []ChildResult{{Exit: 7}},
 		onStart: func(ctx context.Context, req ChildRequest) error {
 			close(started)
@@ -195,10 +191,9 @@ func TestChildRequestCarriesStopThenAbortInOrder(t *testing.T) {
 	}
 }
 
-// TestLoopStopClosedDuringResolveTipStartsNoChild drives the public Loop
-// seam: a slot parked in ResolveTip when Stop closes must halt at the
-// admission re-check after awaitBaton (issue #4365) rather than start a
-// child on a pool that has stopped.
+// TestLoopStopClosedDuringResolveTipStartsNoChild: through the public Loop
+// seam, a slot parked in ResolveTip when Stop closes must halt at the re-check
+// after awaitBaton rather than start a child.
 func TestLoopStopClosedDuringResolveTipStartsNoChild(t *testing.T) {
 	stop := make(chan struct{})
 	resolving := make(chan struct{})
@@ -241,10 +236,9 @@ func TestLoopStopClosedDuringResolveTipStartsNoChild(t *testing.T) {
 	}
 }
 
-// closeOnChildStartWriter closes Stop and Abort (once) when it sees the
-// child_start event. startChild emits it synchronously on the slot
-// goroutine after the post-awaitBaton re-check and before StartChild, so this
-// lands both latches exactly in the one window the re-check cannot cover.
+// closeOnChildStartWriter closes Stop and Abort (once) on the child_start
+// event, which startChild emits after the post-awaitBaton re-check and before
+// StartChild: the one window the re-check cannot cover.
 type closeOnChildStartWriter struct {
 	w     io.Writer
 	once  sync.Once
@@ -262,10 +256,9 @@ func (c *closeOnChildStartWriter) Write(p []byte) (int, error) {
 	return c.w.Write(p)
 }
 
-// TestChildRequestForwardsLatchesClosedAfterAdmission pins
-// ChildRequest.Stop/Abort's per-child forwarding: both latches can still
-// close in the window between the post-awaitBaton re-check and StartChild,
-// and the child's request must carry the pool's own latches, closed.
+// TestChildRequestForwardsLatchesClosedAfterAdmission: both latches can still
+// close between the post-awaitBaton re-check and StartChild, and the child's
+// request must carry the pool's own latches, closed.
 func TestChildRequestForwardsLatchesClosedAfterAdmission(t *testing.T) {
 	stop := make(chan struct{})
 	abort := make(chan struct{})
@@ -311,12 +304,9 @@ func TestChildRequestForwardsLatchesClosedAfterAdmission(t *testing.T) {
 	}
 }
 
-// TestLoopExit7WithStopOpenBacksOffAndCounts pins issue #3626's other half:
-// exit 7 with Stop still open means someone else signalled the child, an
-// unclassified failure that counts in the breaker. BreakerThreshold: 2 lets
-// the first exit be asserted as a genuine backoff (the slot sleeps and
-// refills) before the second crosses the threshold; 1 would trip on the first
-// exit, before any backoff.
+// TestLoopExit7WithStopOpenBacksOffAndCounts: exit 7 with Stop open means
+// someone else signalled the child, an unclassified failure the breaker counts.
+// BreakerThreshold 2 lets the first exit be asserted as a backoff.
 func TestLoopExit7WithStopOpenBacksOffAndCounts(t *testing.T) {
 	r := &scriptedRunner{revisions: []string{"rev1"}, results: []ChildResult{{Exit: 7}, {Exit: 7}}}
 	clk := &testClock{}
@@ -346,11 +336,10 @@ func TestLoopExit7WithStopOpenBacksOffAndCounts(t *testing.T) {
 	}
 }
 
-// TestLoopExit7WithStopClosedHaltsAsOperatorStop pins issue #3626's headline
-// case: exit 7 is an operator stop (exit 0) only while Stop was already
-// closed when the child exited. Drives newPool/runSlot, not Loop, whose Stop
-// watcher could win the race with its generic HaltOperatorStop instead of
-// this child's HaltChildSignalled.
+// TestLoopExit7WithStopClosedHaltsAsOperatorStop: exit 7 is an operator stop
+// (exit 0) only if Stop was closed when the child exited. Drives
+// newPool/runSlot, not Loop, whose Stop watcher could win the race with its
+// generic HaltOperatorStop.
 func TestLoopExit7WithStopClosedHaltsAsOperatorStop(t *testing.T) {
 	stop := make(chan struct{})
 	r := &scriptedRunner{
@@ -377,11 +366,10 @@ func TestLoopExit7WithStopClosedHaltsAsOperatorStop(t *testing.T) {
 	}
 }
 
-// TestLoopUnknownExitWithStopClosedNeverCounted pins the breaker carve-out
-// (issue #3595): an unrecognised exit landing once Stop has closed is an
-// ordinary shutdown and never reaches the breaker; with BreakerThreshold: 1
-// any count would trip it. Drives newPool/runSlot, not Loop, to avoid the
-// watcher race TestLoopExit7WithStopClosedHaltsAsOperatorStop describes.
+// TestLoopUnknownExitWithStopClosedNeverCounted: an unrecognised exit once Stop
+// has closed never reaches the breaker; BreakerThreshold 1 would trip on any
+// count. Drives newPool/runSlot, not Loop, for the watcher race
+// TestLoopExit7WithStopClosedHaltsAsOperatorStop describes.
 func TestLoopUnknownExitWithStopClosedNeverCounted(t *testing.T) {
 	stop := make(chan struct{})
 	r := &scriptedRunner{

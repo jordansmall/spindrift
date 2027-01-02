@@ -17,11 +17,8 @@ import (
 )
 
 // selectionFixture stages the graph the selection-read tests share, on route
-// team-a:
-//
-//	#1 #2  ready, both blocked by the shared open blocker #5 (not ready)
-//	#3 #4  ready; #3 is also #4's blocker
-//	#6     ready, unblocked
+// team-a: #1 and #2 are ready behind the shared open blocker #5 (not ready),
+// #3 and #4 are ready with #3 blocking #4, and #6 is ready and unblocked.
 func selectionFixture() (*forge.Fake, config) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -66,16 +63,12 @@ func selectiveReads(t *testing.T, nums ...string) ([]string, map[string]int) {
 	return dispatchedSet(fr), reads()
 }
 
-// A selective dispatch reads each distinct object once while it chooses. Where
-// the blockers sit (#5 shared by #1 and #2, #3 both a candidate and #4's
-// blocker) is what the unmemoized walk read repeatedly.
+// A selective dispatch reads each distinct object once while it chooses, even
+// a blocker two candidates share (#5) or one that is also a candidate (#3).
 func TestSelectiveListDispatchSelectionReadsEachObjectOnce(t *testing.T) {
-	// Nothing dispatches, so every read is selection's. Each count is the
-	// number of distinct objects of that kind:
-	//   issue 3: the candidates #1 and #2, and their shared blocker #5
-	//   route 2: the candidates #1 and #2
-	//   nativeDeps 2: the candidates #1 and #2
-	//   prsForBranch 1: the blocker #5 (before: once per dependent, twice over)
+	// Nothing dispatches, so every read is selection's, and each count is the
+	// number of distinct objects of that kind: issues #1, #2 and their shared
+	// blocker #5; routes and nativeDeps of #1 and #2; prsForBranch of #5 once.
 	t.Run("all evicted", func(t *testing.T) {
 		got, reads := selectiveReads(t, "1", "2")
 		want := map[string]int{
@@ -90,12 +83,8 @@ func TestSelectiveListDispatchSelectionReadsEachObjectOnce(t *testing.T) {
 	})
 
 	// #1 and #2 are evicted behind the open #5; #4 waits on #3, which the fake
-	// runner never completes, so #3 and #6 run.
-	//   issue 10: 6 distinct selection reads (the candidates #1 #2 #3 #4 #6 and
-	//     the blocker #5) plus 4 the claims of #3 and #6 make live
-	//   route 5, nativeDeps 5: the candidates #1 #2 #3 #4 #6
-	//   prsForBranch 2: the distinct blockers #5 and #3
-	//   prsForBranch?open=1 2: the claims, live
+	// runner never completes, so #3 and #6 run. The 10 issue reads are the 6
+	// distinct selection reads plus 4 the two claims make live.
 	t.Run("claims two", func(t *testing.T) {
 		got, reads := selectiveReads(t, "1", "2", "3", "4", "6")
 		want := map[string]int{
@@ -136,13 +125,11 @@ func drainReads(t *testing.T, only ...string) ([]string, map[string]int) {
 	return dispatchedSet(fr), reads()
 }
 
-// The one-shot drain reads each distinct object once while it chooses, and
-// chooses what it chose before.
+// The one-shot drain reads each distinct object once while it chooses.
 func TestRunDrainSelectionReadsEachObjectOnce(t *testing.T) {
-	// Nothing dispatches, so every read is selection's:
-	//   issue 1, prsForBranch 1: the blocker #5, shared by #1 and #2
-	//   nativeDeps 2: the candidates #1 and #2
-	//   the dispatchable list 1
+	// Nothing dispatches, so every read is selection's: one issue read and one
+	// prsForBranch for the blocker #5 (shared by #1 and #2), two nativeDeps for
+	// the candidates, and the one dispatchable list.
 	t.Run("all held", func(t *testing.T) {
 		got, reads := drainReads(t, "1", "2")
 		want := map[string]int{
@@ -157,10 +144,8 @@ func TestRunDrainSelectionReadsEachObjectOnce(t *testing.T) {
 	})
 
 	// #1 and #2 are held by #5 and #4 by #3, which the fake runner never
-	// completes, so #3 and #6 run.
-	//   issue 5: the blocker #5 once, plus 4 the claims of #3 and #6 make live
-	//   prsForBranch 2: the distinct blockers #5 and #3
-	//   nativeDeps 5: the candidates #1 #2 #3 #4 #6
+	// completes, so #3 and #6 run. The 5 issue reads are the blocker #5 once
+	// plus 4 the two claims make live.
 	t.Run("claims two", func(t *testing.T) {
 		got, reads := drainReads(t, "1", "2", "3", "4", "6")
 		want := map[string]int{

@@ -114,8 +114,8 @@ func TestClassifyScanResetUnlatchesEarlierMatch(t *testing.T) {
 	}
 }
 
-// Issue #2269: an Overwrite chunk that matched was skipped because found was
-// already true.
+// An Overwrite chunk that matches must replace the earlier latch even though
+// found is already true.
 func TestClassifyScanOverwriteMatchReplacesEarlierLatch(t *testing.T) {
 	logPath := writeClassifyLog(t,
 		"first: rate limited",

@@ -1,7 +1,6 @@
 // Package shutdown carries the launcher's two-stage operator-shutdown latch
-// (issue #3522) for every Box-launching path except RunContinuous, which keeps
-// its own hand-rolled copy (waves/continuous.go) and shares only AbortInFlight,
-// the loop that talks to the tracker and reaper.
+// for every Box-launching path except RunContinuous, which keeps its own copy
+// (waves/continuous.go) and shares only AbortInFlight.
 package shutdown
 
 import (
@@ -18,9 +17,7 @@ import (
 
 // Gate is the two-stage stop/abort latch: stop means "launch nothing further,
 // let in-flight work drain"; abort means "reap every in-flight Box now".
-// Allowed, Launch, Leave and Signalled are safe to call concurrently; Watch and
-// Settle are lifecycle calls made by the Gate's builder, before the first and
-// after the last of those.
+// Watch and Settle are not safe to call concurrently with the rest.
 type Gate struct {
 	stop  <-chan struct{}
 	abort <-chan struct{}
@@ -49,9 +46,8 @@ type Gate struct {
 	// inflight holds issues Launch registered and Leave has not forgotten.
 	inflight map[string]bool
 	// claimed holds the issues whose in-progress claim this process took, so a
-	// decline knows whether releasing one is its business. An issue is claimed
-	// from before its Box starts until Leave; recover, which inherits its
-	// claim, never appears here.
+	// decline knows whether releasing one is its business. recover, which
+	// inherits its claim, never appears here.
 	claimed map[string]bool
 
 	watchDone    chan struct{}
@@ -136,13 +132,9 @@ func (g *Gate) reclaimInFlight() {
 	g.idle.Broadcast()
 }
 
-// Hold records that this process is responsible for num's in-progress claim,
-// so a later decline releases it rather than stranding it in-progress. Call it
-// right after taking the claim, or up front for a workflow-pre-claimed issue.
-// recover, whose claim the agent-recover workflow or the launcher's own
-// labeled pickup holds and whose PR may still be open, must never call it.
-// That governs decline only: an abort reaps every in-flight issue, recover's
-// included, since the Box is killed either way.
+// Hold records that this process took num's in-progress claim, so a later
+// decline releases it. recover inherits its claim and its PR may still be
+// open, so it must never call it.
 func (g *Gate) Hold(num string) {
 	g.mu.Lock()
 	g.claimed[num] = true
@@ -150,11 +142,8 @@ func (g *Gate) Hold(num string) {
 }
 
 // releaseClaim hands num back to Dispatchable only if Hold recorded this
-// process's claim: releasing someone else's claim strands an open PR's issue
-// as re-dispatchable. The entry is forgotten first, so two declines release it
-// once. Both callers decline before arm has run, so there is no Box to kill,
-// hence the nil reaper. Caller holds mu on entry and exit; it is dropped
-// across the reclaim I/O.
+// process's claim: releasing someone else's strands an open PR's issue as
+// re-dispatchable. Caller holds mu; it is dropped across the reclaim I/O.
 func (g *Gate) releaseClaim(num string) {
 	if !g.claimed[num] {
 		return
@@ -181,8 +170,7 @@ func (g *Gate) Allowed(num string) bool {
 
 // Launch registers num as in-flight and calls arm under the Gate's own lock,
 // so the Box's kill latch is armed before any concurrent abort can snapshot
-// the in-flight set. False means a signal arrived since the caller's Allowed
-// check; num's claim is then released as in Allowed.
+// the in-flight set. False means a signal arrived since Allowed.
 func (g *Gate) Launch(num string, arm func()) bool {
 	g.mu.Lock()
 	g.observeStop(true)
@@ -210,9 +198,7 @@ func (g *Gate) Leave(num string) {
 
 // Watch starts the abort watcher goroutine, which reclaims in-flight Boxes as
 // soon as abort closes rather than at the next Allowed/Launch. Defer Settle
-// immediately after Watch so every return path tears the watcher down. A
-// no-op when abort is nil; a second call is a no-op too, since Settle's
-// one-shot join could never reach a second watcher.
+// immediately after it. A second call is a no-op.
 func (g *Gate) Watch() {
 	if g.abort == nil {
 		return
@@ -280,7 +266,7 @@ func reclaimOne(it forge.IssueTracker, cf forge.CodeForge, branchPrefix string, 
 
 // AbortInFlight announces the abort, then reclaims each num in sorted order,
 // logging each failure. Exported so RunContinuous's abort path runs the same
-// loop (#3522). settled is as for NewGate.
+// loop. settled is as for NewGate.
 func AbortInFlight(it forge.IssueTracker, cf forge.CodeForge, branchPrefix string, reaper terminate.Reaper, reg *terminate.Registry, settled []string, nums []string) {
 	nums = unsettled(it, settled, nums)
 	if len(nums) == 0 {
@@ -295,15 +281,9 @@ func AbortInFlight(it forge.IssueTracker, cf forge.CodeForge, branchPrefix strin
 	}
 }
 
-// unsettled drops the issues whose settle already wrote a terminal label.
-// Both abort paths forget an issue only once its settler has returned, so an
-// abort landing between the settler's terminal write and that forgetting
-// would otherwise reclaim a finished issue (#3522, #4888). The terminal write
-// is the settler's, not the caller's, so the tracker holds the answer before
-// the abort is observable. It fails open, keeping an issue in the reap when
-// the lookup errors or the tracker carries no dispatch label (Jira's
-// statuses): a missed reap strands a live Box, while a redundant one only
-// repeats what Reclaim does idempotently.
+// unsettled drops the issues whose settle already wrote a terminal label, which
+// an abort landing before the caller's Leave would otherwise reclaim. It
+// fails open: a missed reap strands a live Box, a redundant one is idempotent.
 func unsettled(it forge.IssueTracker, settled []string, nums []string) []string {
 	if len(settled) == 0 {
 		return nums

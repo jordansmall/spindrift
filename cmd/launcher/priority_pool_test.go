@@ -20,9 +20,8 @@ import (
 )
 
 // seedPriorityPool seeds a Connector tracker, not forge.Fake (which never
-// truncates), with lowCount agent-priority-low Dispatchable issues
-// (#1..lowCount), normalCount unlabelled-priority ones after them and, when
-// withHigh, a newest agent-priority-high one (#7819).
+// truncates), with low-priority issues first, normal ones after them and, when
+// withHigh, a newest high-priority one.
 func seedPriorityPool(t *testing.T, lowCount, normalCount int, withHigh bool) forge.IssueTracker {
 	t.Helper()
 	h := connectortrackertest.New(t, connectortest.Connector{

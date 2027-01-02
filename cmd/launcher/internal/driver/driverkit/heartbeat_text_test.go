@@ -8,7 +8,7 @@ import (
 )
 
 // SanitizeLine drops Unicode bidi controls and line/paragraph separators so
-// agent text cannot reorder or visually break a heartbeat line (issue #4396),
+// agent text cannot reorder or visually break a heartbeat line,
 // while ordinary non-ASCII text survives.
 func TestSanitizeLineDropsBidiAndSeparators(t *testing.T) {
 	for _, r := range []rune{

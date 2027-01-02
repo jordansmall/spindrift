@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/seamtest"
 )
 
-// TestGatesMatchVocabulary pins the Go half of the gate-vocabulary seam: the
-// keys Gates() returns must equal the vocabulary lib/gate-vocabulary.nix
-// declares, so a gate added on either side without the other fails here rather
-// than as a silently unrendered fragment.
+// TestGatesMatchVocabulary: the keys Gates() returns must equal the vocabulary
+// lib/gate-vocabulary.nix declares, so a gate added on one side alone fails
+// here rather than as a silently unrendered fragment.
 func TestGatesMatchVocabulary(t *testing.T) {
 	raw, err := os.ReadFile(seamtest.Path(t, "gate-vocabulary.json"))
 	if err != nil {

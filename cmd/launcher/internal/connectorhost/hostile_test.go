@@ -50,26 +50,12 @@ func (c guardCase) wantErr() error   { return c.want }
 
 // roomyCallBudget is the call budget for the cases that must not exhaust it:
 // for them it is only a hang guard, and a starved aarch64 runner has pushed a
-// Go-built fixture's legitimate work past the 5 s production budget (#7561).
+// Go-built fixture's legitimate work past the 5 s production budget.
 const roomyCallBudget = time.Minute
 
-// runCasesPerEngine runs every case under every engine, in two serial groups
-// so no case sees a budget it did not ask for. "budget" holds the cases that
-// expect ErrBudget: it lowers the call budget to ShortCallBudget, and its
-// engines and cases run in parallel so the kills overlap instead of queueing.
-// "roomy" holds the rest under roomyCallBudget, so a loaded runner cannot push
-// their legitimate work past the launcher-side budget. The process engine's
-// child still enforces its own 5 s budget, so a roomy case's guest work must
-// stay far inside that on its own. They touch no other
-// process-global state, so they run in parallel too unless overlapRoomy is
-// false: cases whose legitimate work is heavy, like a Go-built fixture
-// allocating a 16 MiB result in the interpreter, starve one another when they
-// overlap.
-//
-// The budget is written only on each group's own goroutine. Go resumes a
-// group's parallel children after its body returns, and a serial t.Run returns
-// only once those children and the group's Cleanup (the restore) are done, so
-// "roomy" starts after "budget" has fully ended.
+// runCasesPerEngine runs the cases under every engine in two serial groups,
+// ErrBudget cases then roomy ones, so no case sees a budget it did not ask for.
+// overlapRoomy is false for heavy cases that starve one another.
 func runCasesPerEngine[C engineCase](t *testing.T, cases []C, overlapRoomy bool, run func(t *testing.T, ld loader, c C, budget time.Duration)) {
 	t.Helper()
 	loaders := loadersFor(t)

@@ -1,7 +1,6 @@
 // Package jira is the jira backend's Go half: its Strategy, generated knobs,
-// and the knob validation core runs at startup. The tracker itself is the jira
-// Connector, built through the Strategy (ADR 0068); code lands via whichever
-// Code Forge CODE_FORGE selects (ADR 0013).
+// and startup knob validation. The tracker itself is the jira Connector, built
+// through the Strategy (ADR 0068).
 package jira
 
 import (
@@ -63,13 +62,9 @@ func jsonTypeName(v any) string {
 
 // ParseStatusMapping parses the JIRA_STATUS_MAPPING knob, a JSON object mapping
 // statusMappingKeys to a native Jira status name or a {"status", "resolution"}
-// object. An unknown key or field fails fast at startup instead of silently
-// dropping the mapping; keys are checked sorted so the first error matches the
-// Nix mirror's. Only failed and ambiguous may share a status (EqualFold, as the
-// claim check compares): both mean a human must act and fit one Blocked column,
-// while any other share would, say, make every ready card look claimed. The Nix
-// mirror folds ASCII only, so a non-ASCII case-only share is caught at startup
-// only.
+// object. Keys are checked sorted so the first error matches the Nix mirror's.
+// Only failed and ambiguous may share a status (EqualFold; the Nix mirror folds
+// ASCII only): both mean a human must act and fit one Blocked column.
 func ParseStatusMapping(s string) (map[forge.DispatchState]StatusTarget, error) {
 	out := map[forge.DispatchState]StatusTarget{}
 	if s == "" {
@@ -157,8 +152,7 @@ const (
 // CheckLifecycle validates a JIRA_LIFECYCLE value against the parsed status
 // mapping: status mode lets the mapped status stand alone as the work state, so
 // every work state must name one. lib/jira-status-mapping.nix's lifecycleError
-// mirrors it; testdata/lifecycle-cases.json pins both. Unmapped states are
-// listed sorted so the error is stable.
+// mirrors it; testdata/lifecycle-cases.json pins both.
 func CheckLifecycle(lifecycle string, mapping map[forge.DispatchState]StatusTarget) error {
 	switch lifecycle {
 	case "", LifecycleHybrid:

@@ -17,11 +17,8 @@ import (
 )
 
 // scopeSource is a Chore's Scope source (ADR 0070 decision 1): the one place
-// that knows what a Chore scans and when there is something new to scan. The
-// butler picks the adapter from the catalog row and asks it four things --
-// whether the Chore is Due, when it next could be, what to Stage before the
-// claim, and, once claimed, what to Prepare -- so Sweep never branches on how
-// a Chore is scoped.
+// that knows what a Chore scans and when there is something new to scan, so
+// Sweep never branches on how a Chore is scoped.
 type scopeSource interface {
 	Due(tip ledger.Tip, recent []ledger.Entry, now time.Time, room chore.Room, cfg chore.DueConfig) chore.NotDue
 	NextDue(tip ledger.Tip, recent []ledger.Entry, now time.Time, room chore.Room, cfg chore.DueConfig) (at time.Time, onTipMove bool)
@@ -50,15 +47,8 @@ type prepared struct {
 }
 
 // scopeSettle is a scope source's own part of settle, installed on the step by
-// its arm: the only way any source takes part in settle. validate vets the raw
-// findings before filing (an error fails the settle with the claim standing),
-// filed sees each finding that reached the tracker (ref is zero when the
-// tracker's URL was unusable), dedup is the filing's dedup policy (its
-// OnDuplicate is how a skipped finding reaches the source), and finish adds
-// the source's state to the done commit. lead is a filed finding's footer
-// when non-empty, standing in for the butler's; trailer, when non-empty,
-// follows any promotion note. labels are host-derived labels added to the
-// filed finding, never the Box's.
+// its arm. A validate error fails the settle with the claim standing; a
+// non-empty lead stands in for the butler's footer; labels are host-derived.
 type scopeSettle interface {
 	validate(num string, raw []string) ([]string, []ledger.Drop, error)
 	lead(f settle.Finding) string
@@ -70,9 +60,8 @@ type scopeSettle interface {
 }
 
 // scopeSourceFor picks c's Scope source adapter from its catalog row. It is the
-// only place that reads c.Records and c.AlertKind. tip is the Ledger tip Sweep
-// read c at, which only an alerts source consults (its dispositions); whenNow
-// is Sweep's instant, the one run later stamps the claim with.
+// only place that reads c.Records and c.AlertKind. whenNow is Sweep's instant,
+// the one run later stamps the claim with.
 func (r *Runner) scopeSourceFor(c chore.Chore, head string, tip ledger.Tip, whenNow time.Time) (scopeSource, error) {
 	if c.Records && c.AlertKind != "" {
 		return nil, fmt.Errorf("chore %q sets both Records and AlertKind", c.Name)
@@ -138,13 +127,9 @@ func (treeSettle) filed(settle.Finding, forge.IssueRef) {}
 func (treeSettle) dedup() settle.DedupPolicy            { return settle.DedupPolicy{} }
 func (treeSettle) finish(*ledger.State)                 {}
 
-// recordsSource scopes a Chore to the Dispatch Records store (ADR 0062): it
-// owns the Record ID cursor, the settled-Records count that makes the Chore
-// due, and the digest of the Records past the cursor.
-//
-// A records-scoped Chore has no file slice: its input is that digest, and the
-// next cursor is the latest Record ID it covered, carried in Scope.NextCursor
-// so settle's Done commit is unchanged.
+// recordsSource scopes a Chore to the Dispatch Records store (ADR 0062). The
+// next cursor, the latest Record ID covered, rides in Scope.NextCursor so
+// settle's Done commit is unchanged.
 type recordsSource struct {
 	policy Policy
 	tree   Tree

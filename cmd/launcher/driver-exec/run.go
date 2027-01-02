@@ -14,7 +14,7 @@ import (
 )
 
 // execConfig is everything driver-exec needs to spawn one Driver invocation and
-// return its exit code (issue #626).
+// return its exit code.
 type execConfig struct {
 	// driver is the Driver's registry name (ADR 0009), so the heartbeat writer
 	// and main's exit-synthesis pass vary by the Driver a Box actually runs.
@@ -31,7 +31,7 @@ type execConfig struct {
 	issue        string
 	// topLevelRole tells the heartbeat writer which role owns a top-level pass,
 	// whose events carry an empty parent_tool_use_id and would otherwise resolve
-	// to the implementor default (issue #2092).
+	// to the implementor default.
 	topLevelRole string
 }
 
@@ -41,14 +41,9 @@ var exit = os.Exit
 // exitSIGTERM is the shell's 128+N code for a process killed by SIGTERM.
 const exitSIGTERM = 128 + int(syscall.SIGTERM)
 
-// run spawns the Driver, passes its stdout through the Driver's stream filter
-// to stdout and to cfg.logPath, filters heartbeats in-process to
-// cfg.heartbeatLog, and returns the Driver's own exit code. The filter wraps
-// stdout as well as the log, so stdout loses any dropped lines too.
-//
-// A SIGTERM mid-run forwards to the Driver and flushes the filter before
-// exiting: the filter may hold the text of a message still open, which nothing
-// else records.
+// run spawns the Driver and returns its exit code, passing its stdout through
+// the Driver's stream filter to stdout and cfg.logPath. A SIGTERM mid-run
+// flushes the filter first: it may hold the text of a message still open.
 func run(cfg execConfig, stdout io.Writer) (int, error) {
 	logFile, err := os.Create(cfg.logPath)
 	if err != nil {
@@ -98,13 +93,12 @@ func run(cfg execConfig, stdout io.Writer) (int, error) {
 		return 0, err
 	}
 
-	// A devShell that no longer evaluates at Driver-run time (though box's
-	// probe found one earlier) fails before the Driver writes anything, so an
-	// empty stream separates that from a genuine task failure, which always
-	// produces output. Relaunch once in the baked env.
+	// A devShell that stopped evaluating since box's probe fails before the
+	// Driver writes anything, and a genuine task failure always produces output,
+	// so an empty stream means relaunch once in the baked env.
 	if cfg.devshell && rc != 0 && logFileEmpty(cfg.logPath) {
 		// This line is progress for a live tail only; docs/reference.md omits
-		// it on purpose (issue #1162).
+		// it on purpose.
 		fmt.Fprintf(os.Stderr, "==> nix develop failed to launch Driver (rc=%d, empty stream) — relaunching in baked env\n", rc)
 		direct := cfg
 		direct.devshell = false
@@ -127,9 +121,8 @@ func runOnce(cfg execConfig, w io.Writer, child *atomic.Pointer[os.Process]) (in
 	sw := &stickyErrWriter{w: w}
 	cmd.Stdout = sw
 	// A non-*os.File writer gives the Driver a private pipe: under bwrap fd 1
-	// and fd 2 share one open file description, and a Driver setting O_NONBLOCK
-	// on an inherited fd 2 would make driver-exec's stdout writes fail EAGAIN.
-	// Wait also waits for this pipe's EOF, so a grandchild holding fd 2 holds the Pass.
+	// and fd 2 share one open file description, so a Driver setting O_NONBLOCK on
+	// fd 2 would make driver-exec's stdout writes fail EAGAIN.
 	cmd.Stderr = bestEffortWriter{os.Stderr}
 	if err := cmd.Start(); err != nil {
 		return 0, err

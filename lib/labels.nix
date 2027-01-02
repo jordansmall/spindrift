@@ -1,17 +1,13 @@
-# The label registry (issue #2528): every label family the Harness writes.
-# lib/renderers.nix's renderLabelRegistryGo renders it into
-# cmd/launcher/internal/doctor/labelmeta_gen.go via `nix run .#regen`, and
-# nix/checks/regen-clean.nix's "regen is clean" check catches drift. A plain
-# attrset with no `{ lib }:` wrapper, so it imports with zero arguments.
+# The label registry: every label family the Harness writes, rendered into
+# cmd/launcher/internal/doctor/labelmeta_gen.go. A plain attrset with no `{ lib
+# }:` wrapper, so it imports with zero arguments.
 let
   schema = import ./env-schema.nix;
   verdicts = import ./research-verdicts.nix;
 
   # Colors keyed by verdict token, paired below against research-verdicts.nix's
-  # defaultVerdicts so the label name is never retyped here (issue #2528). Only
-  # the name is shared: that file's descriptions are prompt prose aimed at the
-  # research agent, while a GitHub label description is a short summary for a
-  # human reading the repo's Labels page.
+  # defaultVerdicts so the label name is never retyped. Only the name is shared:
+  # that file's descriptions are prompt prose for the research agent.
   verdictColors = {
     recommend = "2cbe4e";
     reject = "e11d21";
@@ -32,11 +28,9 @@ let
   };
 in
 rec {
-  # Work-tier names are operator-configurable, so the schema knobs flow through
-  # and a renamed LABEL/IN_PROGRESS_LABEL/FAILED_LABEL/COMPLETE_LABEL still gets
-  # correct metadata. role is the Go identifier suffix of the generated
-  # Meta<Role> var, so doctor.go resolves a label's metadata by role even after
-  # a rename.
+  # Work-tier names are operator-configurable, so the schema knobs flow through.
+  # role is the Go identifier suffix of the generated Meta<Role> var, so
+  # doctor.go resolves a label's metadata by role even after a rename.
   work = [
     {
       role = "Dispatchable";
@@ -130,11 +124,10 @@ rec {
     }
   ];
 
-  # Research-finding provenance (issue #2591, ADR 0041): the label a research
-  # Box's Filer applies to every issue it files. Unlike reviewFinding, this one
-  # does render into TriageLabelMeta, so doctor probes and offers to create it,
-  # still advisory. Its color must stay distinct from reviewFinding's d4c5f9,
-  # or TestTriageLabelMeta_ColorsAreDistinct trips.
+  # Research-finding provenance (ADR 0041): the label a research Box's Filer
+  # applies to every issue it files. Unlike reviewFinding it renders into
+  # TriageLabelMeta, so doctor offers to create it. Its color must stay distinct
+  # from reviewFinding's d4c5f9, or TestTriageLabelMeta_ColorsAreDistinct trips.
   researchFinding = [
     {
       role = "ResearchFinding";
@@ -144,10 +137,9 @@ rec {
     }
   ];
 
-  # Butler-finding provenance (ADR 0056): the label a butler run's Filer
-  # applies to every Chore finding it files. Doctor-visible and advisory like
-  # researchFinding, and likewise needs a distinct TriageLabelMeta color
-  # (TestTriageLabelMeta_ColorsAreDistinct).
+  # Butler-finding provenance (ADR 0056): the label a butler run's Filer applies
+  # to every Chore finding it files. Doctor-visible and advisory like
+  # researchFinding, with a distinct TriageLabelMeta color likewise.
   butlerFinding = [
     {
       role = "ButlerFinding";
@@ -170,9 +162,8 @@ rec {
   ];
 
   # Security-finding provenance (ADR 0083): the label a security run's Filer
-  # applies to every Security source finding it files. Doctor-visible and
-  # advisory like butlerFinding, and likewise needs a distinct TriageLabelMeta
-  # color; a human promotes it to ready-for-agent.
+  # applies to every finding it files. Doctor-visible and advisory like
+  # butlerFinding, with a distinct TriageLabelMeta color likewise.
   securityFinding = [
     {
       role = "SecurityFinding";
@@ -204,12 +195,9 @@ rec {
     }
   ];
 
-  # A local-tracker-only frontmatter marker, never a real created
-  # GitHub/Forgejo label: forge.DispatchLabels.AllLabels()
-  # (cmd/launcher/internal/forge/dispatch.go)
-  # excludes it, and the Go renderer must not emit it into TriageLabelMeta or
-  # any doctor-visible create path. It is here only so the registry covers every
-  # label family (issue #2528).
+  # A local-tracker-only frontmatter marker, never a created label:
+  # forge.DispatchLabels.AllLabels() excludes it, and the Go renderer must not
+  # emit it into TriageLabelMeta or any doctor-visible create path.
   recoverable = [
     {
       role = "Recoverable";
@@ -219,13 +207,10 @@ rec {
     }
   ];
 
-  # Review-finding provenance (issue #393, ADR 0041): the Filer creates this
-  # label, the host ensure-creates it when filing a relayed finding (issue
-  # #4400), and doctor requires it when a read-only work deployment relays
-  # findings (Config.RequiredLabels). Its d4c5f9 collides with
+  # Review-finding provenance (ADR 0041), which doctor requires when a read-only
+  # work deployment relays findings. Its color collides with
   # agent-research-unclear's, so it renders as the standalone
-  # doctor.ReviewFindingLabelMeta, which doctor.LabelMetaFor consults after
-  # TriageLabelMeta.
+  # doctor.ReviewFindingLabelMeta.
   reviewFinding = [
     {
       role = "ReviewFinding";
@@ -235,11 +220,9 @@ rec {
     }
   ];
 
-  # The closed bug/enhancement/chore type vocabulary for a filed issue-intent's
-  # `type` field (issue #2594, ADR 0041). settle/issue_intent.go's
-  # ensureTypeLabel resolves a type at runtime, so this family needs its own Go
-  # map, FindingTypeLabels: folded into TriageLabelMeta, a lookup of
-  # "ready-for-agent" would resolve as a valid finding type (issue #1949).
+  # The closed bug/enhancement/chore vocabulary for a filed issue-intent's
+  # `type` field (ADR 0041). It needs its own Go map, FindingTypeLabels: in
+  # TriageLabelMeta, a lookup of "ready-for-agent" would be a finding type.
   findingType = [
     {
       role = "FindingTypeBug";
@@ -261,14 +244,10 @@ rec {
     }
   ];
 
-  # The two recover hand-off labels (issues #8273, #8274, #8545), each with its
-  # own consumers. agent-recover is the queue-mode label: applying it asks the
-  # host's recover kind (daemon, launcher Demand verb, Katabatic recover Child,
-  # bare `spindrift recover`) to adopt one issue's open PR and run the merge
-  # gate, and the claim clears it. agent-recover-trigger only fires the Actions
-  # recover workflows, which clear it on claim. dispatchkind.Recover.TriggerLabel
-  # reads the RecoverTrigger row (agent-recover). doctor lists both as
-  # advisory, so each color must stay distinct from the other rows'.
+  # agent-recover is the queue-mode label: it asks the host's recover kind to
+  # adopt one issue's open PR and run the merge gate, and the claim clears it.
+  # agent-recover-trigger only fires the Actions recover workflows. doctor lists
+  # both as advisory, so each color must stay distinct from the other rows'.
   recoverTrigger = [
     {
       role = "RecoverTrigger";
@@ -284,12 +263,9 @@ rec {
     }
   ];
 
-  # Fires a workflow dispatch run: the workflows write it and clear it on
-  # claim, and doctor never creates or colors it. agent-recover-trigger fires
-  # only the recover workflows, but lives in recoverTrigger so doctor can
-  # create it; agent-recover is the queue-mode label, not a workflow trigger,
-  # so it stays out of this list. nix/checks/dispatch-labels.nix's
-  # requiredLabels sources this list rather than duplicating it.
+  # Fires a workflow dispatch run: the workflows write and clear it, and doctor
+  # never creates or colors it (agent-recover-trigger lives in recoverTrigger so
+  # doctor can). nix/checks/dispatch-labels.nix's requiredLabels reads it.
   triggerOnly = [
     "agent-trigger"
   ]

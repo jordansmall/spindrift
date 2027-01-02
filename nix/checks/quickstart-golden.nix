@@ -1,10 +1,7 @@
-# Golden-scaffold eval guards (issue #2565, nix half). The Go golden tests pin
-# the wizard's rendered bytes, not whether they evaluate, so this module imports
-# each golden's own `outputs` function and wires its `spindrift` input to the
-# in-repo lib/flakeModule.nix. It never resolves a golden's `inputs` block, so
-# a corrupt `inputs.nixpkgs.url` passes here but breaks a real `nix develop`;
-# it only reads the block as data, to hold every Connector input to the one
-# core (`inputs.core.follows = "spindrift"`).
+# The Go golden tests pin the wizard's rendered bytes, not whether they
+# evaluate, so this imports each golden's `outputs` function against the
+# in-repo lib/flakeModule.nix. A golden's `inputs` block is never resolved,
+# only read as data to hold every Connector input to the one core.
 {
   pkgs,
   nixpkgs,
@@ -23,24 +20,18 @@ let
   # the github golden records.
   defaultRuntime = builtins.head runtimeValues;
 
-  # Evaluates a golden flake.nix's own `outputs` function against stubbed
-  # inputs, with `spindrift.flakeModules.default` wired to the local
-  # lib/flakeModule.nix rather than a fetched copy of this repo. The
-  # `self.inputs` stub is required because flake-parts computes a perSystem's
-  # `inputs'` from it, and forcing `devShells.default` forces that computation.
+  # Evaluates a golden's `outputs` against stubbed inputs, with
+  # `spindrift.flakeModules.default` wired to the local lib/flakeModule.nix.
+  # flake-parts computes a perSystem's `inputs'` from the `self.inputs` stub;
   # `lib` rides along because a Connector's package reads core.lib.sdkSrc.
   mkSpindriftInput = mod: {
     inherit (import ../../core) lib;
     flakeModules.default = mod;
   };
-  # The fixture Connector's real data, as the third-party golden's
-  # `inputs.fixture.connectorData`, with the overlay of connector-backend-rows'
-  # `forgeRow`: it serves the forge axis too, which needs a Git remote (issue
-  # #7650) and so ships the fragments serving it (issue #7647). Its base names
-  # a core env-schema key (issue #7685), so the golden covers a base Core
-  # resolves against the whole schema, not only the Connector's own knobs.
-  # nix/fixtures/connector/data.nix itself stays tracker-only, its row pinned
-  # by the first-party renders.
+  # The fixture Connector's real data with connector-backend-rows' `forgeRow`
+  # overlaid, so it serves the forge axis too. Its base names a core env-schema
+  # key, so the golden covers a base Core resolves against the whole schema.
+  # nix/fixtures/connector/data.nix itself stays tracker-only.
   fixtureDataFor = core: ((import ../fixtures/connector).lib.connector { inherit core; }).data;
   fixtureGoldenDataFor =
     core:
@@ -357,11 +348,10 @@ in
     pkgs.runCommand "quickstart-golden-connector-data-projection" { } "touch $out";
 
   # The third-party pairing selects the fixture on both axes, and its
-  # harness.env holds only knobs the evaluated Consumer's env schema declares:
-  # the Connector's own (FIXTURE_TOKEN, FIXTURE_GREETING) beside core's. Its
-  # base names a core settings knob (issue #7685): the run input carries that
-  # env as the backend's baseEnv, and harness.env must not set it, as the
-  # launcher refuses a flakeOption knob in the environment.
+  # harness.env holds only knobs the evaluated Consumer's env schema declares.
+  # Its base names a core settings knob, which the run input carries as the
+  # backend's baseEnv: harness.env must not set it, as the launcher refuses a
+  # flakeOption knob in the environment.
   quickstart-golden-fixture-fixture-selects-fixture =
     let
       name = "quickstart-golden-fixture-fixture-selects-fixture";

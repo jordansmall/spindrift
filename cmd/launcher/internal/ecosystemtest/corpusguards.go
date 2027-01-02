@@ -23,10 +23,9 @@ type guard struct {
 
 var guards = []guard{
 	{
-		// A Strategy whose config parses but derives no path would leave
-		// the proxy refusing every request that ecosystem makes, and one whose
-		// subtree admits no path beneath itself is as dead. A Strategy with no
-		// config path derives nothing by design.
+		// A Strategy whose config parses but derives no path would leave the
+		// proxy refusing every request that ecosystem makes, and one whose
+		// subtree admits no path beneath itself is as dead.
 		name:    "DerivesAPath",
 		applies: func(row ecosystem.Strategy) bool { return len(row.ConfigPaths()) > 0 },
 		check:   checkDerivesAPath,

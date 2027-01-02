@@ -65,9 +65,8 @@ func envNames(rows []choiceKnobRow) []string {
 }
 
 // This test reads the registry row's own field, so a flipped
-// AfterCrossKnobChecks fails right here. The same flip also breaks
-// TestValidate_CrossKnobErrorsPrecedeBoxForgeAndIssueAccessChoiceError
-// (main_test.go), but only indirectly, through validate()'s error precedence.
+// AfterCrossKnobChecks fails here directly rather than only through
+// validate()'s error precedence.
 func TestChoiceKnobRegistry_OnlyBoxForgeAndIssueAccessIsAfterCrossKnobChecks(t *testing.T) {
 	var afterRows []string
 	for _, r := range choiceKnobRegistry {
@@ -84,10 +83,9 @@ func TestChoiceKnobRegistry_OnlyBoxForgeAndIssueAccessIsAfterCrossKnobChecks(t *
 	}
 }
 
-// A knob dropped from the registry, or renamed to an Env that inputdoc.SchemaFlags no
-// longer recognizes, goes unvalidated by both validate() and validateConfig()
-// while the rest of the suite stays green, because validateChoice is a no-op
-// for an Env absent from inputdoc.SchemaFlags. Only full membership catches that.
+// A knob dropped from the registry, or given an Env inputdoc.SchemaFlags lacks,
+// goes unvalidated while the rest of the suite stays green, because
+// validateChoice is a no-op for an unknown Env. Only full membership catches it.
 func TestChoiceKnobRegistry_HasSevenExpectedRows(t *testing.T) {
 	want := []string{
 		"MERGE_MODE",
@@ -155,11 +153,8 @@ func TestValidateChoiceKnobsErrors_CollectsAll(t *testing.T) {
 	}
 }
 
-// AC3: a 7th row appended to choiceKnobRegistry reaches both validate() and
-// validateConfig() with no edits to either function. The row uses CODE_FORGE, a
-// real inputdoc.SchemaFlags env with choices that is not already in the registry,
-// because validateChoice returns nil for any env absent from inputdoc.SchemaFlags and a
-// made-up name could never prove the injected row was walked.
+// Uses CODE_FORGE, a real schema env not in the registry: validateChoice
+// returns nil for a made-up name, which could never prove the row was walked.
 func TestChoiceKnobRegistry_InjectedRowReachesBothValidators(t *testing.T) {
 	withChoiceKnobRegistry(t, append(append([]choiceKnobRow{}, choiceKnobRegistry...), choiceKnobRow{
 		Env:   "CODE_FORGE",

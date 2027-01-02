@@ -12,11 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
-// TestRunnerForKind_And_BuildRunnerForKind pins that both selectors key solely
-// on c.runnerKind, never c.runtime (issue #2538 review finding): the runner
-// registry resolves "bwrap" and "oci" (the empty default is OCI), and an
-// unregistered kind is an error. The adapter types are unexported, so the test compares
-// reflect.TypeOf against a runner from the matching exported constructor.
+// Both selectors key solely on c.runnerKind, never c.runtime. The adapter types
+// are unexported, so the test compares reflect.TypeOf against a runner from the
+// matching exported constructor.
 func TestRunnerForKind_And_BuildRunnerForKind(t *testing.T) {
 	rc := runner.Config{}
 	pwd := "/pwd"
@@ -81,10 +79,8 @@ func TestRunnerForKind_And_BuildRunnerForKind(t *testing.T) {
 	}
 }
 
-// TestRunnerForKind_BwrapUnshareNetKnobReachesAdapter pins "the flag turns the
-// knob on" end to end: NETWORK_MODE=host alone leaves the
-// bwrap Box on the host network, so only the knob can isolate it, and an
-// explicit off (0, false) leaves it off.
+// NETWORK_MODE=host alone leaves the bwrap Box on the host network, so only the
+// knob can isolate it, and an explicit off (0, false) leaves it off.
 func TestRunnerForKind_BwrapUnshareNetKnobReachesAdapter(t *testing.T) {
 	cases := []struct {
 		name        string

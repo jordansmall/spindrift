@@ -1,12 +1,6 @@
-# Per-file scan results for the default prompt corpus (templates/default/prompts:
-# the shared and kind prompts, the fragments tree and the chores directory).
-# It takes no arguments, so Nix's per-file import cache hands every harness
-# instance the same value and each file is scanned at most once per evaluation
-# (lazily, per file). Builtins only, so it needs no nixpkgs.
-#
-# A consumer compares its input against `text` (a prompt arg) or the exported
-# default dir: equal means the cached result is the answer, otherwise it calls
-# `scan` on the overridden text itself.
+# Per-file scan results for the default prompt corpus. It takes no arguments, so
+# Nix's import cache hands every harness instance the same value and each file
+# is scanned once per evaluation; a consumer with overridden text calls `scan`.
 let
   builtinsCompat = import ./builtins-compat.nix;
   promptContract = import ./prompt-contract.nix;
@@ -20,11 +14,9 @@ let
   scan = text: {
     inherit text;
     # Not lib.hasInfix: its `.*X.*` regex recurses per character under a
-    # std::regex Nix (CI's) and overflows the evaluator's stack on a whole
-    # prompt. One split per source keeps eval cost flat in the registry's size.
-    # The name class excludes `$`, `{` and `}` so `${${CAVEMAN_STEP}}` still
-    # captures CAVEMAN_STEP; a registry key outside the class is never
-    # matched, so keys must fit it.
+    # std::regex Nix (CI's) and overflows the stack on a whole prompt. The name
+    # class excludes `$`, `{` and `}` so `${${CAVEMAN_STEP}}` still captures
+    # CAVEMAN_STEP; registry keys must fit the class.
     vars = builtins.listToAttrs (
       map (m: {
         name = builtins.head m;

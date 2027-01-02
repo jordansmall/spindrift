@@ -287,10 +287,9 @@ func TestPoolDemandProbeCoalescesConcurrentSlots(t *testing.T) {
 	}
 }
 
-// blockedInProbeKind counts goroutines currently inside probeKind: a leader
-// parked in Demand and every joiner parked on its flight both show up. Loop
-// owns its pool, so a test cannot hang onDemandJoin on it; the stacks are the
-// only window onto "all slots have reached the probe" that needs no sleep.
+// blockedInProbeKind counts goroutines inside probeKind, leader and joiners
+// alike. Loop owns its pool, so stacks are the only sleep-free window onto "all
+// slots have reached the probe".
 func blockedInProbeKind() int {
 	buf := make([]byte, 1<<20)
 	for {
@@ -449,8 +448,7 @@ func TestLoopJammedProbedKindLiftsOnMovedTip(t *testing.T) {
 
 // loopJamAnswers runs a probed work kind whose every child jams (exit 3) and
 // whose Demand answers one value per probe, the last repeating, until three
-// children have started. The jam floor (8s) is far longer than the probe
-// interval (1s), so probes land while the first jam is still gated.
+// children start. The 1s probe interval lands probes inside the 8s jam gate.
 func loopJamAnswers(t *testing.T, answers []int) (offsets []time.Duration, events []Event) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -488,10 +486,9 @@ func roseEvents(events []Event) (rose []Event) {
 	return rose
 }
 
-// The kind jams at Ready 2; the probe one interval later counts 3, which lifts
-// the jam (demand_rose) and starts a child at 1s, well before the 8s gate
-// would have ended. The second jam resets to the floor and the steady count 3
-// then never lifts it, so the third child waits it out (1s + 8s).
+// A rising count (2 to 3) lifts the jam (demand_rose) and starts a child at 1s,
+// inside the 8s gate. The steady 3 then lifts nothing, so the third child waits
+// the second jam out (1s + 8s).
 func TestLoopJammedProbedKindLiftsOnRisingDemand(t *testing.T) {
 	got, events := loopJamAnswers(t, []int{2, 3})
 
@@ -573,9 +570,8 @@ func TestPoolReservationFloorsResearchAlongsideDemand(t *testing.T) {
 }
 
 // RESEARCH_RESERVATION keeps flooring research while the kinds are probed,
-// however plentiful the other kind's Demand. In a single-kind Daemon the
-// reservation cannot take a seat for an unconfigured kind, and the one kind
-// fills every slot.
+// however plentiful the other kind's Demand. A single-kind Daemon has no second
+// kind to seat, so the one kind fills every slot.
 func TestLoopReservationFloorsResearchAlongsideDemand(t *testing.T) {
 	for _, tt := range []struct {
 		name        string
@@ -728,9 +724,8 @@ func TestLoopEmptyChildExitDoesNotFakeDemandCrossings(t *testing.T) {
 }
 
 // Slots that decided Start before blocking on the discovery baton re-decide
-// once they hold it: after the holder's exit 2 zeroed the count, they park
-// rather than each spawning an empty child (ADR 0059: a wrong count costs at
-// most one spawn).
+// once they hold it: after the holder's exit 2 zeroed the count they park
+// rather than each spawning an empty child (ADR 0059).
 func TestLoopExtraSlotsDoNotSpawnAfterSiblingExitTwoZeroedDemand(t *testing.T) {
 	const slots = 4
 	ctx, cancel := context.WithCancel(context.Background())
@@ -781,10 +776,9 @@ func TestLoopEmptyChildExitKeepsRealDrain(t *testing.T) {
 	r.holdSlots(2)
 	r.announceEachSlot()
 	r.setDemand(workKind, 1)
-	// The free-running testClock lets a parked sibling re-probe any number of
-	// times before it starts, so only probes after both starts count here
-	// (zero means unarmed: a start always follows a probe). Cancel on the
-	// second post-exit probe, once the first has emitted demand_drained.
+	// A parked sibling can re-probe any number of times before it starts, so
+	// only probes after both starts count (zero means unarmed). Cancel on the
+	// second, once the first has emitted demand_drained.
 	var armedAt atomic.Int64
 	r.onDemand = func(_ context.Context, k Kind) {
 		if at := armedAt.Load(); at > 0 && int64(r.demandCount(k)) >= at+2 {
@@ -886,10 +880,9 @@ func TestLoopRejectsTrackerForUndrawnKind(t *testing.T) {
 	}
 }
 
-// parkedLoopDoubles builds the doubles a wake test needs: a clock that parks
-// every Sleep until the test releases it, and a runner holding each slot's
-// child until released. The cleanup cancels the returned ctx and drains the
-// holds so a Loop the test left running exits.
+// parkedLoopDoubles builds a clock that parks every Sleep until released and a
+// runner holding each slot's child until released. Its cleanup cancels ctx and
+// drains the holds so a Loop left running exits.
 func parkedLoopDoubles(t *testing.T, slots int) (context.Context, *testClock, *scriptedRunner) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -988,10 +981,9 @@ func TestLoopJamLiftWakesParkedSiblings(t *testing.T) {
 		r.setDemand(workKind, 2*slots-int(claimed.Add(1)))
 		return announce(ctx, req)
 	}
-	// The three starting resolves, then a move that repeats: a slot whose
-	// pick a sibling's claim spent resolves once more before starting, and a
-	// move seen before anything jams lifts nothing, so the opportunistic
-	// resolve sees it whichever call it lands on.
+	// Three starting resolves, then a move that repeats: a slot whose pick a
+	// sibling's claim spent resolves once more before starting, and a move seen
+	// before anything jams lifts nothing.
 	r.moved = []bool{false, false, false, true}
 	var buf bytes.Buffer
 	go Loop(ctx, probedConfig(slots, interval, workKind), r, newTestEmitter(&buf), clk)
@@ -1015,11 +1007,8 @@ func TestLoopJamLiftWakesParkedSiblings(t *testing.T) {
 }
 
 // requireOnlyProbeIntervalReparks is requireNoRepark for a test whose onStart
-// lowers Demand before announcing: a slot probing between that label swap
-// and the claim's fold reads the claimed item still in flight and parks
-// for the whole probe interval, which only the claim's wake ends. Every
-// wait past the first slots waits (the jam-backoff parks) must be exactly
-// that interval.
+// lowers Demand before announcing: a slot probing before the claim folds parks
+// for the probe interval, so every wait past the first slots must equal it.
 func requireOnlyProbeIntervalReparks(t *testing.T, clk *testClock, slots int, interval time.Duration) {
 	t.Helper()
 	waits := clk.waits()
@@ -1033,11 +1022,9 @@ func requireOnlyProbeIntervalReparks(t *testing.T, clk *testClock, slots int, in
 	}
 }
 
-// The window: a sibling's probe lands after a slot's tracker-side claim (the
-// label swap) but before the claim is folded into the schedule. It reads the
-// claimed item still in flight (ready == starting) and parks for the whole
-// probe interval, so the fold must wake it. The clock is neither advanced nor
-// released after the park, so only that wake can start the second child.
+// A sibling probing between a slot's label swap and the claim's fold parks for
+// the whole probe interval, so the fold must wake it. The clock never moves
+// after the park, so only that wake can start the second child.
 func TestLoopClaimAfterLabelSwapWakesParkedSibling(t *testing.T) {
 	const interval = time.Hour
 	ctx, clk, r := parkedLoopDoubles(t, 2)

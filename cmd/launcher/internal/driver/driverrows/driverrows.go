@@ -1,8 +1,6 @@
-// Package driverrows builds a Driver set from the Driver rows of the launcher
-// input document (ADR 0020): the generated Descriptors overlaid by the rows and
-// each Connector-backed row added for lazy loading. It is a package of its own
-// because it imports both driver and connectorhost, and connectorhost must not
-// import driver.
+// Package driverrows builds a Driver set from the launcher input document's
+// Driver rows (ADR 0020). It is its own package because it imports both
+// driver and connectorhost, and connectorhost must not import driver.
 package driverrows
 
 import (
@@ -25,18 +23,16 @@ type Row struct {
 	driver.Descriptor
 	// Module is the path of the Connector's compiled wasm.
 	Module string `json:"module,omitempty"`
-	// FirstParty is rendered only by mkHarness, and only when Module is the wasm
-	// the batteries flake itself builds under this name; no Nix row can set it
-	// (mkHarness throws), though Go decodes it from any rows JSON. It
-	// gates only in-process loads inside the Box; the Launcher has no
-	// first-party exception.
+	// FirstParty is rendered only by mkHarness, when Module is the wasm the
+	// batteries flake itself builds under this name; no Nix row can set it,
+	// though Go decodes it from any rows JSON. It gates only in-process loads
+	// inside the Box; the Launcher has no first-party exception.
 	FirstParty bool `json:"firstParty,omitempty"`
 }
 
-// ErrNotFirstParty is why the Box refuses to load a Driver Connector: it loads
-// only the batteries flake's Connectors in-process, with no fallback for any
-// other. The refusal fires when the Driver is loaded, so an unmarked row the
-// run never selects does not fail it.
+// ErrNotFirstParty is why the Box refuses to load a Driver Connector. The
+// refusal fires when the Driver is loaded, so an unmarked row the run never
+// selects does not fail it.
 var ErrNotFirstParty = errors.New("Driver Connector is not first-party; the Box loads only the batteries flake's Connectors in-process")
 
 // Rows is a validated set of Driver rows; it loads nothing. Hosted and

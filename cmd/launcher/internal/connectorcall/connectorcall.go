@@ -1,7 +1,6 @@
 // Package connectorcall is core's one retry-and-error-class path for tracker
-// and forge Connector calls: each axis wraps its raw call in Classify, which
-// reads retry safety and required capability from the protocol's method table,
-// and in Checked, which runs the result check that table names for the method.
+// and forge Connector calls: Classify reads retry safety and required capability
+// from the protocol's method table, and Checked runs the result check it names.
 package connectorcall
 
 import (
@@ -27,14 +26,9 @@ const (
 // Call is a Connector call: connectorhost.Connector.Call's shape.
 type Call = func(ctx context.Context, method string, params, result any) error
 
-// Classify is raw made to read as core does: a call is checked against the
-// protocol's method table, a transient failure is retried per the method's row,
-// then the Connector's error class is mapped onto core's sentinels (a rate
-// limit matches forge.ErrRateLimit and an auth failure forge.ErrAuthFailure).
-// The class stays readable through connectorhost.ErrorClass. A method the table
-// lacks, or whose capability caps (the Connector's advertised capabilities) do
-// not list, fails with connectorhost.ErrProtocolUnsupported before reaching
-// raw. A zero clock sleeps for real.
+// Classify wraps raw to read as core does: a method the protocol table or caps
+// lack fails with connectorhost.ErrProtocolUnsupported, transient failures
+// retry per the method's row, and error classes map onto core's sentinels.
 func Classify(raw Call, clock retry.Clock, caps []string) Call {
 	clock = RealIfZero(clock)
 	b := retry.LinearBackoff{Unit: BackoffUnit, Clock: clock}
@@ -84,10 +78,8 @@ func RealIfZero(clock retry.Clock) retry.Clock {
 	return clock
 }
 
-// retryTransient calls fn up to attempts times, sleeping b.Do(n) after the nth
-// failure, and retries only a Transient Connector error. Any other error
-// returns at once: RateLimited belongs to core's rate-limit hold, and a short
-// loop there would only burn its budget. It returns the last error.
+// retryTransient retries only a Transient Connector error. RateLimited belongs
+// to core's rate-limit hold, and a short loop there would only burn its budget.
 func retryTransient(attempts int, b retry.LinearBackoff, fn func() error) error {
 	var err error
 	for n := 1; ; n++ {

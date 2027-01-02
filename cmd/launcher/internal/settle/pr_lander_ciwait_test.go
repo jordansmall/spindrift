@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// ciWaitCases are the rows where the CI wait the host enters announces itself:
-// one ci_wait record per wait, carrying the PR and, on a run URL-capable
-// forge, the run URL as it appears, changes or disappears, so the daemon's
-// dashboard can show "waiting on CI".
+// ciWaitCases are the rows where the CI wait announces itself: one ci_wait
+// record per wait, carrying the PR and, on a run URL-capable forge, the run URL
+// as it appears, changes or disappears.
 func ciWaitCases() []prCase {
 	const runA, runB = "https://example.test/actions/runs/1", "https://example.test/actions/runs/2"
 	errBadGateway, errForbidden := errors.New("forge.ciRun: status 502"), errors.New("forge.ciRun: status 403")

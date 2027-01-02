@@ -1,7 +1,6 @@
 // Package doctor implements the forge/label validation shared by the
 // `spindrift doctor` subcommand and Quickstart's finish line (ADR 0027).
-// Quickstart runs before the CLI exists, so it cannot shell out to the
-// subcommand and calls this package directly instead.
+// Quickstart runs before the CLI exists, so it calls this package directly.
 package doctor
 
 import (
@@ -20,14 +19,12 @@ import (
 )
 
 // ErrConnectivity classifies a Run failure as an auth-or-connectivity problem
-// reaching the issue tracker or code forge (exit 3, issue #2569). Every builtin
-// probe and label call wraps it with %w whatever the underlying cause, so a
-// caller classifies by errors.Is instead of matching message text.
+// reaching the issue tracker or code forge (exit 3). Every builtin probe and
+// label call wraps it, so a caller classifies by errors.Is.
 var ErrConnectivity = errors.New("issue tracker or code forge connectivity failure")
 
-// ErrRequiredLabelsMissing classifies a Run failure as required checks failed or
-// declined (exit 4, issue #2569): required labels are missing and were not
-// created.
+// ErrRequiredLabelsMissing classifies a Run failure as required labels missing
+// and not created (exit 4).
 var ErrRequiredLabelsMissing = errors.New("required label(s) missing or declined")
 
 // errRequiredLabelsMissing is shared by the non-interactive and interactive-decline
@@ -36,9 +33,8 @@ func errRequiredLabelsMissing(requiredMissing []string) error {
 	return fmt.Errorf("%w: %s missing — create them in the repository", ErrRequiredLabelsMissing, strings.Join(requiredMissing, ", "))
 }
 
-// labelMissingMsg is the message body shared by checkLabelSet's real "label
-// %q missing" row and the quiet recap's hand-drawn copy of it, so the two
-// cannot drift apart (issue #3777).
+// labelMissingMsg is the message body shared by checkLabelSet's "label %q
+// missing" row and the quiet recap's copy of it, so the two cannot drift.
 func labelMissingMsg(label string) string {
 	return fmt.Sprintf("label %q missing", label)
 }
@@ -68,9 +64,7 @@ func ResearchLabelNames() []string {
 }
 
 // ResearchLabelNamesFor is ResearchLabelNames for the operator's configured
-// RESEARCH_VERDICTS set; an empty set means the compiled defaults. All but
-// "agent-research-finding" (ADR 0041) come from forge rather than local
-// literals; that one has no forge declaration to source it from.
+// RESEARCH_VERDICTS set; an empty set means the compiled defaults.
 func ResearchLabelNamesFor(vl forge.VerdictLabels) []string {
 	if vl.Empty() {
 		vl = forge.ResearchVerdictLabels()
@@ -89,19 +83,15 @@ func PriorityLabelNames() []string {
 	return forge.PriorityLabelNames()
 }
 
-// AmbiguousLabelNames returns the single fixed ambiguous-spec-tier label name
-// (issue #2275). The literal mirrors forge.DispatchLabels.Ambiguous, which
-// has no accessor.
+// AmbiguousLabelNames returns the single fixed ambiguous-spec-tier label name.
+// The literal mirrors forge.DispatchLabels.Ambiguous, which has no accessor.
 func AmbiguousLabelNames() []string {
 	return []string{"agent-ambiguous-spec"}
 }
 
 // LedgerLabelNames returns the ledger-keyed kinds' label names, advisory
 // unless a kind's doctor flag promotes them. Those kinds' claims live in the
-// Ledger, not on lifecycle labels, so these are their only doctor-visible
-// labels: each ledger-keyed row's finding label (ADR 0056) and patch label
-// (ADR 0057), then every Chore catalog finding label (ADR 0062), whose closing
-// PR merges by hand. A new row adds its label here with no list to edit.
+// Ledger, so these are their only doctor-visible labels.
 func LedgerLabelNames() []string { return ledgerLabelNamesFor(dispatchkind.All) }
 
 // ledgerLabelNamesFor adds the Chore catalog's finding labels only for a row
@@ -129,9 +119,7 @@ func ledgerLabelNamesFor(kinds []*dispatchkind.Descriptor) []string {
 }
 
 // ledgerTiers is one advisory tier per ledger-keyed row, so a missing label is
-// reported under its own kind's name and ADR (ADR 0083). The names come from
-// the row axes; TestHarnessWrittenLabelsAreRegistered checks them against
-// the registry.
+// reported under its own kind's name and ADR.
 func ledgerTiers(kinds []*dispatchkind.Descriptor) []labelTier {
 	var tiers []labelTier
 	for _, d := range kinds {
@@ -155,8 +143,7 @@ func FlakeLabelNames() []string {
 }
 
 // RecoverLabelNames returns the two fixed recover labels, advisory:
-// agent-recover is picked up by queue-mode recover (the daemon's recover kind,
-// the Demand verb, and bare `spindrift recover`), and agent-recover-trigger
+// agent-recover is picked up by queue-mode recover and agent-recover-trigger
 // fires agent-recover.yml. Each is cleared on claim.
 func RecoverLabelNames() []string {
 	return []string{"agent-recover", "agent-recover-trigger"}
@@ -178,10 +165,9 @@ type tierResult struct {
 	missing []string
 }
 
-// advisoryTiers is the single place a tier's report metadata — noun, ref,
-// names, and print order — lives. A new tier still needs a row in
-// lib/labels.nix; TestHarnessWrittenLabelsAreRegistered checks every tier's
-// names against the registry.
+// advisoryTiers is the single place a tier's report metadata lives. A new tier
+// still needs a row in lib/labels.nix; TestHarnessWrittenLabelsAreRegistered
+// checks every tier's names against the registry.
 var advisoryTiers = slices.Concat(
 	[]labelTier{
 		{noun: "research", ref: "(ADR 0022 / ADR 0041)", names: func(c Config) []string { return ResearchLabelNamesFor(c.ResearchVerdicts) }},
@@ -227,9 +213,8 @@ type Config struct {
 	IssueTracker string
 
 	// NoLabelRegistry marks a tracker that can neither list nor create a label
-	// ahead of time (local, jira): a label is only seen once applied. Run skips
-	// the whole label section rather than require labels it could never see.
-	// Inverted so the zero value keeps the label check for every other caller.
+	// ahead of time (local, jira), so Run skips the whole label section. Inverted
+	// so the zero value keeps the label check.
 	NoLabelRegistry bool
 
 	// NoRepoSlugScope marks a tracker scoped by its own knob rather than
@@ -237,10 +222,9 @@ type Config struct {
 	// rename remedy. Inverted so the zero value keeps the rename remedy.
 	NoRepoSlugScope bool
 
-	// RequiredLabels are label names, beyond the four work-tier labels, whose
-	// absence fails the run even if an advisory tier lists them. The daemon
-	// preflight names every label of each kind it runs; a plain doctor names only
-	// the work kind's, so CI stays green on deployments not using the rest.
+	// RequiredLabels are labels beyond the four work-tier ones whose absence
+	// fails the run even if an advisory tier lists them. A plain doctor names
+	// only the work kind's, so CI stays green on deployments without the rest.
 	RequiredLabels []string
 
 	// ResearchVerdicts is the configured RESEARCH_VERDICTS vocabulary whose
@@ -249,11 +233,8 @@ type Config struct {
 	ResearchVerdicts forge.VerdictLabels
 
 	// TokenHint and SlugHint name the knobs Run's auth-failure and
-	// repo-not-found remedies point at. The caller resolves them from the
-	// issue tracker's backend row: TokenHint is its TokenEnvVar (empty for a
-	// backend with no credential, which drops the auth remedy's "check ..."
-	// clause), SlugHint its DoctorSlugHint (empty means the github-shaped
-	// default, --repo-slug / forge.repoSlug).
+	// repo-not-found remedies point at. An empty TokenHint drops the "check ..."
+	// clause; an empty SlugHint means the github-shaped default.
 	TokenHint string
 	SlugHint  string
 
@@ -262,22 +243,18 @@ type Config struct {
 	FailedLabel     string
 	CompleteLabel   string
 
-	// Runtime is the configured container runtime (podman|docker|rancher|bwrap),
-	// reported as advisory and never fatal: Quickstart's own prompt lets an
-	// operator deliberately scaffold with an uninstalled runtime, so doctor must
-	// not turn that accepted state into a hard failure.
+	// Runtime is the configured container runtime, reported as advisory and never
+	// fatal: Quickstart lets an operator deliberately scaffold with an uninstalled
+	// runtime.
 	Runtime string
 
-	// RuntimeProbe is the active runner family's runtime prerequisite Probe,
-	// reported on the Runtime advisory line. Nil defaults to
-	// runner.RuntimePrerequisite(Runtime).Probe, for callers (Quickstart) that
-	// have no runner family.
+	// RuntimeProbe is the active runner family's runtime prerequisite Probe. Nil
+	// defaults to runner.RuntimePrerequisite(Runtime).Probe, for callers
+	// (Quickstart) that have no runner family.
 	RuntimeProbe func() (any, error)
 
-	// RuntimeRequired makes the Runtime row Required: a failing probe renders
-	// as a failing check row with the runtime prerequisite's remedy, not the
-	// advisory "does not fail this check" line. Run's own return is unchanged;
-	// the caller joins RuntimeCheck(c)'s failure into its config error.
+	// RuntimeRequired makes the Runtime row Required. Run's own return is
+	// unchanged; the caller joins RuntimeCheck(c)'s failure into its config error.
 	RuntimeRequired bool
 
 	// MergePolicy is the configured post-green merge policy (immediate|auto|manual,
@@ -294,11 +271,9 @@ type Config struct {
 	RepoSlug string
 }
 
-// Run probes the issue tracker and code forge, then checks every work-tier and
-// advisory-tier label, offering to create missing ones when interactive. Of
-// the labels, only missing work-tier ones and c.RequiredLabels fail the run;
-// extraChecks never do. stdin is the caller's scanner, so Quickstart can hand
-// one over mid-flow without losing already-buffered input.
+// Run probes the tracker and forge, then checks every label tier. Only missing
+// work-tier labels and c.RequiredLabels fail the run; extraChecks never do.
+// stdin is the caller's scanner, so Quickstart loses no already-buffered input.
 func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, stdin *bufio.Scanner, interactive bool, extraChecks []Check) (err error) {
 	slugHint := c.SlugHint
 	if slugHint == "" {
@@ -306,8 +281,7 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	}
 
 	// it and cf are stable for this whole call, so BranchProtectionCheck and the
-	// recoverable-issues probe share one resolution instead of each asserting the
-	// optional interfaces themselves (issue #2946).
+	// recoverable-issues probe share one resolution.
 	caps := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
 
 	// These rows fail fast. Each Probe returns the repo slug so SuccessMsg can
@@ -378,9 +352,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	}
 
 	// Unlike connectivityChecks above, a Required failure here must not block the
-	// rest of Run (issue #2798): an unprotected base branch is a one-time repo
-	// setup gap the operator fixes from the same run that surfaces it, not a sign
-	// every later live call is moot the way an unreachable forge is.
+	// rest of Run: an unprotected base branch is a setup gap the operator fixes
+	// from this same run, not a sign every later live call is moot.
 	repoStateChecks := []Check{
 		BranchProtectionCheck(caps, c.MergePolicy, c.BaseBranch),
 		{
@@ -419,9 +392,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	}
 	rep.Results(results)
 
-	// Only a PR forge's Probe answers a canonical slug. Push-only forges don't:
-	// the git and local forges return a remote URL or path, and the Connector
-	// push-only forge echoes the configured slug back, so the row would
+	// Only a PR forge's Probe answers a canonical slug: a push-only forge returns
+	// a remote URL, a path, or the configured slug echoed back, so the row would
 	// false-warn or never fire.
 	if forgeRepo != "" && c.RepoSlug != "" && caps.PRForge != nil {
 		repoStateChecks = append(repoStateChecks, RepoNameCheck(forgeRepo, c.RepoSlug))
@@ -481,10 +453,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 		return missing
 	}
 
-	// checkLabels reports on the work tier plus every advisoryTiers entry. The
-	// work tier and any label named in c.RequiredLabels are fatal; the rest stay
-	// non-fatal so a CI doctor run stays green on a deployment that does not
-	// use them yet.
+	// checkLabels reports on the work tier plus every advisoryTiers entry. Only
+	// the work tier and c.RequiredLabels are fatal.
 	checkLabels := func() (requiredMissing []string, tierResults []tierResult, err error) {
 		existing, lerr := it.ListLabels()
 		if lerr != nil {
@@ -499,8 +469,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 			present[l] = true
 		}
 		// Each name is checked once across all tiers: verdict labels are
-		// operator-chosen and may repeat or reuse a fixed name (issue #5461).
-		// The required list is claimed first so a shared name stays Required.
+		// operator-chosen and may repeat or reuse a fixed name. The required list is
+		// claimed first so a shared name stays Required.
 		var checked []string
 		claimUnchecked := func(names []string) []string {
 			var out []string
@@ -560,8 +530,7 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	}
 	// Quiet suppresses the advisory Finding rows above, but the prompt still
 	// offers to create those labels: recap them so an operator never approves
-	// creating a label they were never shown (issue #3777 AC5). Verbose already
-	// printed them.
+	// creating a label they were never shown.
 	if !rep.verbose {
 		for _, label := range advisoryMissing {
 			rep.Passthrough("%s: %s\n", rowPrefix(Advisory), labelMissingMsg(label))
@@ -595,10 +564,8 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 	}
 
 	// metaFor resolves the four work-tier labels by role because an operator can
-	// rename them: a TriageLabelMeta[name] lookup keyed on the default name would
-	// miss a renamed label and fall back to gray (#2528 AC2). Every other label
-	// has a fixed name except a configured research verdict label, which misses
-	// LabelMetaFor and is created gray with no description.
+	// rename them, which a lookup keyed on the default name would miss. A
+	// configured research verdict label misses LabelMetaFor and is created gray.
 	metaFor := func(name string) LabelMeta {
 		switch name {
 		case c.Label:
@@ -616,10 +583,9 @@ func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, std
 		return LabelMeta{Color: "ededed"}
 	}
 
-	// A CreateLabel failure on a required label is fatal. One on an
-	// advisory label is only reported, here and again in the still-missing lines
-	// below: accepting the prompt must never leave an operator worse off than
-	// declining it, which is safe for an advisory-only run (issue #2569).
+	// A CreateLabel failure on a required label is fatal; one on an advisory
+	// label is only reported: accepting the prompt must never leave an operator
+	// worse off than declining it.
 	requiredSet := make(map[string]bool, len(requiredMissing))
 	for _, name := range requiredMissing {
 		requiredSet[name] = true

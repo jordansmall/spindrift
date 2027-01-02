@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# Issue #7724: .github/scripts/ci-image-set.sh prints the named image check
-# group as installables for `nix build --stdin`. `nix` is a PATH stub that
-# replays fixture JSON for the two attrs the script evaluates: the group
-# (legacyPackages.<system>.checks-image-set-names) and checks.<system>'s names.
+# ci-image-set.sh prints the named image check group as installables for
+# `nix build --stdin`. `nix` is a PATH stub that replays fixture JSON for the
+# two attrs the script evaluates.
 
 bats_require_minimum_version 1.5.0
 

@@ -1,7 +1,6 @@
-// Package seambundle names the fixed filename a CODE_FORGE=local seam's
-// code-out bundle is written under in the writable outbox mount (ADR 0033).
-// It stays dependency-free (issue #1808) so the box program's tight fileset
-// (boxBin in lib/harness-core.nix) can share the constant.
+// Package seambundle names the fixed filename a CODE_FORGE=local seam's code-out
+// bundle is written under in the writable outbox mount (ADR 0033). It stays
+// dependency-free so the box program's tight fileset can share the constant.
 package seambundle
 
 // FileName is the bundle's fixed name. The outbox holds exactly one seam's

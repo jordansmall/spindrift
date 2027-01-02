@@ -20,8 +20,7 @@ import (
 
 // prLander watches CI on a PR, applies the merge mode to it, and verifies a
 // merge against the PR's state. pr is the PR settle opened or adopted, never
-// the Box's placeholder branch-name landing= value, so a host-mediated landing
-// verifies against the real PR.
+// the Box's placeholder branch-name landing= value.
 type prLander struct{ *Settle }
 
 func (s prLander) land(d dispatch.Dispatcher, num, pr string, requireRegistration bool, _ []passmanifest.Entry) (landingResult, string, error) {
@@ -36,7 +35,7 @@ func (s prLander) land(d dispatch.Dispatcher, num, pr string, requireRegistratio
 
 // landingRef returns the PR to land. A Box never opens its own PR in-box (issue
 // #1919), so the outcome's landing= carries the branch name, not a PR URL, and
-// selfHeal cannot watch CI on it; the host opens the draft PR.
+// selfHealGate cannot watch CI on it; the host opens the draft PR.
 func (s prLander) landingRef(d dispatch.Dispatcher, num string, result dispatch.Result) (string, bool) {
 	pr, handoffErr := s.hostMediateDraftPR(num, result)
 	if errors.Is(handoffErr, errAbandoned) {
@@ -56,11 +55,8 @@ func (s prLander) landingRef(d dispatch.Dispatcher, num string, result dispatch.
 }
 
 // settleReportedMerge verifies the merge against the PR on the agent branch,
-// resolved host-side (issue #1955); PRForBranch gives a full PR URL. Only a
-// lookup that succeeds and finds no PR demotes the issue: one that still fails
-// after its retries proves nothing, so it leaves the issue as it stands, as
-// verifyMerged does for its own reads. It returns errAbandoned when a stop
-// landed mid-read, else nil.
+// resolved host-side. Only a lookup that succeeds and finds no PR demotes the
+// issue: one still failing after its retries proves nothing.
 func (s prLander) settleReportedMerge(num string) error {
 	branch := s.agentBranch(num)
 	var pr string
@@ -83,8 +79,7 @@ func (s prLander) settleReportedMerge(num string) error {
 
 // errLandingNeverGreen marks a force-pushed head that never reached green:
 // unlike a merge failure on a green PR (ADR 0012), no green PR exists, so
-// selfHeal demotes to agent-failed (issue #758). A red head (errForcePushRed)
-// first spends the shared fix-pass budget (issue #5095).
+// selfHealGate demotes to agent-failed.
 var errLandingNeverGreen = errors.New("settle: force-pushed head never went green")
 
 // errForcePushRed is the red subset of errLandingNeverGreen: the post-force-push
@@ -106,24 +101,15 @@ type heldAfterResolveError struct {
 
 func (e *heldAfterResolveError) Error() string { return "held after conflict-resolve: " + e.reason }
 
-// errRestoreReadyFailed marks the ready flip that restores a demoted PR and
-// fails past its transient retries: after a force-push, or after a conflict
-// demotion whose rebase could not proceed. The PR is a draft again, so
-// selfHeal fails the landing as it does for the first flip rather than settling
-// merge-blocked (issues #7205, #7224).
+// errRestoreReadyFailed marks a failed ready flip that would have restored a
+// demoted PR. The PR is a draft again, so selfHealGate fails the landing
+// rather than settling merge-blocked.
 var errRestoreReadyFailed = errors.New("ready flip restoring a demoted PR failed")
 
 // selfHealGate is the PR Lander's landing: poll the merge gate, dispatch fix
-// boxes on genuine red up to MaxFixAttempts, then apply the merge mode. It swaps
-// agent-complete only once the landing settles (issue #757); a merge failure on
-// a still-green PR stays agent-complete (ADR 0012). A red force-pushed head draws
-// on the same fix budget (issue #5095); one never re-confirmed green demotes to
-// agent-failed (issue #758).
-//
-// requireRegistration is set for an adopted PR whose head this process may not
-// have pushed: the first poll then wants evidence this run's checks registered
-// before trusting SUCCESS (issues #1652, #2475). Only attempt 0 needs it, since
-// every fix-pass retry follows d.Fix's own push.
+// Boxes on genuine red up to MaxFixAttempts, then apply the merge mode.
+// requireRegistration is for an adopted PR whose head this process may not
+// have pushed: the first poll wants evidence this run's checks registered.
 func (s prLander) selfHealGate(d dispatch.Dispatcher, num, pr string, requireRegistration bool) (landingResult, string, error) {
 	// forcePushFixes counts fix passes on the current force-pushed head, for
 	// the failure comment.
@@ -167,10 +153,8 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num, pr string, requireReg
 		return true, fixStop{}
 	}
 	// settleErr answers an error from the conflict response or the merge mode.
-	// A fixStop with stop false means the gate loop continues: a fix pass or a
-	// never-started CI re-run ran. beforeCI marks the pre-CI conflict response,
-	// whose never-green draft an error no other arm answers fails rather than
-	// hands off as merge-blocked.
+	// beforeCI marks the pre-CI conflict response, whose never-green draft fails
+	// rather than hands off as merge-blocked.
 	settleErr := func(err error, beforeCI bool, postHoldComment func()) fixStop {
 		if errors.Is(err, errAbandoned) {
 			return fixStop{stop: true, landing: landingFailed, err: errAbandoned}
@@ -213,10 +197,9 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num, pr string, requireReg
 		landing, cErr := s.completeLanding(num, landingManual, dispatchrecord.ReasonMergeBlocked)
 		return fixStop{stop: true, landing: landing, err: cErr}
 	}
-	// A forge builds no merge ref for a PR that conflicts with its base, so
-	// such a PR's rollup stays NONE for the whole wait. The probe reads
-	// mergeability on a draft, so only a forge whose DraftMergeableReliable
-	// axis holds can run it (Forgejo reads a draft as unmergeable).
+	// A forge builds no merge ref for a PR that conflicts with its base, so its
+	// rollup stays NONE for the whole wait. The probe reads mergeability on a
+	// draft, so it needs the forge's DraftMergeableReliable axis.
 	probeConflict := s.cfg.Capabilities.ForgeDescriptor.DraftMergeableReliable
 	for {
 		// A never-started re-run follows a red that already proved the checks
@@ -257,20 +240,15 @@ func (s prLander) selfHealGate(d dispatch.Dispatcher, num, pr string, requireReg
 				s.fileFlakeFindings(num, pr, rerun.head, rerun.detail)
 			}
 			// The launcher, never the Driver, owns the draft-to-ready flip at
-			// green (issues #1651, #1653, #1654, #1614, #1625). MarkReady is
-			// idempotent, so it precedes the hold and merge-mode checks (a PR
-			// downgraded to manual must not stay a draft) and any mergeability
-			// read, since Forgejo reports a draft unmergeable; a PR that does
-			// conflict is demoted again by the conflict response. A flip still
-			// failing after its transient retries fails the landing: a draft can
-			// neither merge nor be handed off (issue #7205).
+			// green. It precedes the hold and merge-mode checks (a PR downgraded
+			// to manual must not stay a draft) and any mergeability read, since
+			// Forgejo reports a draft unmergeable.
 			if mrErr := s.markReady(num, pr); mrErr != nil {
 				return s.failMarkReady(num, pr, mrErr)
 			}
-			// A hold takes the PR away from the merge below, so a human gets it
-			// instead; under immediate that PR must still merge into its base
-			// first, which the merge path's own conflict handling would have
-			// checked (issue #6368).
+			// A hold hands the PR to a human instead of the merge below; under
+			// immediate it must still merge into its base first, which the merge
+			// path's own conflict handling would have checked.
 			holdReason, postHoldComment := s.handOffHold(num, pr)
 			held := holdReason != ""
 			var mergeReason string
@@ -369,11 +347,9 @@ type headCount struct {
 }
 
 // neverStartedRerun answers a red whose failing check(s) never started, which
-// no fix pass can cure, by re-running the head's failed CI jobs up to
-// maxNeverStartedReruns times. handled is false when the red is not that case
-// (no CI re-run capability, no such check, or a forge read or re-run that
-// failed), leaving it to the fix pass. With handled set, a non-nil err is the
-// landing failure once the cap is spent at a head still red.
+// no fix pass can cure, by re-running the head's failed CI jobs. handled false
+// leaves the red to the fix pass; with it set, a non-nil err is the landing
+// failure once the cap is spent.
 func (s prLander) neverStartedRerun(num, pr string, count *headCount) (handled bool, err error) {
 	if s.ciRerun == nil {
 		return false, nil
@@ -422,13 +398,9 @@ func (s prLander) noteCIRerun(num, pr, msg string) {
 	s.it.Comment(num, msg)
 }
 
-// failForcePushedHead settles a head that never reached green: force-pushed,
-// still holding a never-started check after its CI re-runs, or a draft whose
-// pre-CI conflict response ended unresolved. It is Failed with
-// dispatchrecord.ReasonLandingFailed, since no green PR exists at the current
-// head. budgetNote is fixBudgetNote's text for a red head, empty for a
-// timeout, a conflict-resolve or relay failure, a never-started check, or an
-// unresolved pre-CI conflict, which no fix pass answers.
+// failForcePushedHead settles as Failed a head that never reached green, since
+// no green PR exists at the current head. budgetNote is empty for a failure no
+// fix pass answers.
 func (s prLander) failForcePushedHead(num, pr string, err error, budgetNote string) (landingResult, string, error) {
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusLandingFailed, Detail: fmt.Sprintf("!! %v", err)})
 	s.it.Comment(num, fmt.Sprintf("landing failed: %v%s — no green PR exists at the current head", err, budgetNote))
@@ -471,10 +443,9 @@ func (s prLander) fixBudgetNote(attempt, forcePushFixes int) string {
 		attempt, s.cfg.MaxFixAttempts, forcePushFixes)
 }
 
-// fixStop is fixPass's verdict: when stop is set, selfHealGate must return the
-// given landing, note and err (errAbandoned when a stop landed) instead of
-// re-polling. A non-empty rerunHead means the pass pushed nothing and CI's
-// failed jobs were re-run at that head instead of stopping.
+// fixStop is fixPass's verdict: when stop is set, selfHealGate returns the
+// given landing, note and err instead of re-polling. A non-empty rerunHead
+// means the pass pushed nothing and CI's failed jobs were re-run at that head.
 type fixStop struct {
 	landing   landingResult
 	note      string
@@ -506,16 +477,13 @@ func (f fixStop) nextRerunState(prev rerunState) rerunState {
 	return rerunState{head: prev.head}
 }
 
-// fixPass runs one red-CI fix pass for attempt (zero-based).
-// Both genuine red before a merge and genuine red after an immediate-mode
-// force-push (issue #5095) come through here, so they share one attempt counter.
-// rerunHead is the head a CI re-run already covered: a no-op at that head is
-// final, while a no-op at a new one earns one re-run before giving up.
+// fixPass runs one red-CI fix pass for attempt (zero-based); red before a merge
+// and after a force-push share the counter. A no-op at rerunHead, which a CI
+// re-run already covered, is final; a no-op at a new head earns one re-run.
 func (s prLander) fixPass(d dispatch.Dispatcher, num, pr string, attempt int, rerunHead string) fixStop {
-	// The budget caps (issue #2001) stop a runaway token or cost run
-	// even while MaxFixAttempts would still allow more passes. Both
-	// knobs unset skips the check, so the no-cap path never pays
-	// CumulativeUsage's disk stat and parse over every pass log.
+	// The budget caps stop a runaway token or cost run even while
+	// MaxFixAttempts would allow more passes. With both knobs unset the
+	// check is skipped, sparing CumulativeUsage's parse of every pass log.
 	if s.cfg.MaxBudgetTokens > 0 || s.cfg.MaxBudgetUSD > 0 {
 		cum := d.CumulativeUsage()
 		if exceeded, reason := usage.BudgetExceeded(cum.TotalTokens(), cum.TotalCostUSD, s.cfg.MaxBudgetTokens, s.cfg.MaxBudgetUSD); exceeded {
@@ -575,10 +543,9 @@ func (s prLander) fixPass(d dispatch.Dispatcher, num, pr string, attempt int, re
 	if stopped.stop {
 		return stopped
 	}
-	// A read-only Box holds no push-capable token (issue #1979), so its fix
-	// lands only through this relay, which must precede the no-op check or every
-	// read-only fix pass reads as a no-op. Only an unparkable failure (missing
-	// bundle, wiring error) falls through to that check.
+	// A read-only Box holds no push-capable token, so its fix lands only
+	// through this relay, which must precede the no-op check or every
+	// read-only fix pass reads as a no-op.
 	if _, err := s.relayBoxBundle(num); err != nil {
 		// A stop mid-backoff already released num (issue #3523); falling
 		// through would log a failure and sleep the no-op confirm poll.
@@ -621,8 +588,7 @@ func (s prLander) fixPass(d dispatch.Dispatcher, num, pr string, attempt int, re
 				}
 				// A no-op fix pass on a red PR is often a CI infrastructure
 				// flake the Box cannot change, so re-run the failed jobs once
-				// per head before giving up. A forge that refuses (403/404)
-				// falls through to the abort, naming the error.
+				// per head before giving up.
 				msg := fmt.Sprintf("fix pass %d produced no new commit", attempt+1)
 				if s.ciRerun != nil {
 					if rerunHead == headBefore {
@@ -661,12 +627,8 @@ var errConflictBeforeCI = errors.New("PR conflicts with its base before CI ran")
 
 // gateToGreen polls CheckState until confirmed SUCCESS, terminal failure, or
 // MergePollTimeout, swapping no labels: it re-runs mid-landing, so the caller
-// owns agent-complete (issue #757). opts.requireRegistration refuses a
-// first-poll SUCCESS inherited from an earlier attempt until a non-terminal
-// state proves this run's checks are alive (#1652), bounded by
-// registrationWindow (#2475). opts.afterRerun holds the same trust back from a
-// FAILURE instead, since a CI re-run keeps the head SHA and the rollup may not
-// have reset yet.
+// owns agent-complete. opts.afterRerun distrusts a FAILURE, since a CI re-run
+// keeps the head SHA.
 func (s prLander) gateToGreen(num, pr string, opts gateOpts) (watchObservation, string) {
 	key := s.keyFor(num)
 	report.CIWait(key, pr, "")
@@ -732,10 +694,9 @@ func (s prLander) gateToGreen(num, pr string, opts gateOpts) (watchObservation, 
 		return obs, gateTerminalReason(obs.err, deadline)
 	}
 	if opts.requireRegistration && !obs.sawNonTerminal {
-		// The deadline passed with no genuine evidence for the
-		// requireRegistration guard, only registrationWindow's elapsed
-		// fallback, so name that reason separately from the generic
-		// ci-timeout (issue #2476).
+		// The requireRegistration guard never saw genuine evidence, only the
+		// window's elapsed fallback, so the reason is named apart from the
+		// generic ci-timeout.
 		return obs, gateTerminalReasonRegistration(deadline)
 	}
 	return obs, gateTerminalReason(nil, deadline)
@@ -743,9 +704,7 @@ func (s prLander) gateToGreen(num, pr string, opts gateOpts) (watchObservation, 
 
 // probeConflictWhileNone wraps checkState so a NONE rollup also reads
 // mergeability, failing with errConflictBeforeCI on the second consecutive
-// CONFLICTING reading. One reading can be a stale snapshot, so the conflict
-// must repeat a poll later, as in resolveBeforeHandOff. UNKNOWN, MERGEABLE, a
-// read error or any other rollup breaks the streak; a read error only logs.
+// CONFLICTING reading: one reading can be a stale snapshot.
 func (s prLander) probeConflictWhileNone(num, pr string, checkState func() (forge.RollupState, error)) func() (forge.RollupState, error) {
 	conflicting := 0
 	return func() (forge.RollupState, error) {
@@ -806,11 +765,8 @@ func mergeByHandRows() []chore.Row {
 }
 
 // mergeByHandHold reports whether num's issue is a finding of a MergeByHand
-// Chore, whose PR the host never merges, and which row held it. Where issues
-// wear labels the finding label alone decides, so removing it is the
-// override; elsewhere (local) the label may never have been applied, so the
-// body's chore=<name> marker counts too. An unreadable issue is an error, and
-// the caller holds as a precaution.
+// Chore. Where issues wear labels the finding label alone decides, so removing
+// it is the override; elsewhere the body's chore=<name> marker counts too.
 func (s prLander) mergeByHandHold(num string) (chore.Row, bool, error) {
 	rows := mergeByHandRows()
 	if len(rows) == 0 {
@@ -833,11 +789,8 @@ func (s prLander) mergeByHandHold(num string) (chore.Row, bool, error) {
 }
 
 // handOffHold decides whether the green PR is held from the merge mode for a
-// human: a merge-guard hit or check error, or a merge-by-hand hold. It logs
-// the hold at once, so a failing conflict response logs after it. A non-empty
-// reason is the settled reason; comment posts the explanation once the
-// hand-off is certain, and is a no-op when nothing holds (callers run it
-// unconditionally).
+// human. A non-empty reason is the settled reason; comment posts the
+// explanation once the hand-off is certain.
 func (s prLander) handOffHold(num, pr string) (reason string, comment func()) {
 	if reason, comment = s.guardHold(num, pr); reason != "" {
 		return reason, comment
@@ -878,9 +831,8 @@ func (s prLander) guardHold(num, pr string) (reason string, comment func()) {
 const mergeableUnknownPolls = 3
 
 // awaitMergeable reads pr's mergeability, polling up to mergeableUnknownPolls
-// times while the forge answers UNKNOWN. ok is false when no verdict came, an
-// unreadable forge or one still UNKNOWN; the reason is already logged, with
-// noVerdict naming what the caller does without one.
+// times while the forge answers UNKNOWN. ok is false when no verdict came;
+// noVerdict names in the log what the caller does without one.
 func (s prLander) awaitMergeable(num, pr string, interval time.Duration, noVerdict string) (forge.MergeableState, bool) {
 	for poll := 0; poll < mergeableUnknownPolls; poll++ {
 		if poll > 0 {
@@ -900,10 +852,9 @@ func (s prLander) awaitMergeable(num, pr string, interval time.Duration, noVerdi
 }
 
 // resolveBeforeHandOff runs the immediate path's conflict response ahead of a
-// hold's hand-off, so a human is never handed a PR that no longer merges into
-// its base (issue #6368). Only CONFLICTING repeated by a re-read one poll
-// interval later acts: Forgejo's boolean is also false while its async conflict
-// check runs. No verdict, or an unrepeated one, hands off without a response.
+// hold's hand-off, so a human is never handed a PR that cannot merge into its
+// base. Only CONFLICTING repeated one poll interval later acts: Forgejo's
+// boolean is also false while its async conflict check runs.
 func (s prLander) resolveBeforeHandOff(num, pr string, d dispatch.Dispatcher) error {
 	if s.cfg.MergeMode != "immediate" {
 		return nil
@@ -930,15 +881,10 @@ func (s prLander) resolveBeforeHandOff(num, pr string, d dispatch.Dispatcher) er
 	return err
 }
 
-// respondToConflict answers a genuine merge conflict on a green PR, or on a
-// draft that conflicted before CI ran: demote a ready PR to draft (issue
-// #1863) as a visible not-mergeable signal, rebase it (retrying a transient
-// push failure), fall back to a conflict-resolve dispatch when the rebase
-// conflicts, and wait for the force-pushed head to go green. budget is shared across the caller's
-// own calls. When wasReady, an error path that never ran a resolve restores
-// ready first, returning errRestoreReadyFailed if that fails. resolved means a
-// resolve ran, so the caller's next conflict is a stale snapshot of this one
-// and must not rebase.
+// respondToConflict answers a genuine merge conflict: demote the PR to draft,
+// rebase it, fall back to a conflict-resolve dispatch, and wait for the
+// force-pushed head to go green. resolved means a resolve ran, so the
+// caller's next conflict must not rebase.
 func (s prLander) respondToConflict(num, pr string, d dispatch.Dispatcher, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, wasReady bool) (resolved bool, err error) {
 	// Best-effort.
 	if mdErr := s.pr.MarkDraft(pr); mdErr != nil {
@@ -958,9 +904,8 @@ func (s prLander) respondToConflict(num, pr string, d dispatch.Dispatcher, cf fo
 	resolved, err = s.rebaseOnConflict(num, pr, cf, conflictErr, budget, resolve)
 	if err != nil && !resolveRan && wasReady && !errors.Is(err, errAbandoned) {
 		// This call pushed nothing, so its demotion is its only change, and a
-		// merge-blocked hand-off must not leave a draft (issue #7224). A
-		// pre-CI caller passes false: its PR was a draft that never went green.
-		// A stop released the PR, so it must not get its ready flip back.
+		// merge-blocked hand-off must not leave a draft. A pre-CI caller's PR
+		// never went green, and a stopped one was released, so neither is restored.
 		if rrErr := s.restoreReady(num, pr); rrErr != nil {
 			return false, rrErr
 		}
@@ -974,13 +919,9 @@ func (s prLander) respondToConflict(num, pr string, d dispatch.Dispatcher, cf fo
 }
 
 // applyMergeMode performs the merge mode's action on a green PR, before
-// selfHealGate's Complete commit (see completeLanding for why, issues #3523,
-// #4879). A returned error settles Complete as merge-blocked (ADR 0012), except
-// errAbandoned, errLandingNeverGreen (#5095) and errRestoreReadyFailed, which
-// selfHealGate settles otherwise. A nil d makes a rebase conflict
-// non-retriable, since nothing can dispatch a conflict resolution. On success
-// the string is the landing's reason class. pushOnlyLander.applyMode is the
-// push-only twin.
+// selfHealGate's Complete commit (see completeLanding for why). A returned
+// error settles Complete as merge-blocked (ADR 0012), except errAbandoned,
+// errLandingNeverGreen and errRestoreReadyFailed.
 func (s prLander) applyMergeMode(num, pr string, d dispatch.Dispatcher) (string, error) {
 	switch s.cfg.MergeMode {
 	case "immediate":
@@ -990,9 +931,8 @@ func (s prLander) applyMergeMode(num, pr string, d dispatch.Dispatcher) (string,
 		return dispatchrecord.ReasonMerged, nil
 	case "auto":
 		if err := s.pr.EnqueueAutoMerge(pr); err != nil {
-			// Issues #1233 and #831 cleared this error to surface verbatim
-			// when it came from gh (no stderr captured); it now comes from
-			// the forge Connector, which that audit predates.
+			// The forge Connector's error text reaches the comment verbatim,
+			// and no audit covers what a Connector puts in it.
 			s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusAutoMergeEnqueueFailed, Detail: fmt.Sprintf("!! %v", err)})
 			s.it.Comment(num, fmt.Sprintf("auto-merge enqueue failed: %v — PR is green; approve and merge manually", err))
 			return dispatchrecord.ReasonMergeBlocked, nil
@@ -1010,11 +950,9 @@ func (s prLander) applyMergeMode(num, pr string, d dispatch.Dispatcher) (string,
 	}
 }
 
-// mergeImmediate merges the green PR, rebasing on conflict. A successful
-// conflict-resolve already rebased and force-pushed, so the next conflict is
-// retried directly after a settle wait rather than rebased a second time. The
-// termination check ahead of preflightStaleBase duplicates the loop's own first
-// iteration deliberately, because preflightStaleBase force-pushes (issue #943).
+// mergeImmediate merges the green PR, rebasing on conflict; after a successful
+// conflict-resolve the next conflict is retried directly. The termination check
+// precedes preflightStaleBase deliberately: it force-pushes.
 func (s prLander) mergeImmediate(num, pr string, d dispatch.Dispatcher) error {
 	var budget rebaseBudget
 	if s.terminated(num) {
@@ -1046,11 +984,10 @@ func (s prLander) mergeImmediate(num, pr string, d dispatch.Dispatcher) error {
 	})
 }
 
-// holdAfterResolve re-runs only the merge guard against the current head's
-// changed files once a conflict-resolve Box has rewritten it: the Box can widen
-// the diff into a guarded path the one pre-merge check never saw (issue #8321).
-// It cannot change the issue's labels, so merge-by-hand is not re-read; a plain
-// host-side rebase replays the same commits and adds no diff, so needs no re-check.
+// holdAfterResolve re-runs the merge guard once a conflict-resolve Box has
+// rewritten the head: the Box can widen the diff into a guarded path the
+// pre-merge check never saw. A plain host-side rebase adds no diff, and the
+// Box cannot change labels, so nothing else is re-read.
 func (s prLander) holdAfterResolve(num, pr string) error {
 	reason, comment := s.guardHold(num, pr)
 	if reason == "" {
@@ -1059,11 +996,10 @@ func (s prLander) holdAfterResolve(num, pr string) error {
 	return &heldAfterResolveError{reason: reason, comment: comment}
 }
 
-// preflightStaleBase rebases pr when the forge reports its branch is behind the
-// base (issue #936): a green PR can still be stale, never having tested a sibling
-// that landed first. Opt-in via PreflightStaleBase (ADR 0028). A NeedsUpdate
-// error is swallowed, since the caller's Merge surfaces the same problem, but a
-// Rebase failure is hard (issue #940): staleness is confirmed, the fix failed.
+// preflightStaleBase rebases pr when the forge reports its branch is behind
+// the base, opt-in via PreflightStaleBase (ADR 0028). A NeedsUpdate error is
+// swallowed, since the caller's Merge surfaces the same problem, but a Rebase
+// failure is hard: staleness is confirmed and the fix failed.
 func (s prLander) preflightStaleBase(num, pr string, d dispatch.Dispatcher) error {
 	if !s.cfg.PreflightStaleBase {
 		return nil
@@ -1110,16 +1046,13 @@ func (s prLander) preflightStaleBase(num, pr string, d dispatch.Dispatcher) erro
 
 // resolveConflict dispatches a Box to resolve a genuine ErrMergeConflict hit by
 // a force-pushing rebase. It returns errAbandoned when Reclaim reaps the Box
-// mid-dispatch, since its SIGKILL can surface as crErr indistinguishably from
-// a genuine dispatch failure (issue #3523), or when the issue's own Box is
-// already running (issue #3655).
+// mid-dispatch or the issue's own Box is already running.
 func (s prLander) resolveConflict(num, pr string, d dispatch.Dispatcher) error {
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusConflictResolve})
 	crErr := d.ResolveConflict(pr)
 	// Reclaim reaps this Box under num's own box name, so crErr can be its
-	// SIGKILL, and the relay below would push a bundle for an issue already
-	// released (issue #3523). A genuine failure racing a mark deliberately loses
-	// its conflict-resolve-failed log line: nothing reads it for a released num.
+	// SIGKILL, and the relay below would push a bundle for a released issue.
+	// A genuine failure racing a mark deliberately loses its log line.
 	if s.terminated(num) {
 		return errAbandoned
 	}
@@ -1151,8 +1084,7 @@ func (s prLander) resolveConflict(num, pr string, d dispatch.Dispatcher) error {
 
 // rewaitAfterForcePush waits for CI to reach green on the PR's current head
 // after a force-push reset its required checks. Its error is distinct from
-// forge.ErrMergeConflict, so the caller's conflict-retry path is never
-// re-entered for it.
+// forge.ErrMergeConflict, so the conflict-retry path is never re-entered.
 func (s prLander) rewaitAfterForcePush(num, pr string) error {
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusPostForcePushWait})
 	obs, gReason := s.gateToGreen(num, pr, gateOpts{})
@@ -1185,9 +1117,8 @@ func forcePushRedErr(pr string) error {
 }
 
 // rewaitGateResultErr maps a gateToGreen outcome to rewaitAfterForcePush's
-// return value. gateTerminal and gateRedRetry are named explicitly rather than
-// folded into a catch-all default, so a future gateResult variant panics here
-// instead of silently landing on "never green" (issue #1175).
+// error. Every variant is named, so a future gateResult panics here instead
+// of silently landing on "never green".
 func rewaitGateResultErr(g gateResult, reason, pr string) error {
 	switch g {
 	case gateGreen:
@@ -1207,8 +1138,7 @@ func rewaitGateResultErr(g gateResult, reason, pr string) error {
 // verifyMerged confirms a PR reported merged carries both a MERGED state and
 // the CompleteLabel, else demotes the issue to Failed: something merged
 // outside the gate. A read failing past its retries proves nothing and leaves
-// the issue alone. Only a verified merge drops the landed bundle. It returns
-// errAbandoned when a stop landed mid-read, else nil.
+// the issue alone.
 func (s prLander) verifyMerged(num, pr string) error {
 	var prState forge.PRState
 	var iss forge.Issue
@@ -1243,11 +1173,9 @@ func (s prLander) verifyMerged(num, pr string) error {
 	return nil
 }
 
-// retryVerifyRead runs read, retrying a failure up to Policy.Max times with
-// backoff, and reports whether it succeeded. It reports a read that still
-// fails as StatusMergeUnverifiedReadError itself, so a caller just returns err,
-// which wraps errAbandoned only when a stop landed mid-backoff (and nothing is
-// reported then).
+// retryVerifyRead runs read with retries and reports whether it succeeded. It
+// reports a read that still fails itself, so a caller just returns err, which
+// is errAbandoned only when a stop landed mid-backoff.
 func (s prLander) retryVerifyRead(num, landing string, read func() error) (bool, error) {
 	loop := s.newRetryLoop(num)
 	err := loop.run(StatusMergeUnverifiedReadRetry, "", landing, read, nil, nil)
@@ -1261,11 +1189,10 @@ func (s prLander) retryVerifyRead(num, landing string, read func() error) (bool,
 	return false, nil
 }
 
-// salvage adopts a read-only Box's relayed branch into a PR when the driver's
+// salvage adopts a read-only Box's relayed branch into a PR when the Driver's
 // last genuine success self-report contradicts the ADR 0036 synthetic blocked
-// backstop (issues #2223, #2224) or a missing outcome line (issue #2253). The
-// self-report is unauthenticated, so any doubt returns false for the caller's
-// own handling. True means the issue is settled.
+// backstop or a missing outcome line. The self-report is unauthenticated, so
+// any doubt returns false.
 func (s prLander) salvage(d dispatch.Dispatcher, num string, result dispatch.Result) bool {
 	// openPRFound is false: this function never looks for an open PR.
 	sit := s.situationFor(num, false, result)
@@ -1297,11 +1224,9 @@ func (s prLander) landRelayed(d dispatch.Dispatcher, num string, sit Situation, 
 	return s.adoptAndGate(d, num, result, "genuine success self-report; PR opened on relayed branch")
 }
 
-// adoptAndGate is the adopt+gate tail behind salvage (#2224) and landRelayed
-// (#2225): open a PR on num's relayed branch, then drive the "ready" path's
-// merge gate. It returns false, with no side effect, when no PR opened (error
-// set only for a relay or draft-PR-create failure), and true with no side
-// effect when a stop abandoned the relay.
+// adoptAndGate opens a PR on num's relayed branch, then drives the "ready"
+// path's merge gate. It returns true with no side effect when a stop
+// abandoned the relay, so the caller leaves the released issue alone.
 func (s prLander) adoptAndGate(d dispatch.Dispatcher, num string, result dispatch.Result, note string) (bool, error) {
 	pr, opened, err := s.adoptRelayedBranch(num, result)
 	if errors.Is(err, errAbandoned) {
@@ -1322,12 +1247,8 @@ func (s prLander) adoptAndGate(d dispatch.Dispatcher, num string, result dispatc
 
 // adoptRelayedBranch relays num's finished branch out of the outbox and opens
 // a PR on it. The branch is derived from BranchPrefix, never the outcome's
-// landing= field, which a prompt-injected Box controls (#1949). Under
-// FallbackDefault a missing PR-intent line takes an issue-derived default
-// instead of blocking, since this Box was cut short before that step. With
-// opened false, err is set only for a relay or draft-PR-create failure or
-// errAbandoned; other Open failures leave it nil so recover's "no open PR"
-// handling runs.
+// landing= field, which a prompt-injected Box controls. With opened false,
+// err is set only for a relay or draft-PR-create failure or errAbandoned.
 func (s prLander) adoptRelayedBranch(num string, result dispatch.Result) (url string, opened bool, err error) {
 	branch, m := s.mediationFor(num)
 	url, _, _, err = m.Open(num, branch, result, FallbackDefault)

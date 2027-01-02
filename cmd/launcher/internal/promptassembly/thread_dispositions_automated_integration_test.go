@@ -11,14 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil/repopath"
 )
 
-// Issue #8198: the worker's claim-check rule and the reviewer's warranted-change
-// check both key on PR_REVIEW_AUTOMATED alone, never on the
-// PR_REVIEW_BOT_FEEDBACK knob. The Env has no knob field, so a bot-only thread
-// (knob on) and a mixed thread under a knob that is off (a human joined) are
-// the same Env; forge decides only what text it renders. That a mixed thread
-// still sets Automated with the knob off is proven by forge's
-// TestPRReviewText_AutomatedReviewers, subtest "a mixed thread is kept with
-// only its bot lines tagged".
+// The worker's claim-check rule and the reviewer's warranted-change check key
+// on PR_REVIEW_AUTOMATED alone, never the PR_REVIEW_BOT_FEEDBACK knob: the Env
+// has no knob field.
 func TestAssembleAutomatedReviewerFragments(t *testing.T) {
 	reg, err := promptassembly.LoadRegistryFile(seamtest.Path(t, "fragments-registry.json"))
 	if err != nil {

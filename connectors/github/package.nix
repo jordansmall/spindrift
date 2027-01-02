@@ -1,7 +1,6 @@
-# Builds github.wasm, a wasip1 reactor. The SDK source comes from `core`, not a
-# path out of this directory (the escape guard); both trees are copied to
-# their repo-relative layout because go.mod replaces spindrift.dev/sdk with a
-# relative path two levels up.
+# Builds github.wasm, a wasip1 reactor. The SDK source comes from `core` (the
+# escape guard); both trees keep their repo-relative layout because go.mod
+# replaces spindrift.dev/sdk with a relative path.
 { pkgs, core }:
 let
   fs = pkgs.lib.fileset;
@@ -21,6 +20,6 @@ pkgs.runCommand "connector-github-wasm" { nativeBuildInputs = [ pkgs.go ]; } ''
   cd work/connectors/github
   mkdir $out
   # Speaks the 0.4 forge branch/PR primitives (forge.probe required) on top of
-  # the tracker reads, so it declares 0.4.x (issue #7510).
+  # the tracker reads, so it declares 0.4.x.
   go build -buildmode=c-shared -ldflags=-X=spindrift.dev/sdk/connector.protocolVersion=0.4.2 -o $out/github.wasm .
 ''

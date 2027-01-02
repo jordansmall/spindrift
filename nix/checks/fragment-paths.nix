@@ -1,8 +1,6 @@
 # lib/fragment-paths.nix declares the shipped per-backend fragment files
-# independent of disk, so a deleted or renamed one fails the shipped-tree
-# checks instead of silently shrinking the expected set (issue #5726).
-# Eval-level except the two fallback checks at the bottom, which diff the
-# built prompt dir.
+# independent of disk, so a deleted or renamed one fails these checks instead
+# of silently shrinking the expected set.
 {
   pkgs,
   nixpkgs,
@@ -69,7 +67,7 @@ let
   strayDir = ../../tests/testdata/fragment-paths-stray;
   stray = filter (hasInfix "github/not-a-declared-row.md: present") (problems strayDir);
 
-  # A Connector's fragment folder (issue #6857): a fixture dir laid out as
+  # A Connector's fragment folder: a fixture dir laid out as
   # <folder>/<fragment>. scout-issue-read.md is a tracker row no folder ships,
   # and local is a folder of the tracker axis, so the declaration is valid.
   fixtureDir = ../fixtures/connector-fragments;
@@ -164,8 +162,8 @@ let
   };
   inherit (fixtures) fails hasAll;
 
-  # A third-party Connector's own folder (issue #7647): named after the
-  # Connector, served on each axis its backend row declares.
+  # A third-party Connector's own folder: named after the Connector, served on
+  # each axis its backend row declares.
   thirdPartyDir =
     (import ../fixtures/connector-fragments-rows.nix {
       name = "acme";
@@ -235,7 +233,7 @@ let
       inherit axes;
       displayName = "Acme";
     }
-    # A forge-axis row owes a Git remote (issue #7650).
+    # A forge-axis row owes a Git remote.
     // pkgs.lib.optionalAttrs (builtins.elem "forge" axes) {
       gitRemote = "https://git.acme.test";
     };
@@ -352,8 +350,8 @@ in
     pkgs.runCommand "fragment-paths" { } "touch $out";
 
   # A harness registering no Connector module must still ship forgejo's
-  # fragments (issue #6867): mkHarness falls back to the batteries flake's.
-  # jira's ship only where the Consumer registers its module.
+  # fragments: mkHarness falls back to the batteries flake's. jira's ship only
+  # where the Consumer registers its module.
   fragment-paths-batteries-fallback =
     let
       harness = harnessWith [ ];

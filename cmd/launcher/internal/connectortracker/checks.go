@@ -205,10 +205,9 @@ func trackerChecks(t *reads) connectorcall.Checks {
 	}
 }
 
-// issueShapeBody checks the issues tracker.listIssues or tracker.searchIssues
-// answered. A search hit outside the state or label asked for is dropped: the
-// guest is asked to filter but is not trusted to, and a stray hit would count
-// as a suppressing match.
+// issueShapeBody checks the issues a list or search answered. A search hit
+// outside the state or label asked for is dropped: the guest is not trusted to
+// filter, and a stray hit would count as a suppressing match.
 func (t *reads) issueShapeBody(params, result any) error {
 	r, ok := result.(*wireIssues)
 	if !ok {

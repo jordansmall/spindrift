@@ -8,13 +8,11 @@ import (
 )
 
 // hostCalls is the Launcher-side half of a network Connector's Host calls. An
-// engine decodes the guest's pointers into bytes, calls these and writes back
-// what they return; Route matching, credentials, audit and the response cap
-// stay behind it.
+// engine only moves bytes across it; Route matching, credentials, audit and the
+// response cap stay behind it.
 type hostCalls interface {
-	// httpRequest serves one http_request: raw is the guest's request bytes and
-	// bufCap the size of its response buffer. A nil err is the guest's answer,
-	// status 0 with a fixed reason in body for a request that did not complete. A
+	// httpRequest serves one http_request. A nil err is the guest's answer, with
+	// status 0 and a fixed reason in body for a request that did not complete; a
 	// non-nil err is fatal and already audited.
 	httpRequest(ctx context.Context, raw []byte, bufCap int) (status int, body []byte, header http.Header, err error)
 	// refuse audits a Host call the engine refused before serving it (a pointer
@@ -22,14 +20,9 @@ type hostCalls interface {
 	refuse(call, why string) error
 }
 
-// networkCalls serves a Network's Host calls. failed records that a fatal
-// failure was audited here, so Call does not audit it a second time. sendErr
-// is the full send error of the Call's last http_request if that request
-// failed to send, and nil if it was sent, refused or failed fatally, or if
-// none was made yet; a refused http_response_header leaves it as is. The guest
-// sees only the fixed reason, Call's error the detail. limit is what the last
-// http_request's response said about a rate limit, zero if it was not one or no
-// response came.
+// networkCalls serves a Network's Host calls. failed marks a fatal failure
+// already audited here, so Call does not audit it twice. sendErr is the full
+// error of a failed http_request send; the guest sees only the fixed reason.
 type networkCalls struct {
 	n       *Network
 	failed  bool

@@ -1,8 +1,6 @@
 // Package runtimetrust is the Runtime trust table: how each kind of TLS client
 // is made to trust the per-Box trust bundle under Intercept Binding (ADR 0079).
-// Rows are keyed by runtime, never by ecosystem name, so every Box gets them
-// whichever Ecosystem Strategies are present; an Ecosystem Strategy only names
-// the runtime it runs on.
+// Rows are keyed by runtime, never by ecosystem, so every Box gets them all.
 package runtimetrust
 
 import (
@@ -55,10 +53,9 @@ var Table = []Runtime{
 	{Name: Cargo, Vars: []string{"CARGO_HTTP_CAINFO"}},
 	{Name: JVM, Artifact: &Artifact{
 		File: "truststore.jks",
-		// The JVM reads no PEM bundle, and naming a truststore replaces the
-		// JDK's defaults, so it is built from the whole bundle, public roots
-		// included. No password: the JDK then skips the integrity check, and
-		// the store holds only public certificates.
+		// The JVM reads no PEM bundle, and naming a truststore replaces the JDK's
+		// defaults, so it is built from the whole bundle. No password: the store
+		// holds only public certificates.
 		Generate: JKS,
 		Var:      "JAVA_TOOL_OPTIONS",
 		Value: func(path string) string {
@@ -77,11 +74,9 @@ func Lookup(name string) (Runtime, bool) {
 	return Runtime{}, false
 }
 
-// Apply exports each row's variables through setenv, pointing at bundlePath,
-// and for each row with an Artifact generates it from the bundle into dir
-// first. An Artifact variable is appended after any value getenv reports, so
-// an operator's flags survive and ours come last; plain variables overwrite.
-// An error names the row it came from.
+// Apply exports each row's variables through setenv and generates each
+// Artifact into dir. An Artifact variable is appended after any value getenv
+// reports, so an operator's flags survive; plain variables overwrite.
 func Apply(rows []Runtime, bundlePath, dir string, getenv func(string) string, setenv func(key, value string) error) error {
 	for _, rt := range rows {
 		for _, v := range rt.Vars {

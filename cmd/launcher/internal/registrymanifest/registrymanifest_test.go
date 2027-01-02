@@ -114,7 +114,7 @@ func TestEncodeParse_RoundTrip(t *testing.T) {
 	}
 }
 
-// Route.Ecosystems (issue #3403) holds TOML values decoded into []any, so it
+// Route.Ecosystems holds TOML values decoded into []any, so it
 // must read back identical, not merely be present. The second route declares
 // no Ecosystems block to pin that it is omitted, never emitted empty.
 func TestEncodeParse_RoundTrip_Ecosystems(t *testing.T) {
@@ -174,11 +174,9 @@ func TestEncodeParse_RoundTrip_Ecosystems(t *testing.T) {
 	}
 }
 
-// Pinning the exact wire bytes (issue #3398) catches what a round trip
-// cannot: Encode and Parse drifting together, or registryvocab.Subtree
-// adding or renaming a JSON field. The second route's RegistryName pins
-// that its json:"-" tag keeps it off the wire; the first route's
-// Ecosystems block pins the per-ecosystem wire shape (issue #3404).
+// Exact wire bytes catch what a round trip cannot: Encode and Parse drifting
+// together, or registryvocab.Subtree gaining or renaming a JSON field. The
+// second route's RegistryName pins that json:"-" keeps it off the wire.
 func TestEncode_ExactJSON(t *testing.T) {
 	m := Manifest{
 		Endpoint: NewUnixEndpoint("/registry-proxy.sock"),
@@ -250,10 +248,8 @@ func TestParse_BadEndpoint(t *testing.T) {
 	}
 }
 
-// Defense in depth (issue #3142): the launcher only mints [a-z0-9-] prefixes,
-// but Parse must reject anything else itself, since the Box's shell-sourced
-// GOPROXY export and the gradle init script's GString interpolate a prefix
-// verbatim.
+// Parse must reject a bad prefix itself, though the launcher only mints
+// [a-z0-9-]: the Box interpolates it verbatim into shell and a Groovy GString.
 func TestParse_RejectsInvalidPrefixCharset(t *testing.T) {
 	const doc = `{"endpoint":"unix:///registry-proxy.sock","binding":"config","routes":[{"prefix":"r0$(id)","upstreamHost":"upstream.example"}]}`
 	_, err := Parse(doc)

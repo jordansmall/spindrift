@@ -15,38 +15,32 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// scriptedRunner is the package's one scriptable Runner double. Most
-// scripting fields are written once, before the pool starts, and read without
-// mu; mu guards the call-recording state and the demand scripting, which
-// tests change mid-run.
+// scriptedRunner is the package's one scriptable Runner double. Most scripting
+// fields are written once, before the pool starts, and read without mu; mu
+// guards the call-recording state and the demand scripting.
 type scriptedRunner struct {
 	// revisions/resolveAt/resolveErr: one revision per ResolveTip call's
 	// resolve half, last value repeating once exhausted; resolveAt is a
-	// 1-based call index that returns resolveErr instead (before the self
-	// half is ever reached).
+	// 1-based call index that returns resolveErr instead.
 	revisions  []string
 	resolveAt  int
 	resolveErr error
 
-	// selfPaths/selfErrAt/selfErr: the same convention as revisions, for
-	// ResolveTip's self half, which is only served (and counted in
-	// selfCalls) when a test scripts it: len(selfPaths) > 0, selfErrAt != 0,
-	// or onSelf != nil.
+	// selfPaths/selfErrAt/selfErr: the same convention, for ResolveTip's self
+	// half, which is only served (and counted in selfCalls) when a test
+	// scripts it.
 	selfPaths []string
 	selfErrAt int
 	selfErr   error
 
 	// moved: the same convention as revisions, for Tip.Moved; empty yields
-	// false. Scripted independently of revisions, even in disagreement
-	// (issue #3625): tip_moved follows the flag, never a revision diff.
+	// false. Scripted independently of revisions, even in disagreement:
+	// tip_moved follows the flag, never a revision diff.
 	moved []bool
 
-	// coalesceResolve, when set, makes resolveCount() count resolutions
-	// rather than callers: a caller that finds a resolution already in flight
-	// shares its Tip/error. Not a re-implementation of hostRunner.ResolveTip's
-	// single-flight (no ctx-aware joiner exit, no TTL); the real semantics
-	// are pinned in cmd/launcher/daemon/runner_test.go. Never flip it on for
-	// an existing test: it changes which call index each caller lands on.
+	// coalesceResolve makes resolveCount() count resolutions rather than
+	// callers. Never flip it on for an existing test: it changes which call
+	// index each caller lands on.
 	coalesceResolve bool
 	resolveFlight   *scriptedResolveFlight // guarded by mu
 
@@ -56,10 +50,8 @@ type scriptedRunner struct {
 	resolveJoins chan struct{}
 
 	// Result scripting, most specific winning: runErrAt (a 1-based *total*
-	// call index; a held slot short-circuits even this), then byKind (per-kind
-	// call index), then results in total call order. A test wanting per-slot
-	// results pins the call order instead (holdSlots/releaseSlot or a
-	// serialising hook), never a slot-keyed tier here.
+	// call index), then byKind (per-kind call index), then results in total
+	// call order. A test wanting per-slot results pins the call order instead.
 	byKind   map[Kind][]ChildResult
 	results  []ChildResult
 	runErrAt int
@@ -70,9 +62,8 @@ type scriptedRunner struct {
 	waitErr   error
 
 	// Hooks fire before the scripted answer is computed, at each seam
-	// crossing, so a test can cancel a context or read a clock at exactly
-	// that instant. A non-nil error return short-circuits the seam with
-	// that error and no scripted value.
+	// crossing. A non-nil error return short-circuits the seam with that
+	// error and no scripted value.
 	onResolve func(ctx context.Context, call int) error
 	onSelf    func(ctx context.Context, call int, revision string) error
 	onStart   func(ctx context.Context, req ChildRequest) error
@@ -83,9 +74,8 @@ type scriptedRunner struct {
 	// after the revision is recorded; unset means success.
 	onSweep func(ctx context.Context, revision string) error
 
-	// Demand scripting: demand/demandErr are set (and may change) during a
-	// test through setDemand/setDemandErr, so they live under mu with the
-	// call counters. onDemand fires before the scripted answer, outside mu,
+	// Demand scripting: demand/demandErr may change during a test, so they
+	// live under mu. onDemand fires before the scripted answer, outside mu,
 	// and may block to pin a probe's leader in place.
 	demand      map[Kind]Demand
 	demandErr   map[Kind]error
@@ -127,9 +117,8 @@ type scriptedRunner struct {
 }
 
 // holdSlots switches the child into blocking mode for slots 0..n-1: each
-// start announces its slot on started, then its Wait blocks until
-// releaseSlot sends its result. Channels are sized for one wave, so a test
-// spanning several waves must drain each before the next.
+// start announces its slot on started, then its Wait blocks until releaseSlot.
+// Channels are sized for one wave, so drain each wave before the next.
 func (r *scriptedRunner) holdSlots(n int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -141,10 +130,9 @@ func (r *scriptedRunner) holdSlots(n int) {
 	r.started = make(chan int, n)
 }
 
-// scriptedResolveFlight is one in-flight (or just-finished, until its
-// leader clears r.resolveFlight) coalesced ResolveTip resolution — just
-// enough state for resolveCount() to count resolutions rather than
-// callers, not a mirror of hostRunner's tipFlight.
+// scriptedResolveFlight is one coalesced ResolveTip resolution: just enough
+// state for resolveCount() to count resolutions rather than callers, not a
+// mirror of hostRunner's tipFlight.
 type scriptedResolveFlight struct {
 	done chan struct{}
 	tip  Tip
@@ -152,10 +140,8 @@ type scriptedResolveFlight struct {
 }
 
 // holdResolve parks a coalesced flight's leader on resolveHold until
-// releaseResolve, giving joiners a real window to arrive. n sizes the joins
-// channel awaitResolveJoins drains. It enforces coalesceResolve: on an
-// uncoalesced runner the hold would sit unread and awaitResolveJoins would
-// hang instead of failing at the setup mistake.
+// releaseResolve, so joiners can arrive. It panics without coalesceResolve,
+// where awaitResolveJoins would hang instead.
 func (r *scriptedRunner) holdResolve(n int) {
 	if !r.coalesceResolve {
 		panic("scriptedRunner: holdResolve requires coalesceResolve")
@@ -196,10 +182,9 @@ func (r *scriptedRunner) releaseResolve(t *testing.T) {
 	close(hold)
 }
 
-// rearmResolve releases the currently held flight and arms the next round's
-// hold in one critical section. releaseResolve then holdResolve would leave
-// a window in which a fast slot becomes the next leader on the stale,
-// already-closed hold and sails through unheld.
+// rearmResolve releases the held flight and arms the next round's hold in one
+// critical section: releaseResolve then holdResolve would let a fast slot
+// lead the next flight on the stale, already-closed hold.
 func (r *scriptedRunner) rearmResolve(t *testing.T, n int) {
 	t.Helper()
 	if !r.coalesceResolve {
@@ -216,10 +201,8 @@ func (r *scriptedRunner) rearmResolve(t *testing.T, n int) {
 	close(hold)
 }
 
-// releaseSlot hands slot's blocked child its result. It fails the
-// test rather than sending to a nil channel for a slot outside holdSlots'
-// range, since a nil send blocks forever with none of awaitStart/
-// awaitSleep's five-second bound.
+// releaseSlot hands slot's blocked child its result. It fails the test for a
+// slot outside holdSlots' range, since a nil send blocks forever.
 func (r *scriptedRunner) releaseSlot(t *testing.T, slot int, res ChildResult) {
 	t.Helper()
 	r.mu.Lock()
@@ -258,10 +241,9 @@ func (r *scriptedRunner) awaitStart(t *testing.T) int {
 	}
 }
 
-// fireOnRecord calls slot's most recently started child's
-// OnRecord, simulating a live report-pipe record while that child is still
-// in flight. Failing rather than silently no-op-ing on a nil hook catches a
-// test that fires before the slot's child has actually started.
+// fireOnRecord calls slot's most recently started child's OnRecord,
+// simulating a live report-pipe record. It fails on a nil hook, catching a
+// test that fires before the slot's child has started.
 func (r *scriptedRunner) fireOnRecord(t *testing.T, slot int, rec Record) {
 	t.Helper()
 	r.mu.Lock()
@@ -303,10 +285,8 @@ func (r *scriptedRunner) kindCount(k Kind) int {
 	return r.kindCalls[k]
 }
 
-// peakConcurrency is the high-water mark of children simultaneously started
-// and not yet ended, tracked from StartChild until its Wait returns (not just
-// the blocking holdSlots wait) so it reflects genuine overlap however the
-// result is produced.
+// peakConcurrency is the high-water mark of children started and not yet
+// ended, tracked from StartChild until its Wait returns.
 func (r *scriptedRunner) peakConcurrency() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -323,9 +303,8 @@ func (r *scriptedRunner) calls() []runCall {
 }
 
 // ResolveTip dispatches straight to resolveTipOnce unless coalesceResolve is
-// set: then the first caller leads the flight (parking on any holdResolve
-// hold) and later arrivals join it, signalling resolveJoins and sharing its
-// result, so resolveCalls counts only leaders.
+// set: then the first caller leads the flight and later arrivals join it, so
+// resolveCalls counts only leaders.
 func (r *scriptedRunner) ResolveTip(ctx context.Context) (Tip, error) {
 	if !r.coalesceResolve {
 		return r.resolveTipOnce(ctx)
@@ -362,10 +341,8 @@ func (r *scriptedRunner) ResolveTip(ctx context.Context) (Tip, error) {
 }
 
 // resolveTipOnce serves the resolve half first: resolveAt short-circuits
-// with resolveErr before the self half (and selfCalls) is reached. The self
-// half runs only when scripted. A scripted self failure still carries the
-// resolved revision, wrapped as *SelfEvalError, so the pool's backoff event
-// has a revision to report.
+// before the self half is reached. A scripted self failure still carries the
+// resolved revision, wrapped as *SelfEvalError.
 func (r *scriptedRunner) resolveTipOnce(ctx context.Context) (Tip, error) {
 	r.mu.Lock()
 	r.resolveCalls++
@@ -444,9 +421,7 @@ func pickScripted(list []ChildResult, idx int) ChildResult {
 }
 
 // beginChild is the bookkeeping every child seam (StartChild, InheritChild)
-// shares, so the two cannot drift: record appends the call under mu and
-// returns its 1-based total; the helper then counts the kind, registers
-// req.OnRecord and takes the child in flight. end undoes the in-flight count.
+// shares, so the two cannot drift. end undoes the in-flight count.
 func (r *scriptedRunner) beginChild(req ChildRequest, record func() int) (total, kindIdx int, release map[int]chan ChildResult, started chan int, end func()) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -534,11 +509,9 @@ func (r *scriptedRunner) scriptedDone(req ChildRequest, total, kindIdx int, end 
 	return &scriptedHandle{end: end, res: pickScripted(r.results, total-1), done: true, err: waitErr, state: r.newChildState()}
 }
 
-// InheritChild rebuilds the handle of a child an earlier daemon image started.
-// It registers req.OnRecord and counts in flight like StartChild, then picks
-// the handle by pid: exited[pid] is a child that finished while the handoff was
-// in flight; otherwise a held slot gets a held handle and anything else the
-// next scripted result.
+// InheritChild rebuilds the handle of a child an earlier daemon image started:
+// exited[pid] finished while the handoff was in flight, a held slot gets a held
+// handle, and anything else the next scripted result.
 func (r *scriptedRunner) InheritChild(ctx context.Context, req ChildRequest, child ChildState) (ChildHandle, error) {
 	total, kindIdx, release, started, end := r.beginChild(req, func() int {
 		r.inherits = append(r.inherits, inheritCall{Kind: req.Kind, Revision: req.Revision, Slot: req.Slot, PID: child.PID, Stop: req.Stop, Abort: req.Abort, CtxErr: ctx.Err()})
@@ -628,11 +601,9 @@ func (h *scriptedHandle) Wait(abandon <-chan struct{}) (ChildResult, error) {
 	return h.res, nil
 }
 
-// testClock is the package's one scriptable Clock double: an instant default
-// advance, a parked mode that blocks until woken or cancelled, a step mode
-// that releases every sleeper over a fresh barrier so concurrent sleeps
-// never additively stack, releaseOne, and a sleep-entry signal plus onSleep
-// hook for the instant a slot genuinely idles.
+// testClock is the package's one scriptable Clock double: instant advance by
+// default, a parked mode that blocks until woken or cancelled, and a step mode
+// that releases every sleeper over a fresh barrier so sleeps never stack.
 type testClock struct {
 	mu       sync.Mutex
 	now      time.Time
@@ -650,9 +621,7 @@ type testClock struct {
 	sleepers []chan struct{}
 
 	// sleepSignal, if set, gets a non-blocking best-effort send on every
-	// Sleep entry; a dropped send (nobody draining) must never block a
-	// slot, so awaitSleep only ever needs to drain what a test actually
-	// waits for.
+	// Sleep entry: a dropped send must never block a slot.
 	sleepSignal chan struct{}
 	onSleep     func()
 }
@@ -684,10 +653,9 @@ func (c *testClock) wake() {
 	}
 }
 
-// step sets now and releases every Sleep call parked so far at once, then
-// installs a fresh barrier for the next round. An additive advance is
-// sound for one sleeper at a time but not once several Sleep calls race
-// the same shared clock: their durations stack instead of overlapping.
+// step sets now and releases every parked Sleep at once, then installs a
+// fresh barrier. An additive advance is unsound once several Sleep calls
+// race the same clock: their durations stack instead of overlapping.
 func (c *testClock) step(now time.Time) {
 	c.mu.Lock()
 	c.now = now
@@ -747,10 +715,9 @@ func (c *testClock) waitCount() int {
 	return len(c.waitList)
 }
 
-// awaitSleep drains n sleep-entry signals, failing the test with a clear
-// message rather than hanging if fewer than n ever arrive. Sends are
-// best-effort (see sleepSignal's doc comment), so a test must size its own
-// buffered channel to at least the number of signals it intends to drain.
+// awaitSleep drains n sleep-entry signals, failing rather than hanging if
+// fewer arrive. Sends are best-effort, so a test must size its buffered
+// channel to at least the number of signals it drains.
 func (c *testClock) awaitSleep(t *testing.T, n int) {
 	t.Helper()
 	c.mu.Lock()
@@ -765,11 +732,8 @@ func (c *testClock) awaitSleep(t *testing.T, n int) {
 	}
 }
 
-// awaitSleepers waits until exactly n Sleep calls are parked, then discards
-// the sleep-entry signals buffered so far so a later awaitSleep counts only
-// parks made after this point. Unlike awaitSleep it observes the parked set
-// itself, so it is not fooled by a signal from a park that a wake has since
-// ended.
+// awaitSleepers waits until exactly n Sleep calls are parked, then discards the
+// buffered sleep-entry signals so a later awaitSleep counts only newer parks.
 func (c *testClock) awaitSleepers(t *testing.T, n int) {
 	t.Helper()
 	pollUntil(t, func() bool {
@@ -907,9 +871,7 @@ func TestScriptedRunnerSelfPathScripting(t *testing.T) {
 }
 
 // TestScriptedRunnerSelfPathUnscriptedNeverServed asserts ResolveTip never
-// touches the self half at all when a test scripts none of selfPaths,
-// selfErrAt, or onSelf — selfCalls stays 0 rather than counting a call that
-// only served a zero value.
+// touches the self half when a test scripts none of it: selfCalls stays 0.
 func TestScriptedRunnerSelfPathUnscriptedNeverServed(t *testing.T) {
 	r := &scriptedRunner{}
 	tip, err := r.ResolveTip(context.Background())
@@ -1389,10 +1351,9 @@ func (r *scriptedRunner) awaitDemandInFlight(t *testing.T, kind Kind, key dispat
 	}, fmt.Sprintf("a %v Demand call with %v in flight", kind, key))
 }
 
-// awaitClaimedSiblingParked waits out the claim of key (of kind) in a
-// two-slot pool whose other slot was parked: the claim wakes that slot,
-// whose re-probe holds the key before it parks again. Waiting on both leaves
-// no stale park signal for a later awaitSleep to mistake for a fresh park.
+// awaitClaimedSiblingParked waits out the claim of key in a two-slot pool whose
+// other slot was parked: the claim wakes that slot, which re-probes and parks
+// again. Waiting on both leaves no stale park signal for a later awaitSleep.
 func (r *scriptedRunner) awaitClaimedSiblingParked(t *testing.T, clk *testClock, kind Kind, key dispatchkey.Key) {
 	t.Helper()
 	r.awaitDemandInFlight(t, kind, key)

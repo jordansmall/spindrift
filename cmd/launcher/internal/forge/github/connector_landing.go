@@ -14,10 +14,9 @@ import (
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
-// coreGit is the plumbing a routed row composes over the Connector's clone
-// URL: the stock git adapter, except that Rebase honours SYNC_METHOD. It keeps
-// the validated URL and credential so core's own clones (the Box's mirror, the
-// sync) use exactly what Compose vetted.
+// coreGit is the stock git adapter over the Connector's clone URL, except that
+// Rebase honours SYNC_METHOD. It keeps the validated URL and credential so
+// core's own clones use exactly what Compose vetted.
 type coreGit struct {
 	forge.CodeForge
 	e        *execClient
@@ -125,10 +124,9 @@ func (e *execClient) prWrite(verb string, fn func(forge.PRForge) error) error {
 	})
 }
 
-// ledgerSite is the butler Ledger's remote under a routed row: the
-// clone URL Compose validated and the row's credential, so the Ledger's git
-// carries no gh credential helper. The credential is a source, read by each
-// Ledger git call: the site outlives a token refresh.
+// ledgerSite is the butler Ledger's remote under a routed row: the clone URL
+// Compose validated and the row's credential, read afresh by each Ledger git
+// call so the site outlives a token refresh.
 func (e *execClient) ledgerSite(row backendrows.Row) (backendkit.LedgerSite, error) {
 	var site backendkit.LedgerSite
 	err := e.forgeGit("reach the Ledger", func(_ forge.CodeForge, _ forge.Capabilities, g *coreGit) error {

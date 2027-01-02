@@ -24,9 +24,8 @@ type eventsTail struct {
 }
 
 // open calls fn for each well-formed event in the older generation then the
-// current one, oldest first, and leaves t holding the current one at the offset
-// through its last newline. An absent generation contributes nothing; any other
-// failure to read one is returned alongside whatever was read. t must be closed.
+// current one, and leaves t holding the current one. An absent generation
+// contributes nothing. t must be closed.
 func (t *eventsTail) open(fn func(Event)) error {
 	// Current first: a rotation between the two opens then leaves the older
 	// name on the file already open, rather than on one neither open sees.
@@ -66,10 +65,9 @@ func (t *eventsTail) open(fn func(Event)) error {
 	return errors.Join(errs...)
 }
 
-// poll calls fn for each event appended since the last call (or since open),
-// oldest first. A trailing line without its newline is left for a later poll,
-// except on a generation the Daemon has rotated away, which is closed for
-// writing. Events read before an error are delivered before it is returned.
+// poll calls fn for each event appended since the last call, oldest first. A
+// trailing line without its newline waits for a later poll, except on a
+// generation the Daemon has rotated away, which is closed for writing.
 func (t *eventsTail) poll(fn func(Event)) error {
 	// Open before comparing, and compare the opened file rather than a stat of
 	// the path: a rotation between a stat and a later open would otherwise

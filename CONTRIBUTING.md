@@ -419,13 +419,12 @@ and in the in-box `box` program; the only bash left is the generated shim that
   to a wasip1 reactor by its own `package.nix`. `connectors/claude` is the
   claude Driver's host half (`spindrift.dev/connector/claude`);
   `connectors/opencode` is the opencode Driver's host half, the only opencode
-  implementation since its native Strategy was deleted (issue #6877);
-  `connectors/github` is the github backend's tracker and forge read paths;
-  `connectors/jira` is the jira backend's tracker read and write paths
-  (transitions, label edits, label list and create); `connectors/forgejo` is
-  the forgejo backend's forge path (branch and PR primitives);
-  `connectors/pi` is the pi Driver's host half, the only pi implementation
-  since its native Strategy was deleted (issue #6878).
+  implementation;
+  `connectors/github` is the github backend's tracker and forge paths, reads
+  and writes; `connectors/jira` is the jira backend's tracker read and write
+  paths (transitions, label edits and list, comments, issue filing);
+  `connectors/forgejo` is the forgejo backend's tracker and forge paths;
+  `connectors/pi` is the pi Driver's host half, the only pi implementation.
   Each subflake gets `connector-<name>-go-{fmt,vet,test}` and
   `connector-<name>-conformance` from `core.lib.connectorChecks`; core's root
   `checks` carry none of them. A backend Connector named after no core backend
@@ -477,7 +476,7 @@ and in the in-box `box` program; the only bash left is the generated shim that
   to overwrite
   `cmd/launcher/testdata/golden/stats*.{txt,jsonl}`, the ecosystem doc test
   `TestReferenceDocs_GeneratedSpans` (in
-  `cmd/launcher/internal/driver/bundle`) to rewrite its two spans in
+  `cmd/launcher/internal/driver/bundle`) to rewrite its three spans in
   `docs/reference.md`, and the Driver
   Pass-log corpus test (each Driver's `TestCorpus`) to overwrite the goldens
   under `cmd/launcher/internal/driver/<driver>/testdata/corpus/`, and the

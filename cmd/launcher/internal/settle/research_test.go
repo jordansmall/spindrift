@@ -150,10 +150,9 @@ func TestResearchSettle_CompleteVerdictError_MissingInProgress(t *testing.T) {
 	}
 }
 
-// For a tracker implementing LandingRecorder (local's shape, ADR 0032, issue
-// #1692), Settle posts the SPINDRIFT_COMMENT block before applying the verdict
-// label. A local Dispatch's Box cannot post that comment itself, so the host
-// writes it.
+// For a tracker implementing LandingRecorder (local's shape, ADR 0032), Settle
+// posts the SPINDRIFT_COMMENT block before applying the verdict label, since a
+// local Dispatch's Box cannot post that comment itself.
 func TestResearchSettle_Local_PostsCommentBlockThenVerdict(t *testing.T) {
 	fc := newResearchFake("42")
 	result := dispatch.Result{
@@ -240,10 +239,9 @@ func TestResearchSettle_Local_MissingCommentBlock_NotePinned(t *testing.T) {
 	}
 }
 
-// A comment line that arrived but failed to decode — the Box's Bash output
-// cap truncating a base64 payload mid-stream — gets a failure note naming the
-// cause and payload length, not the generic "no verdict comment block" that
-// sends a human looking for a comment that was in fact sent (issue #3670).
+// A comment line that arrived but failed to decode gets a failure note naming
+// the cause and payload length, not the generic "no verdict comment block"
+// that sends a human looking for a comment that was in fact sent.
 func TestResearchSettle_Local_MalformedCommentBlock_NoteNamesCause(t *testing.T) {
 	fc := newResearchFake("42")
 	result := dispatch.Result{
@@ -678,10 +676,9 @@ func TestResearchSettle_ReportsFiledTally_TwoOK(t *testing.T) {
 	}
 }
 
-// The research path's filed= tally line counts two failed PostIssue calls as
-// ok:0,failed:2,skipped:0,unusable:0 (issue #3608): the tally must print even though both
-// filings failed and the run still goes on to post the comment and apply
-// the verdict label.
+// The research path's filed= tally line prints even though both filings
+// failed, and the run still goes on to post the comment and apply the verdict
+// label.
 func TestResearchSettle_ReportsFiledTally_TwoFailed(t *testing.T) {
 	fc := newResearchFake("42")
 	fc.PostIssueErr = errFake
@@ -709,11 +706,9 @@ func TestResearchSettle_ReportsFiledTally_TwoFailed(t *testing.T) {
 	}
 }
 
-// End to end: every issue-intent in the run dedups against the open
-// backlog, so the posted verdict comment must still carry a Skipped
-// (deduplicated) section naming the matched issue -- otherwise an all-dedup
-// research run reads as a bare verdict with no trace that anything was even
-// found (issue #3811).
+// Every issue-intent in the run dedups against the open backlog, so the
+// posted verdict comment must still carry a Skipped (deduplicated) section:
+// otherwise the run reads as a bare verdict that found nothing.
 func TestResearchSettle_AllDedupedAgainstBacklog_CommentCarriesSkippedSection(t *testing.T) {
 	fc := newResearchFake("42")
 	fc.SetIssue(forge.Issue{

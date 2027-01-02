@@ -1,12 +1,7 @@
-# The first-party Connectors' own knob declarations, read straight from their
-# registration so a generated artifact never restates a Connector's env name or
-# doc. A Connector is registered as data (lib/connector-data.nix) and read from
-# its `data`. Connector knobs are `flakeOption = false`, so they never enter
-# lib/env-schema.nix. Only Connectors that declare a `backend` row are kept.
-#
-# Laziness protects the stub core: the reader never forces it. It never applies
-# `module` and leaves a function `driver` (whose body may use the core) an
-# unforced thunk. Forcing either would break against the `{ }` core.
+# The first-party Connectors' own knob declarations, read from their registered
+# data so a generated artifact never restates a Connector's env name or doc.
+# The reader never applies `module` or forces a function `driver`, so it works
+# against the stub `{ }` core.
 { lib }:
 let
   stubCore = { };

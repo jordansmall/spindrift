@@ -37,11 +37,9 @@ func TestIdleBackoffReset(t *testing.T) {
 	}
 }
 
-// TestIdleBackoffCapsAtShippedDefaults pins the clamp branch (b.cur =
-// b.cap) at the shipped DAEMON_IDLE_FLOOR (5m) and DAEMON_IDLE_CAP (30m):
-// not a power-of-two multiple apart, so doubling 20m to 40m must clamp to
-// 30m. This file's other pairs never overshoot, so only this test runs the
-// clamp.
+// TestIdleBackoffCapsAtShippedDefaults is the only test that runs the clamp:
+// the shipped floor (5m) and cap (30m) are not a power-of-two multiple apart,
+// so doubling 20m must clamp to 30m.
 func TestIdleBackoffCapsAtShippedDefaults(t *testing.T) {
 	floor, err := time.ParseDuration(shippedKnobDefaults["DAEMON_IDLE_FLOOR"])
 	if err != nil {

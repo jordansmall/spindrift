@@ -264,8 +264,8 @@ func TestBuildMountSpecs_AbsentMirrorDir_NoMount(t *testing.T) {
 	}
 }
 
-// Issue #3471 removed MountParams' HostMediatedIssueTracker and
-// LocalIssuesDir; this is the discriminating pin against their return.
+// MountParams takes no issues-dir or tracker-gating input (issue #3471); this
+// is the discriminating pin against one returning.
 func TestMountParams_TakesNoIssuesDirInput(t *testing.T) {
 	typ := reflect.TypeOf(MountParams{})
 	for i := 0; i < typ.NumField(); i++ {

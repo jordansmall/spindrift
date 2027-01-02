@@ -1,7 +1,6 @@
-# PR_REVIEW_FEEDBACK (ADR 0080, proposed in #8149) needs a Code Forge row that
-# can read PR review threads; PR_REVIEW_BOT_FEEDBACK (ADR 0082) additionally
-# needs PR_REVIEW_FEEDBACK and a row that can tell automated reviewers apart.
-# Pure so a check can pin the messages, which tryEval cannot read.
+# PR_REVIEW_FEEDBACK (ADR 0080) needs a Code Forge row that can read PR review
+# threads; PR_REVIEW_BOT_FEEDBACK (ADR 0082) also needs that knob and a row that
+# tells automated reviewers apart. Pure, as tryEval cannot read a message.
 {
   # null when the knob is off or the row is prReviewCapable, else the error message.
   capabilityError =

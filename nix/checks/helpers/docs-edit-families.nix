@@ -5,10 +5,9 @@
 {
   families = {
     "bats-shard-*" = lib.hasPrefix "bats-shard-";
-    # checksAt passes the outer flake's `config` through un-re-rooted, so a
-    # docs leak reaching flakemodule-equivalence or flakemodule-dogfood-drivers
-    # only via config.packages.spindrift / config.apps is invisible to
-    # docs-edit-isolation.
+    # checksAt passes the outer flake's `config` through un-re-rooted, so
+    # docs-edit-isolation cannot see a docs leak that reaches these checks only
+    # via config.packages.spindrift / config.apps.
     "flakemodule-*" = lib.hasPrefix "flakemodule-";
   };
 

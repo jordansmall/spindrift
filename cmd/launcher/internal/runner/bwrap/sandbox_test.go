@@ -256,11 +256,10 @@ func TestStartConnectorSandbox_CgroupUsesFixedCaps(t *testing.T) {
 	}
 }
 
-// The anchor is chosen from the controllers the sandbox's fixed caps write,
-// not the adapter's Box limits: an adapter hosting Connectors has none, and
-// fewer-controller Box limits must not move the sandbox off the delegation
-// root either. With no qualifying ancestor it degrades under the launcher's
-// own cgroup (ADR 0042), still tracked.
+// The anchor follows the controllers the sandbox's fixed caps write, not the
+// adapter's Box limits, which a Connector-hosting adapter lacks and which must
+// not move the sandbox off the delegation root. With no qualifying ancestor it
+// degrades under the launcher's own cgroup (ADR 0042), still tracked.
 func TestStartConnectorSandbox_AnchorFollowsFixedCaps(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -406,10 +405,10 @@ func TestKill_SameIssueUnderTwoCheckoutsLeavesTheOtherLive(t *testing.T) {
 	}
 }
 
-// sandboxWithBusyCgroup starts a sandbox whose child exits at once, then
-// leaves its cgroup populated: a sentinel file makes rmdir fail until the
-// returned release clears it and flips cgroup.events to "populated 0", the way
-// the kernel does once the PID namespace is torn down.
+// sandboxWithBusyCgroup starts a sandbox whose child exits at once but leaves
+// its cgroup populated: a sentinel file fails rmdir until release clears it and
+// flips cgroup.events to "populated 0", as the kernel does once the PID
+// namespace is gone.
 func sandboxWithBusyCgroup(t *testing.T, name string) (sb runner.ConnectorSandbox, release func()) {
 	t.Helper()
 	a, _ := startableSandbox(t, func([]string) *exec.Cmd { return exec.Command("true") })

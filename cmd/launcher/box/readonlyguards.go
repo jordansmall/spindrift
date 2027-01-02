@@ -30,11 +30,9 @@ func realGuardsDeps() guardsDeps {
 // remotes' pushurls point at.
 const readonlyDecoyName = "readonly-push-guard.git"
 
-// installReadonlyGuards installs the read-only git push hook (issues #2463,
-// #2465, #2509), whose guard and rejection message come from the
+// installReadonlyGuards installs the read-only git push hook from the
 // forbiddenMarkers registry. A self-contained dispatch has no forge to guard,
-// and one whose hand-off is a real `git push` must never get that push
-// blocked locally, so neither installs the hook.
+// and a hand-off that is a real `git push` must never be blocked locally.
 func (r *boxRun) installReadonlyGuards() error {
 	env, d := r.env, r.d
 	if env.SelfContained || !r.needsBox {
@@ -44,11 +42,9 @@ func (r *boxRun) installReadonlyGuards() error {
 	if err != nil {
 		return err
 	}
-	// A bare decoy outside the work dir, never the work dir itself: every
-	// real push targets the branch already checked out there, so a pushurl
-	// pointing at it would resolve as "Everything up-to-date" and exit 0
-	// without firing a hook. The work dir gets the hook too, catching a push
-	// to an explicit URL that bypasses the remotes' pushurls.
+	// A bare decoy, never the work dir itself: a push of the branch checked out
+	// there would resolve as "Everything up-to-date" and exit 0 without firing
+	// a hook. The work dir gets the hook too, for a push to an explicit URL.
 	tmp, err := os.MkdirTemp("", "")
 	if err != nil {
 		return err
@@ -75,10 +71,9 @@ func (r *boxRun) installReadonlyGuards() error {
 	return r.verifyReadonlyGuards(res, cfg, decoy)
 }
 
-// verifyReadonlyGuards asserts the guards are in place and in force before the
-// Driver can run, rather than trusting the install sequence: an installed hook
-// must exist and run in every repo it was written to, with every remote's
-// pushurl still pointing at the decoy.
+// verifyReadonlyGuards checks, rather than trusting the install sequence, that
+// every installed hook exists and runs and every remote's pushurl still points
+// at the decoy.
 func (r *boxRun) verifyReadonlyGuards(res readonlyguards.Result, cfg readonlyguards.Config, decoy string) error {
 	d := r.d
 	if !res.HookInstalled {
@@ -131,13 +126,9 @@ func (r *boxRun) guardedRemotes() ([]string, error) {
 // probeTimeout bounds one runnable probe; a var so a test can shrink it.
 var probeTimeout = 10 * time.Second
 
-// runnable starts path in dir (the caller's cwd when empty) and reports an
-// error when it cannot be exec'd, hangs, or dies on a signal. Exit 126 and 127
-// are the shell's cannot-execute and not-found codes (a hook whose interpreter
-// starts but whose real target is missing), so they count as not runnable. Any
-// other non-zero exit still counts as running: the push-guard hook exits 1 by
-// design. Output is discarded and stdin is /dev/null so the hook reads no ref
-// data.
+// runnable reports an error when path cannot be exec'd, hangs, dies on a
+// signal, or exits 126 or 127 (the interpreter started but its target is
+// missing). Any other exit counts as running: the push-guard hook exits 1.
 func runnable(label, dir, path string, args ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), probeTimeout)
 	defer cancel()

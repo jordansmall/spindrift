@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// InstallImageBuildPipe installs a reporter on a fresh pipe and returns a
-// drain that returns the image_build states written since the last call. It
-// reads with a deadline, so it can be called mid-run (from a faked execCommand)
-// to observe what has been sent so far.
+// InstallImageBuildPipe installs a reporter on a fresh pipe and returns a drain
+// yielding the image_build states written since the last call. It reads with a
+// deadline, so it can be called mid-run (from a faked execCommand).
 func InstallImageBuildPipe(t *testing.T) func() []string {
 	t.Helper()
 	r, w, err := os.Pipe()

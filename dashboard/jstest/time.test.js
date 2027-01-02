@@ -1,7 +1,7 @@
 "use strict";
 
-// Runs dashboard/web/static/time.js unmodified against a minimal fake DOM.
-// Node built-ins only (ADR 0060): no npm, no jsdom.
+// Runs dashboard/web/static/time.js unmodified against a minimal fake DOM,
+// with Node built-ins only (ADR 0060).
 
 // Pinned before any Date/Intl use so the expected zone is deterministic.
 process.env.TZ = "America/New_York";

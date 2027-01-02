@@ -67,15 +67,10 @@ func (r *streamRecorder) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// StreamRepointJSON copies the JSON document(s) in src to dst, repointing each
-// string value selects accepts via RepointRegistryURL and passing every other
-// byte through verbatim, holding at most streamWindowBytes unwritten. selects
-// gets the container path to the value, valid only for the call; object keys
-// are never offered. Edits, including declined foreign-host ones, reach onEdit
-// (may be nil) in document order, each before its bytes reach dst; a non-URL
-// string yields none. An uninterpretable body is relayed byte-identical and
-// reported as registryvocab.ErrRewriteAbandoned. Concatenated documents are
-// each rewritten.
+// StreamRepointJSON copies the JSON in src to dst, repointing each string
+// value selects accepts and holding at most streamWindowBytes unwritten.
+// Edits, declined ones included, reach onEdit (may be nil) in order. A body
+// it cannot interpret is relayed verbatim as registryvocab.ErrRewriteAbandoned.
 func StreamRepointJSON(dst io.Writer, src io.Reader, rc registryvocab.RewriteContext, onEdit func(registryvocab.RewriteEdit), selects func(path []JSONPathStep) bool) error {
 	rec := &streamRecorder{src: src}
 	out := bufio.NewWriterSize(dst, streamWriteBufferBytes)
@@ -142,9 +137,8 @@ func flushTo(out *bufio.Writer, rec *streamRecorder, off int64) error {
 }
 
 // writeRepointed handles a selected string value ending at stream offset off.
-// The pending segment is whatever separates it from the previous token (the
-// swallowed ':' and whitespace) followed by the quoted string, so the value
-// starts at the segment's first '"'.
+// The pending segment is the swallowed ':' and whitespace before it followed
+// by the quoted string, so the value starts at the segment's first '"'.
 func writeRepointed(out *bufio.Writer, rec *streamRecorder, off int64, value string, rc registryvocab.RewriteContext, onEdit func(registryvocab.RewriteEdit)) error {
 	seg := rec.raw[rec.written-rec.base : off-rec.base]
 	edit, ok := RepointRegistryURL(value, rc)
@@ -178,10 +172,9 @@ func writeRepointed(out *bufio.Writer, rec *streamRecorder, off int64, value str
 }
 
 // finishStream ends the stream on a Token error. EOF with no container open
-// is the normal end (one cut off inside a container is abandoned); a
-// src read failure is returned as itself; anything else (a syntax error, a
-// token over the window) abandons interpretation: the unwritten bytes and the
-// rest of src go through verbatim before the abandonment is reported.
+// is the normal end; a src read failure is returned as itself; anything else
+// (a syntax error, a token over the window, EOF inside a container) abandons
+// interpretation: the unwritten bytes and the rest of src go through verbatim.
 func finishStream(out *bufio.Writer, rec *streamRecorder, src io.Reader, tokErr error, open bool) error {
 	if rec.srcErr != nil {
 		return rec.srcErr

@@ -205,7 +205,7 @@ const decoyOutcome = "SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=rea
 
 // decoyOutcomeLog carries a well-formed outcome line in every non-final place
 // a transcript can hold text (tool input, tool result, subagent message,
-// mid-pass assistant text) and a final result text with none (issue #4405).
+// mid-pass assistant text) and a final result text with none.
 func decoyOutcomeLog() string {
 	return `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"echo ` + decoyOutcome + `"}}]}}` + "\n" +
 		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"` + decoyOutcome + `"}]}}` + "\n" +
@@ -216,7 +216,7 @@ func decoyOutcomeLog() string {
 
 // Only the Driver's final result text can carry the outcome: the same text in
 // a tool call, tool result, subagent message, or mid-pass turn must not stop
-// the run (issue #4405).
+// the run.
 func TestScanPassIgnoresOutcomeOutsideFinalResultText(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "stream.log")
 	if err := os.WriteFile(logPath, []byte(decoyOutcomeLog()), 0o644); err != nil {

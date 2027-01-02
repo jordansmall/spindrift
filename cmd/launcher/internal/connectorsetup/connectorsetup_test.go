@@ -324,7 +324,6 @@ func (servedLoader) Stats() (connectorsandbox.Stats, bool) {
 	return connectorsandbox.Stats{Start: time.Millisecond}, true
 }
 
-// A sandbox that never served has no cost to record.
 func TestCloseRecordsNoTotalsWhenTheSandboxNeverServed(t *testing.T) {
 	var totals int
 	rows := useRow(t, func(*connectorruntime.Runtime, connectorsandbox.Stats) { totals++ })

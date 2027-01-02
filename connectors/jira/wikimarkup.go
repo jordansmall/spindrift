@@ -6,12 +6,8 @@ import (
 )
 
 // toWikiMarkup converts the Markdown subset spindrift emits into Jira wiki
-// markup, which Server/DC renders for API-posted text: ATX headings, nested
-// lists, bold/italic, inline and fenced code, links, blockquotes, rules and
-// pipe tables. It is a pure, line-oriented string-to-string function; a line
-// holding a "<!-- spindrift-" marker and any syntax it does not model pass
-// through byte-identical, so a body with no markup is a no-op. The goldens
-// under testdata/wikimarkup pin it (`nix run .#regen-goldens` rewrites them).
+// markup. A line holding a "<!-- spindrift-" marker and any syntax it does not
+// model pass through byte-identical.
 func toWikiMarkup(md string) string {
 	return strings.Join(convertBlocks(strings.Split(md, "\n")), "\n")
 }
@@ -21,7 +17,6 @@ func toWikiMarkup(md string) string {
 // converter must never rewrite a line carrying one.
 const markerPrefix = "<!-- spindrift-"
 
-// isMarker reports whether line carries a spindrift machine marker.
 func isMarker(line string) bool {
 	return strings.Contains(line, markerPrefix)
 }
@@ -44,9 +39,8 @@ type listLevel struct {
 }
 
 // convertBlocks converts one run of lines. List nesting carries across list
-// lines and the plain-text lazy continuations directly after them; a blank
-// line ends the continuation and any other line resets the nesting. A
-// blockquote's stripped lines are converted by recursing into convertBlocks.
+// lines and the lazy continuations directly after them; a blank line ends the
+// continuation and any other line resets the nesting.
 func convertBlocks(lines []string) []string {
 	var out []string
 	var levels []listLevel
@@ -143,11 +137,9 @@ func fenceMacro(opener string, body []string) (open, shut string) {
 	return "{code}", "{code}"
 }
 
-// fenceEnd returns the index of the closing fence for the one opening at
-// lines[open] with ticks backticks, or -1 when it never closes, in which case
-// the opener stays literal rather than swallowing the rest of the body as
-// code. Per CommonMark a closer is backticks only and at least as many as the
-// opener, so a longer fence can hold a shorter one.
+// fenceEnd is the index of the closing fence for the one at lines[open], or
+// -1 when it never closes, so the opener stays literal. Per CommonMark a
+// closer has at least as many backticks, so a longer fence can hold a shorter.
 func fenceEnd(lines []string, open, ticks int) int {
 	for j := open + 1; j < len(lines); j++ {
 		t := strings.TrimSpace(lines[j])
@@ -182,11 +174,9 @@ func pushItem(levels []listLevel, indent int, bullet byte) []listLevel {
 	return append(levels, listLevel{indent, bullet})
 }
 
-// tableCells splits one pipe-table row into inline-converted cells; an empty
-// cell becomes a space because Jira ends a row at "||" or "|" followed by
-// nothing. A "|" inside a code span or after a backslash is cell content; GFM
-// unescapes "\|" before inline parsing, code spans included, so it is
-// unescaped here and every pipe re-escaped, since Jira splits on each "|".
+// tableCells splits one pipe-table row into converted cells. An empty cell
+// becomes a space because Jira ends a row at a trailing "|". GFM's "\|" is
+// unescaped and every pipe re-escaped, since Jira splits on each "|".
 func tableCells(row string) []string {
 	row = strings.TrimSpace(row)
 	row = strings.TrimPrefix(row, "|")
@@ -229,10 +219,9 @@ func splitCells(row string) []string {
 	return append(cells, row[start:])
 }
 
-// codeSpanEscaper makes Markdown code-span text literal inside {{...}}, where
-// Jira still reads inline markup, macros and links. Code spans have no
-// escapes, so a backslash is sent as an entity: "\\" is a line break and a
-// trailing "\" would escape the closing braces.
+// codeSpanEscaper makes code-span text literal inside {{...}}, where Jira
+// still reads inline markup. A backslash is sent as an entity: "\\" is a line
+// break and a trailing "\" would escape the closing braces.
 var codeSpanEscaper = strings.NewReplacer(
 	`\`, "&#92;",
 	"*", `\*`, "_", `\_`, "-", `\-`, "+", `\+`, "^", `\^`, "~", `\~`,
@@ -296,10 +285,8 @@ func convertInline(s string) string {
 }
 
 // emphasis converts the run of n marker bytes at s[i] when it opens a valid
-// span, returning the wiki text and the bytes consumed. Openers need a
-// non-space after and a non-word byte before; closers a non-space before
-// and a non-word, non-marker byte after, so snake_case and 2*3*4 stay literal.
-// The closer scan steps over code spans and escapes, so neither can close it.
+// span. The word-boundary rules on openers and closers keep snake_case and
+// 2*3*4 literal.
 func emphasis(s string, i, n int) (string, int, bool) {
 	c := s[i]
 	if (c == '_' && n != 2) || n > 2 || i+n >= len(s) || s[i+n] == ' ' || (i > 0 && isWord(s[i-1])) {
@@ -359,10 +346,9 @@ func isEscape(s string, i int) bool {
 	return s[i] == '\\' && i+1 < len(s) && isPunct(s[i+1])
 }
 
-// escapeChars backslash-escapes each byte of s that appears in set, such as
-// the "|" Jira would read as a link or cell separator; an already-escaped
-// pair such as "\|" is left as is, never doubled. It owns text outside code
-// spans, which are copied verbatim for codeSpanEscaper to escape.
+// escapeChars backslash-escapes each byte of s that appears in set; an
+// already-escaped pair such as "\|" is never doubled. It owns text outside
+// code spans, which codeSpanEscaper escapes.
 func escapeChars(s, set string) string {
 	var b strings.Builder
 	for i := 0; i < len(s); {

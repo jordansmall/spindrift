@@ -5,10 +5,6 @@ import (
 	"time"
 )
 
-// TestParsePodmanMachineMemoryMiB verifies the pure decode helper against
-// realistic `podman machine inspect` fixtures, including the shapes that
-// must map to found=false: empty output, malformed JSON, an empty array, a
-// missing Resources.Memory key, and a zero Memory value.
 func TestParsePodmanMachineMemoryMiB(t *testing.T) {
 	tests := []struct {
 		name    string

@@ -1,7 +1,5 @@
 # Drift parity between the commit fallback fragment and the upstream `/commit`
-# skill (issue #3222, following the tdd pattern from #3219).
-# nix/checks/helpers/mk-fragment-parity.nix carries the full rationale; this
-# file repeats only what differs.
+# skill. helpers/mk-fragment-parity.nix carries the rationale.
 { mkFragmentParity, ... }:
 let
   fallbackText = builtins.readFile ../../templates/default/prompts/fragments/commit-unbaked.md;
@@ -11,10 +9,9 @@ let
   fallbackDesc = "templates/default/prompts/fragments/commit-unbaked.md";
   anchorDesc = "templates/default/prompts/fragments/commit-baked.md";
 
-  # The column bounds are pinned here against the skill; normalize folds the
-  # comparator spacing ("≤ 50" against "≤50"). The fallback's exact two-tier
-  # wording is pinned separately by the `commit-unbaked.md` entries in the Clause
-  # contract table (cmd/launcher/internal/promptassembly, issue #3478).
+  # The column bounds are pinned against the skill; normalize folds the
+  # comparator spacing ("≤ 50" against "≤50"). The fallback's exact wording is
+  # pinned by the Clause contract table in cmd/launcher/internal/promptassembly.
   sharedClauses = [
     {
       name = "conventional-commits-v1-0-0";

@@ -1,8 +1,7 @@
 # Render functions for the artifacts generated from lib/env-schema.nix, and the
 # owner of the flag-group taxonomy (groupOrder). One renderer per artifact, so a
-# drift guard and the regenerator can never disagree (issue #402, issue #461).
-# Pure builtins only (no `pkgs.lib`) so a bare `nix eval` can unit-test this file
-# without a locked nixpkgs (issue #402, issue #2535).
+# drift guard and the regenerator can never disagree. Pure builtins only (no
+# `pkgs.lib`) so a bare `nix eval` can unit-test it without a locked nixpkgs.
 let
   builtinsCompat = import ./builtins-compat.nix;
   cliFlags = import ./cli-flags.nix;
@@ -29,10 +28,9 @@ let
         value = attrs.${n};
       }) (builtins.filter (n: pred n attrs.${n}) (builtins.attrNames attrs))
     );
-  # What the backend rows own, so a generated example lists them only through
-  # a selected row's Consumer stanza (nix/consumer-stanzas.nix) and never as
-  # core: an unselected backend's knobs and secrets must vanish, not fall back
-  # into the core walk.
+  # What the backend rows own. A generated example lists these only through a
+  # selected row's Consumer stanza (nix/consumer-stanzas.nix), never as core: an
+  # unselected backend's knobs and secrets must vanish.
   ownedByBackends =
     let
       rows = import ./backends;
@@ -87,10 +85,9 @@ let
         + "${f.go} ${f.type}${if f ? tag then " `${f.tag}`" else ""}\n"
       ) fields
     );
-  # A whole generated Go file whose body is a single `var X = []string{...}`
-  # (issue #4047). Callers own item ordering; this helper never sorts. Items
-  # are quoted but not Go-escaped, so they must be plain slugs. docLines are
-  # pre-wrapped comment lines; the helper only adds the "// " prefix.
+  # A whole generated Go file whose body is a single `var X = []string{...}`.
+  # Never sorts: callers own item ordering. Items are quoted but not Go-escaped,
+  # so they must be plain slugs.
   renderGoStringSliceFile =
     {
       generator,
@@ -140,19 +137,15 @@ let
   # optionSurfaceDomainPathMismatches so the two cannot spell it differently.
   optionSurfacePath =
     key: registry: "perSystem.spindrift.${builtins.concatStringsSep "." registry.${key}}";
-  # A row-field table entry for renderRowFields: it names the row attribute and
-  # its Go Descriptor field, and `optional` adds what an omitted attribute
-  # renders as (`required` has none).
-  # Go names stay explicit: pure builtins has no title-casing.
+  # A row-field table entry for renderRowFields; `optional` adds what an omitted
+  # attribute renders as. Go names stay explicit: pure builtins has no
+  # title-casing.
   required = attr: go: { inherit attr go; };
   optional = attr: go: default: { inherit attr go default; };
 
-  # One Go field line per table entry. `overrides` maps a row attribute to
-  # `goName: value: <string>` for values the generic rendering cannot express
-  # (a struct literal); it sees only non-null values. Without an override, a
-  # null, "" or false value is omitted as Go's zero value, true and strings
-  # render as scalars, and a list or attrset throws instead of silently
-  # dropping the field.
+  # One Go field line per table entry; `overrides` renders what the generic
+  # path cannot. A null, "" or false value is omitted as Go's zero value; a list
+  # or attrset throws instead of silently dropping the field.
   renderRowFields =
     {
       renderer,
@@ -278,9 +271,8 @@ rec {
   # stays on as a deprecated alias so operator scripts keep working until 1.0.
   flagName = e: e.flag or (toKebab e.env);
   # `noFlag = true` keeps a row a knob (flake option, input-document setting,
-  # schema default) with no CLI flag at all, e.g. a value a Consumer must bake
-  # rather than override per invocation. flaggedKnobs is the one filter every
-  # Nix flag-listing renderer uses; the Go side guards empty Flags itself.
+  # schema default) with no CLI flag, e.g. a value a Consumer must bake.
+  # flaggedKnobs is the one filter every Nix flag-listing renderer uses.
   hasFlag = e: !(e.noFlag or false);
   flaggedKnobs =
     schema: builtins.filter (e: !(e.secret or false) && hasFlag e) (builtins.attrValues schema);
@@ -294,13 +286,9 @@ rec {
   # completions, whose `case` patterns use the same `|`-joined syntax.
   choicesFlagPatterns = e: map (n: "--${n}") (allFlagNames e);
 
-  # The knob's type token: the flag table and man page print it, and it picks
-  # the flake option type (mkKnobOption) and int membership (`isIntTyped`).
-  # `kind = "bool";` opts into the presence-style bool (issue #2145) and
-  # `kind = "int";` covers an int with no `default`. Bool is never inferred
-  # from a boolean `default`: several knobs carry `default = false` only to
-  # render as a `types.bool` option while their CLI flag stays a value form,
-  # and inferring would silently flip them all.
+  # The knob's type token. Bool is never inferred from a boolean `default`:
+  # several knobs carry `default = false` only to render as a `types.bool`
+  # option while their CLI flag stays a value form, so `kind = "bool"` opts in.
   flagKind =
     e:
     if e ? kind then
@@ -314,14 +302,12 @@ rec {
 
   # Whether an empty env value is a real setting rather than "unset": bool kind
   # (Nix renders `false` as "") or emptyDisables. Mirrors
-  # FlagEntry.EmptyIsSetting in cmd/launcher/internal/inputdoc/flagtable.go;
-  # the one Nix definition, shared by renderRowKnobsGo.
+  # FlagEntry.EmptyIsSetting in cmd/launcher/internal/inputdoc/flagtable.go.
   emptyIsSetting = e: flagKind e == "bool" || (e.emptyDisables or false);
 
   # The Nix literal a Consumer writes for a knob's schema default. Placeholder
-  # only for a required knob, so a knob whose placeholder exists only for the
-  # bats fixture (gitUserName's "Test Bot") renders as "" here rather than as a
-  # fake identity in consumer-facing documentation.
+  # only for a required knob: one that exists only for the bats fixture
+  # (gitUserName's "Test Bot") must not render as a fake identity in docs.
   nixLiteral =
     e:
     if e.attrsOfStrings or false then
@@ -343,9 +329,8 @@ rec {
       "\"\"";
 
   # Display order for the full flag reference: the six domains (ADR 0037).
-  # renderFlagTableGo below renders this into
-  # cmd/launcher/internal/inputdoc/flagtable_gen.go, so the Go copy cannot
-  # drift from it (issue #2523).
+  # renderFlagTableGo renders it into inputdoc/flagtable_gen.go, so the Go copy
+  # cannot drift.
   groupOrder = [
     "agents"
     "git"
@@ -356,21 +341,16 @@ rec {
   ];
 
   # Subcommands whose positional issue-number argument spindrift completes
-  # dynamically (issue #556). `research` takes an issue list too but stays out:
-  # #1603 put the gate in the registry rather than an `acceptsIssueArg` field
-  # that would conflate taking issue args with getting dynamic completion.
+  # dynamically. `research` takes an issue list too but stays out: taking issue
+  # args is not the same as getting dynamic completion.
   issueCompletionSubcommands =
     subcommandRegistry:
     map (s: s.name) (builtins.filter (s: s.dynamicIssueCompletion or false) subcommandRegistry);
 
   # templates/default/flake.nix's generated settings example: every flakeOption
-  # knob as a nested domain tree keyed by its derived flake path, so a new knob
-  # reaches the template without a hand-edit (ADR 0037, issue #520, #2179).
-  # Core's knobs come from the schema; each backend row's come from the Consumer
-  # stanzas passed in, so a pairing's render drops unselected backends' knobs
-  # (issue #7415).
-  # structuralExamples (issue #2572) splices in roster/byName, which have no
-  # schema-default literal a `nixLiteral` line could be derived from.
+  # knob as a nested tree keyed by its flake path (ADR 0037). Backend knobs come
+  # from the Consumer stanzas passed in, so unselected backends' knobs drop out.
+  # structuralExamples splices in roster/byName, which have no default literal.
   renderTemplateSettingsBlock =
     schema: stanzas: structuralExamples:
     let
@@ -462,10 +442,9 @@ rec {
     + "# read); the command's stdout wins over ${env} and is never baked,\n"
     + "# logged, or written to disk.\n";
 
-  # Opens both the wizard's harness.env and the templates' harness.env.example
-  # (renderHarnessEnvExample splices it in). Per the resolution precedence
-  # (docs/reference.md), both a secret's own <NAME>_CMD and the plaintext value
-  # outrank SECRET_CMD, so that fallback applies only once the operator removes
+  # Opens both the wizard's harness.env and the templates' harness.env.example.
+  # Both a secret's own <NAME>_CMD and the plaintext value outrank SECRET_CMD
+  # (docs/reference.md), so that fallback applies only once the operator removes
   # the plaintext.
   harnessEnvPreamble =
     "# Preferred: source each secret below from a vault (rbw, op, pass, vault, ...)\n"
@@ -487,14 +466,9 @@ rec {
     + "# least-privilege token may replace it: see docs/reference.md#backend-connectors.\n";
 
   # templates/default/harness.env.example content. Core's knobs are secrets only
-  # (ADR 0020): from #625 onward env configures nothing else, so listing a
-  # non-secret core knob would advertise a channel deprecated the moment it is
-  # used. Core secrets come first; each backend's follow in its own group, from
-  # the Consumer stanzas passed in (nix/consumer-stanzas.nix, issue #7415).
-  # Connector knobs are env-only (`flakeOption = false`), so env is their one
-  # channel; a non-secret stanza entry (a Basic identity such as the jira email,
-  # Connector-owned or a core knob that also has a flake option) is listed too,
-  # with no `_CMD` hint.
+  # (ADR 0020). Each backend's follow in their own group, from the Consumer
+  # stanzas passed in; Connector knobs are env-only, so a non-secret stanza
+  # entry (a Basic identity) is listed too, with no `_CMD` hint.
   renderHarnessEnvExample =
     schema: stanzas:
     let
@@ -519,10 +493,9 @@ rec {
     + concatStrings (map renderEntry (builtins.attrValues coreSecrets))
     + concatStrings (map renderGroup (builtins.filter (s: s.secrets != [ ]) stanzas));
 
-  # cmd/launcher/defaultmodels_gen_test.go content: the Go form of
+  # cmd/launcher/defaultmodels_gen_test.go content:
   # lib/default-model-fixture.nix keyed by the schema's env-var names, so a
-  # launcher test asserts against it instead of hand-typing the expected default
-  # model literal (issue #2514).
+  # launcher test never hand-types the expected default model literal.
   renderDefaultModelFixtureGo =
     fixture:
     let
@@ -559,10 +532,9 @@ rec {
     + concatStrings (map (row: "\t${builtins.toJSON row.name},\n") backends)
     + "}\n";
 
-  # cmd/launcher/internal/daemon/shippeddefaults_gen_test.go content: the Go
-  # form of lib/env-schema.nix's five daemon tuning knobs, keyed by env var
-  # name, so backoff_test.go and breaker_test.go assert against it instead of
-  # restating the shipped defaults by hand (issue #3619).
+  # cmd/launcher/internal/daemon/shippeddefaults_gen_test.go content: the five
+  # daemon tuning knobs' defaults keyed by env var name, so backoff_test.go and
+  # breaker_test.go never restate the shipped defaults by hand.
   renderDaemonKnobDefaultsGo =
     schema:
     let
@@ -601,10 +573,8 @@ rec {
     + "}\n";
 
   # cmd/launcher/daemon/knobenvnames_gen_test.go content: every env name in
-  # lib/env-schema.nix, sorted, so the daemon tests' clearKnobEnvT clears each
-  # knob without a hand-kept list. Clearing a name the daemon never reads is
-  # harmless (inputdoc's Lookup ignores an empty value), and a new knob is
-  # covered with no edit.
+  # lib/env-schema.nix, sorted, so the daemon tests' clearKnobEnvT covers a new
+  # knob with no edit. Clearing a name the daemon never reads is harmless.
   renderDaemonKnobEnvNamesGo =
     schema:
     let
@@ -622,10 +592,9 @@ rec {
     + concatStrings (map (n: "\t${builtins.toJSON n},\n") names)
     + "}\n";
 
-  # docs/reference.md's "Default models" table body (issue #2514 AC2), drawn from
-  # the same fixture the Go form above uses. filerModel renders
-  # specially because its schema default is empty, so the cell states
-  # dogfoodPins.filer instead. The surrounding heading stays hand-written.
+  # docs/reference.md's "Default models" table body, from the same fixture as
+  # the Go form above. filerModel's schema default is empty, so its cell states
+  # dogfoodPins.filer instead.
   renderDefaultModelsDoc =
     fixture:
     let
@@ -647,21 +616,18 @@ rec {
     rosterPath:
     "`perSystem.spindrift.${builtins.concatStringsSep "." (underDriver "<name>" rosterPath)}`\n";
 
-  # docs/reference.md restates rosterDefaults' effort values as prose; this pins
-  # that string to the real values (issue #2506, documentedFact registry by issue
-  # #2950). `rosterNames` is the default roster's own entry order, passed in
-  # rather than hand-listed so a new roster entry cannot silently go missing from
-  # the rendered block (issue #3447).
+  # Pins docs/reference.md's prose restating rosterDefaults' effort values.
+  # `rosterNames` is the default roster's own entry order, passed in so a new
+  # roster entry cannot silently go missing from the rendered block.
   renderRosterEffortsDoc =
     rosterDefaults: rosterNames:
     "`"
     + (builtins.concatStringsSep "/" (map (n: "${n}=${rosterDefaults.${n}.effort}") rosterNames))
     + "`\n";
 
-  # docs/reference.md lists the Driver-valued settings an agents.drivers.<name>
-  # entry accepts; this renders them from lib/driver-map.nix's `paths` (flat
-  # key -> agents-relative segments) so the list cannot drift from the
-  # `driverValued` marks (ADR 0064).
+  # docs/reference.md's list of the Driver-valued settings an
+  # agents.drivers.<name> entry accepts, rendered from lib/driver-map.nix's
+  # `paths` so it cannot drift from the `driverValued` marks (ADR 0064).
   renderDriverValuedPathsDoc =
     paths:
     builtins.concatStringsSep "" (
@@ -672,10 +638,8 @@ rec {
       )
     );
 
-  # docs/reference.md restates the dogfood Consumer config's roster and
-  # coordinator pins as prose; this pins that string to
-  # lib/default-model-fixture.nix's dogfoodPins (issue #2514, documentedFact
-  # registry by issue #2950).
+  # Pins docs/reference.md's prose restating the dogfood Consumer config's
+  # roster and coordinator pins to lib/default-model-fixture.nix's dogfoodPins.
   renderDogfoodRosterPinsDoc =
     fixture:
     let
@@ -698,10 +662,9 @@ rec {
     in
     "```nix\n${builtins.concatStringsSep "\n" ([ opener ] ++ builtins.tail entry.lines)}\n```\n";
 
-  # Data rows of a rendered option-surface table as `{ name; domainPath; }`, the
-  # two cells callers key on. The header and separator lines have no backticked
-  # first cell, so they drop out. The combined scoutPrompt / reviewPrompt /
-  # filerPrompt row reports only its first name.
+  # Data rows of a rendered option-surface table as `{ name; domainPath; }`.
+  # Header and separator lines have no backticked first cell, so they drop out;
+  # the combined scoutPrompt / reviewPrompt / filerPrompt row reports one name.
   optionSurfaceRowNamePaths =
     table:
     let
@@ -715,9 +678,8 @@ rec {
     }) (builtins.filter (m: m != null) matches);
 
   # Rows named after a registry key whose domain-path cell is not that key's
-  # path, as `{ name; expected; actual; }`. A row's name cell and the key its
-  # `path` call passes are typed separately, so they can be cross-wired
-  # (issue #3387). Rows named after no key (the editorial rows) are skipped.
+  # path: the name cell and the key its `path` call passes are typed separately,
+  # so they can be cross-wired. Rows named after no key (editorial) are skipped.
   optionSurfaceDomainPathMismatches =
     registry: table:
     builtins.filter (m: m.actual != m.expected) (
@@ -728,11 +690,10 @@ rec {
       }) (builtins.filter (cells: registry ? ${cells.name}) (optionSurfaceRowNamePaths table))
     );
 
-  # docs/reference.md's "### Option surface" table (issue #2739, documentedFact
-  # registry by issue #2950), header through last row as one block: an
-  # HTML-comment marker line between GFM table rows terminates the table, so a
-  # per-row generated span is impossible. The six rows with no domain path are
-  # copied verbatim as editorial text (out of scope per spec #2921).
+  # docs/reference.md's "### Option surface" table, header through last row as
+  # one block: an HTML-comment marker line between GFM table rows terminates the
+  # table, so a per-row generated span is impossible. The six rows with no
+  # domain path are copied verbatim as editorial text.
   renderOptionSurfaceTableDoc =
     {
       structuralPaths,
@@ -771,10 +732,9 @@ rec {
         | `drivers`   | `${path "drivers" extraOptionPaths}` | per-Driver map | attrset of Driver entries keyed by Driver name | `{}` | Drivers built side by side (ADR 0064); each entry holds only the Driver-valued settings, at their agents-relative paths; see [Several Drivers side by side](#several-drivers-side-by-side) |
         | `defaultDriver` | `${path "defaultDriver" extraOptionPaths}` | shared | string | `null` | the Driver behind `apps.default` and `apps.daemon`; inferred with one declared Driver, required with several |
       '';
-      # Row names are read back off `table` itself, not a hand-kept side list, so
-      # a wrong name breaks the render everyone reads (issue #2950). Each row's
-      # cell is checked against its own name's registry path, which also catches
-      # an editorial dash under a registry key's name (issues #3067, #3387).
+      # Row names are read back off `table` itself, not a hand-kept side list.
+      # Each row's cell is checked against its own name's registry path, which
+      # also catches an editorial dash under a registry key's name.
       rowNames = map (cells: cells.name) (optionSurfaceRowNamePaths table);
       # Forward direction only. A row with no registry key is legitimate (the
       # editorial rows), so schema-drift.nix's editorial-rows-pin holds that side.
@@ -796,12 +756,9 @@ rec {
     else
       table;
 
-  # MIGRATING.md's "Flag names re-cut to domains" table (issue #2558): one row
-  # per lib/legacy-settings-section.nix entry, mapping a frozen settings alias to
-  # its current home. Both columns carry the full `perSystem.spindrift.` prefix.
-  # The right column is the placed path (Driver-valued knobs under
-  # agents.drivers.<name>) that flakeModule.nix's deprecation warning names,
-  # not the deprecated top-level one. Sorted so rows group by section.
+  # MIGRATING.md's "Flag names re-cut to domains" table: one row per
+  # lib/legacy-settings-section.nix entry, mapping a frozen settings alias to
+  # the placed path flakeModule.nix's deprecation warning names.
   renderLegacySettingsMappingDoc =
     legacySettingsSection: schema:
     let
@@ -817,11 +774,9 @@ rec {
     in
     "| Legacy alias | Canonical replacement |\n" + "| --- | --- |\n" + concatStrings (map row knobs);
 
-  # docs/reference.md's domain-tree example's `agents.models.*` lines (issue
-  # #2514, ADR 0037, issue #2557): the four schemaDefaults leaves
-  # renderDefaultModelsDoc already draws from, as flat assignments. workerModel
-  # is absent because the example never carried it. Takes both the fixture (the
-  # values) and the schema (the entries resolveNixPath resolves paths from).
+  # docs/reference.md's domain-tree example's `agents.models.*` lines (ADR
+  # 0037): the four schemaDefaults leaves renderDefaultModelsDoc draws from, as
+  # flat assignments. workerModel is absent: the example never carried it.
   renderSettingsExampleModelsDoc =
     fixture: schema:
     let
@@ -846,10 +801,9 @@ rec {
       (item "filerModel" (toJSON schemaDefaults.filerModel))
     ];
 
-  # docs/reference.md's domain-tree example's `issues.labels.*` lines (issue
-  # #2537, ADR 0037, issue #2557): the dispatch label and the three lifecycle
-  # labels the launcher swaps it through, as flat assignments. Takes the whole
-  # schema and no fixture, since these four are plain env-schema.nix knobs.
+  # docs/reference.md's domain-tree example's `issues.labels.*` lines (ADR
+  # 0037): the dispatch label and the three lifecycle labels the launcher swaps
+  # it through, as flat assignments.
   renderSettingsExampleLabelsDoc =
     schema:
     let
@@ -870,9 +824,8 @@ rec {
     ];
 
   # docs/reference.md's domain-tree example's `git.*` and `dispatch.*` lines
-  # (issue #2537, ADR 0037, issue #2557): the eight knobs driving branch naming,
-  # merge behavior, and dispatch concurrency, as flat assignments. The four int
-  # knobs render unquoted via toString, matching how the doc already spells them.
+  # (ADR 0037), as flat assignments. The four int knobs render unquoted via
+  # toString, matching how the doc spells them.
   renderSettingsExampleConfigDoc =
     schema:
     let
@@ -897,9 +850,8 @@ rec {
     ];
 
   # docs/reference.md's domain-tree example's `dispatch.retry.*` and `infra.*`
-  # lines (issue #7953): the knobs' schema defaults (podmanNetwork, which has
-  # none, as ""), as flat assignments, so a changed default fails regen-clean
-  # instead of leaving a stale doc.
+  # lines: the knobs' schema defaults (podmanNetwork, which has none, as ""), so
+  # a changed default fails regen-clean instead of leaving a stale doc.
   renderSettingsExampleTuningDoc =
     schema:
     let
@@ -925,13 +877,10 @@ rec {
       (item "bwrapUnshareNet" toJSON)
     ];
 
-  # cmd/launcher/internal/driver/descriptor_gen.go content (issues #5338,
-  # #5503): one Go `Descriptor` per lib/drivers/*.nix row, sorted by name.
-  # driverEntries is the registry's `descriptorRows` (its `entries` with
-  # sessionFlags lifted flat), not the whole registry, whose functions are not
-  # Drivers (issue #624). Driver rows carry many Nix-only attributes, so one
-  # outside rowFields is no error here; assertShape owns the closed set. Emits
-  # unaligned Go; gofmt owns column alignment.
+  # cmd/launcher/internal/driver/descriptor_gen.go content: one Go `Descriptor`
+  # per lib/drivers/*.nix row, sorted by name. driverEntries is the registry's
+  # `descriptorRows`. Driver rows carry many Nix-only attributes, so one outside
+  # rowFields is no error here; assertShape owns the closed set.
   renderDriverDescriptorsGo =
     driverEntries:
     let
@@ -1110,11 +1059,8 @@ rec {
     kindRows:
     let
       # Fields in Descriptor struct order; `type` and `doc` render the struct
-      # field itself in kinds_gen.go. `shape` selects the Go rendering (see
-      # shapes): str and flag are omitted when ""/false, enum is a bare Go
-      # constant identifier and always rendered. passRoles and landsPR are
-      # renderer-supplied, not row attributes; their entries exist to render
-      # the struct field.
+      # field itself in kinds_gen.go, and `shape` selects the Go rendering (see
+      # shapes). passRoles and landsPR are renderer-supplied, not row fields.
       field = attr: go: shape: type: doc: {
         inherit
           attr
@@ -1379,10 +1325,9 @@ rec {
           row
           f;
       # A misspelled row attribute or prompts key would otherwise render as the
-      # Go zero value; fail the build instead, as renderBackendRegistryGo does.
-      # goVar and default drive the var name and Default, not a Descriptor
-      # field; passRoles and landsPR are renderer-supplied, so a row setting one
-      # is an error.
+      # Go zero value; fail the build instead. goVar and default drive the var
+      # name and Default, not a Descriptor field; passRoles and landsPR are
+      # renderer-supplied, so a row setting one is an error.
       knownFields = [
         "goVar"
         "default"
@@ -1549,11 +1494,10 @@ rec {
     + "var Default = ${defaultRow.goVar}\n"
     + defaultLedgerLine;
 
-  # cmd/launcher/internal/chore/builtins_gen.go content (issues #3991, #4766).
-  # choreCatalog is lib/chore-catalog.nix's export. Names are sorted so a
-  # catalog reorder (which is load-bearing for classesDefault's byte layout)
-  # doesn't also perturb this unrelated file; each classList keeps its
-  # declared order. Map values are padded to gofmt's key-value alignment.
+  # cmd/launcher/internal/chore/builtins_gen.go content, from
+  # lib/chore-catalog.nix's export. Names are sorted so a catalog reorder
+  # (load-bearing for classesDefault's byte layout) does not perturb this file;
+  # each classList keeps its declared order.
   renderChoreBuiltinsGo =
     choreCatalog:
     let
@@ -1652,9 +1596,8 @@ rec {
     + concatStrings minRecordsDefaultLines
     + "}\n";
 
-  # cmd/launcher/internal/chore/sources_gen.go content (ADR 0083).
-  # securitySourceCatalog is lib/security-source-catalog.nix's export; names
-  # are sorted and map values padded to gofmt's key-value alignment, as
+  # cmd/launcher/internal/chore/sources_gen.go content (ADR 0083), from
+  # lib/security-source-catalog.nix's export; sorted and padded as
   # renderChoreBuiltinsGo does.
   renderSecuritySourcesGo =
     securitySourceCatalog:
@@ -1716,10 +1659,9 @@ rec {
       ) bakedSkills
     );
 
-  # The HOOKS array and SUMMARY_HOOK line shared by both generated hook files:
-  # `column`'s PreToolUse rows in table order (each hook sees the args the
-  # earlier ones rewrote). `tools` are the row's claude matchers lowercased,
-  # which is how both opencode and pi name them.
+  # The HOOKS array and SUMMARY_HOOK line shared by both generated hook files,
+  # in table order: each hook sees the args the earlier ones rewrote. `tools`
+  # are the row's claude matchers lowercased, as opencode and pi name them.
   renderHooksJs =
     column: rows:
     "const HOOKS = [\n"
@@ -1810,10 +1752,9 @@ rec {
     + concatStrings (map renderRow rows)
     + "}\n";
 
-  # cmd/launcher/driver-exec/assembleprompt_cmd.go's generated skill-baked
-  # env.Field assignments (issue #2979). env comes from
-  # promptassembly.EnvFromEnviron(), not a struct literal, so each row is a plain
-  # statement with a 1-tab indent and no trailing comma.
+  # assembleprompt_cmd.go's generated skill-baked env.Field assignments. env
+  # comes from promptassembly.EnvFromEnviron(), not a struct literal, so each
+  # row is a plain statement with a 1-tab indent and no trailing comma.
   renderBakedSkillEnvAssignGo =
     bakedSkills: concatStrings (map (s: "\tenv.${s.field} = *${s.goVar}\n") bakedSkills);
 
@@ -1832,11 +1773,10 @@ rec {
   renderBakedSkillGatesGo =
     bakedSkills: concatStrings (map (s: "\tg[\"${s.gate}\"] = e.${s.field}\n") bakedSkills);
 
-  # renderBackendRegistryGo's fieldLine renders an explicit "" the same as
-  # omission, but mkHarness.nix defaults on absence and cmd/launcher on
-  # emptiness, so the two would read such a row differently; checkRow rejects
-  # one on these fields (issue #3487). trackerAxisWrite is exempt: cmd/launcher
-  # reads it as-is, so local's "" round-trips.
+  # An explicit "" renders the same as omission, but mkHarness.nix defaults on
+  # absence and cmd/launcher on emptiness, so checkRow rejects one on these
+  # fields. trackerAxisWrite is exempt: cmd/launcher reads it as-is, so local's
+  # "" round-trips.
   backendRegistryForbiddenEmptyFields = [
     "tokenEnvVar"
     "doctorSlugHint"
@@ -1845,11 +1785,10 @@ rec {
     "forgeBackend"
   ];
 
-  # cmd/launcher/internal/backend/registry_gen.go content (issue #2521): one Go
-  # `Descriptor` var per lib/backends/default.nix row, plus a Registry slice in
-  # the nix list's declaration order, which is load-bearing (see that file's
-  # header). Emits unaligned Go; gofmt owns column alignment. Only Go-truthy
-  # values get a field line.
+  # cmd/launcher/internal/backend/registry_gen.go content: one Go `Descriptor`
+  # var per lib/backends/default.nix row, plus a Registry slice in the nix
+  # list's declaration order, which is load-bearing (see that file's header).
+  # Emits unaligned Go; gofmt owns column alignment.
   renderBackendRegistryGo =
     backends:
     let
@@ -2000,13 +1939,10 @@ rec {
           "empty means the tracker takes no route at all."
         ] (optional "routeKinds" "RouteKinds" [ ]))
       ];
-      # A row attribute outside this set is a misspelling, not a new fact, and
-      # must fail the build rather than render as if the field were never set.
-      # goVar names the generated var and is not a Descriptor field; knobs are
-      # folded into the env schema by lib/row-knobs.nix, validateKnobs is read
-      # by lib/mkHarness.nix, core, goTestRepoFiles and goTestBuildsOn are read
-      # by nix/checks/go.nix, and bareRefClosesIssues by lib/mkHarness.nix, and
-      # identityEnvVar by lib/connector-names.nix, not rendered here.
+      # A row attribute outside this set is a misspelling and must fail the
+      # build. The non-Descriptor ones are read by lib/row-knobs.nix,
+      # lib/mkHarness.nix, nix/checks/go.nix and lib/connector-names.nix; goVar
+      # names the generated var.
       knownFields = [
         "goVar"
         "bareRefClosesIssues"
@@ -2100,13 +2036,10 @@ rec {
     + "\n"
     + "var Registry = []Descriptor{${registryVars}}\n";
 
-  # cmd/launcher/internal/doctor/labelmeta_gen.go content (issue #2528): a
-  # `Meta<Role>` var per work-tier row, the `TriageLabelMeta` map every tier but
-  # recoverable, findingType, reviewFinding, and triggerOnly (agent-trigger; the
-  # two recover hand-off rows are the recoverTrigger family) feeds, and the
-  # separate `FindingTypeLabels` map (issue #2594, ADR 0041), so ensureTypeLabel's
-  # `type` token never collides with a real label name. `ReviewFindingLabelMeta`
-  # is separate because its color collides with a TriageLabelMeta row's.
+  # cmd/launcher/internal/doctor/labelmeta_gen.go content. `FindingTypeLabels`
+  # (ADR 0041) is a separate map so ensureTypeLabel's `type` token never
+  # collides with a real label name, and `ReviewFindingLabelMeta` because its
+  # color collides with a TriageLabelMeta row's.
   renderLabelRegistryGo =
     labels:
     let
@@ -2177,8 +2110,7 @@ rec {
 
   # cmd/launcher/internal/runner/families_gen.go content (ADR 0069 decision 1):
   # one KindX constant (the family name, RUNNER_KIND) and one Go `Descriptor`
-  # var per lib/runners row, in row order, plus Families. Emits unaligned Go;
-  # gofmt owns column alignment.
+  # var per lib/runners row, in row order, plus Families.
   renderRunnerFamiliesGo =
     familyRows:
     let
@@ -2220,10 +2152,9 @@ rec {
       # goName names the exported Go var and the Kind constant; it is not a
       # Descriptor field.
       descriptorFields = [ "goName" ] ++ map (f: f.attr) rowFields;
-      # Nix-side row facts the Go descriptor never sees: lib/preambles.nix
-      # renders the run document (and lib/mkHarness.nix the default image attr) from
-      # them, so every row must carry them. `unhonoured` is metadata only: no
-      # renderer reads it.
+      # Nix-side row facts the Go descriptor never sees: lib/preambles.nix and
+      # lib/mkHarness.nix render from them, so every row must carry them.
+      # `unhonoured` is metadata only: no renderer reads it.
       nixOnlyFields = [
         "runArtifacts"
         "imageAttrName"
@@ -2281,12 +2212,9 @@ rec {
       builtins.concatStringsSep ", " (map (r: r.goName) checkedRows)
     }}\n";
 
-  # cmd/launcher/internal/inputdoc/artifacts_gen.go content (issue #6612): the
-  # typed input document `artifacts` section. `shared` and each family's
-  # `artifacts` map key to lib/preambles.nix's placeholder (sharedArtifactsStub,
-  # rowArtifactsStub); a "true"/"false" placeholder types the key as a Flag,
-  # anything else as a Value. `families` are the lib/runners rows' name and
-  # goName plus that stub. Emits unaligned Go; gofmt owns column alignment.
+  # cmd/launcher/internal/inputdoc/artifacts_gen.go content: the typed input
+  # document `artifacts` section. Keys come from lib/preambles.nix's stubs; a
+  # "true"/"false" placeholder types the key as a Flag, anything else a Value.
   renderLauncherArtifactsGo =
     { shared, families }:
     let
@@ -2395,11 +2323,9 @@ rec {
       items = names;
     };
 
-  # cmd/launcher/quickstart/consumer_stanzas_gen.go content (issue #7415): each
-  # backend row's Consumer stanza as a Go table, from nix/consumer-stanzas.nix,
-  # so the wizard's harness.env and the env example name the same secrets from
-  # one source. Zero-valued fields are omitted; run through gofmt, which aligns
-  # the fields.
+  # cmd/launcher/quickstart/consumer_stanzas_gen.go content: each backend row's
+  # Consumer stanza as a Go table, from nix/consumer-stanzas.nix, so the
+  # wizard's harness.env and the env example name the same secrets.
   renderConsumerStanzasGo =
     stanzas:
     let
@@ -2508,11 +2434,9 @@ rec {
     + concatStrings (map entry stanzas)
     + "}\n";
 
-  # cmd/launcher/quickstart/quickstart_paths_gen.go content (issue #2556): one Go
-  # const per lib/quickstart-path-table.nix key, so the wizard's rendered
-  # flake.nix reads the same option paths the schema resolves to and a
-  # group/nixSubPath rename cannot leave a hand-typed copy stale. The consts stay
-  # unexported: quickstart.go consumes them from the same package.
+  # cmd/launcher/quickstart/quickstart_paths_gen.go content: one Go const per
+  # lib/quickstart-path-table.nix key, so a group/nixSubPath rename cannot leave
+  # a hand-typed path stale in the wizard's rendered flake.nix.
   renderQuickstartPathsGo =
     quickstartTable:
     let
@@ -2552,13 +2476,9 @@ rec {
     + "// rosterRoles are the roles a Driver entry's byName may set a model for.\n"
     + "var rosterRoles = []string{${builtins.concatStringsSep ", " (map builtins.toJSON quickstartTable.rosterRoles)}}\n";
 
-  # cmd/launcher/quickstart/core_knobs_gen.go content (issue #7685): the core
-  # schema keys a Connector's base/gitRemote may name, as Core resolves them
-  # against the whole env schema (forgejoBaseURL). A settings knob
-  # (flakeOption) carries its flake path and default, as consumer_stanzas_gen.go
-  # does; a secret goes to harness.env. A knob that is neither (the Box-internal
-  # ISSUE_NUMBER) has no Consumer surface, so it is left out. No key is both today;
-  # a settings path would win.
+  # cmd/launcher/quickstart/core_knobs_gen.go content: the core schema keys a
+  # Connector's base/gitRemote may name. A knob that is neither a setting nor a
+  # secret has no Consumer surface and is left out.
   renderCoreKnobsGo =
     schema:
     let
@@ -2608,11 +2528,10 @@ rec {
     + concatStrings (map entry keys)
     + "}\n";
 
-  # cmd/launcher/internal/agentpaths/agentpaths_gen.go content (issue #2531): one
-  # Go const per lib/agent-paths.nix key, so the launcher's host-side mount and
-  # path logic reads the same baked /agent/* literals the image is built from and
-  # a rename cannot leave a hardcoded string stale. Each SCREAMING_SNAKE_CASE key
-  # becomes a PascalCase Go identifier (PROMPTS_DIR -> PromptsDir).
+  # cmd/launcher/internal/agentpaths/agentpaths_gen.go content: one Go const per
+  # lib/agent-paths.nix key, so the launcher's mount and path logic reads the
+  # baked /agent/* literals the image is built from. Each SCREAMING_SNAKE_CASE
+  # key becomes a PascalCase identifier (PROMPTS_DIR -> PromptsDir).
   renderAgentPathsGo =
     agentPaths:
     let
@@ -2690,10 +2609,9 @@ rec {
     + rows
     + "}\n";
 
-  # cmd/launcher/internal/outcome/status_gen.go content (issue #2504): one Go
-  # const per unique status word across all kinds, so a word shared between kinds
-  # (e.g. "blocked") gets exactly one identifier, plus one exported []string var
-  # per kind in row order.
+  # cmd/launcher/internal/outcome/status_gen.go content: one Go const per
+  # unique status word, so a word shared between kinds (e.g. "blocked") gets
+  # exactly one identifier, plus one exported []string var per kind.
   renderOutcomeStatusGo =
     outcomeStatusSets:
     let
@@ -2731,11 +2649,10 @@ rec {
     + "\n"
     + varBlocks;
 
-  # cmd/launcher/internal/forge/verdict_gen.go content (issue #7788): the
-  # compiled-default research verdict table, rendered from
-  # lib/research-verdicts.nix's defaultVerdicts so the Go launcher and the
-  # rendered prompt share one source. It lives in forge because VerdictLabels
-  # and NewVerdictLabels are forge types.
+  # cmd/launcher/internal/forge/verdict_gen.go content: the compiled-default
+  # research verdict table, from lib/research-verdicts.nix's defaultVerdicts so
+  # the Go launcher and the rendered prompt share one source. In forge because
+  # VerdictLabels and NewVerdictLabels are forge types.
   renderResearchVerdictLabelsGo =
     verdicts:
     let
@@ -2781,11 +2698,10 @@ rec {
     + "// on read.\n"
     + "const ResearchMarker = ${builtins.toJSON marker}\n";
 
-  # cmd/launcher/internal/outcome/markerchannels_gen.go content (issue #2974,
-  # parent #2972): one unexported Go const per markerChannels row, plus the
-  # ordered MarkerChannelTokens the markers_test.go caveman table iterates.
+  # cmd/launcher/internal/outcome/markerchannels_gen.go content: one unexported
+  # Go const per markerChannels row, plus the ordered MarkerChannelTokens.
   # Unexported so they never collide with outcome.go's hand-written consts,
-  # which alias these generated values rather than redeclaring the literals.
+  # which alias these generated values.
   renderMarkerChannelsGo =
     markerChannels:
     let
@@ -2853,10 +2769,9 @@ rec {
     + "}\n";
 
   # A markerChannels row's marker line as a prompt fragment spells it: the
-  # token, then the fieldShape with `<nonce>` as the literal ${RUN_NONCE} the
-  # prompt assembler substitutes and `<base64-payload>` as `payload`. Any other
-  # placeholder throws, so a new field shape fails here instead of rendering a
-  # line the Box cannot emit.
+  # token, then the fieldShape with `<nonce>` as the literal ${RUN_NONCE} and
+  # `<base64-payload>` as `payload`. Any other placeholder throws, so a new
+  # field shape fails here instead of rendering a line the Box cannot emit.
   renderMarkerLine =
     row: payload:
     let
@@ -3017,12 +2932,9 @@ rec {
   # becoming so must not silently mismatch its os.Getenv loader.
   goTypeClass = e: if e.secret or false then "string" else typeClass e;
 
-  # The shared model behind renderKnobsGo and renderLoadKnobsGo: one Knobs field
-  # and one loader line per host-config member (issues #2364, #2365), so both
-  # read the same member split and field names. Knobs a registry row owns
-  # (lib/row-knob-registries.nix) get no field: they ride one RowKnobs map keyed
-  # by env name, which the row packages read through their generated ReadKnobs
-  # (ADR 0068 decision 3).
+  # The shared model behind renderKnobsGo and renderLoadKnobsGo. Knobs a
+  # registry row owns get no field: they ride one RowKnobs map keyed by env
+  # name, read through the row package's ReadKnobs (ADR 0068 decision 3).
   knobsModel =
     schema:
     let
@@ -3067,10 +2979,9 @@ rec {
           mapAttrsToList fieldCase (filterAttrs (_: e: !(e.secret or false) && typeClass e == class) members)
         );
       # A row knob's value stays a string whatever its kind: the row's
-      # ReadKnobs parses it. A bool passes through as-is (its reader is
-      # presence-style); an int is normalised the way the field loader read it
-      # (a malformed int falls back to its default), so a stray value can never
-      # make ReadKnobs reject it.
+      # ReadKnobs parses it. An int is normalised the way the field loader read
+      # it (a malformed int falls back to its default), so a stray value can
+      # never make ReadKnobs reject it.
       rowLoaderLine =
         e:
         "\t\t\t\"${e.env}\": ${
@@ -3148,10 +3059,9 @@ rec {
     + "\treturn 0, false\n"
     + "}\n";
 
-  # cmd/launcher/internal/inputdoc/loadknobs_gen.go content: LoadKnobs, the
-  # loader that fills Knobs through a KnobSource, so the package owning the
-  # fields owns every read of them and the caller picks where values come
-  # from. Emits unaligned Go; gofmt owns column alignment.
+  # cmd/launcher/internal/inputdoc/loadknobs_gen.go content: LoadKnobs fills
+  # Knobs through a KnobSource, so the package owning the fields owns every
+  # read of them and the caller picks where values come from.
   renderLoadKnobsGo =
     schema:
     let
@@ -3178,12 +3088,9 @@ rec {
     + "\t}\n"
     + "}\n";
 
-  # A typed knob reader for one row (ADR 0068 decision 3, issue #5636): a
-  # `Knobs` struct, a `<Field>Env` constant per knob, and `ReadKnobs(lookup)`,
-  # which applies each knob's default and kind. Takes a Go package name, the
-  # source repo path, and knobs keyed by env-schema key; extra attrs (a
-  # lib/row-knob-readers.nix target's `path`) are ignored so call sites can
-  # pass the target whole. Emits unaligned Go; gofmt owns column alignment.
+  # A typed knob reader for one row (ADR 0068 decision 3): a `Knobs` struct, a
+  # `<Field>Env` constant per knob, and `ReadKnobs(lookup)`. Extra attrs are
+  # ignored so a call site can pass a lib/row-knob-readers.nix target whole.
   renderRowKnobsGo =
     {
       package,
@@ -3354,11 +3261,10 @@ rec {
   renderSeamFixtureNamesJson =
     names: "[\n" + builtins.concatStringsSep ",\n" (map (n: "  " + builtins.toJSON n) names) + "\n]\n";
 
-  # cmd/launcher/internal/promptassembly/boxenv_gen.go content (issue #2979): one
-  # `Env{}` field assignment per lib/promptassembly-boxenv.nix row, read from the
-  # Box's process environment. Emits unaligned Go; gofmt owns column alignment.
-  # Every other Env field stays at its zero value and assembleprompt_cmd.go
-  # layers it on from a flag, since those were never env reads.
+  # cmd/launcher/internal/promptassembly/boxenv_gen.go content: one `Env{}`
+  # field assignment per lib/promptassembly-boxenv.nix row, read from the Box's
+  # process environment. Every other Env field stays zero and
+  # assembleprompt_cmd.go layers it on from a flag.
   renderPromptAssemblyBoxEnvGo =
     rows:
     let
@@ -3445,9 +3351,8 @@ rec {
     + concatStrings (map line (builtins.attrValues removedKnobs))
     + "}\n";
 
-  # cmd/launcher/internal/promptassembly/removed_vars_gen.go content:
-  # lib/removed-fragment-vars.nix's rows as the launcher's removedFragmentVars
-  # table, in attr-key order. A row without `severity` is "removed"; one without
+  # cmd/launcher/internal/promptassembly/removed_vars_gen.go content, in
+  # attr-key order. A row without `severity` is "removed"; one without
   # `replacement` gets "" (the struct has no omitted field).
   renderRemovedFragmentVarsGo =
     removedFragmentVars:
@@ -3490,11 +3395,10 @@ rec {
     "infra"
   ];
 
-  # docs/flake-options.md's structural-options section (issue #2572): the
-  # hand-declared structural knobs plus byNameOption, documented from
+  # docs/flake-options.md's structural-options section, documented from
   # lib/structural-options-doc.nix. A "type" column stands in for "env var",
-  # since a structural option has none. `doc` may be multi-line prose, collapsed
-  # here because an embedded newline would break the markdown table's shape.
+  # since a structural option has none. Multi-line `doc` prose is collapsed:
+  # an embedded newline would break the markdown table.
   renderStructuralOptionsDoc =
     structuralOptionsDoc: structuralPaths: extraOptionPaths:
     let
@@ -3527,9 +3431,8 @@ rec {
     + "\n";
 
   # docs/flake-options.md's full content: the banner, the schema-generated
-  # sections grouped by domain (ADR 0037), then the structural-options section
-  # (issue #2572). nix/regen.nix and the "regen is clean" check both render this
-  # one function (CONTRIBUTING.md's one-renderer-per-artifact contract).
+  # sections grouped by domain (ADR 0037), then the structural-options section.
+  # nix/regen.nix and the "regen is clean" check both render this one function.
   renderFlakeOptionsDocFull =
     schema: structuralOptionsDoc: structuralPaths: extraOptionPaths:
     let
@@ -3600,9 +3503,8 @@ rec {
 
   # share/bash-completion/completions/spindrift content: subcommand completion
   # for the first word, flag completion anywhere after it, and filename
-  # completion for a --*-file flag's argument (issue #551). The zsh and fish
-  # renderers below crib this structure. Rendered fresh at build time, with no
-  # committed copy, like renderManpageRoff.
+  # completion for a --*-file flag's argument. Rendered fresh at build time,
+  # with no committed copy, like renderManpageRoff.
   renderBashCompletion =
     schema: subcommandRegistry:
     let
@@ -3638,10 +3540,9 @@ rec {
             esac
 
           '';
-      # A flag carrying `choices` (issue #554) completes to that value list
-      # instead of falling through to the flag-name and file branches below. One
-      # case arm per flag, since each has its own list; an `alias` (issue #874)
-      # joins the same arm through a `|`-separated pattern.
+      # A flag carrying `choices` completes to that value list instead of
+      # falling through to the flag-name and file branches below. One case arm
+      # per flag; an `alias` joins the same arm through a `|`-separated pattern.
       choicesKnobs = builtins.filter (e: e ? choices) nonSecret;
       choicesFlagBranch =
         if choicesKnobs == [ ] then
@@ -3662,11 +3563,10 @@ rec {
             }esac
 
           '';
-      # Dynamic positional issue-number completion (issue #556) shells out to the
-      # hidden `__complete-issues` subcommand. Each line's title is dropped
-      # because bash's compgen -W carries no per-candidate description. Silenced
-      # stderr plus the subcommand's bounded timeout make a slow or offline query
-      # degrade to zero candidates rather than blocking the completion.
+      # Dynamic positional issue-number completion via the hidden
+      # `__complete-issues` subcommand. Titles are dropped: compgen -W carries
+      # no per-candidate description. Silenced stderr plus the subcommand's
+      # timeout degrade a slow or offline query to zero candidates.
       issueCompletionBranch = ''
         case "''${COMP_WORDS[1]}" in
           ${builtins.concatStringsSep "|" issuePositionalSubcommands})
@@ -3741,11 +3641,9 @@ rec {
           "complete -c spindrift ${if hasShort e then "-s ${e.short} " else ""}-l ${e.flag} -d \"${e.doc}\""
         ) cliFlags
       );
-      # Dynamic positional issue-number completion (issue #556). fish's
-      # `complete -a` splits a tab-separated candidate into value and
-      # description, so `__complete-issues`'s output needs no reformatting.
-      # stderr is silenced so a slow or offline query degrades to zero
-      # candidates, as in bash.
+      # Dynamic positional issue-number completion. fish's `complete -a` splits
+      # a tab-separated candidate into value and description, so
+      # `__complete-issues`'s output needs no reformatting.
       issueCompletion = "complete -c spindrift -n '__fish_seen_subcommand_from ${builtins.concatStringsSep " " issuePositionalSubcommands}' -f -a '(spindrift __complete-issues 2>/dev/null)'";
     in
     ''
@@ -3762,9 +3660,8 @@ rec {
     '';
 
   # share/zsh/site-functions/_spindrift content: renderBashCompletion's coverage
-  # plus a per-candidate description from each flag's schema `doc` string, which
-  # zsh carries and bash's compgen -W cannot. Rendered fresh at build time, no
-  # committed copy.
+  # plus a per-candidate description from each flag's schema `doc`, which bash's
+  # compgen -W cannot carry. Rendered fresh at build time, no committed copy.
   renderZshCompletion =
     schema: subcommandRegistry:
     let
@@ -3774,8 +3671,7 @@ rec {
       issuePositionalSubcommands = issueCompletionSubcommands subcommandRegistry;
       # A `_describe` array entry is 'completion:description', split on the first
       # colon. Only "'" and "\" need escaping to survive the surrounding
-      # single-quoted zsh literal, and the backslash must go first so the
-      # quote-escape this inserts is never re-escaped.
+      # single-quoted zsh literal.
       zshEsc = s: builtins.replaceStrings [ "\\" "'" ] [ "\\\\" "'\\''" ] s;
       subcommandSpecs = map (s: "    '${s.name}:${zshEsc s.doc}'\n") subcommands;
       knobSpec = e: "    '--${flagName e}:${zshEsc e.doc}'\n";
@@ -3834,10 +3730,9 @@ rec {
             }esac
 
           '';
-      # Dynamic positional issue-number completion (issue #556) offers
-      # `number:title` candidates through _describe, so zsh keeps the
-      # per-candidate description bash cannot carry. stderr is silenced so a
-      # slow or offline query degrades to zero candidates, as in bash.
+      # Dynamic positional issue-number completion offers `number:title`
+      # candidates through _describe, so zsh keeps the per-candidate description
+      # bash cannot carry.
       issueCompletionBranch = ''
         if (( CURRENT >= 3 )); then
           case "''${words[2]}" in

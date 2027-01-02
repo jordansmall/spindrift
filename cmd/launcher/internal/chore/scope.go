@@ -1,9 +1,6 @@
-// Package chore holds the pure Chore computations (ADR 0056): the scan Scope
-// for one run (new commits since the last sweep plus the next tree slice at
-// the cursor, so new code is checked promptly, old code eventually, and no run
-// reads the whole repo), the due Check, class parsing, and the enabled-Chore
-// helpers. It imports no forge, dispatch, settle, or daemon package:
-// dispatch imports Scope, so any such import would cycle.
+// Package chore holds the pure Chore computations (ADR 0056). It imports no
+// forge, dispatch, settle, or daemon package: dispatch imports Scope, so any
+// such import would cycle.
 package chore
 
 import (

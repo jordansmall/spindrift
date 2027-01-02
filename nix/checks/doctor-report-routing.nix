@@ -1,7 +1,6 @@
-# Guards the doctor report-routing refactor (issue #3776): every line the
-# `spindrift doctor` report stream prints goes through Reporter
-# (cmd/launcher/internal/doctor/report.go), never a raw write call scattered
-# elsewhere in the doctor call graph.
+# Every line the `spindrift doctor` report stream prints goes through Reporter
+# (cmd/launcher/internal/doctor/report.go), never a raw write call elsewhere in
+# the doctor call graph.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -20,25 +19,10 @@ let
   launchgatesSrc = builtins.readFile ../../cmd/launcher/launchgates.go;
   doctorMainSrc = builtins.readFile ../../cmd/launcher/doctor.go;
 
-  # scan_files greps each .go file a rule hands it for write call sites and
-  # rejects every writer but the rule's permitted identifiers (empty = none).
-  # They are pinned literally (w, checkW, stderr), not resolved by type, so
-  # renaming one is a loud false-fail, the right failure mode for a guard this
-  # cheap.
-  # Recognises fmt.Fprint*, io.WriteString(writer, …) and
-  # writer.Write([]byte(…)), with the writer on the call's open-paren line;
-  # any other spelling, or a writer wrapped to the next line, escapes it.
-  # Rules:
-  #   1. internal/doctor/report.go is the only non-test .go file under
-  #      internal/doctor allowed to write. The exemption is that path, not the
-  #      basename, so a future internal/doctor/sub/report.go is scanned.
-  #   2. launchgates.go may write only to w (launchGate.Check's writer) or
-  #      checkW (walkGateRegistry's name for it): a gate Check writing its own
-  #      operator-facing output is what AC7 protects, though none does today.
-  #   3. every write left in cmd/launcher/doctor.go must target stderr: stdout
-  #      is the report stream, reached only via doctor.NewReporter.
-  # Rules 2 and 3 name only those files: most of cmd/launcher legitimately
-  # writes to stdout, and only these two sit in the doctor report call graph.
+  # Recognises fmt.Fprint*, io.WriteString and writer.Write([]byte(…)) with the
+  # writer on the open-paren line; any other spelling escapes it. Permitted
+  # writers are pinned literally, so a rename fails loudly. Outside
+  # internal/doctor only the two files in the report call graph are scanned.
   scanScript = pkgs.writeShellScript "doctor-report-routing-scan" ''
     set -euo pipefail
 
@@ -125,20 +109,14 @@ in
     touch $out
   '';
 
-  # Exercises scanScript against doctored copies of the real tree: a reject
-  # fixture per rule catches a guard that can only pass, and accept fixtures
-  # for each rule's permitted writes catch one that can only fail (e.g. rule 2
-  # permitting a writer name no gate Check binds). Each doctored source is a
-  # replaceStrings anchored on real text, so a rewritten anchor surfaces in
-  # checkDiffers as a doctored == original no-op. checkDiffers only proves one
-  # match fired: a second unintended match elsewhere goes unnoticed.
+  # A reject fixture per rule catches a guard that can only pass; accept
+  # fixtures catch one that can only fail. checkDiffers catches a replaceStrings
+  # anchor that stopped matching, but not a second unintended match.
   doctor-report-routing-regression =
     let
       leakFn = "\n\nfunc doctorReportRoutingLeak() {\n\tfmt.Fprintln(nil, \"leak\")\n}\n";
-      # All three permitted idioms, written to the gate Check signature's own
-      # writer name (launchGate.Check in launchgates.go). Fixture sources are
-      # only ever grepped, never compiled, so an unused parameter or import
-      # does not matter.
+      # All three permitted idioms, on the gate Check signature's own writer name.
+      # Fixture sources are only grepped, never compiled.
       permittedFn = "\n\nfunc doctorReportRoutingPermitted(w io.Writer) {\n\tfmt.Fprintln(w, \"note\")\n\tio.WriteString(w, \"note\")\n\tw.Write([]byte(\"note\"))\n}\n";
 
       fixtures = [
@@ -273,10 +251,8 @@ in
         }
       ];
 
-      # Each file's source reaches the builder through an env var rather than
-      # the script text, so shell metacharacters in Go source cannot rewrite
-      # the builder. The name derives from the fixture, dashes mapped to
-      # underscores: Nix will name an env var the shell cannot expand.
+      # Each file's source reaches the builder through an env var, not the script
+      # text, so shell metacharacters in Go source cannot rewrite the builder.
       fixtureFiles =
         f:
         imap0 (
@@ -288,10 +264,8 @@ in
         ) f.files;
       allFiles = concatMap fixtureFiles fixtures;
 
-      # Guards the fixtures themselves: if the anchored line in the real source
-      # is rewritten so a replaceStrings match stops firing, the doctored source
-      # would equal the original and the scan would run against effectively
-      # undoctored input, an unnoticed vacuous check.
+      # If the anchored line in the real source is rewritten, the doctored source
+      # equals the original and the scan runs vacuously on undoctored input.
       checkDiffers =
         file:
         assert assertMsg (!(file ? original) || file.contents != file.original)
@@ -300,10 +274,9 @@ in
           }";
         true;
 
-      # ''$ escapes the shell's literal `$`, then ${file.envVar} interpolates;
-      # `$${file.envVar}` would write that literal text instead. The -s test
-      # catches every other way a fixture lands empty: an empty fixture would
-      # pass both a reject and an accept assertion for the wrong reason.
+      # ''$ escapes the shell's literal `$`, then ${file.envVar} interpolates. The
+      # -s test matters: an empty fixture would pass both a reject and an accept
+      # assertion for the wrong reason.
       writeFixture =
         f:
         concatMapStrings (file: ''

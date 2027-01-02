@@ -11,17 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/hostpaths"
 )
 
-// AppendSettled appends ds as a dispatch_settled op to the existing log at
-// logPath and reports whether it did. It is the only writer of that op: the
-// shared append step of RecordSettled (append, then ingest) and of late-merge,
-// which calls it directly to keep its batched ingest. It is best-effort: a
-// failure writes a warning to warn (prefixed with label) and never errors.
-//
-// The log is opened without O_CREATE: a Dispatch that wrote no primary log has
-// no Record to settle, and a stub file would only fake one. With no logPath
-// nothing is appended and nothing warned; with no Record ID nothing is appended
-// either, and the log's stamp is deliberately not consulted — it may name an
-// earlier Dispatch's Record that this one must not rewrite.
+// AppendSettled is the only writer of the dispatch_settled op, appended
+// best-effort to the existing log. The log is opened without O_CREATE so no
+// stub fakes a Record; its stamp may name an earlier Dispatch's Record.
 func AppendSettled(warn io.Writer, label, logPath string, ds hostop.DispatchSettled) bool {
 	switch {
 	case logPath == "":
@@ -38,9 +30,8 @@ func AppendSettled(warn io.Writer, label, logPath string, ds hostop.DispatchSett
 }
 
 // RecordSettled appends ds (see AppendSettled) and, only on success, ingests
-// the log's chain so the Dispatch's Record is in the store with no `stats` run.
-// The store's root is derived from logPath: a log outside a root's
-// .spindrift/logs has no store, so nothing is ingested.
+// the log's chain so the Record is in the store with no `stats` run. A log
+// outside a root's .spindrift/logs has no store, so nothing is ingested.
 func RecordSettled(warn io.Writer, label, logPath string, ds hostop.DispatchSettled, drivers *driver.Set) {
 	if !AppendSettled(warn, label, logPath, ds) {
 		return

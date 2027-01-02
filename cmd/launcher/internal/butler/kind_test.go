@@ -61,7 +61,7 @@ func wantKeyedSynthetic(t *testing.T, lines []string) {
 }
 
 // TestSweep_NotDueKeyUsesPolicyKind pins that a NotDue report carries the
-// configured kind's key, not the default Ledger's (issue #8310).
+// configured kind's key, not the default Ledger's.
 func TestSweep_NotDueKeyUsesPolicyKind(t *testing.T) {
 	readRecords := installRawPipeReporter(t)
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t), Kind: syntheticKind}
@@ -122,7 +122,7 @@ func TestSettleRun_ReportsKindKey(t *testing.T) {
 }
 
 // TestGitTreeCommitPatch_StagesAtKindPatchRef pins that the staging ref comes
-// from the kind's row, not a literal (issue #8310).
+// from the kind's row, not a literal.
 func TestGitTreeCommitPatch_StagesAtKindPatchRef(t *testing.T) {
 	t.Parallel()
 	kind := syntheticKind
@@ -179,10 +179,9 @@ func TestDayTotals_PromotionAndPatchBudgetsAreCountedPerKind(t *testing.T) {
 	}
 }
 
-// TestDayTotals_SecurityPromotionsDoNotSpendTheButlers pins ADR 0083's
-// per-kind promotion budget both ways: the Security and Butler Ledgers share
-// a repo and a unit name, yet each kind's promoted URLs count only against
-// its own day.
+// TestDayTotals_SecurityPromotionsDoNotSpendTheButlers pins ADR 0083's per-kind
+// promotion budget: the Security and Butler Ledgers share a repo and a unit
+// name, yet each kind counts only its own promotions.
 func TestDayTotals_SecurityPromotionsDoNotSpendTheButlers(t *testing.T) {
 	repo := ledgertest.NewRepo(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)

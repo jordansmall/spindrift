@@ -26,11 +26,8 @@ import (
 )
 
 // The smoke matrix drives the real launcher binary with a rendered input
-// document, faking only the tools it shells out to, with one test per dispatch
-// kind x container runtime. checkRuntimeArgv and checkForge take expectations
-// from the document and the run's record alone and return problems instead of
-// failing, so a caller can run the launcher on a different document and assert
-// they notice.
+// document, faking only the tools it shells out to. checkRuntimeArgv and
+// checkForge return problems, so a caller can assert a wrong document fails.
 
 const (
 	smokeRepo = "owner/repo"
@@ -49,10 +46,8 @@ var smokeRuntimeSettings = map[string]string{
 var smokeSecrets = map[string]string{"GH_TOKEN": "fake-token", "CLAUDE_CODE_OAUTH_TOKEN": "fake-oauth"}
 
 // smokeLocalSettings are the values a run takes at run time from
-// useLocalForge, which moves the tracker and forge off the fixture's github.
-// A butler run needs a forge that hosts a Ledger, which the git forge does
-// not, so it takes the local forge. CODE_FORGE_REMOTE_URL is the per-run bare
-// remote, so only its tail is pinned.
+// useLocalForge. A butler run needs a forge that hosts a Ledger, which the git
+// forge does not, so it takes the local forge.
 func smokeLocalSettings(kind string) map[string]string {
 	if kind == "butler" {
 		return map[string]string{"ISSUE_TRACKER": "local", "CODE_FORGE": "local"}
@@ -73,11 +68,9 @@ func bwrapStoreOverlay(doc *inputdoc.Document) bool {
 	return b != nil && b.NixStoreWritable.Bool() && b.NixConfigFile.String() != ""
 }
 
-// argvEnv scans a runner argv for the env it hands the Box. flag is "-e"
-// (OCI: NAME=value, or a bare NAME for a secret taken from the launcher's own
-// environment, recorded as nil) or "--setenv" (bwrap: NAME VALUE pairs).
-// mounts maps each bind target to its source, and a bwrap --tmp-overlay
-// target to tmpOverlay.
+// argvEnv scans a runner argv for the Box's env and mounts. flag is "-e" (OCI:
+// NAME=value, or a bare NAME for a secret, recorded as nil) or "--setenv"
+// (bwrap). A bwrap --tmp-overlay target maps to tmpOverlay.
 func argvEnv(argv []string, flag string) (env map[string]*string, mounts map[string]string) {
 	env, mounts = map[string]*string{}, map[string]string{}
 	for i := 0; i < len(argv); i++ {
@@ -139,7 +132,7 @@ func checkRuntimeArgv(doc *inputdoc.Document, kind string, argv []string) []stri
 		}
 	}
 	secretNames := []string{"GH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
-	// Every Box is read-only and holds no forge credential (issue #6900), so the
+	// Every Box is read-only and holds no forge credential, so the
 	// forge token names BOX_ENV_VARS lists never reach its argv.
 	forgeTokens := map[string]bool{}
 	for _, name := range []string{"GH_TOKEN", "FORGEJO_TOKEN"} {
@@ -187,12 +180,9 @@ func checkRuntimeArgv(doc *inputdoc.Document, kind string, argv []string) []stri
 	return bad
 }
 
-// checkForge returns what is wrong with what a dispatch of issue 7 did to
-// its tracker and forge. The work family's labels come from the document; the
-// research family's are fixed by the launcher (ADR 0022). A work or research
-// run is checked by the issue file's end state and whether the change landed,
-// since the local tracker and git forge make no gh calls; a butler run by the
-// issue files it filed. No kind may reach gh.
+// checkForge returns what is wrong with what a dispatch of issue 7 did to its
+// tracker and forge, read from the issue files and whether the change landed.
+// No kind may reach gh.
 func checkForge(doc *inputdoc.Document, kind string, r smokeRun) []string {
 	var bad []string
 	if len(r.gh) > 0 {
@@ -236,10 +226,9 @@ var smokeMatrix = []smokeCase{
 // smokeFinding is the one finding the butler Box relays.
 const smokeFinding = `{"title":"seam finding","body":"found by the seam","type":"bug"}`
 
-// seedLedgerRemote stands up a bare repo holding a main branch with one
-// commit, the clone every kind seeds its mirror from, and returns the env that
-// makes git treat the repo's github URL as that bare repo, so nothing else in
-// the run touches the network.
+// seedLedgerRemote stands up a bare repo with one commit on main and returns
+// the env that makes git treat the repo's github URL as that bare repo, so
+// nothing in the run touches the network.
 func seedLedgerRemote(t *testing.T) (bare string, env map[string]string) {
 	t.Helper()
 	root := t.TempDir()
@@ -302,12 +291,9 @@ type smokeRun struct {
 	landed bool
 }
 
-// useLocalForge points the document at docPath at a local tracker holding one
-// issue file per n in issues, each in state, under workDir, and a git forge
-// landing on the bare remote. It edits docPath, so pass a copy. The git forge
-// merges in its own clone of bare, which ignores the launcher's insteadOf
-// rules, so the remote is named directly. The github path is not runnable
-// here: every github read needs a routed Connector row.
+// useLocalForge edits docPath, so pass a copy. The git forge merges in its own
+// clone, which ignores the launcher's insteadOf rules, so the remote is named
+// directly.
 func useLocalForge(t *testing.T, docPath, workDir, bare string, issues []int, state string) {
 	t.Helper()
 	setDocSettings(t, docPath, map[string]string{"ISSUE_TRACKER": "local", "CODE_FORGE": "git", "CODE_FORGE_REMOTE_URL": bare})
@@ -323,10 +309,8 @@ func useLocalForge(t *testing.T, docPath, workDir, bare string, issues []int, st
 	}
 }
 
-// runSmoke runs the launcher on docPath and returns what it left behind. A
-// work or research run reads a local issue and lands through the git forge, on
-// a scratch copy of the document. extra are launcher flags appended before
-// the subcommand.
+// runSmoke runs the launcher on a scratch copy of docPath and returns what it
+// left behind. extra are launcher flags appended before the subcommand.
 func runSmoke(t *testing.T, c smokeCase, docPath string, extra ...string) (res smokeRun) {
 	t.Helper()
 	bin := seamtest.BuildLauncher(t)
@@ -372,11 +356,8 @@ func runSmoke(t *testing.T, c smokeCase, docPath string, extra ...string) (res s
 	overlay := c.runtime == "bwrap" && bwrapStoreOverlay(doc)
 	if overlay {
 		// The nix-var snapshot a `launcher build` leaves behind, which --no-build
-		// requires. It is a versioned db-<N> snapshot: with no sqlite3 here the
-		// host probe fails, and Run never falls back to a pre-#6072 unversioned
-		// one. The generation mirrors bwrap.ClosureGeneration's
-		// SafePathComponent (an unusable tag yields a path with no generation
-		// segment).
+		// requires. It must be a versioned db-<N> snapshot: with no sqlite3 here
+		// the host probe fails, and Run never falls back to an unversioned one.
 		tag := docImageTag(doc)
 		gen := filepath.Base(tag)
 		if tag == "" || gen == "." || gen == ".." || gen == string(filepath.Separator) {
@@ -568,11 +549,9 @@ func TestSeamLauncherSmokeMatrix(t *testing.T) {
 	}
 }
 
-// TestSeamSmokeReadOnlyBoxCarriesNoForgeToken runs the work-podman document
-// under the default read-only access while the launcher's own env holds GH_TOKEN
-// (smokeSecrets): the Box run must still land, and its argv
-// must carry no forge token key, forwarded bare or by value (issues #7140,
-// #6900), and the host's open-PR answer for branch recovery (issue #7146).
+// The launcher's own env holds GH_TOKEN: the Box argv must carry no forge token
+// key, bare or by value, yet carry the host's open-PR answer for branch
+// recovery.
 func TestSeamSmokeReadOnlyBoxCarriesNoForgeToken(t *testing.T) {
 	t.Parallel()
 	i := slices.IndexFunc(smokeMatrix, func(c smokeCase) bool { return c.name == "work-podman" })
@@ -603,11 +582,9 @@ func TestSeamSmokeReadOnlyBoxCarriesNoForgeToken(t *testing.T) {
 	}
 }
 
-// TestSeamSmokeCatchesDroppedKnob is the smoke set's own regression test: a
-// rendering regression must fail at least one check. It runs the launcher on
-// a scratch copy of the work-podman document with one name dropped from
-// BOX_ENV_VARS, the list of settings forwarded into the Box, and takes the
-// expectations from the unmodified document.
+// TestSeamSmokeCatchesDroppedKnob is the smoke set's own regression test: with
+// one name dropped from BOX_ENV_VARS on a scratch copy, at least one check
+// must fail against the unmodified document's expectations.
 func TestSeamSmokeCatchesDroppedKnob(t *testing.T) {
 	t.Parallel()
 	const dropped = "BRANCH_PREFIX"
@@ -667,10 +644,9 @@ func scratchDoc(t *testing.T, docPath string, edit func(artifacts map[string]str
 	return scratch
 }
 
-// TestSeamSmokeBwrapOverlayProbe runs the launcher on a bwrap document with
-// nixStoreWritable and a nix.conf, the pair that makes the bwrap overlay launch gate
-// probe overlayfs before the Box run. The shipped fixture leaves nixInBox off
-// (issue #2664), so the knobs are set on a scratch copy.
+// nixStoreWritable plus a nix.conf is the pair that makes the bwrap overlay
+// launch gate probe overlayfs. The shipped fixture leaves nixInBox off, so a
+// scratch copy sets the knobs.
 func TestSeamSmokeBwrapOverlayProbe(t *testing.T) {
 	t.Parallel()
 	c := smokeCase{"work-bwrap-overlay", "launcher-run-input-bwrap.json", "bwrap", "work"}

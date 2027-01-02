@@ -10,9 +10,8 @@ import (
 )
 
 // gitCodeForgeHarness is a forgetest.CodeForgeHarness backed by a real bare
-// git repo (forgetest.GitRepoFixture) — the git adapter's actual production
-// shape, so Merge/Rebase exercise genuine git plumbing (including genuine
-// merge/rebase conflicts) rather than a scripted stand-in.
+// git repo (forgetest.GitRepoFixture), so Merge and Rebase exercise genuine
+// git plumbing and conflicts rather than a scripted stand-in.
 type gitCodeForgeHarness struct {
 	t    *testing.T
 	repo *forgetest.GitRepoFixture

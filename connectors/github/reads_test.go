@@ -14,7 +14,6 @@ import (
 
 var tgt = tracker.Target{API: "https://api.github.com", Repo: "o/r"}
 
-// stub serves canned responses keyed by URL and records requests.
 func stub(t *testing.T, resp map[string]connector.Response) *[]connector.Request {
 	t.Helper()
 	return host.Serve(t, func(r connector.Request) (connector.Response, error) {
@@ -30,7 +29,6 @@ func ok(body string) connector.Response {
 	return connector.Response{Status: 200, Body: []byte(body)}
 }
 
-// items renders n REST issue objects numbered from first; pr marks them pull requests.
 func items(first, n int, pr bool) string {
 	var b strings.Builder
 	b.WriteString("[")
@@ -313,7 +311,6 @@ func TestBlocks(t *testing.T) {
 	}
 }
 
-// searchQuery returns the decoded q parameter of a /search/issues request.
 func searchQuery(t *testing.T, rawURL string) string {
 	t.Helper()
 	u, err := url.Parse(rawURL)
@@ -362,7 +359,6 @@ func TestSearch(t *testing.T) {
 	}
 }
 
-// searchQueries serves an empty result and returns the q of each request.
 func searchQueries(t *testing.T) func() []string {
 	t.Helper()
 	var reqs []string
@@ -455,7 +451,6 @@ func gqlComments(hasNext bool, cursor string, nodes ...string) connector.Respons
 		hasNext, cursor, strings.Join(nodes, ",")))
 }
 
-// stubPages answers each POST /graphql with the next canned response.
 func stubPages(t *testing.T, resp ...connector.Response) *[]connector.Request {
 	t.Helper()
 	var got []connector.Request

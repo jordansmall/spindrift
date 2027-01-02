@@ -13,11 +13,10 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// trustBundleProbeArgs assembles the run args for a throwaway container that
-// binds probeFile at runner.TrustBundleTarget and prints the image's roots
-// followed by it. Built from runArgs like a real Box, so the hardening and
-// network match; only Intercept's flags are left off, since they say nothing
-// about the mount.
+// trustBundleProbeArgs builds the run args for a throwaway container that binds
+// probeFile at runner.TrustBundleTarget and prints the image's roots followed
+// by it. Built from runArgs like a real Box, so hardening and network match;
+// only Intercept's flags are left off, as they say nothing about the mount.
 func (a *ociAdapter) trustBundleProbeArgs(probeFile, containerName string) []string {
 	full := a.runArgs(runner.Box{Name: containerName}, probeFile)
 	args := append([]string{full[0], "--rm", "--entrypoint", "cat"}, probeArgsFromRunArgs(full)...)
@@ -25,11 +24,9 @@ func (a *ociAdapter) trustBundleProbeArgs(probeFile, containerName string) []str
 }
 
 // imageRoots reads the Box image's public roots through a throwaway container
-// that mounts a probe file where the real bundle will go, so a runtime that
-// rejects that mount (Rancher Desktop has rejected host temp dirs before) fails
-// the launch here, before the Box starts. The probe file sits in a dir made the
-// way the bundle's is. Roots are cached per image after a success only; a
-// failure is never cached.
+// that mounts a probe file where the real bundle will go, in a dir made the
+// same way, so a runtime that rejects that mount fails the launch here, before
+// the Box starts. Roots are cached per image after a success only.
 func (a *ociAdapter) imageRoots() ([]byte, error) {
 	// Held across the probe so concurrent launches share one probe.
 	a.roots.mu.Lock()

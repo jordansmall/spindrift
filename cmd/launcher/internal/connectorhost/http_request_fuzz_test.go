@@ -36,17 +36,8 @@ func (s *stubTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 const fuzzDocument = `query { viewer { login } }`
 
 // FuzzHTTPRequest feeds arbitrary bytes to http_request as the guest's request
-// body: request decoding, the URL cap and parse, the method set and route
-// matching, against a Network whose transport is a stub. Whatever the input,
-// only an https request to the route host with a method in the fixed set and
-// no header outside the fixed set, the route's declared extras and the host's
-// credential (a redirect hop carries only a Range) may
-// reach the transport, a request to the document-constrained route carries a
-// body whose "query" is the declared document, the failure must name a
-// sentinel, and a refused
-// oversized URL or unknown method must not be echoed into the error or the
-// audit entry. The seeds are the f.Add calls below. See FuzzHandshake for the
-// -fuzzminimizetime=0 advice on long sessions.
+// body. A refused oversized URL or unknown method must not be echoed into the
+// error or the audit entry.
 func FuzzHTTPRequest(f *testing.F) {
 	for _, s := range []string{
 		`{"method":"GET","url":"https://api.example.com/v1/items?q=1"}`,
@@ -107,11 +98,9 @@ func FuzzHTTPRequest(f *testing.F) {
 			t.Fatalf("unnamed failure for %q: %v", raw, err)
 		}
 		for _, r := range stub.sent {
-			// The route host gets the fixed set, the matched route's extras and the
-			// host's credential; the redirect hop gets a Range and nothing the
-			// guest set.
-			// Matching by method and path prefix is sound only while the fuzz routes
-			// share a host and differ by method or path; keep that or change this lookup.
+			// The redirect hop gets a Range and nothing the guest set. Matching by method
+			// and path prefix is sound only while the fuzz routes share a host and differ by
+			// method or path; keep that or change this lookup.
 			var extras []string
 			for _, route := range n.Routes {
 				if route.Method == r.Method && strings.HasPrefix(r.URL.Path, route.Path) {

@@ -43,7 +43,7 @@ func TestDecoded_FailedAttemptDecodesEachLogOnce(t *testing.T) {
 	}
 }
 
-// Attempt logs rotate aside on retry (#561): the memo follows the file, not the
+// Attempt logs rotate aside on retry: the memo follows the file, not the
 // path, so a rotated log hits and the new log at the old path misses.
 func TestDecoded_FollowsFileIdentityAcrossRotation(t *testing.T) {
 	drv, decodes := countDecodes()

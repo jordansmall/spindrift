@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The single required status check's verdict (issue #5155). Reads the
-# workflow's `needs` context as JSON on stdin; the arguments name the jobs the
-# change kind requires. A skipped required job fails, so a run that skipped
-# everything can never pass.
+# The single required status check's verdict. Reads the workflow's `needs`
+# context as JSON on stdin; the arguments name the jobs the change kind
+# requires. A skipped required job fails, so an all-skipped run cannot pass.
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then

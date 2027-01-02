@@ -1,7 +1,6 @@
 // Package panicguard runs a registered terminal-restore hook when a spindrift
 // goroutine panics, before the panic kills the process. Only goroutines
-// started through Go are covered; goroutines owned by third-party code are
-// not.
+// started through Go are covered.
 package panicguard
 
 import "sync/atomic"
@@ -19,8 +18,7 @@ func SetRestore(fn func()) (unset func()) {
 
 // Go runs fn on a new goroutine. If fn panics while a restore hook is set, Go
 // runs the hook and re-panics with the same value, so the panic stays fatal
-// and its trace prints after the terminal is back. With no hook set it
-// behaves exactly like `go fn()`.
+// and its trace prints after the terminal is back.
 func Go(fn func()) {
 	go func() {
 		// The hook is read at panic time, not spawn time, and recover is only

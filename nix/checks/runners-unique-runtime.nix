@@ -1,11 +1,10 @@
 # Lives in its own file so the runner-names-guard exemption covers only this
-# check, not the rest of schema-drift.nix (issue #5804).
+# check, not the rest of schema-drift.nix.
 { pkgs, ... }:
 {
   # A runtime listed by two runner rows is ambiguous (ADR 0069), so
-  # lib/runners/index.nix must throw when either attribute is forced. The
-  # literal runtime and family lists below are a deliberate golden (#5678):
-  # they pin enum order and family mapping independently of the rows.
+  # lib/runners/index.nix must throw. The literal lists below are a deliberate
+  # golden: they pin enum order and family mapping independently of the rows.
   runners-unique-runtime =
     let
       inherit (pkgs.lib) assertMsg;

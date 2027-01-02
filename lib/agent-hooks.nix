@@ -1,8 +1,6 @@
-# The baked claude/opencode/pi Bash hooks directory. The Box has no
-# /usr/bin/env, so each hook's `#!/usr/bin/env bash` is pinned to the store
-# bash (issue #5399). Helpers and data files stay beside the scripts: the
-# hooks source credential-vars-parse from their own dirname, and it finds
-# credential-vars from its own.
+# The baked Bash hooks directory. The Box has no /usr/bin/env, so each hook's
+# `#!/usr/bin/env bash` is pinned to the store bash. Helpers and data files stay
+# beside the scripts, which source them by dirname.
 p:
 let
   bashHooks = import ./bash-hooks.nix;

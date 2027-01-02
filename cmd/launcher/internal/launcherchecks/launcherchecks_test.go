@@ -44,11 +44,9 @@ func minimalValidConfig() Config {
 	}
 }
 
-// minimalDeps returns Deps matching the github/github pairing
-// minimalValidConfig fixes. Its github row leaves ValidateTracker and
-// ValidateCodeForge nil on purpose, so crossKnobCheck exercises axis
-// membership alone; the real row's ValidateTracker (forge/github/strategy.go)
-// requires REPO_SLUG.
+// minimalDeps returns Deps matching minimalValidConfig's github/github pairing.
+// Its row leaves both validators nil on purpose, so crossKnobCheck exercises
+// axis membership alone.
 func minimalDeps() Deps {
 	return Deps{
 		Signals: func(codeForge, issueTracker string) Signals {

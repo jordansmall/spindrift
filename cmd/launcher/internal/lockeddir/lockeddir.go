@@ -1,8 +1,6 @@
-// Package lockeddir creates and sweeps per-process dirs under a shared root
-// that a SIGKILLed launcher would otherwise leak. Each dir root/<prefix>XXXX
-// has a flock'd root/<prefix>XXXX.lock beside it (not inside: the dir may be
-// a Box mount), held for the owner's life; a held lock marks a live owner
-// whose dir must survive.
+// Package lockeddir creates and sweeps per-process dirs that a SIGKILLed
+// launcher would otherwise leak. Each dir has a flock'd .lock file beside it
+// (not inside: the dir may be a Box mount), held for the owner's life.
 package lockeddir
 
 import (
@@ -24,10 +22,8 @@ func LockPath(dir string) string { return dir + lockSuffix }
 
 func dirOf(lockPath string) string { return strings.TrimSuffix(lockPath, lockSuffix) }
 
-// maxLockAttempts bounds the retries when a concurrent sweep unlinks the
-// fresh lock before our flock, a sweeper briefly holds it (ErrHeld; the lock
-// file is then left for that sweeper to remove), or a legacy lockless dir
-// already holds the fresh name.
+// maxLockAttempts bounds the retries when a concurrent sweep unlinks or
+// briefly holds the fresh lock, or a lockless dir already holds the name.
 const maxLockAttempts = 3
 
 // raceWindowHook runs between a lock file's open and its flock, in both
@@ -80,11 +76,9 @@ func Release(lock *os.File, dir string) {
 	_ = lock.Close()
 }
 
-// Sweep removes <prefix>* dirs under root whose lock no process holds. what
-// names one such dir in messages (e.g. "credentials dir"). mtime cannot date a
-// dir (a live owner may have made it long ago), so a dir with no lock file,
-// from before locks existed, is noted and left. Failures warn and never fail
-// the launch.
+// Sweep removes <prefix>* dirs under root whose lock no process holds. mtime
+// cannot date a dir (a live owner may have made it long ago), so a dir with no
+// lock file is noted and left. Failures warn and never fail the launch.
 func Sweep(root, prefix, what string, stderr io.Writer) {
 	entries, err := os.ReadDir(root)
 	if err != nil {

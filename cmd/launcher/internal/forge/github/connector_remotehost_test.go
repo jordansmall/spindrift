@@ -12,9 +12,8 @@ import (
 )
 
 // A routed row whose gitRemote names a host other than GH_HOST's would pin PR
-// reads to one host and git, with the GH_TOKEN credential, to another. Every
-// PR read, PR write, and the Ledger fail closed before any credential read, git
-// process or request, naming both hosts.
+// reads to one host and git, with the GH_TOKEN credential, to another.
+// Everything fails closed before any credential read, git process or request.
 func TestRoutedRow_GitRemoteOffGHHostFailsClosed(t *testing.T) {
 	const remoteHost = "ghe.example.com"
 	for _, tc := range []struct {

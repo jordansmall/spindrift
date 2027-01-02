@@ -26,12 +26,9 @@ var haltClassFor = map[exitcode.Halt]HaltClass{
 	exitcode.HaltSignalled:     HaltChildSignalled,
 }
 
-// Interpret maps a child's exit code to a stable outcome label for the event
-// stream, the loop's next action, and — for the exits that halt the pool —
-// the HaltClass that outcome renders as. It reads exitcode.DispatchTable, so
-// the class can never drift from the outcome label it names. stopClosed is
-// whether cfg.Stop was already closed when the child exited; it only matters
-// for stop-gated rows (see exitcode.DispatchRow.StopGated, #3626).
+// Interpret maps a child's exit code to its outcome label, the loop's next
+// action and a pool-halting exit's HaltClass, read from exitcode.DispatchTable.
+// stopClosed matters only for stop-gated rows.
 func Interpret(exit int, stopClosed bool) (outcome string, action Action, halt HaltClass) {
 	row := exitcode.LookupDispatch(exit)
 	action, h := row.Verdict(stopClosed)

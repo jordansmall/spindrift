@@ -8,11 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/boxclone"
 )
 
-// cloneTarget clones the Target repo into the work dir and stands in it. A
-// self-contained Box (issue #2202) has no repo to clone or explore, so it gets
-// an empty work dir instead. It runs before branch recovery, which needs the
-// clone, and after the kind check, so an unrecognized kind fails before
-// anything is cloned.
+// cloneTarget clones the Target repo into the work dir and stands in it; a
+// self-contained Box has no repo, so it gets an empty work dir. It runs after
+// the kind check, so an unrecognized kind fails before anything is cloned.
 func (r *boxRun) cloneTarget() error {
 	if r.env.SelfContained {
 		if err := os.MkdirAll(r.in.WorkDir, 0o755); err != nil {
@@ -44,8 +42,7 @@ func (r *boxRun) cloneConfig() boxclone.Config {
 	}
 }
 
-// envLookup serves a backend's knobs from the Box env; a blank value is unset,
-// as a bare Getenv read has always treated it.
+// envLookup serves a backend's knobs from the Box env; a blank value is unset.
 func envLookup(getenv func(string) string) backendkit.Lookup {
 	return func(k string) (string, bool) {
 		v := getenv(k)

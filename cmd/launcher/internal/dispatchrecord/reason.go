@@ -3,10 +3,9 @@ package dispatchrecord
 import "slices"
 
 // The reason classes a terminal settle records on its dispatch_settled op,
-// across every dispatch kind, plus the in-progress classes a Settlement
-// carries but no op records. Values are the on-disk vocabulary; the
-// per-state lists are in docs/reference.md under "The settled outcome", and
-// reasons is the table the docs test pins them against.
+// plus the in-progress classes a Settlement carries but no op records. Values
+// are the on-disk vocabulary; the docs test pins docs/reference.md's "The
+// settled outcome" lists against the reasons table.
 const (
 	// Complete.
 	ReasonMerged               = "merged"
@@ -60,10 +59,9 @@ const (
 	ReasonReleased = "released"
 )
 
-// UnreviewedNote is why a run is not trusted (ReasonUnreviewed): its review
-// loop stopped before its land pass finished, so nothing was landed. Either a
-// status=ready came from another pass (issue #5973), or a run with no success
-// self-report stopped in implement or fix (issue #5984).
+// UnreviewedNote is why a run is not trusted (ReasonUnreviewed): either a
+// status=ready came from a pass other than land, or a run with no success
+// self-report stopped in implement or fix.
 const UnreviewedNote = "the review loop stopped before its land pass finished, so the work was never reviewed and landed"
 
 // The on-disk lifecycle states a reason settles into. Plain strings, the
@@ -157,9 +155,8 @@ var reasons = []ReasonRow{
 	{Name: ReasonRecoverable, State: StateRecoverable, Gloss: "a stranded read-only bundle that spindrift recover can retry"},
 
 	// JIRA_LIFECYCLE=status found no workflow transition to the mapped status
-	// (or no mapped status for the state), so the tracker was left unchanged.
-	// It replaces the path's own reason; the state is still the host's
-	// decision.
+	// (or no mapped status), so the tracker was left unchanged. It replaces
+	// the path's own reason; the state is still the host's decision.
 	{Name: ReasonTransitionRefused, State: AnyState, Gloss: "the tracker's workflow offered no transition to the mapped status"},
 
 	{Name: ReasonReleased, State: StateDispatchable, Gloss: "recover adopted a stranded issue with no open PR and no relayable bundle, and released it back to dispatchable"},

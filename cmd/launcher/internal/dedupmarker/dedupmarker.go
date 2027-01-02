@@ -1,8 +1,6 @@
-// Package dedupmarker is the grammar of the hidden dedup marker line a filed
-// finding's body ends with (issue #3609): "<!-- spindrift-dedup: t1, t2 -->".
-// It owns only the line shape; what a term may contain is the caller's rule
-// (settle normalizes around Build and Parse), so connectortracker, which only
-// moves the line (ADR 0072), shares the grammar without importing settle.
+// Package dedupmarker is the grammar of the hidden marker line a filed
+// finding's body ends with: "<!-- spindrift-dedup: t1, t2 -->". It owns only
+// the line shape, so connectortracker (ADR 0072) need not import settle.
 package dedupmarker
 
 import "strings"
@@ -35,7 +33,7 @@ func isMarkerLine(line string) bool {
 
 // lastMarkerLine returns the index of body's last marker line within lines,
 // or -1. Last wins because the filer appends its own marker last; an earlier
-// marker line is untrusted body prose (issue #3609).
+// marker line is untrusted body prose.
 func lastMarkerLine(lines []string) int {
 	for i := len(lines) - 1; i >= 0; i-- {
 		if isMarkerLine(lines[i]) {
@@ -65,9 +63,8 @@ func Parse(body string) []string {
 }
 
 // Split removes body's last marker line, the one Parse reads, and returns the
-// rest with that line verbatim. rest is body unchanged, marker "", when
-// there is none. When the marker closes the body, the blank lines that only
-// separated it from the text are dropped too, so Append restores them.
+// rest with that line verbatim. The blank lines that only separated a closing
+// marker from the text are dropped too; Append restores them.
 func Split(body string) (rest, marker string) {
 	lines := strings.Split(body, "\n")
 	i := lastMarkerLine(lines)

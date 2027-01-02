@@ -1,9 +1,6 @@
 // Package inputdoc reads and resolves the nix-rendered Launcher input
-// document (ADR 0020): loading it, resolving a knob against it with the
-// ambient-override provenance warning, and parsing integer/duration knob
-// values with their lower bounds. The Launcher and the Daemon each wrap this
-// package in their own adapter, since each has its own extra document
-// sections and lookup helpers (issue #3619).
+// document (ADR 0020). The Launcher and the Daemon each wrap it in their own
+// adapter, since each has its own extra document sections.
 package inputdoc
 
 import (
@@ -16,24 +13,17 @@ import (
 	"time"
 )
 
-// Document mirrors the nix-rendered Launcher input document (ADR 0020):
-// Settings holds resolved knob values keyed by env var name, Artifacts the
-// nix-computed plumbing (image refs, agent files, driver name) as the typed
-// Artifacts rendered from the runner rows. The Document itself is
-// hand-written, not nix-generated (issue #813), and the mkharness-defaults
-// drift gate in nix/checks/equivalence.nix greps hand-picked keys only.
+// Document mirrors the nix-rendered Launcher input document (ADR 0020). It
+// is hand-written, and the mkharness-defaults drift gate in
+// nix/checks/equivalence.nix greps hand-picked keys only.
 type Document struct {
 	Settings  map[string]string `json:"settings"`
 	Artifacts Artifacts         `json:"artifacts"`
-	// Drivers holds the Driver rows from Connectors (ADR 0020, ADR 0073), kept
-	// raw so this package stays a leaf; the driverrows package decodes them.
-	// Absent when the Harness declares none, then the generated Descriptors
-	// are the fallback.
+	// Drivers holds the Driver rows from Connectors (ADR 0073), kept raw so this
+	// package stays a leaf. When absent, the generated Descriptors are the fallback.
 	Drivers json.RawMessage `json:"drivers,omitempty"`
-	// Backends holds the backend rows from network Connectors (ADR 0073, issue
-	// #6805): module, Route table and credential knob. Raw for the same reason;
-	// the backendrows package decodes them. Absent when none are declared, then
-	// the generated backend registry is the fallback.
+	// Backends holds the backend rows from network Connectors (ADR 0073), raw
+	// for the same reason. When absent, the generated registry is the fallback.
 	Backends json.RawMessage `json:"backends,omitempty"`
 }
 
@@ -51,12 +41,8 @@ func Load(path string) (*Document, error) {
 }
 
 // Lookup resolves one schema knob: ambient env first, then the document's
-// settings (keyed by env var name, lib/mkHarness.nix's documentSettings),
-// then nothing (found=false). When ambient env beats a document value it
-// prints a provenance warning, so a stale exported override cannot win
-// silently (ADR 0020). d may be nil. Unlike Setting, an empty document value
-// always means unset: the daemon's own knobs are strings, none bool or
-// emptyDisables.
+// settings, warning when env beats a document value (ADR 0020). d may be nil.
+// Unlike Setting, an empty document value always means unset.
 func (d *Document) Lookup(envVar string, stderr io.Writer) (string, bool) {
 	if v := os.Getenv(envVar); v != "" {
 		if d != nil {
@@ -75,9 +61,8 @@ func (d *Document) Lookup(envVar string, stderr io.Writer) (string, bool) {
 }
 
 // Setting returns the document's value for key and whether it counts as a
-// setting. A non-empty value always counts; an empty one counts only for a
-// knob where empty is itself a setting (bool knobs — Nix renders false as ""
-// — and emptyDisables knobs), per FlagEntry.EmptyIsSetting. d may be nil.
+// setting: an empty value counts only per FlagEntry.EmptyIsSetting (Nix
+// renders a bool's false as ""). d may be nil.
 func (d *Document) Setting(key string) (string, bool) {
 	if d == nil {
 		return "", false
@@ -115,11 +100,9 @@ func (d *Document) ResolveOptional(envVar string, stderr io.Writer) string {
 	return v
 }
 
-// ParseInt parses raw as a base-10 integer no smaller than min, so an
-// operator's malformed or out-of-range override fails startup with a clear
-// diagnostic rather than reaching a caller's programming-error halt. label
-// names the constraint (e.g. "positive integer") and must read correctly
-// before both "got %q" (unparsable) and "got %d" (out of range).
+// ParseInt parses raw as a base-10 integer no smaller than min. label names
+// the constraint (e.g. "positive integer") and must read correctly before both
+// "got %q" (unparsable) and "got %d" (out of range).
 func ParseInt(name, label, raw string, min int) (int, error) {
 	n, err := strconv.Atoi(raw)
 	if err != nil {
@@ -146,9 +129,7 @@ func ParseDuration(name, label, raw string, min time.Duration) (time.Duration, e
 }
 
 // SchemaDefault returns key's schema default, or "" when the knob has none or
-// is secret. The knob resolver falls back to it too, so a knob unset
-// in both the document and the environment resolves the same in the daemon as
-// in a child.
+// is secret.
 func SchemaDefault(key string) string {
 	e, _ := SchemaFlag(key)
 	return e.Dflt
@@ -176,8 +157,7 @@ func DaemonOnlyKnobs() []string {
 
 // DriverWarnedEnv names the marker env var a daemon sets on its children after
 // warning about an ambient DRIVER. Children re-source harness.env, which
-// restores that DRIVER, so the marker (not stripping) tells them the pair was
-// already warned about. Its value is DriverMarker(ambient, baked).
+// restores that DRIVER, so only a marker can tell them the warning was given.
 const DriverWarnedEnv = "SPINDRIFT_DRIVER_WARNED"
 
 // DriverWarned reads the DriverWarnedEnv marker.
@@ -187,13 +167,9 @@ func DriverWarned() string { return os.Getenv(DriverWarnedEnv) }
 // names both so a child baking a different Driver than the daemon still warns.
 func DriverMarker(ambient, baked string) string { return ambient + "/" + baked }
 
-// ResolveDriver returns the Driver to use and, when an ambient DRIVER
-// disagrees with the baked one, a warning for the caller to print once (ADR
-// 0064, issue #5050). The baked artifact always wins: ambient env includes the
-// wrapper-sourced harness.env, and a mismatched DRIVER would have the host
-// parse a Pass log as one Driver while the image runs another. With no baked
-// value (no --input document) the ambient one stands, unwarned. warned equal
-// to DriverMarker(ambient, baked) means a parent already warned.
+// ResolveDriver returns the Driver to use and a warning when an ambient DRIVER
+// disagrees with the baked one (ADR 0064). The baked one wins: otherwise the
+// host would parse a Pass log as one Driver while the image runs another.
 func ResolveDriver(baked, ambient, warned string) (driver, warning string) {
 	if baked == "" {
 		return ambient, ""

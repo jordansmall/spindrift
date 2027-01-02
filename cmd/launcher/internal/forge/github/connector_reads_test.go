@@ -191,11 +191,10 @@ func TestUnsupportedWithout_MapsOnlyAMissingCapability(t *testing.T) {
 	}
 }
 
-// TestConnector_DedupScanOf500IssuesFitsUnderTheInterpreter is the #7091 shape:
-// the Filer's closed labeled scan reads 500 issues with bodies, about 3 MB over
-// five pages, through the Connector under the launcher's interpreter (LoadNetwork).
-// The Connector's call budget must not charge the time its http_requests wait,
-// and its response-byte credit must cover the time the interpreter spends parsing.
+// The Filer's closed labeled scan reads 500 issues with bodies, about 3 MB over
+// five pages, through the Connector under the launcher's interpreter
+// (LoadNetwork). The call budget must not charge the time its http_requests
+// wait, and its response-byte credit must cover the interpreter's parse time.
 func TestConnector_DedupScanOf500IssuesFitsUnderTheInterpreter(t *testing.T) {
 	const (
 		label   = "agent-review-finding"

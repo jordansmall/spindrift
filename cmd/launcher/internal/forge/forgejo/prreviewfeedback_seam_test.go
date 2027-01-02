@@ -17,10 +17,9 @@ import (
 )
 
 // Over the compiled Connector and the Forgejo fake, a re-dispatch renders the
-// open PR's review threads into PR_REVIEW_TEXT, and Settle then answers each
-// disposition once the branch has been pushed, resolving no thread. Below v18
-// the Connector replies through the review's comments instead of the replies
-// endpoint; a push that does not land answers nothing.
+// open PR's review threads into PR_REVIEW_TEXT, and Settle answers each
+// disposition once the branch is pushed, resolving no thread. Below v18 the
+// Connector replies through the review's comments, not the replies endpoint.
 func TestSeamPRReviewFeedback_OverTheForgejoConnector(t *testing.T) {
 	for _, c := range []struct {
 		name, version string

@@ -31,10 +31,9 @@ func TestResolveRef_MissingRepoDirFails(t *testing.T) {
 	}
 }
 
-// An empty repoDir must error rather than fall through to `git -C ""`, which
-// resolves the ref against the process cwd's own repo. Run from inside any
-// checkout, a ref like "main" would otherwise resolve and report drift for the
-// wrong repo. The t.Chdir into the fixture is what makes that failure visible.
+// `git -C ""` resolves the ref against the process cwd's own repo, so an empty
+// repoDir must error; the t.Chdir into the fixture makes a fall-through
+// visible.
 func TestResolveRef_EmptyRepoDirFails(t *testing.T) {
 	bare, _ := testutil.BareRepoWithConfigs(t, "main", map[string]string{
 		cfgPath: hostDecl,
@@ -157,9 +156,8 @@ func mustNotExist(t *testing.T, path string) {
 }
 
 // assertRefCheckoutHostsAgree pins that a ref snapshot and a real checkout of
-// the same tree declare the same hosts, used by the symlink parity tests
-// below. The non-empty check keeps the parity meaningful: two equal empty
-// slices would pass slices.Equal without either side having followed a link.
+// one tree declare the same hosts. The non-empty check keeps it meaningful: two
+// empty slices are equal without either side following a link.
 func assertRefCheckoutHostsAgree(t *testing.T, bare, ref, src string) {
 	t.Helper()
 	refHosts, err := UncoveredHostsFromGitRef(bare, ref, nil, syntheticRows)

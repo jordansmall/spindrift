@@ -1,8 +1,6 @@
-# Issue #6805: a network Connector's backend row (spindrift.connectors.<name>.backend)
-# reaches mkHarness as `backendRows` and the launcher input document's
-# `backends` section. Its Route table is validated at evaluation with the
-# registry-route rules, so a blanket or non-canonical route fails the build
-# naming the Connector, and a row the Go side would refuse fails here first.
+# A network Connector's backend row reaches mkHarness as `backendRows` and the
+# launcher input document's `backends` section. Its Route table is validated
+# at evaluation, so a row the Go side would refuse fails here first.
 {
   pkgs,
   corpusParity,
@@ -17,7 +15,7 @@ let
   # The corpus connectorhost.ValidateRoutes is held to by a generated Go test.
   shapes = (import ../../lib/connector-protocol).admitCases.shapes;
   names = import ../../lib/connector-names.nix;
-  # Each row declaring axes ships the fragments serving them (issue #7647); a
+  # Each row declaring axes ships the fragments serving them; a
   # row without a fixture folder is left to its own check.
   fragmentsFor =
     rows:
@@ -110,7 +108,7 @@ let
       axes = [ "forge" ];
     };
   };
-  # Selected as ISSUE_TRACKER (issue #7649) within its accepted baseline, so it
+  # Selected as ISSUE_TRACKER within its accepted baseline, so it
   # runs as well as evaluates.
   trackerSelected = mkHarness {
     backendRows.fixture = row // {
@@ -129,7 +127,7 @@ let
     axes = [ "forge" ];
     gitRemote = "https://git.fixture.test";
   };
-  # The CODE_FORGE twin (issue #7650).
+  # The CODE_FORGE twin.
   forgeSelected = mkHarness {
     backendRows.fixture = forgeRow // {
       acceptedRoutes = [ goodRoute ];
@@ -534,10 +532,9 @@ in
         git = row;
       }))
     ) "a row the row validator refuses must fail evaluation";
-    # The inputs the Harness computes for the row validator: every other row's
-    # variables, the core knobs' env names and the first-party names. Each row
-    # is well-formed but for the one rule that reads the input, down to
-    # shipping its fragments, or the fragment gate would refuse it instead.
+    # The inputs the Harness computes for the row validator. Each row is
+    # well-formed but for the one rule that reads the input, down to shipping its
+    # fragments, or the fragment gate would refuse it instead.
     assert assertMsg (
       !(evaluates (withRows {
         fixture = row;
@@ -594,7 +591,7 @@ in
         touch $out
       '';
 
-  # Issue #7560: a backend row is first-party when its module is the batteries
+  # A backend row is first-party when its module is the batteries
   # Connector of the same name, never by its name. The mark is read from
   # `internals` only; the launcher input document gains no field for it.
   connector-backend-rows-first-party-mark-follows-wasm =
@@ -629,7 +626,7 @@ in
       "the name alone must grant no standing: a github-named fixture row and a forgejo-named github module are third-party";
     pkgs.runCommand "connector-backend-rows-first-party-mark-follows-wasm" { } "touch $out";
 
-  # Issue #7560: a third-party row's credential variable is derived from its
+  # A third-party row's credential variable is derived from its
   # row name, reaching the document through the existing `credentialEnv` field.
   connector-backend-rows-third-party-credential-derived =
     let
@@ -654,10 +651,9 @@ in
         touch $out
       '';
 
-  # mkHarness refuses a row with the head of `backendRowProblems`, so each
-  # case pins that head (a thrown message is invisible to tryEval). This is
-  # the row validator's one rule matrix, its credential, facts and name
-  # decisions included; `mkharness-validates-rows` proves the wiring.
+  # mkHarness refuses a row with the head of `backendRowProblems`, so each case
+  # pins that head (tryEval cannot read a thrown message). This is the row
+  # validator's one rule matrix; `mkharness-validates-rows` proves the wiring.
   connector-backend-rows-row-problems =
     let
       coreBackends = import ../../lib/backends/default.nix;
@@ -1110,8 +1106,8 @@ in
       whys = cs: pkgs.lib.concatStringsSep ", " (map (c: c.why) cs);
       notPinned = builtins.filter (c: !(pinned c)) refused;
       notClean = builtins.filter (c: problems c.args != [ ]) accepted;
-      # The list forces every condition, where the old chain stopped at the
-      # first failure, so a hostile row must still come back as messages.
+      # The list forces every condition instead of stopping at the first failure,
+      # so a hostile row must still come back as messages.
       hostile = {
         module = "/x.wasm";
         axes = "tracker";
@@ -1169,7 +1165,7 @@ in
       touch $out
     '';
 
-  # Issue #6805: a fixture Consumer importing a Connector from outside core
+  # A fixture Consumer importing a Connector from outside core
   # gets that Connector's backend row in the launcher's input document, with
   # the credential resolved from the Connector's own knob to its env var.
   connector-backend-rows-data-forwards-row =
@@ -1293,8 +1289,8 @@ in
     # was refused, so the rules are pinned on the pure decisions below.
     assert assertMsg (builds (probe { })) "control: a secret host-only knob must be accepted";
     # The knob validator's three call sites: the knob carrying a third-party
-    # row's derived variable, a first-party row's named credential (issue
-    # #7498), and a basic row's identity (issue #7501).
+    # row's derived variable, a first-party row's named credential, and a basic
+    # row's identity.
     assert assertMsg (
       !(builds (probe {
         knobs.probeToken = secretKnob // {
@@ -1517,10 +1513,9 @@ in
       touch $out
     '';
 
-  # Issue #6806: the accepted Route baseline is read from the Consumer's own
-  # source tree (spindrift-connector-routes.json), keyed by Connector name, and
-  # rides on the document's backend row. A missing file or key is no entry,
-  # which refuses the run (issue #7564).
+  # The accepted Route baseline is read from the Consumer's own source tree,
+  # keyed by Connector name. A missing file or key is no entry, which refuses
+  # the run.
   connector-backend-rows-accepted-baseline =
     let
       programOf = c: c.apps.${system}.connectors-accept.program;
@@ -1683,7 +1678,7 @@ in
       touch $out
     '';
 
-  # Issue #8205: shares its cases with the Go test TestWidening_Corpus, so the Go
+  # Shares its cases with the Go test TestWidening_Corpus, so the Go
   # Row.Widening and lib/connector-baseline.nix's `covers` cannot
   # drift on which live Routes an accepted set leaves uncovered.
   connector-backend-rows-widening-cases =
@@ -1698,7 +1693,7 @@ in
         input: builtins.filter (l: !(builtins.any (a: baseline.covers l a) input.accepted)) input.live;
     } (pkgs.runCommand "connector-backend-rows-widening-cases" { } "touch $out");
 
-  # Issue #7564: the pure decision behind a third-party row's baseline
+  # The pure decision behind a third-party row's baseline
   # refusal (a thrown message is invisible to tryEval, so assert on it).
   connector-backend-rows-baseline-refusal-decision =
     let
@@ -1962,7 +1957,7 @@ in
     ) "an accepted grant without a scheme accepts bearer";
     pkgs.runCommand "connector-backend-rows-baseline-refusal-decision" { } "touch $out";
 
-  # Issue #7456: a backend row carries no shadow or primary field. mkHarness
+  # A backend row carries no shadow or primary field. mkHarness
   # ignores one a Consumer hands it, so the document never grows the retired
   # switches.
   connector-backend-rows-shadow-fields =
@@ -1982,7 +1977,7 @@ in
       touch $out
     '';
 
-  # Issue #7456: `shadow` on a backend row, or on a row with neither a driver
+  # `shadow` on a backend row, or on a row with neither a driver
   # nor a backend, is refused at evaluation; the document carries no switch.
   connector-backend-rows-flake-module-shadow =
     let
@@ -2023,7 +2018,7 @@ in
       touch $out
     '';
 
-  # Issue #7564: the baseline refusal gates the programs that run Connectors
+  # The baseline refusal gates the programs that run Connectors
   # (the CLI and the daemon), never the input document, so `connectors accept`
   # still runs for the Connector it blocks.
   connector-backend-rows-third-party-beyond-baseline-refused =
@@ -2155,7 +2150,7 @@ in
         touch $out
       '';
 
-  # Issue #7649: ISSUE_TRACKER selects a registered Connector row that declares
+  # ISSUE_TRACKER selects a registered Connector row that declares
   # the tracker axis. A thrown message is invisible to tryEval, so the refusal
   # wording is pinned on `choiceRefusal`, the one function mkHarness's choice check calls.
   connector-backend-rows-tracker-selection =
@@ -2214,9 +2209,8 @@ in
       touch $out
     '';
 
-  # Issue #7649: the flake option passes a registered Connector's name through
-  # as ISSUE_TRACKER, where a core knob's option is an enum of its choices.
-  # mkHarness's choice check is the one decider of a refusal, on either path;
+  # The flake option passes a registered Connector's name through as
+  # ISSUE_TRACKER. mkHarness's choice check is the one decider of a refusal;
   # `mkharness-direct-choices-guard` proves it is called.
   connector-backend-rows-tracker-selection-flake =
     let
@@ -2235,10 +2229,9 @@ in
     )) "the flake option must accept a registered tracker-axis row";
     pkgs.runCommand "connector-backend-rows-tracker-selection-flake" { } "touch $out";
 
-  # Issue #7650: CODE_FORGE selects a registered Connector row that declares the
-  # forge axis, which must carry a Git remote. A thrown message is invisible to
-  # tryEval, so the wording is pinned on `choiceRefusal`, `gitRemoteError` and
-  # `codeForgeRowRemoteMissing`, the functions mkHarness's checks call.
+  # CODE_FORGE selects a registered Connector row that declares the forge axis,
+  # which must carry a Git remote. tryEval cannot read a thrown message, so the
+  # wording is pinned on the pure functions mkHarness's checks call.
   connector-backend-rows-forge-selection =
     let
       inherit (fixtures) hasAll;
@@ -2324,7 +2317,7 @@ in
       touch $out
     '';
 
-  # Issue #7650: the forge twin of the check above, for CODE_FORGE.
+  # The forge twin of the check above, for CODE_FORGE.
   connector-backend-rows-forge-selection-flake =
     let
       consumerWith = modules: fixtures.connectorConsumerVia ([ ../../lib/flakeModule.nix ] ++ modules);
@@ -2342,10 +2335,9 @@ in
     )) "the flake option must accept a registered forge-axis row";
     pkgs.runCommand "connector-backend-rows-forge-selection-flake" { } "touch $out";
 
-  # Issue #7649 (AC 6): a guard, not a byte-identity proof (no pre-#7647
-  # baseline is kept in-tree). It pins only the key set of each `.backends[]`
-  # entry of the dogfood harness and the synthetic github and jira ones: `axes`,
-  # `displayName` and any other key beyond the pre-#7647 set must not appear.
+  # A guard, not a byte-identity proof: it pins only the key set of each
+  # `.backends[]` entry of a first-party harness, where `axes`, `displayName`
+  # or any other third-party key must not appear.
   connector-backend-rows-first-party-document-unchanged =
     let
       prior = builtins.toJSON [
@@ -2375,13 +2367,9 @@ in
         touch $out
       '';
 
-  # Issue #7649: core's fixed third-party tracker descriptor is written twice,
-  # as `thirdPartyTrackerRow` here and `backend.ThirdPartyTracker` in Go. The
-  # renderer behind registry_gen.go renders the Nix row; its `Field: value`
-  # pairs must equal those of the Go function's literal, once the three values
-  # the Go literal spells as variables (`name`, `displayName`, the derived
-  # signal `s`) are read back from the rendered strings. The literal is scraped
-  # with awk, so a reflow that moves it off `return Descriptor{` trips `test -s`.
+  # Core's fixed third-party tracker descriptor is written twice, as
+  # `thirdPartyTrackerRow` here and `backend.ThirdPartyTracker` in Go. awk
+  # scrapes the Go literal, so a reflow off `return Descriptor{` trips `test -s`.
   connector-backend-rows-third-party-tracker-go-parity =
     let
       rendered = pkgs.writeText "third-party-tracker.go" (
@@ -2410,11 +2398,9 @@ in
       touch $out
     '';
 
-  # Issue #7650: the forge twin of the check above (`thirdPartyForgeRow` and
-  # `backend.ThirdPartyForge`), plus the both-axes merge: a row declaring both
-  # axes renders `thirdPartyTrackerRow // thirdPartyForgeRow`, whose fields must
+  # The forge twin of the check above, plus the both-axes merge: its fields must
   # be exactly the union of the two Go literals, so a key the two disagree on
-  # (one overwriting the other in the merge) trips it.
+  # trips it.
   connector-backend-rows-third-party-forge-go-parity =
     let
       render =

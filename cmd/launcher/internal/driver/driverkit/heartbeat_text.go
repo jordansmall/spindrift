@@ -6,11 +6,9 @@ import (
 	"unicode/utf8"
 )
 
-// SanitizeLine drops control characters, ANSI escape sequences, newlines,
-// Unicode format (Cf) runes such as bidi controls and zero-width chars, and
-// line/paragraph separators (Zl/Zp) from s, so an agent-controlled heartbeat
-// field cannot break or visually reorder its line. Dropping ZWJ splits joined
-// emoji; harmless for a status line.
+// SanitizeLine drops control characters, escape sequences, newlines, Unicode
+// format runes (bidi controls, zero-width chars) and line separators, so an
+// agent-controlled heartbeat field cannot break or visually reorder its line.
 func SanitizeLine(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
@@ -76,16 +74,10 @@ func sentenceEnd(line string) int {
 	return -1
 }
 
-// TrimNarration returns the whole sentences of the first line of text with
-// visible content that fit within NarrationMaxRunes, with control and escape
-// sequences stripped (the text is agent-controlled). A sentence that does not
-// fit is dropped whole, and so is everything after it; an unterminated tail
-// counts as a sentence. Only a first sentence over the cap is cut, with an
-// ellipsis. It sanitizes before cutting sentences
-// so a "." inside a CSI or OSC sequence cannot end one, and maps tabs to
-// spaces first since SanitizeLine drops them, which would glue a "." to the
-// next word. It does not filter by source; the caller decides which text to
-// pass.
+// TrimNarration returns the whole sentences of text's first non-empty line
+// that fit NarrationMaxRunes. The agent-controlled text is sanitized before
+// sentences are cut (a "." inside an escape sequence cannot end one), with
+// tabs mapped to spaces first, since SanitizeLine would drop them.
 func TrimNarration(text string) string {
 	for _, line := range strings.FieldsFunc(text, func(r rune) bool { return r == '\r' || r == '\n' }) {
 		line = strings.TrimSpace(SanitizeLine(strings.ReplaceAll(line, "\t", " ")))

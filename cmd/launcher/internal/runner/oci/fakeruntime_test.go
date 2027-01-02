@@ -18,13 +18,9 @@ const (
 )
 
 // newStatefulRuntime returns a CLI path backed by this test binary re-exec'd as
-// a container runtime that remembers which image ID each name refers to, as a
-// real image store does. A load reads its archive from stdin or `-i`, names
-// the image only when the archive's manifest carries RepoTags (printing the
-// name), else prints "Loaded image ID: sha256:<config digest>". With loaders
-// > 1, every load waits until that many have loaded before it exits, so no
-// load can finish before the others' names are in the store. Returns the
-// state dir; `<name>` there holds the ID the name resolves to.
+// a container runtime that remembers which image ID each name refers to. With
+// loaders > 1, every load waits until that many have loaded before it exits.
+// `<name>` in the state dir holds the ID the name resolves to.
 func newStatefulRuntime(t *testing.T, loaders int) (cli, state string) {
 	t.Helper()
 	exe, err := os.Executable()

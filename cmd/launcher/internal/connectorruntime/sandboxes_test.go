@@ -230,8 +230,6 @@ func TestOnCloseRunsOnceInOrderAfterTheSandboxesStopped(t *testing.T) {
 	}
 }
 
-// A runtime built with no sandbox fails every backend and Driver load with
-// ErrNoConnectorSandbox, never loading in-process.
 func TestNilSandboxFailsBackendAndDriverLoads(t *testing.T) {
 	e := newEnv(t, "tracker.wasm")
 	rt := connectorruntime.New(backendrows.NewSet(e.row), nil, nil)
@@ -283,8 +281,6 @@ func hostedDriverRows(t *testing.T) driverrows.Rows {
 	return rows
 }
 
-// A Launcher runtime whose sandbox cannot start fails a Driver Connector's
-// load closed with the sandbox-start error, not by loading it in-process.
 func TestDriverConnectorLoadFailsClosedWhenTheSandboxCannotStart(t *testing.T) {
 	t.Parallel()
 	sb := startFailingSandbox{connectorsandboxtest.InProcess()}

@@ -10,12 +10,10 @@ import (
 	"strings"
 )
 
-// errorLineRE matches a log line that names a failure: a go test or nix check
-// FAIL, a panic, or an "error:" report. It is unanchored because GitHub
-// prefixes every line with a timestamp and nix -L with a "name> " tag. The
-// decisive error often sits well before the log's end, behind more output
-// than the tail keeps. A new alternative here needs a matching prefilter
-// clause in isErrorLine, or it never matches.
+// errorLineRE matches a log line that names a failure. It is unanchored
+// because GitHub prefixes every line with a timestamp and nix -L with a
+// "name> " tag. A new alternative here needs a matching prefilter clause in
+// isErrorLine, or it never matches.
 var errorLineRE = regexp.MustCompile(`\bFAIL\b|\bpanic:|(?i:\berror:)`)
 
 // isErrorLine reports whether errorLineRE matches line. The regexp gets no

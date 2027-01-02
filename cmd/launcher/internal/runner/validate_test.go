@@ -26,10 +26,8 @@ func TestValidateRuntime_OnPath(t *testing.T) {
 	}
 }
 
-// ValidateRuntime("rancher") looks up "nerdctl", not the literal name (issue
-// #1274). Some hosts ship nerdctl, so the test branches: when it is present
-// the call succeeds, and when it is absent the error names nerdctl and
-// Rancher Desktop.
+// ValidateRuntime("rancher") looks up "nerdctl", not the literal name. Some
+// hosts ship nerdctl, so the test branches on its presence.
 func TestValidateRuntime_RancherLooksUpNerdctl(t *testing.T) {
 	err := ValidateRuntime("rancher")
 	if _, lookErr := exec.LookPath("nerdctl"); lookErr == nil {

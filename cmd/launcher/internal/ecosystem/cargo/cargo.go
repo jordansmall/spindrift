@@ -27,7 +27,7 @@ import (
 const nameCargo = "cargo"
 
 // Strategy binds through source replacement in a repo-aware home config, not
-// an in-tree rewrite (issue #3201).
+// an in-tree rewrite.
 var Strategy = ecosystem.Strategy{
 	Name:             nameCargo,
 	Runtime:          runtimetrust.Cargo,
@@ -61,12 +61,10 @@ var Strategy = ecosystem.Strategy{
 	RouteDeclaration: validateCargoRouteDeclaration,
 }
 
-// validateCargoRouteDeclaration is Cargo's RouteDeclaration hook (issue
-// #3403). Each name must match cargoBareKeyPattern: it only filters the repo's
-// bare-key-filtered [registries.NAME] entries, so a non-bare name could never
-// match, and the undeclared-registry warning interpolates it unquoted.
-// Rejecting a repeated name is input hygiene only. Errors are predicates; the
-// caller prefixes "<route>: <key> ".
+// validateCargoRouteDeclaration is Cargo's RouteDeclaration hook. Each name
+// must match cargoBareKeyPattern: it filters the repo's bare-key-filtered
+// [registries.NAME] entries, so a non-bare name could never match, and the
+// undeclared-registry warning interpolates it unquoted.
 func validateCargoRouteDeclaration(key string, value any) error {
 	if key != ecosystem.CargoRouteRegistriesKey {
 		return errors.New("is not a key cargo's route declaration accepts")
@@ -148,23 +146,18 @@ func parseCargoRegistryConfig(content string) ([]ecosystem.Declaration, bool, er
 	return out, len(names) > 0, nil
 }
 
-// cargoRegistryDecl is one [registries.NAME] table found while scanning the
-// Target repo's un-rewritten .cargo/config.toml (issue #3201). Index is
-// verbatim (quotes stripped, "sparse+" kept): cargoSourceReplacements needs
-// the real upstream URL byte-for-byte for the
-// [source.spindrift-upstream-<name>] stanza.
+// cargoRegistryDecl is one [registries.NAME] table in the Target repo's
+// un-rewritten .cargo/config.toml. Index is verbatim ("sparse+" kept):
+// cargoSourceReplacements needs the upstream URL byte-for-byte.
 type cargoRegistryDecl struct {
 	Name  string
 	Index string
 }
 
-// parseCargoRegistryDecls decodes the repo's own un-rewritten
-// .cargo/config.toml for every [registries.NAME] table carrying an `index`,
-// sorted by name. It decodes with go-toml like parseCargoRegistryConfig, so it
-// reads every spelling discovery accepts and yields nil where discovery
-// errors. Name order means two registries sharing one index path take their
-// shared proxy name (and CARGO_REGISTRIES_*_TOKEN var) from the alphabetically
-// first, not the first written.
+// parseCargoRegistryDecls returns every [registries.NAME] table carrying an
+// `index`, sorted by name, nil on a decode error. Name order means two
+// registries sharing one index path take their shared proxy name (and token
+// var) from the alphabetically first, not the first written.
 func parseCargoRegistryDecls(content string) []cargoRegistryDecl {
 	var raw rawCargoConfig
 	if err := toml.Unmarshal([]byte(content), &raw); err != nil {
@@ -192,11 +185,9 @@ func sortedBareNames[V any](m map[string]V) []string {
 	return names
 }
 
-// cargoSourceDecl is one [source.NAME] table in the Target repo's un-rewritten
-// .cargo/config.toml, keyed on `registry` rather than [registries.NAME]'s
-// `index`. When the repo already claims a route's index URL (issue #3248),
-// cargoSourceReplacements reuses that name rather than minting
-// spindrift-upstream-<name>, as cargo's 1:1 URL to source-name rule demands.
+// cargoSourceDecl is one [source.NAME] table in the repo's un-rewritten
+// .cargo/config.toml. cargoSourceReplacements reuses the name of one already
+// claiming a route's index URL, as cargo's 1:1 URL to source-name rule demands.
 type cargoSourceDecl struct {
 	Name     string
 	Registry string
@@ -211,9 +202,8 @@ type cargoSourceConfig struct {
 }
 
 // parseCargoSourceDecls is parseCargoRegistryDecls' counterpart for every
-// [source.NAME] table carrying a `registry`, with the same decode, ordering
-// and name filter. A [source.NAME] carrying only `replace-with` claims no URL
-// and yields no decl.
+// [source.NAME] table carrying a `registry`. One carrying only `replace-with`
+// claims no URL and yields no decl.
 func parseCargoSourceDecls(content string) []cargoSourceDecl {
 	var raw cargoSourceConfig
 	if err := toml.Unmarshal([]byte(content), &raw); err != nil {
@@ -237,9 +227,8 @@ type cargoUpstreamSource struct {
 }
 
 // cargoSourceReplacement is the source-replacement plan for one distinct
-// upstream index URL served on one manifest route (issues #3201, #3256). A
-// route matching several registries yields one replacement per distinct index
-// URL, all sharing its Prefix. Upstream is the registry it redirects away from.
+// upstream index URL served on one manifest route; a route matching several
+// registries yields one per distinct index URL, all sharing its Prefix.
 type cargoSourceReplacement struct {
 	Prefix        string
 	ProxySource   string
@@ -247,11 +236,10 @@ type cargoSourceReplacement struct {
 	Upstream      cargoUpstreamSource
 }
 
-// cargoIndexHost returns the host cargo would connect to for index, stripping
-// a leading "sparse+" first, and reports whether index is a well-formed
-// http(s) URL with a host. It uses u.Host, not u.Hostname():
-// registrymanifest.Route.UpstreamHost is minted as u.Host and carries
-// "host:port", so a port-stripped compare would drop every ported upstream.
+// cargoIndexHost returns the host cargo would connect to for index, if it is
+// a well-formed http(s) URL. It uses u.Host, not u.Hostname():
+// registrymanifest.Route.UpstreamHost carries "host:port", so a port-stripped
+// compare would drop every ported upstream.
 func cargoIndexHost(index string) (string, bool) {
 	raw := strings.TrimPrefix(index, "sparse+")
 	u, err := url.Parse(raw)
@@ -271,13 +259,10 @@ func cargoRouteHostMatches(indexHost string, route registrymanifest.Route) bool 
 	return strings.EqualFold(indexHost, route.UpstreamHost)
 }
 
-// cargoIndexPath returns index's path component, stripping "sparse+" first,
-// for a host-rooted route's per-registry local URL (issue #3256): a registry
-// served at its own real path must resolve through that path locally, or the
-// Forwarder's per-registry subtree never admits cargo's requests. The result
-// is "" or a leading-"/", no-trailing-"/" path. It trims the decoded u.Path,
-// so "%2F" and "/" collapse onto one local URL here while
-// cargoCanonicalSourceURLKey keys them apart (#3256 behaviour, kept by #3251).
+// cargoIndexPath returns index's path ("" or leading-"/", no trailing "/"): a
+// registry served at its own real path must resolve through that path
+// locally. It trims the decoded u.Path, so "%2F" and "/" collapse onto one
+// local URL while cargoCanonicalSourceURLKey keys them apart.
 func cargoIndexPath(index string) string {
 	raw := strings.TrimPrefix(index, "sparse+")
 	u, err := url.Parse(raw)
@@ -295,10 +280,8 @@ func cargoLocalIndexURL(port int, prefix string) string {
 }
 
 // cargoLocalIndexURLWithPath renders the Forwarder's index URL for a registry
-// at prefix whose upstream index lives at indexPath (issue #3256), so two
-// registries sharing a host-rooted route's prefix resolve through two distinct
-// URLs instead of folding onto one. indexPath is "" or a leading-"/",
-// no-trailing-"/" path, so the result carries exactly one trailing "/".
+// at prefix whose upstream index lives at indexPath, so two registries sharing
+// a host-rooted route's prefix resolve through distinct URLs.
 func cargoLocalIndexURLWithPath(port int, prefix, indexPath string) string {
 	return "sparse+http://127.0.0.1:" + strconv.Itoa(port) + "/" + prefix + indexPath + "/"
 }
@@ -308,12 +291,10 @@ func cargoLocalIndexURLWithPath(port int, prefix, indexPath string) string {
 // with under cargo's 1:1 URL to source-name rule.
 const registryProxySourceName = "spindrift-registry-proxy"
 
-// cargoCanonicalSourceURLKey keys value (a [source.NAME].registry or
-// [registries.NAME].index) on cargo's own CanonicalUrl/SourceId axes: one
-// trailing path slash trimmed and the host lowercased, plus url.Parse's scheme
-// folding; the default port cargo also folds is left unfolded. "sparse+" is
-// kept: cargo treats sparse and git indexes as different SourceIds (issue
-// #3251). A value that is not an http(s) URL with a host keys as itself.
+// cargoCanonicalSourceURLKey keys value on cargo's own CanonicalUrl/SourceId
+// axes: one trailing path slash trimmed and the host lowercased; the default
+// port cargo also folds is left unfolded. "sparse+" is kept: cargo treats
+// sparse and git indexes as different SourceIds.
 func cargoCanonicalSourceURLKey(value string) string {
 	sparse := strings.HasPrefix(value, "sparse+")
 	raw := strings.TrimPrefix(value, "sparse+")
@@ -322,10 +303,9 @@ func cargoCanonicalSourceURLKey(value string) string {
 		return value
 	}
 	u.Host = strings.ToLower(u.Host)
-	// Trim the escaped path's trailing slash and re-derive Path from it:
-	// trimming only u.Path leaves RawPath stale, and u.String() then decodes
-	// %2F into a structural "/" and drops the trim whenever the path holds
-	// percent-encoding.
+	// Trim the escaped path and re-derive Path from it: trimming only u.Path
+	// leaves RawPath stale, and u.String() then decodes %2F into a structural
+	// "/" and drops the trim whenever the path holds percent-encoding.
 	escaped := strings.TrimSuffix(u.EscapedPath(), "/")
 	decoded, err := url.PathUnescape(escaped)
 	if err != nil {
@@ -341,11 +321,10 @@ func cargoCanonicalSourceURLKey(value string) string {
 	return key
 }
 
-// cargoSourceReplacements plans cargo source replacements (issue #3201, ADR
-// 0044) from routes and the repo's un-rewritten .cargo/config.toml, and warns
-// ("==> WARNING: "-prefixed) for each registry that bound to nothing. port and
-// prefix must be cargoConfigTOML's own: cargo maps a URL to a source name 1:1,
-// so a route landing on crates-io's local URL reuses spindrift-registry-proxy.
+// cargoSourceReplacements plans cargo source replacements (ADR 0044) and
+// warns for each registry that bound to nothing. port and prefix must be
+// cargoConfigTOML's own: cargo maps a URL to a source name 1:1, so a route
+// landing on crates-io's local URL reuses spindrift-registry-proxy.
 func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.Route, repoConfig string) ([]cargoSourceReplacement, []string) {
 	decls := parseCargoRegistryDecls(repoConfig)
 
@@ -420,7 +399,7 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 	}
 
 	// A [source.X] carries one replace-with, so one route must own each
-	// upstream source (issue #6272): the first route that explicitly declares
+	// upstream source: the first route that explicitly declares
 	// a matching registry, else the first unrestricted route on its host.
 	ownerPrefix := make(map[string]string)
 	ownerRegistry := make(map[string]string)
@@ -472,8 +451,7 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 			// Marked before the dedupe: a name collapsed into an earlier
 			// name's stanza still binds through it.
 			bound[d.name] = true
-			// Two decls cargo treats as one SourceId dedupe to one stanza
-			// (issue #3251).
+			// Two decls cargo treats as one SourceId dedupe to one stanza.
 			canonicalIndexURL := cargoCanonicalSourceURLKey(d.index)
 			if seenIndexURL[canonicalIndexURL] {
 				continue
@@ -483,8 +461,8 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 				warnings = append(warnings, "==> WARNING: cargo registry "+strconv.Quote(d.name)+" matches route prefix "+strconv.Quote(route.Prefix)+"'s upstream host but is already bound to route prefix "+strconv.Quote(owner)+" as registry "+strconv.Quote(ownerRegistry[canonicalIndexURL])+", which shares that upstream host; one cargo source can be replaced through only one route, so route prefix "+strconv.Quote(route.Prefix)+" will not serve it")
 				continue
 			}
-			// Reuse the repo's own claiming source name (issues #3248,
-			// #3251) rather than minting a second stanza for the same URL.
+			// Reuse the repo's own claiming source name rather than minting a
+			// second stanza for the same URL.
 			sourceName := "spindrift-upstream-" + d.name
 			if claimed, ok := claimingSourceNameByURL[canonicalIndexURL]; ok {
 				sourceName = claimed
@@ -498,7 +476,7 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 			}
 			bound[name] = true // a name repeated in the declared list warns once
 			// Unquoted interpolation is safe: validateCargoRouteDeclaration
-			// (issue #3403) pinned every name to the bare-key pattern.
+			// pinned every name to the bare-key pattern.
 			warnings = append(warnings, "==> WARNING: cargo registry "+strconv.Quote(name)+" is declared on route prefix "+strconv.Quote(route.Prefix)+" (upstream host "+strconv.Quote(route.UpstreamHost)+") but the repo's .cargo/config.toml has no [registries."+name+"] with a well-formed index URL on that host, so it will not be bound to the Forwarder -- cargo will try to reach the real registry directly, which a network-less Box cannot do; verify the route's declared cargo registries against the repo's .cargo/config.toml")
 		}
 
@@ -508,10 +486,9 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 			continue
 		}
 
-		// One replacement per distinct upstream index URL, not per route
-		// (issue #3256): registries sharing a route need their own local URLs
-		// and proxy sources or the Forwarder's per-registry subtree could not
-		// tell them apart.
+		// One replacement per distinct upstream index URL, not per route, or
+		// the Forwarder's per-registry subtree could not tell apart registries
+		// sharing a route.
 		for _, m := range matched {
 			localURL := cargoLocalIndexURLWithPath(port, route.Prefix, cargoIndexPath(m.index))
 			proxySource, ok := sourceNameByLocalURL[localURL]
@@ -531,8 +508,8 @@ func cargoSourceReplacements(port int, prefix string, routes []registrymanifest.
 	return replacements, warnings
 }
 
-// cargoConfigTOMLWithReplacements renders the full $CARGO_HOME/config.toml
-// (issue #3201): cargoConfigTOML's output followed by one stanza block per
+// cargoConfigTOMLWithReplacements renders the full $CARGO_HOME/config.toml:
+// cargoConfigTOML's output followed by one stanza block per
 // replacement, its [registries.NAME] half once per distinct ProxySource.
 func cargoConfigTOMLWithReplacements(port int, prefix string, replacements []cargoSourceReplacement) string {
 	base := cargoConfigTOML(port, prefix, nil)
@@ -545,10 +522,9 @@ func cargoConfigTOMLWithReplacements(port int, prefix string, replacements []car
 
 	b.WriteString("\n[registry]\nglobal-credential-providers = [\"cargo:token\"]\n")
 
-	// A repeated table name is a duplicate-table TOML error, not a merge, so
-	// a shared ProxySource is emitted with its first replacement. The planner
-	// already gives each upstream one owner (issue #6272); the upstream guard
-	// only keeps a regression there from emitting invalid TOML.
+	// A repeated table name is a TOML error, not a merge, so a shared
+	// ProxySource is emitted once. The planner already gives each upstream
+	// one owner; its guard only stops a regression emitting invalid TOML.
 	emittedProxySources := make(map[string]bool)
 	emittedUpstreamSources := make(map[string]bool)
 
@@ -574,8 +550,8 @@ func cargoConfigTOMLWithReplacements(port int, prefix string, replacements []car
 	return b.String()
 }
 
-// cargoRepoAwareConfig is the cargo Strategy's RepoAwareHomeConfigRenderer
-// (issue #3201), adding the placeholder exports cargo's credential lookup
+// cargoRepoAwareConfig is the cargo Strategy's RepoAwareHomeConfigRenderer,
+// adding the placeholder exports cargo's credential lookup
 // needs.
 func cargoRepoAwareConfig(port int, prefix string, routes []registrymanifest.Route, repoConfig string) (content string, exports []ecosystem.EnvExport, warnings []string) {
 	replacements, warnings := cargoSourceReplacements(port, prefix, routes, repoConfig)
@@ -613,10 +589,9 @@ func cargoReplacementPlaceholders(replacements []cargoSourceReplacement) []ecosy
 }
 
 // cargoConfigTOML renders the $CARGO_HOME/config.toml content. Cargo does not
-// proxy table-valued config through CARGO_<SECTION>_<KEY> (cargo#5416, still
-// open), so unlike Go or npm this binding can only be written as a file.
-// "sparse+" is required: the Forwarder speaks plain HTTP and serves no
-// git-clonable index. routes is ignored, satisfying the signature (#3259).
+// proxy table-valued config through CARGO_<SECTION>_<KEY> (cargo#5416), so
+// this binding can only be a file. "sparse+" is required: the Forwarder
+// serves no git-clonable index. routes is ignored.
 func cargoConfigTOML(port int, prefix string, routes []registrymanifest.Route) string {
 	return fmt.Sprintf(`[source.crates-io]
 replace-with = "spindrift-registry-proxy"
@@ -646,9 +621,8 @@ func cargoRegistryEnvVarName(registryName string) string {
 var cargoDLMarkers = []string{"{crate}", "{version}", "{prefix}", "{lowerprefix}", "{sha256-checksum}"}
 
 // rewriteCargoDL repoints a cargo sparse-index config.json's "dl" at the
-// Forwarder with the route's prefix re-inserted, so crate downloads (built
-// from dl) round-trip through the same route instead of going upstream. The
-// caller does the logging.
+// Forwarder with the route's prefix re-inserted, so crate downloads round-trip
+// through the same route instead of going upstream.
 func rewriteCargoDL(body []byte, rc registryvocab.RewriteContext) registryvocab.RewriteResult {
 	obj, ok := ecosystemkit.DecodeOneJSONObject(body)
 	if !ok {

@@ -24,7 +24,7 @@ func TestReadLastVerdict_MissingFileReturnsEmpty(t *testing.T) {
 	}
 }
 
-// The backstop's always-emit invariant (#593) requires undecodable run state to
+// The backstop's always-emit invariant requires undecodable run state to
 // degrade quietly to "" instead of returning an error or panicking.
 func TestReadLastVerdict_MalformedJSONReturnsEmpty(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")

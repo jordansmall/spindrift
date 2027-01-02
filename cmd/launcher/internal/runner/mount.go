@@ -8,16 +8,14 @@ import (
 	"spindrift.dev/launcher/internal/runtimetrust"
 )
 
-// operatorSkillsDir is the staging path SPINDRIFT_SKILLS_DIR mounts onto
-// (issue #2489). Mounting over the Driver's own DRIVER_SKILLS_DIR would erase
-// the harness-owned skills baked there, so the box program (cmd/launcher/box)
-// instead copies both paths into DRIVER_SKILLS_DIR at startup, which merges.
+// operatorSkillsDir is the staging path SPINDRIFT_SKILLS_DIR mounts onto.
+// Mounting over the Driver's own skills dir would erase the skills baked there,
+// so the box program merges both at startup.
 const operatorSkillsDir = "/operator-skills"
 
-// RegistryProxySocketTarget is the in-box path the registry proxy's unix
-// socket mounts onto (ADR 0044, issue #2849); the Forwarder expects it there,
-// so it is not configurable. Exported (issue #3141) so dispatch/box.go can
-// name this in-box path in REGISTRY_PROXY_MANIFEST, not the host-side source.
+// RegistryProxySocketTarget is the in-box path the registry proxy's unix socket
+// mounts onto (ADR 0044); the Forwarder expects it there, so it is not
+// configurable.
 const RegistryProxySocketTarget = "/registry-proxy.sock"
 
 // MirrorTarget is the in-box path Box.MirrorDir mounts read-only onto; the
@@ -43,11 +41,9 @@ const CredentialsTarget = "/credentials"
 // configurable. Mirrors RegistryProxySocketTarget above.
 const SignalSocketTarget = "/signal-socket.sock"
 
-// SocketMount names one launcher-owned unix socket BuildMountSpecs mounts
-// into a Box (issue #3723): Source is the launcher-side host path, Target the
-// fixed in-Box path it always lands at. No ReadOnly or Message field: every
-// socket mount goes through candidateSocketMount, which always returns a
-// writable, silent spec.
+// SocketMount names one launcher-owned unix socket BuildMountSpecs mounts into
+// a Box: Source is the host path, Target the fixed in-Box path. Every socket
+// mount is writable and silent, so it has no ReadOnly or Message field.
 type SocketMount struct {
 	Source string
 	Target string

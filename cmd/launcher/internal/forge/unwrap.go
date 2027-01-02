@@ -14,15 +14,8 @@ type capabilityDecorator interface {
 }
 
 // As returns the outermost layer of it, following Unwrap, that implements T.
-//
-// An optional capability on an IssueTracker must be looked up with As, never a
-// bare type assertion: embedding the IssueTracker interface hides every
-// capability of the wrapped tracker, so a wrapper's own implementation
-// shadows the wrapped tracker's and everything else shows through.
-//
-// A layer above the one that yields T may implement capabilityDecorator to
-// wrap what As found. That lets it intercept a capability it cannot implement
-// itself without claiming it for a wrapped tracker that lacks it.
+// Look an optional capability up with As, never a bare type assertion: embedding
+// the IssueTracker interface hides the wrapped tracker's capabilities.
 func As[T any](it IssueTracker) (T, bool) {
 	return resolveCapability[T](it, func(it IssueTracker) (IssueTracker, bool) {
 		u, ok := it.(Unwrapper)

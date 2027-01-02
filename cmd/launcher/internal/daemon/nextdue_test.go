@@ -21,9 +21,8 @@ func butlerOnlyConfig() Config {
 }
 
 // notDueRun drives a butler-only Loop whose first child reports one not_due
-// record carrying nextDue and exits 2, and whose second child start stops the
-// run. It returns the clock and runner state seen at that second start, which
-// is where the park between the two children ended.
+// record and exits 2, and records the clock and runner state at the second
+// child's start, where the park between the two ended.
 type notDueRun struct {
 	clk          *testClock
 	secondStart  time.Time // clock reading when the second child started
@@ -64,10 +63,9 @@ func runNotDue(t *testing.T, base time.Time, nextDue report.NextDue, moved []boo
 	return run
 }
 
-// TestLoopButlerParksUntilReportedNextDue pins the issue's headline: a butler
-// child that reports its next Chore's due instant and exits 2 parks the
-// daemon until exactly that instant, in one sleep, instead of the idle
-// backoff's few-millisecond respawn loop.
+// TestLoopButlerParksUntilReportedNextDue: a butler child that reports its next
+// Chore's due instant and exits 2 parks the daemon until exactly then, in one
+// sleep, instead of respawning on the idle backoff.
 func TestLoopButlerParksUntilReportedNextDue(t *testing.T) {
 	base := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	due := base.Add(2 * time.Hour)
@@ -186,9 +184,8 @@ func TestPoolNoteRecordNotDueMergesWithoutClaiming(t *testing.T) {
 }
 
 // TestLoopButlerOnlyPoolStartsEveryChildWithoutTheBaton: a Chore-keyed kind
-// skips the discovery baton (issue #4583) — the Ledger's compare-and-swap
-// settles races between butler children — so every slot of a butler-only
-// Daemon starts its own child at once, none parking on baton_hold.
+// skips the discovery baton, since the Ledger's compare-and-swap settles races
+// between butler children.
 func TestLoopButlerOnlyPoolStartsEveryChildWithoutTheBaton(t *testing.T) {
 	cfg := butlerOnlyConfig()
 	cfg.Slots = 3
@@ -219,11 +216,10 @@ func TestLoopButlerOnlyPoolStartsEveryChildWithoutTheBaton(t *testing.T) {
 	<-done
 }
 
-// TestLoopButlerTipMoveDuringChildIsNotParkedOn pins the stale-report race
-// on a tip move: a work slot's merge moves the tip while the butler child is
-// still running, so noteTipMoved finds nothing parked to lift and the pool's
-// baseline advances anyway. The child, run at the old revision, then reports
-// on_tip_move; parking on it would wait for a move already spent.
+// TestLoopButlerTipMoveDuringChildIsNotParkedOn: a work slot's merge moves the
+// tip while the butler child runs, so nothing is parked to lift. The child then
+// reports on_tip_move from the old revision; parking on it would wait for a
+// spent move.
 func TestLoopButlerTipMoveDuringChildIsNotParkedOn(t *testing.T) {
 	work, butler := KindOf(dispatchkind.Work), KindOf(dispatchkind.Butler)
 	cfg := testConfig(2)
@@ -258,10 +254,9 @@ func TestLoopButlerTipMoveDuringChildIsNotParkedOn(t *testing.T) {
 	}
 	r.fireOnRecord(t, 1, Record{Event: report.EventNotDue, Key: dispatchkey.Chore("bugs"), NextDue: report.NextDue{OnTipMove: true}})
 
-	// The merge lands: slot 0 resolves the moved tip and starts its next
-	// child, held from here on (its Box announced, so the baton passes) so
-	// only slot 1 cycles below. Slot 1's butler child then exits with its
-	// on_tip_move report, run at the old revision.
+	// The merge lands: slot 0 resolves the moved tip and starts its next child,
+	// held from here on (its Box announced, so the baton passes) so only slot 1
+	// cycles below.
 	r.releaseSlot(t, 0, ChildResult{Exit: 0})
 	if got := r.awaitStart(t); got != 0 {
 		t.Fatalf("child after the merge on slot %d, want 0", got)
@@ -296,10 +291,9 @@ func TestLoopButlerTipMoveDuringChildIsNotParkedOn(t *testing.T) {
 	<-done
 }
 
-// TestPoolNotDueFromChildStaleAfterSiblingContinue: a butler child whose
-// sibling finished with Continue while it ran reports against state that
-// sibling already cleared (it may have released the claim the report names),
-// so the report is stale and the kind starts again at once.
+// TestPoolNotDueFromChildStaleAfterSiblingContinue: a sibling that finished
+// with Continue while a butler child ran may have released the claim its report
+// names, so the report is stale and the kind starts again at once.
 func TestPoolNotDueFromChildStaleAfterSiblingContinue(t *testing.T) {
 	butler := KindOf(dispatchkind.Butler)
 	for _, tt := range []struct {

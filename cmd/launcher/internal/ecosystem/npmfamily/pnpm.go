@@ -32,10 +32,9 @@ var Pnpm = ecosystem.Strategy{
 	ConfigParser:  parsePnpmRegistryConfig,
 }
 
-// isPnpmRegistryKey reports whether key is the bare top-level "registry" or a
-// scoped catalog key "<scope>:registry". splitYAMLKeyValue has already
-// unquoted the key. A suffix-only check would also match an unrelated key
-// like "myregistry" or a YAML list item key like "- registry".
+// isPnpmRegistryKey reports whether key (already unquoted) is the top-level
+// "registry" or a scoped catalog key "<scope>:registry". A suffix-only check
+// would also match "myregistry" or a YAML list item key "- registry".
 func isPnpmRegistryKey(key string) bool {
 	if key == "registry" {
 		return true
@@ -44,9 +43,8 @@ func isPnpmRegistryKey(key string) bool {
 }
 
 // parsePnpmRegistryConfig scans a pnpm-workspace.yaml line by line for the
-// bare "registry" key or a scoped catalog key with an http(s) value. Scanning
-// lines covers the shapes pnpm emits without a YAML library for one key;
-// adding one is an ADR 0048 promotion trigger, not a prohibition.
+// registry keys, covering the shapes pnpm emits without a YAML library for
+// one key; adding one is an ADR 0048 promotion trigger, not a prohibition.
 func parsePnpmRegistryConfig(content string) ([]ecosystem.Declaration, bool, error) {
 	indexByURL := make(map[string]int)
 	var out []ecosystem.Declaration

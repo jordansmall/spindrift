@@ -55,7 +55,7 @@ func TestParse_NoteWithSpacesAndEquals(t *testing.T) {
 	}
 }
 
-// Issue #1939: settle.postNoteComment posts Note as a public comment on
+// Settle.postNoteComment posts Note as a public comment on
 // status=blocked, and a Dispatch reuses one nonce across every retry, so a nonce
 // leaked into Note lets a comment author replay it against a later attempt.
 func TestParse_NoteExcludesTrailingNonceField(t *testing.T) {
@@ -190,10 +190,9 @@ func TestReadyBeforeNote(t *testing.T) {
 	}
 }
 
-// Both gates must read the same line the same way: a status= that appears only
-// inside the greedy note tail is prose, so Parse rejects the line as a near
-// miss and ReadyBeforeNote does not call it ready. The note-first row pins that
-// a note opening the remainder is still recognised as the note.
+// A status= that appears only inside the greedy note tail is prose, and both
+// gates must read it that way. The note-first row pins that a note opening the
+// remainder is still the note.
 func TestParseAndReadyBeforeNote_FieldMentionInNote(t *testing.T) {
 	tests := []struct{ name, line string }{
 		{"after fields", outcome.Token + " issue=7 landing=x note=I set status=ready earlier"},
@@ -299,7 +298,7 @@ func TestLine_RoundTrip(t *testing.T) {
 	}
 }
 
-// Issue #2223: the synthetic=true field must not bleed into Note, which follows
+// The synthetic=true field must not bleed into Note, which follows
 // it in the grammar.
 func TestParse_Synthetic(t *testing.T) {
 	line := "SPINDRIFT_OUTCOME issue=9 landing=agent/issue-9 status=blocked synthetic=true note=some note here"
@@ -344,7 +343,7 @@ func TestParse_NotSynthetic(t *testing.T) {
 	}
 }
 
-// Issue #2223: a non-synthetic Outcome's rendered line must stay byte-identical
+// A non-synthetic Outcome's rendered line must stay byte-identical
 // to the pre-Synthetic-field wire format.
 func TestLine_NonSyntheticByteIdentical(t *testing.T) {
 	o := outcome.Outcome{Issue: "1", Landing: "x", Status: "ready", Note: "ok"}
@@ -355,7 +354,7 @@ func TestLine_NonSyntheticByteIdentical(t *testing.T) {
 }
 
 // Scanner-mechanics tests for the unexported lastInLog and lastSelfReportInLog
-// live in outcome_internal_test.go (issue #2260).
+// live in outcome_internal_test.go.
 
 func writeLog(t *testing.T, lines ...string) string {
 	t.Helper()
@@ -482,10 +481,8 @@ func TestLastPRIntentInLog_TakesLast(t *testing.T) {
 	}
 }
 
-// A verified PR-intent line must not be suppressed by a later line that carries
-// the token without verifying: an untrusted author's echoed mention, or a
-// stale-nonce line from another run. LastCommentLineInLog gives the same
-// guarantee. lastInLog does not, because SPINDRIFT_OUTCOME is not nonce-gated.
+// A later line that carries the token without verifying (an echoed mention, a
+// stale nonce) must not shadow a verified PR-intent line.
 func TestLastPRIntentInLog_ValidLineNotShadowedByLaterRejectedMention(t *testing.T) {
 	genuine := encodePRIntent(t, "real title", "real body")
 	path := writeLog(t,
@@ -527,7 +524,7 @@ func TestLastPRIntentInLog_ValidLineNotShadowedByEarlierRejectedMention(t *testi
 }
 
 // signalScanCase adapts the three signal scanners to one shape so the same-line
-// regression tests (issue #6023) run against each.
+// regression tests run against each.
 type signalScanCase struct {
 	name  string
 	token string
@@ -551,7 +548,7 @@ func signalScanCases() []signalScanCase {
 	}
 }
 
-// Issue #6023: one stream-json assistant text message is one physical log line
+// One stream-json assistant text message is one physical log line
 // with its newlines escaped, so a prose mention of a token earlier in the
 // message must not hide a later nonce-verified marker on the same line.
 func TestSignalScanners_ProseMentionDoesNotHideLaterMarkerOnSameLine(t *testing.T) {
@@ -575,7 +572,7 @@ func TestSignalScanners_ProseMentionDoesNotHideLaterMarkerOnSameLine(t *testing.
 	}
 }
 
-// Issue #6023: the opposite order on one line. A genuine marker followed by a
+// The opposite order on one line. A genuine marker followed by a
 // rejected mention still wins, and the mention is counted once per occurrence.
 func TestSignalScanners_GenuineMarkerThenRejectedMentionOnSameLine(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString([]byte("payload"))
@@ -597,10 +594,9 @@ func TestSignalScanners_GenuineMarkerThenRejectedMentionOnSameLine(t *testing.T)
 	}
 }
 
-// Issue #6023: the per-line reject rules keep their meaning on a later
-// occurrence. A non-leading empty payload is a placeholder, not a rejection
-// (#3668); a non-leading non-empty undecodable payload is Malformed and feeds
-// LongestPayload (#3670).
+// The per-line reject rules hold on a later occurrence: an empty payload is a
+// placeholder, a non-empty undecodable one is Malformed and feeds
+// LongestPayload.
 func TestSignalScanners_LaterOccurrenceKeepsRejectRules(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString([]byte("payload"))
 	for _, c := range signalScanCases() {
@@ -635,8 +631,8 @@ func TestSignalScanners_LaterOccurrenceKeepsRejectRules(t *testing.T) {
 	}
 }
 
-// Issue #6023: two identical verifying intents on one line dedupe to one by
-// decoded payload (#2068), while distinct ones are both collected.
+// Two identical verifying intents on one line dedupe to one by
+// decoded payload, while distinct ones are both collected.
 func TestAllIssueIntentLinesInLog_TwoIntentsOnOneLine(t *testing.T) {
 	cases := []struct {
 		name string
@@ -663,7 +659,7 @@ func TestAllIssueIntentLinesInLog_TwoIntentsOnOneLine(t *testing.T) {
 	}
 }
 
-// Issue #6023: when two verifying markers share a line, the later one wins.
+// When two verifying markers share a line, the later one wins.
 func TestLastPRIntentInLog_LaterVerifyingMarkerOnSameLineWins(t *testing.T) {
 	first := encodePRIntent(t, "first", "one")
 	second := encodePRIntent(t, "second", "two")
@@ -678,10 +674,8 @@ func TestLastPRIntentInLog_LaterVerifyingMarkerOnSameLineWins(t *testing.T) {
 	}
 }
 
-// A line whose nonce does not match this run's own is the shape an untrusted
-// author's echoed text takes, since they wrote it before the nonce was minted.
-// It must never open a PR, and must surface as an error the caller can warn on
-// rather than vanishing silently.
+// A mismatched nonce is the shape an untrusted author's echo takes: it must
+// never open a PR, and must surface as an error the caller can warn on.
 func TestLastPRIntentInLog_NonceMismatchIgnoredAndWarned(t *testing.T) {
 	payload := encodePRIntent(t, "spoofed title", "spoofed body")
 	path := writeLog(t, "SPINDRIFT_PR_INTENT wrong-nonce "+payload)
@@ -728,7 +722,7 @@ func TestLastPRIntentInLog_StrictDecodeRejectsMalformedPayload(t *testing.T) {
 	}
 }
 
-// Issue #3668: mirrors TestLastCommentLineInLog_EmptyPayloadRejected for the
+// Mirrors TestLastCommentLineInLog_EmptyPayloadRejected for the
 // PR-intent grammar.
 func TestLastPRIntentInLog_EmptyPayloadRejected(t *testing.T) {
 	// Shape of a `grep -o "SPINDRIFT_PR_INTENT <nonce> [A-Za-z0-9+/=]*"`
@@ -744,7 +738,7 @@ func TestLastPRIntentInLog_EmptyPayloadRejected(t *testing.T) {
 	}
 }
 
-// Issue #2089: a line merely naming the token in prose, not leading with it, is
+// A line merely naming the token in prose, not leading with it, is
 // not a signal attempt at all, so it neither verifies nor warns.
 func TestLastPRIntentInLog_BareProseMentionDoesNotWarn(t *testing.T) {
 	path := writeLog(t, "the SPINDRIFT_PR_INTENT line, please relay it")
@@ -757,7 +751,7 @@ func TestLastPRIntentInLog_BareProseMentionDoesNotWarn(t *testing.T) {
 	}
 }
 
-// Issue #2089: a line leading with the token but carrying only one field after
+// A line leading with the token but carrying only one field after
 // it (a doc example missing the base64 payload) is not a signal attempt, so it
 // neither verifies nor warns.
 func TestLastPRIntentInLog_DocExampleDoesNotWarn(t *testing.T) {
@@ -771,10 +765,8 @@ func TestLastPRIntentInLog_DocExampleDoesNotWarn(t *testing.T) {
 	}
 }
 
-// The line must be found inside a real stream-json JSONL log shape, where a
-// multi-line block collapses onto one JSON-escaped physical line and never
-// matches an exact-line marker scan. That dogfood failure (issue #1921) is why
-// this signal moved to a single line at all.
+// In a stream-json log a multi-line block collapses onto one JSON-escaped
+// physical line, which is why this signal is a single line.
 func TestLastPRIntentInLog_SurvivesStreamJSONCollapse(t *testing.T) {
 	payload := encodePRIntent(t, "feat: add widget", "Adds a widget. Closes #42")
 	path := writeLog(t,
@@ -795,10 +787,8 @@ func TestLastPRIntentInLog_SurvivesStreamJSONCollapse(t *testing.T) {
 	}
 }
 
-// Narration sharing the text field with the marker puts a literal `\n` right
-// against the token's first letter: issue #1921's collapse class for a token
-// that does not start its JSON text field, which SurvivesStreamJSONCollapse
-// does not exercise.
+// Narration sharing the text field puts a literal `\n` right against the
+// token's first letter, which SurvivesStreamJSONCollapse does not exercise.
 func TestLastPRIntentInLog_MarkerAfterNarrationInSameTextField(t *testing.T) {
 	payload := encodePRIntent(t, "feat: add widget", "Adds a widget. Closes #42")
 	path := writeLog(t,
@@ -827,8 +817,7 @@ func TestLastPRIntentInLog_FileNotFound(t *testing.T) {
 	}
 }
 
-// The LastFieldedOutcomeLine and LastNearMissOutcomeLine tests pin
-// filter-then-last semantics (from the bash extractor at a2addd2b): a
+// LastFieldedOutcomeLine and LastNearMissOutcomeLine are filter-then-last: a
 // token-leading line is "fielded" purely by carrying landing= and status=
 // markers, any value included, never by Parse's grammar.
 
@@ -1147,10 +1136,8 @@ func TestLastCommentLineInLog_NonceMismatchCountsRejectedLines(t *testing.T) {
 	}
 }
 
-// An empty expectedNonce never verifies a line: LineHasNonce's invariant,
-// which classifySignalAt holds without calling it. The single-field fixture is
-// also a doc example under issue #2089, so it stays silently non-matched
-// (err == nil).
+// An empty expectedNonce never verifies a line. The single-field fixture is
+// also a documented example, so it stays silently non-matched (err == nil).
 func TestLastCommentLineInLog_EmptyExpectedNonceNeverMatches(t *testing.T) {
 	encoded := base64.StdEncoding.EncodeToString([]byte("verdict"))
 	path := writeLog(t, "SPINDRIFT_COMMENT "+encoded)
@@ -1176,7 +1163,7 @@ func TestLastCommentLineInLog_MalformedBase64Rejected(t *testing.T) {
 	}
 }
 
-// Issue #3668: an empty payload decodes without error, so a printf/grep
+// An empty payload decodes without error, so a printf/grep
 // diagnostic echoing token and nonce would otherwise verify with an empty
 // body and, under last-verifying-wins, mask a genuine payload.
 func TestLastCommentLineInLog_EmptyPayloadRejected(t *testing.T) {
@@ -1213,11 +1200,10 @@ func cutCommentLine(t *testing.T) string {
 	return fullLine[:bakedCap]
 }
 
-// Issue #3669: what the verdict fragments' "Print nothing before the marker
-// line" buys. As the whole Bash output, the marker line is cut at a fixed
-// payload length; asserting that length is not a multiple of 4 (not a specific mod-4
-// residue) is what guarantees the strict decoder rejects it instead of posting
-// half a verdict. Anything printed first moves the cut to an arbitrary offset.
+// What the verdict fragments' "Print nothing before the marker line" buys: as
+// the whole Bash output the line is cut at a fixed payload length that is not a
+// multiple of 4, so the strict decoder rejects it instead of posting half a
+// verdict. Anything printed first moves the cut.
 func TestLastCommentLineInLog_SoleOutputCutIsNeverDecodable(t *testing.T) {
 	cutLine := cutCommentLine(t)
 
@@ -1271,7 +1257,7 @@ func TestLastCommentLineInLog_CutLineDoesNotWinOverShorterReemission(t *testing.
 	}
 }
 
-// Issue #2089: a line merely naming the token in prose, not leading with it, is
+// A line merely naming the token in prose, not leading with it, is
 // not a signal attempt at all, so it neither verifies nor warns.
 func TestLastCommentLineInLog_BareProseMentionDoesNotWarn(t *testing.T) {
 	path := writeLog(t, "the SPINDRIFT_COMMENT line, please relay it")
@@ -1284,7 +1270,7 @@ func TestLastCommentLineInLog_BareProseMentionDoesNotWarn(t *testing.T) {
 	}
 }
 
-// Issue #2089: a line leading with the token but carrying only one field after
+// A line leading with the token but carrying only one field after
 // it (a doc example missing the base64 payload) is not a signal attempt, so it
 // neither verifies nor warns.
 func TestLastCommentLineInLog_DocExampleDoesNotWarn(t *testing.T) {
@@ -1435,10 +1421,9 @@ func TestAllIssueIntentLinesInLog_NonceMismatchCountedAsRejected(t *testing.T) {
 	}
 }
 
-// Issue #2068: when the Filer runs as a subagent, its single line appears twice
-// in the raw stream-json log, once as the subagent's own assistant event and
-// once echoed in the parent implementor's tool_result event. Both verify and
-// decode identically, so without dedup one finding would file two issues.
+// A subagent Filer's line appears twice in the raw log, as its own assistant
+// event and echoed in the parent's tool_result; without dedup one finding would
+// file two issues.
 func TestAllIssueIntentLinesInLog_DedupsSubagentEcho(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString([]byte(`{"title":"bug: widget breaks","body":"details"}`))
 	line := "SPINDRIFT_ISSUE_INTENT the-nonce " + payload
@@ -1459,7 +1444,7 @@ func TestAllIssueIntentLinesInLog_DedupsSubagentEcho(t *testing.T) {
 	}
 }
 
-// Issue #2976: a token-bearing line with an undecodable payload is dropped but
+// A token-bearing line with an undecodable payload is dropped but
 // counted in the returned Rejections, exactly as a nonce mismatch is. Both are
 // token-bearing lines that failed to verify per classifySignalAt.
 func TestAllIssueIntentLinesInLog_MalformedBase64CountedAsRejected(t *testing.T) {
@@ -1481,9 +1466,9 @@ func TestAllIssueIntentLinesInLog_MalformedBase64CountedAsRejected(t *testing.T)
 	}
 }
 
-// Issue #3668: mirrors TestLastCommentLineInLog_EmptyPayloadRejected for the
+// Mirrors TestLastCommentLineInLog_EmptyPayloadRejected for the
 // issue-intent grammar; an empty payload is dropped and counted as rejected,
-// exactly as a malformed one is (issue #2976).
+// exactly as a malformed one is.
 func TestAllIssueIntentLinesInLog_EmptyPayloadRejected(t *testing.T) {
 	// Shape of a `printf 'SPINDRIFT_ISSUE_INTENT <nonce> %s\n' ...` format
 	// string leaking through verbatim instead of a real payload.
@@ -1686,10 +1671,8 @@ func TestResolve(t *testing.T) {
 			wantKind:       "work",
 		},
 		{
-			// Issue #2973: a tool_result echo embedding the token mid-JSON, with
-			// field markers but no leading-token line anywhere in the log, resolves
-			// as plain no-outcome. TestLastInLog_ToolResultEchoIsNotFound pins the
-			// same thing one layer up.
+			// A tool_result echo embedding the token mid-JSON, with no
+			// leading-token line anywhere, resolves as plain no-outcome.
 			name: "tool_result echo mid-JSON mention is not a candidate",
 			logs: func(t *testing.T) []outcome.PassLog {
 				path := writeLog(t,
@@ -1701,7 +1684,7 @@ func TestResolve(t *testing.T) {
 			wantKind:  "work",
 		},
 		{
-			// Issue #2973: a later log holding only a field-bearing mid-sentence
+			// A later log holding only a field-bearing mid-sentence
 			// mention must not shadow an earlier log's genuine outcome via
 			// Resolve's err != nil precedence arm.
 			name: "later mid-sentence mention does not shadow earlier genuine outcome",
@@ -1874,7 +1857,7 @@ func TestResolve_SelfReportAlwaysPopulated(t *testing.T) {
 	})
 }
 
-// Issue #2343: a self-report walk I/O error surfaces on SelfReportError while
+// A self-report walk I/O error surfaces on SelfReportError while
 // Found, Provenance and Outcome stay unaffected.
 func TestResolve_SelfReportErrorPopulated(t *testing.T) {
 	badDir := t.TempDir()
@@ -1904,7 +1887,7 @@ func TestResolve_SelfReportErrorPopulated(t *testing.T) {
 	}
 }
 
-// Issue #2343: a bad log (pass-2, a directory) between two good ones is
+// A bad log (pass-2, a directory) between two good ones is
 // skipped and pass-3's self-report wins, yet SelfReportError still carries
 // pass-2's error: it is a last-seen tracker, independent of the winner.
 func TestResolve_MultiLogSelfReportErrorDoesNotAbortWalk(t *testing.T) {

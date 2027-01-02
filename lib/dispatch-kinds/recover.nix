@@ -1,13 +1,7 @@
-# Queue-mode `spindrift recover` (issue #4656): it relays a finished work
-# Box's stranded outbox bundle through the work merge gate and runs no Box of
-# its own, so its Box-facing fields mirror work's. PriorityFirst lands
-# stranded work before a new Box starts, so each rebases onto as little new
-# main as possible. DemandHostOutbox: its work is outbox bundles, not tracker
-# issues, so the host counts the eligible ones itself, leaving out those a
-# running daemon child holds. The count is an upper bound, so a child may
-# still exit 2 (nothing eligible). Demand also includes any open issue carrying
-# triggerLabel (issue #8273; agent-recover, the queue-mode label, since #8545),
-# which the claim clears.
+# Queue-mode `spindrift recover` relays a work Box's stranded outbox bundle
+# through the work merge gate and runs no Box, so its Box-facing fields mirror
+# work's. PriorityFirst lands stranded work before a new Box starts. The host's
+# eligible-bundle count is an upper bound, so a child may still exit 2.
 let
   labelRegistry = import ../labels.nix;
 in

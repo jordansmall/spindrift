@@ -96,7 +96,6 @@ credential = { env = "SPINDRIFT_TEST_PROFILE_SCHEME" }
 	}
 }
 
-// A profile with no scheme (a public host) has none to depart from.
 func TestRegistryRouteProfileCheck_PublicProfileHasNoSchemeToDepartFrom(t *testing.T) {
 	ch := profileRow(t, "reg = https://crates.io/index\n", `
 [[routes]]
@@ -150,7 +149,6 @@ credential = { env = "SPINDRIFT_TEST_PROFILE_SIBLING_ALLOWED" }
 	}
 }
 
-// A sibling for an ecosystem the route does not serve is not owed.
 func TestRegistryRouteProfileCheck_SiblingOfUnservedEcosystemNoFinding(t *testing.T) {
 	other := func(u string, h http.Header) (hostprofile.Row, bool) {
 		row, ok := matchFakeProfile(u, h)

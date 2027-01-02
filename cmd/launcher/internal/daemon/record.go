@@ -9,12 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// Record is an alias of internal/report.Record, the writing half of this
-// wire shape (one JSON line per event over SPINDRIFT_REPORT_FD), so both
-// halves share one struct definition (issue #3627). The alias does not make
-// them ship together: after an in-place restart (ADR 0063) an inherited child
-// can be older than the daemon, so the reader must keep decoding older shapes
-// (TestParseRecord_OlderChildShapesStillDecode).
+// Record is an alias of internal/report.Record, the writing half. The halves do
+// not ship together: after an in-place restart (ADR 0063) an inherited child
+// can be older than the daemon, so the reader keeps decoding older shapes.
 type Record = report.Record
 
 // maxIssueLen caps a parsed issue number's digit run: generous enough for
@@ -31,15 +28,9 @@ const maxChoreLen = 64
 // emitter regression apart from a merely malformed line.
 var ErrKindMismatch = errors.New("record key does not match child kind")
 
-// ParseRecord decodes one line of the report protocol, emitted by a child of
-// the given kind. A blank line or unknown event reports (Record{}, false,
-// nil), so the reader stays forward-compatible. Malformed JSON (including a
-// record naming both issue and chore, which report.Record's decoder
-// rejects), a missing or invalid key, a key shape that doesn't match kind
-// (wrapping ErrKindMismatch), or a field the event requires being absent is
-// an error. image_build is keyless: the child sends it from bootstrap,
-// before any Dispatch key exists, so a key or a state other than started or
-// finished is an error.
+// ParseRecord decodes one report-protocol line from a child of kind. A blank
+// line or unknown event reports (Record{}, false, nil), keeping the reader
+// forward-compatible; a key shape that doesn't match kind is ErrKindMismatch.
 func ParseRecord(line string, kind Kind) (Record, bool, error) {
 	if line == "" {
 		return Record{}, false, nil
@@ -105,10 +96,9 @@ func validIssue(s string) bool {
 	return true
 }
 
-// validChore reports whether s is within maxChoreLen and passes
-// promptassembly.ValidChoreName — the same check a Chore name must already
-// satisfy before it ever reaches a Box (ADR 0056). maxChoreLen is an extra,
-// wire-only bound ValidChoreName itself doesn't impose.
+// validChore reports whether s is within maxChoreLen, a wire-only bound, and
+// passes promptassembly.ValidChoreName, the check a Chore name satisfies before
+// it reaches a Box (ADR 0056).
 func validChore(s string) bool {
 	return len(s) <= maxChoreLen && promptassembly.ValidChoreName(s)
 }

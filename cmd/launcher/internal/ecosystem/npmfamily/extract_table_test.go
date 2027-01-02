@@ -9,8 +9,8 @@ import (
 	"spindrift.dev/launcher/internal/registrydiscover"
 )
 
-// Extract reads each registered Strategy's config from its own InTreeConfigPath
-// (issue #3184). registrydiscover pins the mechanism on stand-ins; this holds
+// Extract reads each registered Strategy's config from its own InTreeConfigPath.
+// registrydiscover pins the mechanism on stand-ins; this holds
 // the real Strategies to it, since a core package may not name them.
 func TestExtract_ReadsEveryRegisteredPath(t *testing.T) {
 	var checked int

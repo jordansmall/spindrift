@@ -9,7 +9,7 @@ import (
 )
 
 // FormatSpindriftOp returns a single status line for one orchestrator
-// operation (issue #2027), marked with "○" so it does not read as
+// operation, marked with "○" so it does not read as
 // implementor narration.
 func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 	var sb strings.Builder
@@ -43,8 +43,8 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 		} else {
 			fmt.Fprintf(&sb, "pass %d usage: ", op.Pass)
 		}
-		// Usage is nil for a pass that crashed or emitted no usage events
-		// (issue #3156 AC), so render zero totals rather than dereferencing.
+		// Usage is nil for a pass that crashed or emitted no usage events, so
+		// render zero totals rather than dereferencing.
 		var u hostop.PassUsage
 		if op.Usage != nil {
 			u = *op.Usage
@@ -63,7 +63,7 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 		}
 	case hostop.OpLandDelta:
 		// Delta is nil on a marshaled-but-degraded op. Summary() owns the
-		// wording (issue #3244), shared with the PR body, so never restate it
+		// wording, shared with the PR body, so never restate it
 		// here; the stand-in reason keeps it from printing "unknown ()".
 		var d landdelta.Delta
 		if op.Delta != nil {
@@ -75,7 +75,7 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 		sb.WriteString(SanitizeLine(d.Summary()))
 	case hostop.OpSignal:
 		// A reject's Reason is the whole point of the line, so it stands in
-		// for the size/hash detail an accept carries (issue #3724).
+		// for the size/hash detail an accept carries.
 		switch op.Decision {
 		case "reject":
 			fmt.Fprintf(&sb, "signal %s rejected: %s", SanitizeLine(op.Kind), SanitizeLine(op.Reason))
@@ -87,7 +87,7 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 			fmt.Fprintf(&sb, "signal %s accepted \xc2\xb7 %d bytes \xc2\xb7 %s", SanitizeLine(op.Kind), op.Size, SanitizeLine(op.Hash))
 		}
 	case hostop.OpDeltaReviewTrigger:
-		// The Reason is the whole point of this op (issue #3246) and must show
+		// The Reason is the whole point of this op and must show
 		// even on the common "skip" path, so this mirrors the "decision" case
 		// rather than the default arm's bare op name.
 		if op.Reason != "" {
@@ -96,9 +96,8 @@ func FormatSpindriftOp(issue string, op hostop.SpindriftOp) string {
 			fmt.Fprintf(&sb, "delta review %s", SanitizeLine(op.Decision))
 		}
 	case hostop.OpRunStateError:
-		// dispositions_budget (issue #2550 AC9) and decisions_budget (issue
-		// #2695) are loud, non-fatal tripwires, not a run-state disk failure,
-		// so each gets its own wording.
+		// dispositions_budget and decisions_budget are loud, non-fatal
+		// tripwires, not a run-state disk failure, so each gets its own wording.
 		switch op.Phase {
 		case "dispositions_budget":
 			fmt.Fprintf(&sb, "dispositions budget: %s", SanitizeLine(op.Error))

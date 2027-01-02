@@ -26,10 +26,9 @@ var statHostNixDB = func() error {
 	return err
 }
 
-// lockRaceWindowHook runs between the os.OpenFile that opens a lock path and the
-// flock attempt that follows (the shared Flock or tryExclusive), so a test can
-// deterministically swap the path's inode inside the window
-// flock.FDMatchesPath guards (issue #3005). No-op in production.
+// lockRaceWindowHook runs between opening a lock path and the flock attempt, so
+// a test can swap the path's inode inside the window flock.FDMatchesPath
+// guards. No-op in production.
 var lockRaceWindowHook = func() {}
 
 // tryExclusive is flock.TryExclusive behind a seam so a test can force a
@@ -40,28 +39,25 @@ var tryExclusive = flock.TryExclusive
 // window so a test can sweep the fresh temp. No-op in production.
 var vacuumTempRaceWindowHook = func() {}
 
-// NixVarSnapshotDir is the host-side directory standing in for /nix/var inside a
-// bwrap Box's overlay lower (ADR 0042): a VACUUMed host db.sqlite lands at
-// <dir>/db-<V>/nix/db/db.sqlite, V the host DB version (issue #6072), so the
-// Box's nix trusts host-present store paths. generation scopes it to one
-// agent-closure (issue #2680); empty means the flat pre-#2680 path.
+// NixVarSnapshotDir is the host-side directory standing in for /nix/var in a
+// bwrap Box's overlay lower (ADR 0042): a VACUUMed host DB lands at
+// <dir>/db-<V>/nix/db/db.sqlite. generation scopes it to one agent-closure;
+// empty means the flat pre-#2680 path.
 func NixVarSnapshotDir(pwd, generation string) string {
 	return filepath.Join(NixVarSnapshotRoot(pwd), generation)
 }
 
-// NixVarSnapshotRoot is the directory NixVarSnapshotDir nests generation subdirs
-// under, and the sweep root reclaimStaleSnapshots RemoveAlls entries of. Derive
-// it from pwd, never by filepath.Dir on an already-joined NixVarSnapshotDir:
-// with an empty generation the flat path IS the snapshot dir, so its parent is
-// .spindrift, home to unrelated siblings a sweep must never touch (issue #2680).
+// NixVarSnapshotRoot is the directory generation subdirs nest under, and the
+// root reclaim sweeps. Derive it from pwd, never by filepath.Dir on a joined
+// NixVarSnapshotDir: on the flat path that parent is .spindrift, home to
+// siblings a sweep must never touch.
 func NixVarSnapshotRoot(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "nix-var-snapshot")
 }
 
 // NixGCRootsRoot is the directory holding one GC-root dir per closure
-// generation (issue #5995). A sibling of NixVarSnapshotRoot, never inside it:
-// reclaimStaleSnapshots treats every entry under the snapshot root as a
-// generation, so a GC-roots dir there would be swept as a stale one.
+// generation. A sibling of NixVarSnapshotRoot, never inside it, where reclaim
+// would sweep it as a stale generation.
 func NixGCRootsRoot(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "nix-gcroots")
 }
@@ -82,9 +78,8 @@ func openHostPrebuildLock(pwd string) (*os.File, error) {
 }
 
 // lockHostPrebuildShared takes the shared lock a Box with nix holds for life,
-// calling onWait before it blocks behind a running pre-build so a starting Box
-// waits it out instead of racing it. Closing cancel ends that wait with
-// runner.ErrKilled and no lock held.
+// calling onWait before it blocks behind a running pre-build. Closing cancel
+// ends that wait with runner.ErrKilled and no lock held.
 func lockHostPrebuildShared(pwd string, onWait func(), cancel <-chan struct{}) (*os.File, error) {
 	lf, err := openHostPrebuildLock(pwd)
 	if err != nil {
@@ -122,11 +117,10 @@ func pollHostPrebuildShared(lf *os.File, cancel <-chan struct{}) error {
 	}
 }
 
-// tryLockHostPrebuildExclusive reports held (with a nil file) when a Box or a
-// sibling pre-build has the lock. It never waits: a failed probe proves a Box
-// on this checkout is live, and a realise now would leave paths in its lower
-// store but invalid in its DB (the #6095 EPERM). The lock is per checkout; a
-// launcher on another checkout sharing the host store is not covered.
+// tryLockHostPrebuildExclusive reports held when a Box or a sibling pre-build
+// has the lock. It never waits: a realise now would leave paths in a live Box's
+// lower store but invalid in its DB (EPERM). The lock is per checkout; another
+// checkout sharing the host store is not covered.
 func tryLockHostPrebuildExclusive(pwd string) (lf *os.File, held bool, err error) {
 	lf, err = openHostPrebuildLock(pwd)
 	if err != nil {
@@ -149,11 +143,9 @@ func snapshotDBPath(dir string) string {
 	return filepath.Join(dir, "nix", "db", StoreDBName)
 }
 
-// RealizeLockPath is the lock concurrent cold starts on one snapshot root
-// serialize their snapshot write on. A sibling of root, since
-// reclaimStaleSnapshots sweeps any NAME.lock under root, and distinct from
-// SnapshotLockPath, which a running Box holds shared for life. Never removed,
-// so its inode is stable.
+// RealizeLockPath is the lock concurrent cold starts serialize their snapshot
+// write on. A sibling of root, since reclaim sweeps any NAME.lock under root,
+// and never removed, so its inode is stable.
 func RealizeLockPath(root string) string {
 	return root + ".realize.lock"
 }
@@ -180,12 +172,9 @@ func lockRealize(root string, onWait func()) (*os.File, error) {
 	return lf, nil
 }
 
-// registerGenerationRoot keeps storePaths, otherwise realized --no-link, from
-// being garbage-collected under a running Box, via --out-link indirect roots
-// under <rootsRoot>/<generation>/. One build per path, so one invalid path
-// leaves the rest rooted. The flat path (empty generation) is never reclaimed,
-// so a root there would leak forever. Never fails the build: a missed root
-// only risks a later GC.
+// registerGenerationRoot keeps storePaths from being garbage-collected under a
+// running Box, one --out-link root per path so one invalid path leaves the rest
+// rooted. The flat path is never reclaimed, so it gets no root. Best-effort.
 func registerGenerationRoot(rootsRoot, generation string, storePaths []string) {
 	if generation == "" || rootsRoot == "" {
 		return
@@ -236,17 +225,15 @@ func outLinkRoot(link, generation, storePath string) {
 const connectorHostRootLink = "connector-host"
 
 // registerMountedArtifactRoots roots everything a Box on generation mounts:
-// closureSide (the build path's per-file artifacts, or the hot-swap path's
-// whole closure, which contains them) plus the host-side passwd, group and
-// syscall filter. It names that host-side set once for both callers.
+// closureSide plus the host-side passwd, group and syscall filter, named once
+// for both callers.
 func registerMountedArtifactRoots(rootsRoot, generation string, closureSide []string, passwdFile, groupFile, syscallFilterPath string) {
 	registerGenerationRoot(rootsRoot, generation, append(slices.Clone(closureSide), passwdFile, groupFile, syscallFilterPath))
 }
 
-// ClosureGeneration derives NixVarSnapshotDir's generation subdir from a
-// bwrap artifacts part's ImageTag. The tag is untrusted and becomes a path
-// reclaimStaleSnapshots RemoveAlls, hence SafePathComponent. A rejected
-// non-empty tag warns, since its flat-path fallback disables stale reclaim.
+// ClosureGeneration derives the generation subdir from the artifacts' ImageTag.
+// The tag is untrusted and becomes a path reclaim RemoveAlls, hence
+// SafePathComponent. A rejected tag warns: the flat path disables reclaim.
 func ClosureGeneration(imageTag string) string {
 	gen := runner.SafePathComponent(imageTag)
 	if imageTag != "" && gen == "" {
@@ -280,8 +267,7 @@ func SnapshotLockPath(dir string) string {
 
 // LockSnapshotShared takes a blocking shared flock on dir's SnapshotLockPath,
 // creating it. A concurrent sweepOrphanedLock can remove the path between open
-// and Flock, so identity is verified afterwards and a fresh fd retried, bounded
-// (issues #2680, #3005).
+// and Flock, so identity is verified afterwards and a fresh fd retried.
 func LockSnapshotShared(dir string) (*os.File, error) {
 	const maxAttempts = 100
 	path := SnapshotLockPath(dir)
@@ -313,10 +299,9 @@ func UnlockSnapshot(lf *os.File) {
 	lf.Close()
 }
 
-// tryLockIdle takes lockPath's exclusive lock, or returns nil once it has
-// skipped: silently when a Box holds it or the file was replaced under us,
-// with a warning naming leftInPlace when the lock can't be opened or flocked.
-// The caller defers UnlockSnapshot on a non-nil result.
+// tryLockIdle takes lockPath's exclusive lock, or returns nil: silently when a
+// Box holds it or the file was replaced, with a warning naming leftInPlace when
+// it cannot be opened or flocked.
 func tryLockIdle(lockPath, leftInPlace string) *os.File {
 	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
@@ -338,19 +323,9 @@ func tryLockIdle(lockPath, leftInPlace string) *os.File {
 	return lf
 }
 
-// SnapshotGeneration prepares a closure hot-swapped mid-run before binding it.
-// For a nixInBox Consumer it writes the nix-var snapshot for the host DB's
-// current version (ADR 0043, issues #2682, #6072), so the copy happens here
-// rather than in Run's recreate; an existing db.sqlite is not re-vacuumed, as
-// a live Box may be reading it. It never reclaims; the launcher's lifetime hold
-// normally covers this generation between Boxes once swapped in; a deferred or
-// failed hold leaves it unheld until Run retries (issue #8511).
-//
-// It always GC-roots what a Box on the swapped generation mounts, even when
-// db.sqlite already exists, so a re-swap onto a generation still roots it
-// (issue #5995). With nixInBox off only the lock and roots happen (issue
-// #5996). It drops the version lock before returning; Run
-// takes it for the Box's life.
+// SnapshotGeneration prepares a closure hot-swapped mid-run before binding it
+// (ADR 0043): it GC-roots what a Box on that generation mounts and, for a
+// nixInBox Consumer, writes the snapshot if absent. It never reclaims.
 func SnapshotGeneration(art inputdoc.BwrapArtifacts, pwd, closurePath string) error {
 	generation := ClosureGeneration(closurePath)
 	dir := NixVarSnapshotDir(pwd, generation)
@@ -383,13 +358,10 @@ func SnapshotGeneration(art inputdoc.BwrapArtifacts, pwd, closurePath string) er
 // It is the one Go call site that reaches into live host store metadata.
 const hostNixDBPath = "/nix/var/nix/db/db.sqlite"
 
-// VacuumStoreDBInto writes dir/nix/db/db.sqlite for an explicit version dir
-// rather than an adapter's baked field, so the hot-swap caller
-// (SnapshotGeneration) reuses it too (issue #2682). The finished temp is
-// linked in only if db.sqlite is absent, never replacing one a running Box may
-// be reading (ADR 0043). It compacts in the same step (ADR 0042: ~302MB raw vs
-// ~104MB, and overlay copy-up rewrites a file whole into the Box's tmpfs). The
-// temp is the launcher's own, so the snapshot needs no chown.
+// VacuumStoreDBInto writes dir/nix/db/db.sqlite. The finished temp is linked in
+// only if db.sqlite is absent, never replacing one a running Box may be reading
+// (ADR 0043). VACUUM compacts it, since overlay copy-up rewrites the file whole
+// into the Box's tmpfs.
 func VacuumStoreDBInto(dir string) error {
 	if err := checkHostNixDB(); err != nil {
 		return err
@@ -400,10 +372,8 @@ func VacuumStoreDBInto(dir string) error {
 		return fmt.Errorf("mkdir nix-var-snapshot: %w", err)
 	}
 
-	// Vacuum into a uniquely named temp and install only on success, so dest
-	// only ever names a complete snapshot: existence checks trust it, and a
-	// failed vacuum must neither leave a partial dest nor destroy a previous
-	// one (#2664, #4817). The name must be unique: concurrent launchers hold
+	// Vacuum into a temp and install only on success, so dest only ever names a
+	// complete snapshot. The name must be unique: concurrent launchers hold
 	// only a shared lock.
 	sweepStaleVacuumTemps(filepath.Dir(dest))
 	tmpFile, err := createLockedVacuumTemp(filepath.Dir(dest))
@@ -419,10 +389,9 @@ func VacuumStoreDBInto(dir string) error {
 		return fmt.Errorf("prepare temp nix store db snapshot %s: %w", tmp, err)
 	}
 
-	// VACUUM INTO uses sqlite's online backup, so unlike a plain copy it cannot
-	// catch a concurrent nix-daemon write mid-write. tmp is escaped for a
-	// single-quoted SQL literal; unlike sqlite3's dot-commands, a SQL
-	// statement on argv is not whitespace-tokenized.
+	// VACUUM INTO uses sqlite's online backup, so it cannot catch a concurrent
+	// nix-daemon write mid-write. tmp is escaped for a single-quoted SQL
+	// literal.
 	escapedTmp := strings.ReplaceAll(tmp, "'", "''")
 	stmt := fmt.Sprintf("VACUUM INTO '%s';", escapedTmp)
 	vacuumInto := execCommand("sqlite3", hostNixDBPath, stmt)
@@ -453,10 +422,7 @@ const maxVacuumTempAttempts = 3
 
 // createLockedVacuumTemp creates a vacuum temp in dir holding the exclusive
 // flock that marks it owned. A concurrent sweep can unlink the temp between
-// CreateTemp and Flock, so a path mismatch retries with a new temp; once the
-// locked fd matches the path, no sweep can remove it. A stat failure also
-// reads as a mismatch and may leave that temp behind, unlocked, for the next
-// sweepStaleVacuumTemps.
+// CreateTemp and Flock, so a path mismatch retries with a new temp.
 func createLockedVacuumTemp(dir string) (*os.File, error) {
 	for range maxVacuumTempAttempts {
 		f, err := os.CreateTemp(dir, vacuumTempPrefix+"*")
@@ -498,11 +464,9 @@ func removeVacuumTemp(path string) {
 	}
 }
 
-// sweepStaleVacuumTemps removes vacuum temps in dir whose owner's exclusive
-// flock is gone; an owner that has not locked yet re-checks and retries. Only
-// CreateTemp-shaped names count: sqlite3's <tmp>-journal shares the prefix but
-// holds no flock, so a live vacuum's journal would look stale. A stale temp's
-// journal goes with it. Best-effort: errors only warn.
+// sweepStaleVacuumTemps removes vacuum temps in dir whose owner's flock is
+// gone. Only CreateTemp-shaped names count: sqlite3's <tmp>-journal shares the
+// prefix but holds no flock, so a live vacuum's journal would look stale.
 func sweepStaleVacuumTemps(dir string) {
 	matches, err := filepath.Glob(filepath.Join(dir, vacuumTempPrefix+"*"))
 	if err != nil {
@@ -556,13 +520,10 @@ func checkHostNixDB() error {
 	return nil
 }
 
-// hostStoreDBVersion is the host DB's version, "<max>-<count>" over
-// ValidPaths. nix never reuses an id, so at a fixed max rows only shrink and
-// (max, count) names one ValidPaths set in the DB's history. A GC deletion
-// changes count (or max), so every host GC lands in a fresh db-<V> dir rather than reusing a snapshot listing deleted
-// paths (issue #6101). The probe precedes VACUUM INTO, so a snapshot may be
-// slightly newer than its key. Its own seam, so tests counting sqlite3 calls
-// need not model it.
+// hostStoreDBVersion is the host DB's version, "<max>-<count>" over ValidPaths.
+// nix never reuses an id, so the pair names one ValidPaths set, and a host GC
+// lands in a fresh db-<V> dir. The probe precedes VACUUM INTO, so a snapshot
+// may be slightly newer than its key.
 var hostStoreDBVersion = func() (string, error) {
 	if err := checkHostNixDB(); err != nil {
 		return "", err
@@ -663,9 +624,8 @@ func newestSnapshotDir(genDir string) string {
 }
 
 // currentSnapshotDir is the snapshot dir a Box should mount for the host DB as
-// it is now. When the version probe fails it degrades to the newest snapshot on
-// disk, which may be stale but is DB-valid for what it covers; with none, the
-// probe error stands.
+// it is now. A failed version probe degrades to the newest snapshot on disk,
+// which may be stale but is DB-valid for what it covers.
 func currentSnapshotDir(genDir string) (string, error) {
 	v, err := hostStoreDBVersion()
 	if err == nil {
@@ -679,9 +639,8 @@ func currentSnapshotDir(genDir string) (string, error) {
 }
 
 // prepareSnapshotVersion resolves the current version dir under genDir, takes
-// its shared lock and writes the snapshot unless one is already there. The lock
-// is returned held, since a Box keeps it for its life. lf is nil on error, or
-// when the lock cannot be taken, which only warns.
+// its shared lock and writes the snapshot if absent. The lock is returned held;
+// lf is nil when it cannot be taken, which only warns.
 func prepareSnapshotVersion(genDir string) (dir string, lf *os.File, err error) {
 	dir, err = currentSnapshotDir(genDir)
 	if err != nil {
@@ -715,20 +674,16 @@ func prepareSnapshotVersion(genDir string) (dir string, lf *os.File, err error) 
 }
 
 // flatSnapshotPath is the pre-#6072 snapshot root directly under genDir. An
-// older launcher's Box mounts genDir itself as its /nix/var lower, so a nix/
-// there means db-<V> dirs written beside it would land inside that lower
-// (issue #6100).
+// older launcher's Box mounts genDir itself as its lower, so db-<V> dirs
+// written beside a nix/ there would land inside that lower.
 func flatSnapshotPath(genDir string) string {
 	return filepath.Join(genDir, "nix")
 }
 
-// retireFlatSnapshot removes a pre-#6072 flat nix/ under genDir once nothing
-// can be mounting it: every Box holds genDir's lock shared for life, so a
-// non-blocking exclusive flock proves none does. Best effort;
-// prepareSnapshotVersion refuses to write beside a survivor. A failed host
-// probe with no complete db-<V> keeps it: --no-build's IsReady still counts
-// it, and nothing replaces it this run.
-// Call it before taking genDir's shared lock, which it would conflict with.
+// retireFlatSnapshot removes a pre-#6072 flat nix/ under genDir once a
+// non-blocking exclusive flock proves no Box mounts it. Call it before taking
+// genDir's shared lock. A failed host probe with no complete db-<V> keeps it,
+// since --no-build's IsReady still counts it.
 func retireFlatSnapshot(genDir string) {
 	flat := flatSnapshotPath(genDir)
 	if _, err := os.Lstat(flat); err != nil {
@@ -752,7 +707,6 @@ func retireFlatSnapshot(genDir string) {
 }
 
 // artifactRootLink names the i-th mounted artifact's root in a generation's
-// roots dir. reRootIfReclaimed probes artifactRootLink(0): registerGenerationRoot
-// indexes the non-empty paths from 0, so any registration that rooted
-// something wrote artifact-0.
+// roots dir. Indexing starts at 0, so artifact-0 exists whenever anything was
+// rooted, which reRootIfReclaimed probes.
 func artifactRootLink(i int) string { return fmt.Sprintf("artifact-%d", i) }

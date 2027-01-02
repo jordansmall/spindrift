@@ -30,10 +30,9 @@ func DecodeOneJSONObject(body []byte) (map[string]any, bool) {
 	return obj, true
 }
 
-// RepointRegistryURL re-points one absolute URL from a registry response body at
-// the Forwarder, with the route's prefix re-inserted, so a later download built
-// from that value round-trips back through the same route. A foreign host is
-// declined rather than rewritten, returning ok=true with an empty To.
+// RepointRegistryURL re-points one absolute URL from a registry response body
+// at the Forwarder under the route's prefix, so a later download round-trips
+// through the same route. A foreign host is declined: ok=true, empty To.
 func RepointRegistryURL(value string, rc registryvocab.RewriteContext) (registryvocab.RewriteEdit, bool) {
 	u, err := url.Parse(value)
 	if err != nil || u.Scheme == "" || u.Host == "" {
@@ -41,9 +40,8 @@ func RepointRegistryURL(value string, rc registryvocab.RewriteContext) (registry
 	}
 
 	// Rewriting a value that names any host but the route's match-host would
-	// make this proxy an open relay for that host. Both sides drop a default
-	// port for the value's scheme first, so "host:443" still matches a bare
-	// "host" over https.
+	// make this proxy an open relay. Both sides drop the scheme's default
+	// port first, so "host:443" still matches a bare "host" over https.
 	if !strings.EqualFold(normalizeHostPort(u.Host, u.Scheme), normalizeHostPort(rc.MatchHost, u.Scheme)) {
 		return registryvocab.RewriteEdit{From: value}, true
 	}
@@ -71,11 +69,8 @@ func RepointRegistryURL(value string, rc registryvocab.RewriteContext) (registry
 
 // SpliceTemplateRawPath re-splices a URL-template value's path from the
 // original's raw bytes: url.Parse drops RawPath for a path with a literal
-// brace, so RepointRegistryURL's re-encoding would escape the braces (a client
-// would then send them unsubstituted) and normalise other escapes. Only a
-// path spelling one of markers literally is touched; query, fragment and bytes
-// like a bare space are copied verbatim. LearnedPath narrows to just above the
-// first marker's segment. A declined edit (empty To) is returned as-is.
+// brace, so RepointRegistryURL's re-encoding would escape the braces.
+// LearnedPath narrows to just above the first marker's segment.
 func SpliceTemplateRawPath(original string, edit registryvocab.RewriteEdit, rc registryvocab.RewriteContext, markers []string) registryvocab.RewriteEdit {
 	if edit.To == "" {
 		return edit
@@ -114,10 +109,8 @@ func SpliceTemplateRawPath(original string, edit registryvocab.RewriteEdit, rc r
 	return edit
 }
 
-// normalizeHostPort lowercases hostport and strips a default port for scheme
-// (443 for https, 80 for http), so a match-host written without a port compares
-// equal to one that spells the default out. A hostport with no port at all is
-// returned lowercased unchanged.
+// normalizeHostPort lowercases hostport and strips a default port for scheme,
+// so a match-host written without a port equals one that spells the default out.
 func normalizeHostPort(hostport, scheme string) string {
 	host, port, err := net.SplitHostPort(hostport)
 	if err != nil {

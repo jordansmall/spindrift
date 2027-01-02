@@ -1,9 +1,6 @@
-# Renders the Connector protocol description (default.nix) into its two
-# artifacts: `renderGo` yields protocol_gen.go, `renderSchema` yields
-# protocol.schema.json. Both validate first, so a malformed row fails the build
-# whichever artifact asked. (The `connector-protocol-rows` check in
-# nix/checks/schema-drift.nix also reads the description directly.) Pure
-# builtins, like lib/renderers.nix, so a bare `nix eval` can exercise it.
+# Renders the Connector protocol description (default.nix) into protocol_gen.go
+# and protocol.schema.json. Both validate first, so a malformed row fails
+# whichever artifact asked. Pure builtins, so a bare `nix eval` can exercise it.
 let
   inherit (builtins)
     attrNames
@@ -726,12 +723,10 @@ let
       ) desc.methods
     );
 
-  # Every enum the description declares at an object field, by the dotted path to
-  # the field, values sorted: a shape key as wireShapes spells it (a method's
-  # result is "<method>.result"), then ".<field>" down through nested objects.
-  # A ref is not followed (the type row has its own key). A list or map item that
-  # holds an enum is refused, not skipped: WireEnums and the agreement tests would
-  # silently lack it.
+  # Every enum the description declares at an object field, keyed by the dotted
+  # path to the field. A ref is not followed (the type row has its own key). A
+  # list or map item holding an enum is refused, not skipped: WireEnums and the
+  # agreement tests would silently lack it.
   wireEnums =
     desc:
     let
@@ -1167,10 +1162,9 @@ let
     + "}\n";
 
   # --- SDK ------------------------------------------------------------------
-  # The SDK cannot import core, so each of its packages gets the protocol facts it
-  # speaks as a protocol_gen.go of its own. `binding` (sdk.nix) says only how a
-  # description value is spelled in Go where the derived spelling is not the SDK's
-  # published one; it never holds a protocol value.
+  # The SDK cannot import core, so each of its packages gets its protocol facts
+  # as a protocol_gen.go of its own. `binding` (sdk.nix) says only how a value
+  # is spelled in Go; it never holds a protocol value.
   sdkPackages = [
     "connector"
     "event"
@@ -1525,10 +1519,9 @@ let
       );
     };
 
-  # The admit-case table as two Go tests, one per host that must agree on it:
-  # core's Network host and the SDK fake host (issue #7569). The data block is
-  # shared; each side differs only in how it asks its host and spells the
-  # refusal text; core's also counts what reached the transport.
+  # The admit-case table as two Go tests, one per host that must agree on it.
+  # The data block is shared; each side differs only in how it asks its host and
+  # spells the refusal text; core's also counts what reached the transport.
   renderAdmitCases =
     description:
     let

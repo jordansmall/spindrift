@@ -130,9 +130,8 @@ func TestComputeBindings(t *testing.T) {
 			wantNoWarningSubstrings: []string{"GOSUMDB"},
 		},
 		{
-			// Pins that the route prefix lands in GOPROXY (issue #3142:
-			// bindings mode has no per-ecosystem route mapping, so it binds
-			// to the first manifest route's prefix).
+			// Bindings mode has no per-ecosystem route mapping, so GOPROXY binds
+			// to the first manifest route's prefix.
 			name:        "GOPROXY interpolates the given prefix",
 			port:        27182,
 			prefix:      "artifactory-go",
@@ -153,10 +152,9 @@ func TestComputeBindings(t *testing.T) {
 			wantExports: map[string]string{"GOPROXY": "http://127.0.0.1:27182/r0/artifactory/api/go/go-remote"},
 		},
 		{
-			// AC3's fallback: no go path leaves GOPROXY unexported, not the
-			// bare-root URL, and GONOPROXY/GOSUMDB unset too (none would push
-			// private paths to Go's public proxy; off would drop checksum
-			// verification). GOTOOLCHAIN=local is not about routing.
+			// No go path leaves GOPROXY unexported, and GONOPROXY/GOSUMDB with it
+			// (none would push private paths to Go's public proxy; off would drop
+			// checksum verification). GOTOOLCHAIN=local is not about routing.
 			name:              "route with no go declaration leaves GOPROXY, GONOPROXY and GOSUMDB unset",
 			port:              27182,
 			prefix:            "r0",
@@ -258,9 +256,8 @@ func TestStrategyEnvExports(t *testing.T) {
 	}
 }
 
-// The pre-#3260 Strategy discarded its routes parameter. A route declaring a go
-// path renders a full-path GOPROXY the Strategy can only produce by passing
-// routes through to computeBindings.
+// A route declaring a go path renders a full-path GOPROXY the Strategy can
+// only produce by passing routes through to computeBindings.
 func TestStrategyEnvExports_ThreadsRoutes(t *testing.T) {
 	routes := []registrymanifest.Route{{
 		Prefix:     "r0",

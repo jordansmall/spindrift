@@ -1,7 +1,6 @@
-// Source of the guard-runner code agent/opencode-guards.js and
-// agent/pi-hook-bridge.js share: nix run .#regen splices everything after this
-// header into each, between their GUARD RUNNER markers. Edit it here, not there.
-// A fragment, not a module: execFileSync, CLAUDE_TOOLS and HOOKS_DIR come from
+// Source of the guard-runner code that nix run .#regen splices, minus this
+// header, into agent/opencode-guards.js and agent/pi-hook-bridge.js. A
+// fragment, not a module: execFileSync, CLAUDE_TOOLS and HOOKS_DIR come from
 // each host file, so it never loads on its own.
 
 // Bounds a hung guard like lib/image.nix's guardBound: Claude's own hook

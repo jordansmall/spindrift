@@ -1,7 +1,6 @@
-# Issue #6766: Connector rows register through `spindrift.connectors.<name>`
-# and their row-owned knobs fold into the env schema exactly as a core row's
-# do (ADR 0073, ADR 0068). Every Consumer here gets the in-tree core, never
-# the fixture flake.nix's standalone github pin.
+# Connector rows register through `spindrift.connectors.<name>` and their
+# row-owned knobs fold into the env schema as a core row's do (ADR 0073, ADR
+# 0068). Every Consumer here gets the in-tree core.
 {
   pkgs,
   fixtures,
@@ -128,7 +127,7 @@ in
     ) "the copyable flake.nix template's connectorData must register the same fixture row";
     pkgs.runCommand "connectors-fixture-row-registered" { } "touch $out";
 
-  # Issue #6796: the claude Connector contributes claude's row, so the
+  # The claude Connector contributes claude's row, so the
   # Descriptor facts and the in-box preamble it renders match core's.
   connectors-claude-contributes-driver-row =
     let
@@ -143,7 +142,7 @@ in
     ) "the claude Connector's row must render core's claude preamble";
     pkgs.runCommand "connectors-claude-contributes-driver-row" { } "touch $out";
 
-  # Issue #6875: the pi Connector contributes pi's row, so the Descriptor facts
+  # The pi Connector contributes pi's row, so the Descriptor facts
   # and the in-box preamble it renders match core's, and it carries a module.
   connectors-pi-contributes-driver-row =
     let
@@ -171,7 +170,7 @@ in
     ) "the github Connector's row must carry the Route table in connectors/github/routes.nix";
     pkgs.runCommand "connectors-github-contributes-routes" { } "touch $out";
 
-  # Issue #7139: the github Connector registers its row unconditionally, so
+  # The github Connector registers its row unconditionally, so
   # every Consumer that imports it has the row, whose credential is core's
   # GH_TOKEN knob; the Connector declares no knob of its own.
   connectors-github-row-unconditional =
@@ -183,10 +182,9 @@ in
     ) "the github Connector must declare no knob of its own";
     pkgs.runCommand "connectors-github-row-unconditional" { } "touch $out";
 
-  # Issue #7456: github, jira and forgejo are Connector-only, so a backend row
-  # has no native backend to shadow or replace and a Consumer setting
-  # `shadow`, `shadowEvery` or `primary` on one is refused. `shadowEvery` has a
-  # default, so a row leaving it alone must still evaluate.
+  # A backend row has no native backend to shadow or replace, so a Consumer
+  # setting `shadow`, `shadowEvery` or `primary` on one is refused.
+  # `shadowEvery` has a default, so a row leaving it alone must still evaluate.
   connectors-backend-rows-refuse-switches =
     let
       evaluatesWith =
@@ -277,9 +275,9 @@ in
     ) "the forgejo Connector's row must carry the Route table in connectors/forgejo/routes.nix";
     pkgs.runCommand "connectors-forgejo-contributes-routes" { } "touch $out";
 
-  # Issue #6868: the forgejo Connector registers its row unconditionally; it is
-  # the Code Forge for every forgejo run. Its credential is core's forgejoToken
-  # (issue #7500), so the Connector declares no knob of its own.
+  # The forgejo Connector registers its row unconditionally: it is the Code
+  # Forge for every forgejo run. Its credential is core's forgejoToken, so the
+  # Connector declares no knob of its own.
   connectors-forgejo-row-unconditional =
     assert assertMsg (
       (configOf withForgejo).connectors.forgejo.backend.credential == "forgejoToken"

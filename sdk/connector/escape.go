@@ -6,14 +6,9 @@ import (
 	"strings"
 )
 
-// PathSegment escapes s as one URL path segment, for building a Request URL
-// from a name the Connector did not write (a branch, a project key). It refuses
-// what cannot stay one segment or that the host would refuse: "", "." and "..",
-// and any s holding "/" or ";" (the host refuses path parameters).
-//
-// The result is canonical: url.Parse of it keeps no RawPath, which the host
-// requires. That is why it is not url.PathEscape, which writes "," as "%2C" and
-// so leaves a RawPath behind; here "," stays literal.
+// PathSegment escapes s as one URL path segment, refusing "", "." and ".." and
+// any s holding "/" or ";". Unlike url.PathEscape it leaves "," literal, so
+// url.Parse of the result keeps no RawPath, which the host requires.
 func PathSegment(s string) (string, error) {
 	switch {
 	case s == "" || s == "." || s == "..":

@@ -11,20 +11,9 @@ import (
 	"spindrift.dev/sdk/driver"
 )
 
-// NewStreamFilter drops the streaming deltas of every assistant message that
-// ends, since its message_end repeats the whole message: a Pass log otherwise
-// carries each token twice over (issue #6066). It also drops each subagent
-// tool_execution_update that the call's next update or its tool_execution_end
-// supersedes: updates are cumulative and the end carries every child in full
-// (issue #6383). A process killed without Flush loses the held update, where
-// the unfiltered log kept every one. Every other line passes through
-// byte-identical.
-//
-// The deltas of a message still open when the stream stops are the only record
-// of what it said, so Flush writes them back coalesced, one event per content
-// block, in the shape of the originals. It likewise writes the latest update
-// of each subagent call still running, in the order the calls were first seen;
-// an end that carries no results writes its call's update ahead of itself.
+// NewStreamFilter drops what a later line repeats in full: an ended assistant
+// message's streaming deltas and each superseded subagent update. Flush writes
+// back what nothing superseded; a process killed without it loses that.
 func NewStreamFilter(w io.Writer) driver.StreamFilter {
 	return &streamFilter{w: w}
 }
@@ -38,8 +27,7 @@ type streamFilter struct {
 	updates heldUpdates
 }
 
-// heldDelta is one held delta line; its fields are read again only when the
-// held deltas are written back, on Flush or at the next assistant message_start.
+// heldDelta is one held delta line.
 type heldDelta struct {
 	line  string
 	index int
@@ -63,7 +51,6 @@ func (h *heldUpdates) put(id, line string) {
 	h.lines[id] = line
 }
 
-// take removes the update held for id and returns it.
 func (h *heldUpdates) take(id string) (string, bool) {
 	line, ok := h.lines[id]
 	if ok {
@@ -73,7 +60,6 @@ func (h *heldUpdates) take(id string) (string, bool) {
 	return line, ok
 }
 
-// drain returns every held line in first-seen order and empties the hold.
 func (h *heldUpdates) drain() []string {
 	out := make([]string, 0, len(h.ids))
 	for _, id := range h.ids {
@@ -150,8 +136,7 @@ func (f *streamFilter) line(line string) error {
 
 // Flush writes the held deltas, coalesced, then the held subagent updates, then
 // any trailing partial line. The text lands after the open message's non-delta
-// lines (a text_end that already passed, say); accepted, since the decoder
-// ignores message_update.
+// lines; accepted, since the decoder ignores message_update.
 func (f *streamFilter) Flush() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -171,8 +156,6 @@ func (f *streamFilter) Flush() error {
 	return err
 }
 
-// isDelta reports whether an event line of type typ, carrying the
-// assistantMessageEvent type ameType, is a streaming delta.
 func isDelta(typ, ameType string) bool {
 	return typ == "message_update" && strings.HasSuffix(ameType, "_delta")
 }
@@ -234,8 +217,7 @@ func coalesced(line, delta string) (string, error) {
 }
 
 // marshal encodes v without HTML escaping, so prose keeps its < > and &. The
-// trailing newline Encode adds is the line terminator on the outermost value;
-// nested, json compacts it away.
+// newline Encode adds ends the outermost line; nested, json compacts it away.
 func marshal(v any) (json.RawMessage, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)

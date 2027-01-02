@@ -19,12 +19,8 @@ import (
 var ErrTrackerAxisUncovered = errors.New("Connector does not cover the tracker axis its row declares")
 
 // trackerAxisCapabilities is the least a Connector must advertise to serve the
-// tracker axis: reads, the transition and label writes core's lifecycle claims
-// and settles through, and comment and fileIssue. The last two are required
-// because the third-party row is HostPostingCapable and the read-only gate
-// trusts that bit: host-posted verdicts, IF BLOCKED comments and filed
-// findings go through them. Everything else a tracker offers is optional and
-// reaches core as a capability the tracker either has or lacks.
+// tracker axis. comment and fileIssue are required because the third-party row
+// is HostPostingCapable and the read-only gate trusts that bit.
 var trackerAxisCapabilities = []string{
 	connectorprotocol.CapTracker, connectortracker.CapTransition, connectortracker.CapEditLabels,
 	connectortracker.CapComment, connectortracker.CapFileIssue,
@@ -35,9 +31,8 @@ var trackerAxisCapabilities = []string{
 var ErrForgeAxisUncovered = errors.New("Connector does not cover the forge axis its row declares")
 
 // forgeAxisCapabilities is the least a Connector must advertise to serve the
-// forge axis: the PR surface connectorforge composes, plus forge.draftPRs
-// (forge.openPR), without which core cannot host-mediate a read-only Box's
-// hand-off and the descriptor's relay-capable claim would be false.
+// forge axis. Without draft PRs core cannot host-mediate a read-only Box's
+// hand-off, and the descriptor's relay-capable claim would be false.
 var forgeAxisCapabilities = []string{
 	connectorprotocol.CapForge, connectorprotocol.CapForgeBranches, connectorprotocol.CapForgeProbe,
 	connectorprotocol.CapForgePrs, connectorprotocol.CapForgeDraftPRs,
@@ -52,9 +47,8 @@ func RelaysOutbox(name string, rows backendrows.Set) bool {
 }
 
 // Resolve is the Strategy for a backend name: the registered first-party one
-// when there is one, so a first-party name always selects the first-party
-// Connector, else the generic Connector backend of the row of that name that
-// declares axes. ok is false when neither exists.
+// when there is one, else the generic Connector backend of the row of that
+// name that declares axes.
 func Resolve(name string, rows backendrows.Set) (Strategy, bool) {
 	if s, ok := ByName(name); ok {
 		return s, true
@@ -66,10 +60,8 @@ func Resolve(name string, rows backendrows.Set) (Strategy, bool) {
 }
 
 // Connector is the one generic backend serving every document row that
-// declares axes, not one per name. It has a tracker only when the row declares
-// the tracker axis, and a Code Forge only when it declares the forge axis.
-// Credentials are never captured here: the runtime reads the row's variable at
-// each request.
+// declares axes. Credentials are never captured here: the runtime reads the
+// row's variable at each request.
 func Connector(row backendrows.Row) Strategy {
 	hasTracker, hasForge := declaresTrackerAxis(row), declaresForgeAxis(row)
 	s := Strategy{Descriptor: backend.ThirdParty(row.Name, row.DisplayName, hasTracker, hasForge), ConnectorRouted: true}
@@ -178,9 +170,7 @@ func validNames(rows backendrows.Set, valid func(Strategy) bool) []string {
 }
 
 // TrackerReadsThroughConnector reports whether the issue tracker of row reads
-// through its Connector: the registered first-party backend of that name,
-// else the row itself when it declares the tracker axis (the choice Resolve
-// makes).
+// through its Connector, by the choice Resolve makes.
 func TrackerReadsThroughConnector(row backendrows.Row) bool {
 	if s, ok := ByName(row.Name); ok {
 		return s.ConnectorRouted
@@ -189,9 +179,8 @@ func TrackerReadsThroughConnector(row backendrows.Row) bool {
 }
 
 // ForgeReadsThroughConnector reports whether the Code Forge of row is built
-// from its Connector: the registered first-party backend of that name, else the
-// row itself when it declares the forge axis (the choice Resolve makes). The
-// launcher gates credential resolution on it.
+// from its Connector, by the choice Resolve makes. The launcher gates
+// credential resolution on it.
 func ForgeReadsThroughConnector(row backendrows.Row) bool {
 	if s, ok := ByName(row.Name); ok {
 		return s.ConnectorRouted

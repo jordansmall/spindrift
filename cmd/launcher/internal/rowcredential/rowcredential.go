@@ -1,7 +1,7 @@
-// Package rowcredential resolves a backend row's credential: the one
-// implementation the Launcher and the Daemon share (#7503). It is value-free
-// like secretcmd; each caller supplies its runner and decides what an unset
-// credential means. It never writes the process environment.
+// Package rowcredential is the backend-row credential resolution the Launcher
+// and the Daemon share. It is value-free like secretcmd: each caller supplies
+// its runner and decides what an unset credential means. It never writes the
+// process environment.
 package rowcredential
 
 import (
@@ -33,10 +33,9 @@ type Resolution struct {
 	// Template is SECRET_CMD, "" for none.
 	Template string
 	Run      func(cmd string) (string, error)
-	// Applied reports an env whose `<env>_CMD`/--*-cmd/--*-file forms the caller
-	// already applied this run (the Launcher's parseFlags, for every core
-	// secret), so Sources takes its value as final and never runs its `_CMD`
-	// again. nil: none.
+	// Applied reports an env whose `_CMD` or flag forms the caller already
+	// applied this run, so Sources takes its value as final and never runs its
+	// `_CMD` again.
 	Applied func(env string) bool
 	// Lookup is the plain value for an env: the Launcher input's document, then
 	// the process environment. nil: os.Getenv.
@@ -89,12 +88,10 @@ func (s Sourced) Refresh(warn func(env string, err error)) {
 	}
 }
 
-// Sources chooses the credential source of every row. Of the rows this run
-// reads, `_CMD` wins over a plain value, which wins over the SECRET_CMD
-// template; an Applied env's set value is final. A command failure returns at
-// once, but unset rows join under ErrUnset without stopping the rest. A
-// refresh file (see refreshFileKnobs) wraps the chosen source, so such a row is
-// never unset. Rows this run does not read keep a plain-value source.
+// Sources chooses each row's credential source: `_CMD` wins over a plain value,
+// which wins over the SECRET_CMD template. A command failure returns at once;
+// unset rows join under ErrUnset. A refresh file wraps the chosen source, so
+// such a row is never unset.
 func (r Resolution) Sources(rows []backendrows.Row) (Sourced, error) {
 	out := Sourced{Rows: map[string]credsource.Row{}}
 	byEnv := map[string]credsource.Source{}

@@ -137,10 +137,9 @@ func TestConnectorTracker_StatusOnlyRefusalSentence(t *testing.T) {
 	}
 }
 
-// #6370: on a site that maps failed and ambiguous to one status,
-// ListIssues(Failed) also returns the ambiguous-halted card, which never wears
-// the failed label, so recover must skip it. This pins the listing property
-// recover_queue_test.go's sharedFailedStatus fake assumes.
+// Where failed and ambiguous map to one status, ListIssues(Failed) also returns
+// the ambiguous-halted card, which never wears the failed label, so recover
+// must skip it. recover_queue_test.go's sharedFailedStatus fake assumes this.
 func TestConnectorTracker_SharedFailedStatusListsTheAmbiguousCardUnderFailed(t *testing.T) {
 	const mapping = `{"failed":"Needs Info","ambiguous":"Needs Info"}`
 	for _, fl := range connectorFlavours {
@@ -175,10 +174,9 @@ func TestConnectorTracker_SharedFailedStatusListsTheAmbiguousCardUnderFailed(t *
 }
 
 // A claim whose target status the workflow does not offer is refused with the
-// pinned sentence (#6378), and the claimer's refusal comment
-// (forge.CommentRefusal) lands on the card, which a refused status-mode claim
-// leaves no label on. The jira fileset holds no waves, whose once-per-text
-// dedup is tracker-agnostic and tested there.
+// pinned sentence, and the claimer's refusal comment (forge.CommentRefusal)
+// lands on the card, which a refused status-mode claim leaves no label on.
+// waves' once-per-text dedup is tracker-agnostic and tested there.
 func TestConnectorTracker_RefusedStatusClaimIsCommented(t *testing.T) {
 	const mapping = `{"dispatchable":"To Do","inProgress":"In Progress","complete":"Done"}`
 	const text = `issue PROJ-1 could not move from status "To Do" to "In Progress": the workflow offers transitions to "To Do"`
@@ -344,10 +342,9 @@ func TestConnectorTracker_FailedIssueReadReportsTransient(t *testing.T) {
 // a test binary has no runner to start a sandbox on; a test swaps it.
 var harnessSandbox connectorsandbox.Loader = connectorsandboxtest.InProcess()
 
-// newRuntime is the Connector runtime over set and the
-// harnessSandbox, closed with the test. Credentials read the
-// process environment but for the identity, which comes from the knobs, as the
-// launcher's lookup does.
+// newRuntime is the Connector runtime over set and the harnessSandbox, closed
+// with the test. Credentials read the process environment but for the
+// identity, which comes from the knobs, as the launcher's lookup does.
 func newRuntime(t *testing.T, set backendrows.Set, knobs map[string]string) *connectorruntime.Runtime {
 	t.Helper()
 	creds := credsourcetest.EnvRows(set.All()...)

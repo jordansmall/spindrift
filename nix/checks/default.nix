@@ -1,8 +1,6 @@
 # Merges the per-concern check modules (imported through their Check rows in
-# helpers/check-rows.nix) into `checks` (everything, issue #454)
-# and `checks-inbox` (the source-level subset, issue #581) so the Box gate can
-# build the scoped target without re-baking the OCI image. The shared arg
-# bundle is hoisted once so every module sees the same fixtures and pkgs.
+# helpers/check-rows.nix) into `checks` and the source-level subset
+# `checks-inbox`, which the Box gate builds without re-baking the OCI image.
 {
   pkgs,
   config,
@@ -20,13 +18,12 @@
 let
   buildConstants = import ../../lib/build-constants.nix;
 
-  # bats.nix generates its bats-shard-N checks from this same module
-  # (issue #2648). Importing it once keeps the directory scan to a single run
-  # and lets the name sets below derive from it instead of hand-duplicating.
+  # bats.nix generates its bats-shard-N checks from this same module; importing
+  # it once keeps the directory scan to a single run.
   batsShards = import ./helpers/bats-shards.nix { inherit pkgs; };
   batsShardNames = batsShards.shardNames;
 
-  # Shared machinery behind the fragment-parity checks (issue #3240), imported
+  # Shared machinery behind the fragment-parity checks, imported
   # once so commit/tdd/code-review-fragment-parity.nix each pick it up from
   # `common` instead of re-deriving it.
   mkFragmentParity = import ./helpers/mk-fragment-parity.nix { inherit pkgs fixtures; };
@@ -35,11 +32,9 @@ let
   # issue-route, connector-backend-rows); see helpers/mk-corpus-parity.nix.
   corpusParity = import ./helpers/mk-corpus-parity.nix { inherit (pkgs) lib; };
 
-  # Checks over the full launcher tree (baked-skills.nix, go.nix's
-  # goTestPrologue and launcher-cross-build) share this one vendor tree
-  # instead of deriving their own (issue #784). go.nix's vendorFor re-derives
-  # a narrowed tree, under its own launcherCoreVendorHash, for the core and
-  # the backends/runners/ecosystems adapter checks; see its comment for why.
+  # Checks over the full launcher tree share this one vendor tree. go.nix's
+  # vendorFor derives a narrowed one for the core and adapter checks; see its
+  # comment for why.
   launcherGoModules =
     (pkgs.buildGoModule {
       pname = "spindrift-launcher-modules";
@@ -92,11 +87,9 @@ let
     checkedByRow = rowsLib.checked;
   };
 
-  # Every top-level check file, imported with `common` plus the extra arguments
-  # its row names. A nested key (with a `/`, e.g. `drivers/<name>`) is imported
-  # by its parent module, not here. The entry point itself (default) is not a
-  # module. Paths are built, not spelled out: a literal path would make this
-  # file a reader of that file for the coverage guards.
+  # Every top-level check file; a nested key (`drivers/<name>`) is imported by
+  # its parent module. Paths are built, not spelled out: a literal path would
+  # make this file a reader of that file for the coverage guards.
   moduleChecks =
     pkgs.lib.genAttrs
       (pkgs.lib.filter (k: !(pkgs.lib.hasInfix "/" k) && k != "default") (builtins.attrNames checkRows))
@@ -112,7 +105,7 @@ let
   docsLaneModules = rowsLib.keysWith "docsLane";
 
   # image stays out of sourceChecks (Linux-only, outside checks-inbox) and
-  # docs-edit-isolation out of `checks` (issue #7726).
+  # docs-edit-isolation out of `checks`.
   sourceChecks = rowsLib.merge (
     removeAttrs moduleChecks [
       "image"
@@ -124,12 +117,9 @@ let
     rowsLib.checked "image" moduleChecks.image
   );
 
-  # The checks whose closure realises an OCI image, by name: CI's image job
-  # builds this group directly (issue #7724) instead of re-partitioning the
-  # whole checkset. ci-partition-checks.sh still derives the same set by
-  # closure in the `check` job and fails when the two drift, so a new image
-  # check missing here (or a stale name) breaks CI rather than skipping it.
-  # This is CI image-job membership, not the imageOnly rows' in-box exclusion.
+  # The checks whose closure realises an OCI image, which CI's image job builds
+  # directly. ci-partition-checks.sh derives the same set by closure and fails
+  # when the two drift. Not the imageOnly rows' in-box exclusion.
   imageSetCheckNames = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
     "box-has-no-forge-cli-or-token"
     "box-runs-as-non-root"
@@ -149,16 +139,9 @@ let
     "session-cache-mountpoint-baked-pi"
   ];
 
-  # The imageOnly rows' checks stay in `checks` for CI's pre-dispatch gate but
-  # not here (issue #581).
-  # Starts from exposedSourceChecks so a darwin eval also drops the linuxOnly
-  # rows' checks; otherwise mkharness-agent-closure-package's own
-  # assert throws there (bwrapHarness.packages lacks agent-closure).
-  # The bats shards push a cold checks-inbox past Claude Code's stock 10-minute
-  # Bash cap (dogfood raises it to 30, issue #4409; unmeasured whether the
-  # suite fits). CI's Linux main-set build still runs them.
-  # default's guards join it: otherwise they run only in CI's partition step
-  # and docs lane, so a Box run that trips one still passes (issue #7824).
+  # The Box gate's set: no imageOnly checks, and no bats shards, which push a
+  # cold build past Claude Code's stock 10-minute Bash cap. defaultGuards are
+  # added because they would otherwise run only in CI.
   checksInboxSet =
     removeAttrs exposedSourceChecks (imageOnlyNames ++ batsShardNames) // defaultGuards;
 
@@ -190,13 +173,9 @@ let
     );
 
   # A runCommand that is only data, so a member's definition can be compared
-  # across systems. Restricting pkgs and the arguments cannot see a read that
-  # reaches the platform through runCommand (or a helper handed it), but here
-  # such a read returns this system's name, and the member differs. It poses as
-  # a derivation so a read guarded by `? outPath` or isDerivation is still
-  # reached; only using its outPath or drvPath (interpolation, toString)
-  # throws. A guard this fake fails (`? stdenv`, `? drvAttrs`, tryEval of the
-  # path) skips what it guards, so an assert behind one is not proven here.
+  # across systems. It poses as a derivation so a read guarded by `? outPath`
+  # or isDerivation is still reached; a guard it fails (`? stdenv`,
+  # `? drvAttrs`) skips what it guards, which is then unproven.
   fakeRunCommand =
     sys: name: env: buildCommand:
     let
@@ -235,10 +214,8 @@ let
       ) "check ${n} is not the bare stamp on ${sys}, so it is not system-independent"
     ) flakeSystems;
 
-  # Per member, not one guard over all of them: forcing hundreds of asserts in a
-  # single eval worker is the memory shape this split exists to remove. Once
-  # the proof holds the member is the literal stamp, so it is built directly
-  # rather than taken from a module instance.
+  # Per member, not one guard over all of them: forcing hundreds of asserts in
+  # a single eval worker is the memory shape this split exists to remove.
   systemFreeChecks = pkgs.lib.genAttrs systemIndependentCheckNames (
     n:
     assert stampIsSystemFree n (sys: fakeModules.${sys}.${stampClasses.owners.${n}});
@@ -257,12 +234,9 @@ let
     else
       removeAttrs portableSourceChecks systemIndependentCheckNames;
 
-  # CI's docs lane (issue #5155) builds only the checks of the rows carrying
-  # docsLane when a PR touches nothing outside the docs allowlist in
-  # .github/scripts/ci-changes.sh. Whole modules, not single checks: the guard
-  # below can tell which module reads a docs file, not which of its checks
-  # does, and a check the docs change left alone substitutes from main's cache
-  # anyway.
+  # CI's docs lane builds these when a PR touches only docs. Whole modules, not
+  # single checks: the guard below can tell which module reads a docs file, not
+  # which of its checks does.
   docsCheckNames = namesOfRowsWith "docsLane";
 
   # Reads portableSourceChecks, not exposedSourceChecks: CI's docs lane builds
@@ -284,10 +258,8 @@ let
   driversRel = "${checksRel}/drivers";
 
   # A file in a nix/checks subdirectory is attributed to the owner named for
-  # that directory, never to a module of its own: a driver check file enters the
-  # build only through drivers.nix (it needs that module's entry/driverRegistry
-  # args), and a helper defines no checks, so neither can carry a docsLane row
-  # of its own.
+  # that directory: a driver check file enters the build only through
+  # drivers.nix and a helper defines no checks, so neither has a row of its own.
   subdirModule = owner: name: text: {
     inherit owner text;
     args = [ ];
@@ -329,18 +301,9 @@ let
     ]) "scannedModules must hold one record per file in nix/checks/drivers and nix/checks/helpers";
     mods;
 
-  # Text scan for system-independent stamps: a literal
-  # `runCommand "<name>" { } "touch $out"` is the same derivation on every
-  # system unless its module reads something per-system, and scanning text
-  # keeps a non-home system from forcing any check, whose leading assert is the
-  # eval cost this removes. A module qualifies only if it
-  #   - takes system-free arguments only, with no `@` that would reach the rest,
-  #   - uses `pkgs` for nothing but lib and runCommand, and
-  #   - names no platform (`system` must be a whole identifier, so
-  #     `filesystem` does not count).
-  # systemFreeChecks then proves the text scan by evaluating each member from a
-  # module imported with those arguments alone. Fixture and config readers stay
-  # on every system: only stamps that provably read no per-system input qualify.
+  # System-independent stamps are found by text scan (a literal `touch $out`
+  # runCommand in a module taking only these arguments), so a non-home system
+  # forces no check; systemFreeChecks proves the scan.
   systemFreeArgs = [
     "pkgs"
     "batsShards"
@@ -381,11 +344,9 @@ let
     m:
     let
       code = codeOf m;
-      # Up to the first `:`, which ends the header of every checks module. The
-      # bound only keeps the split off a whole module. A default argument
-      # holding a `:` cuts the header short and can hide an `@`; the re-import
-      # in systemFreeChecks then fails loudly on any read through it, since it
-      # gets systemFreeArgs alone.
+      # Up to the first `:`, which ends the header of every checks module. A
+      # default argument holding a `:` cuts it short and can hide an `@`; the
+      # re-import in systemFreeChecks then fails loudly on any read through it.
       header = builtins.head (builtins.split ":" (builtins.substring 0 2000 code));
       body = builtins.substring (builtins.stringLength header) (-1) code;
       foreign = builtins.filter (a: !builtins.elem a systemFreeArgs) m.args;
@@ -410,9 +371,7 @@ let
       null;
 
   # Names are not yet filtered to real checks, so hand-made records can drive
-  # it. `owners` says which module each member came from. A name stamped in
-  # more than one module is kept: either module may be the one that wins the
-  # `//`.
+  # it. A name stamped in more than one module is kept: either may win the `//`.
   classifyStamps =
     mods:
     let
@@ -469,14 +428,10 @@ let
     in
     unique (map (m: m.owner) (filter (m: readsDocs m && !(builtins.elem m.owner listed)) mods));
 
-  # Coverage guard (issue #5155): a module reads a docs file when it names a
-  # repo-root path on the ci-changes.sh allowlist: docs/, a root *.md, or the
-  # release-please manifest, at the depth its directory implies. Blind spots:
-  # a path built by string concatenation, a whole-repo source (the root named
-  # as a bare `.` after the `../` hops, from a module or a Driver check file),
-  # a path that stops at nix/checks/ or nix/ (a Driver check file's one or two
-  # `../` match neither pattern), and a read made inside lib/ (mkHarness's
-  # manifest version).
+  # Coverage guard: a module reads a docs file when it names a repo-root path
+  # on the ci-changes.sh allowlist at the depth its directory implies. Blind
+  # spots: a path built by string concatenation, a whole-repo source, a path
+  # that stops at nix/checks/ or nix/, and a read made inside lib/.
   checks-docs-covers-docs-readers =
     let
       inherit (pkgs.lib) assertMsg concatStringsSep;
@@ -495,12 +450,10 @@ let
     ) "negative control: a docs read from nix/checks/helpers/ must flag owner `helpers`";
     pkgs.runCommand "checks-docs-covers-docs-readers" { } "touch $out";
 
-  # Coverage guard (issue #5158): a comment-only .go/.nix edit takes the docs
-  # lane, so each such file a module outside the docs lane names (other
-  # than to import it) must match .github/scripts/ci-comment-readers, and each
-  # named source tree must be reviewed into commentTreeReaders (a Driver check
-  # file's reads key under `drivers/<name>:`, a helper's under `helpers/<name>:`).
-  # Blind spots: as checks-docs-covers-docs-readers.
+  # Coverage guard: a comment-only .go/.nix edit takes the docs lane, so each
+  # such file a module outside the docs lane names must match
+  # .github/scripts/ci-comment-readers, and each named source tree must be
+  # reviewed into commentTreeReaders. Blind spots as above.
   commentTreeReaders = {
     "bats:.github/scripts" = "the classifier suite builds ci-go-tokens.go";
     "bats:templates" = "new-connector.bats diffs and greps the generated template text";
@@ -637,23 +590,10 @@ let
     ) "depth control: a ./ read from nix/checks/helpers/ must resolve against that directory";
     pkgs.runCommand "ci-comment-readers-cover-checks" { } "touch $out";
 
-  # Coverage guard (issue #7010): every file that makes up the Connector
-  # contract, or that a Connector conformance suite reads, must match
-  # .github/scripts/ci-connector-contract. The suite copies whole trees, so no
-  # per-file read list exists; the reads come from four inputs: the protocol
-  # paths (core's side of the wire, listed by hand; the description and its core
-  # render; every SDK file renderSDK emits, taken from its output), the core
-  # paths quoted in sdk/**/*_test.go (a directory expands to its files), the
-  # *test/conformance kit packages a Connector's tests import, and the path
-  # literals reachable from lib/connector-checks.nix (a .nix file is walked, a
-  # directory is not) plus each backend row's goTestRepoFiles. The hand list
-  # keeps the core paths the SDK parity tests quoted before the protocol
-  # description rendered the SDK (issue #7505), so deleting a test cannot
-  # shrink the scan. cmd/launcher is excluded from the walk:
-  # the conformance test compiles only internal/{forge,driver}/<name>'s import
-  # closure, which the first two inputs approximate, and listing the whole
-  # launcher would select every Connector on every launcher edit (<name>'s own
-  # package selects its Connector via ci-changes.sh, not the contract globs).
+  # Coverage guard: every file of the Connector contract, or that a Connector
+  # conformance suite reads, must match .github/scripts/ci-connector-contract.
+  # cmd/launcher is left out of the walk: listing it whole would select every
+  # Connector on every launcher edit.
   connectorContractScan =
     let
       inherit (pkgs.lib)
@@ -783,11 +723,9 @@ let
           import ../../lib/connector-protocol/sdk.nix
         )
       );
-      # Core's side of the protocol: the hand-written copies the protocol
-      # agreement tests hold to the description (files, or a whole package
-      # where its tests read every file), then the description and its core
-      # render, then the rendered SDK. A path that stops existing fails the
-      # check, so a rename cannot silently drop one.
+      # Core's side of the protocol: the hand-written copies, the description and
+      # its core render, then the rendered SDK. A path that stops existing fails
+      # the check, so a rename cannot silently drop one.
       protocolPaths = [
         "cmd/launcher/internal/connectorhost/network.go"
         "cmd/launcher/internal/connectorhost/class.go"
@@ -943,9 +881,9 @@ let
     ) "negative control: every file of a kit package must be matched";
     pkgs.runCommand "ci-connector-contract-covers-reads" { } "touch $out";
 
-  # Guard for the Box gate: every default guard stays in checksInboxSet
-  # (issue #7824). Reads attr names only: the guard is itself a member of
-  # checksInboxSet, so forcing a value there would evaluate itself.
+  # Guard for the Box gate: every default guard stays in checksInboxSet. Reads
+  # attr names only: the guard is itself a member, so forcing a value there
+  # would evaluate itself.
   checks-inbox-holds-default-guards =
     let
       inherit (pkgs.lib) assertMsg concatStringsSep filter;
@@ -985,12 +923,8 @@ let
       "checks-docs must keep system-independent checks on every system: ${concatStringsSep ", " docsDropped}";
     pkgs.runCommand "system-independent-checks-on-one-system" { } "touch $out";
 
-  # Guard for the classifier itself: a system-independent check's module takes
-  # only system-free arguments and uses `pkgs` for nothing but lib and
-  # runCommand, so its stamps cannot differ between systems. The proof that
-  # backs it is systemFreeChecks, which evaluates each member from a restricted
-  # import that fails on any per-system read; these controls pin the text rules
-  # that choose the members.
+  # Guard for the classifier itself: these controls pin the text rules that
+  # choose the system-independent members; systemFreeChecks is the proof.
   system-independent-checks-read-no-platform =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1172,7 +1106,7 @@ let
     ) "negative control: a stamp in a linuxOnly row's module must not be classified";
     pkgs.runCommand "system-independent-checks-read-no-platform" { } "touch $out";
 
-  # Scoped in-box gate (issue #581): the source-level checks joined into one
+  # Scoped in-box gate: the source-level checks joined into one
   # derivation so it builds with a single `nix build .#checks-inbox` instead
   # of enumerating names.
   checks-inbox = pkgs.runCommand "checks-inbox" { } ''
@@ -1180,11 +1114,11 @@ let
     touch $out
   '';
 
-  # The set is also exposed as an attrset (issue #5862) so per-check builds can
+  # The set is also exposed as an attrset so per-check builds can
   # enumerate it.
   checks-inbox-set = checksInboxSet;
 
-  # Outside `checks` (issue #7726): it guards cache reuse, not PR correctness,
+  # Outside `checks`: it guards cache reuse, not PR correctness,
   # and evaluates the checkset twice. flake.nix exposes it under legacyPackages.
   inherit (rowsLib.checked "docs-edit-isolation" moduleChecks.docs-edit-isolation)
     docs-edit-isolation
@@ -1215,7 +1149,7 @@ let
   );
 in
 {
-  # Issue #7726: docs-edit-isolation stays out of `checks`; it is built on
+  # docs-edit-isolation stays out of `checks`; it is built on
   # main pushes only, via legacyPackages.
   checks =
     assert pkgs.lib.assertMsg (
@@ -1239,11 +1173,9 @@ in
 
   checks-image-set-names = imageSetCheckNames;
 
-  # CI's docs-only lane (issue #5155): the checks whose modules read docs
-  # files, plus the guards that keep that membership and the comment-only
-  # reader list (issue #5158) complete. ci-connector-contract-covers-reads
-  # reads test and Nix file text, comments included, so a comment-only edit
-  # must still run it.
+  # CI's docs-only lane: the checks whose modules read docs files, plus the
+  # guards keeping that membership complete, plus
+  # ci-connector-contract-covers-reads, which reads comments too.
   checks-docs = pkgs.runCommand "checks-docs" { } ''
     ${pkgs.lib.concatMapStringsSep "\n" (p: ": ${p}") (
       builtins.attrValues checksDocsSet

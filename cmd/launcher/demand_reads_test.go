@@ -23,23 +23,9 @@ type demandReadsFixture struct {
 	dir                  string
 }
 
-// newDemandReadsFixture stages the graph. Work, under route team-a:
-//
-//	#1 #2   ready, both blocked by the shared open blocker #5 (on route)
-//	#3 #4   ready candidates; #3 is also #4's blocker
-//	#6      ready, blocked by #7 (open, off route)
-//	#8      ready, blocked by the cross-repo acme/x#4
-//	#9      ready, unblocked
-//	#11 #14 in progress, marked, lock free (stranded); #11 has a PR
-//	#12     in progress, marked, lock held (a live launcher), has a PR
-//	#13     in progress, unmarked
-//	#15     wears the recover trigger label; #16 is agent-failed
-//
-// Research: #31 ready and blocked by the ready #32 (a candidate that is also a
-// blocker); #32 and #34 ready, both blocked by the shared open #33; #35
-// ready, unblocked; #21 stranded, #22 live, #23 unmarked.
-//
-// extraBlocked adds that many ready on-route work issues (#100...) blocked by #5.
+// newDemandReadsFixture stages a graph covering every demand case under route
+// team-a, for work and research. extraBlocked adds that many ready on-route
+// work issues (#100...) blocked by #5.
 func newDemandReadsFixture(t *testing.T, extraBlocked int) demandReadsFixture {
 	t.Helper()
 	work, research := demandFakes()
@@ -119,17 +105,9 @@ func TestDemandReportReadsFixtureGraph(t *testing.T) {
 		"/tracker/issue":                         1,
 		"/tracker/nativeDeps":                    4,
 	}
-	// A run reads each distinct object once, so each count below is the number
-	// of distinct objects of that kind:
-	//   issue 8: the unblocked candidates #9 and #3, the held blockers #5 and
-	//     #7, and the in-progress #11-#14 (overlap Touches); #3 is also #4's
-	//     blocker and still one read
-	//   route 3, prsForBranch 3: the distinct same-tracker blockers #5, #3, #7
-	//   foreignIssue 1: the cross-repo blocker acme/x#4
-	//   nativeDeps 7: the candidates #1 #2 #3 #4 #6 #8 #9
-	//   prsForBranch?open=1 4, files 2: the in-progress #11-#14 and the PRs of
-	//     #11 and #12; read once per distinct issue, so not memoized
-	// and each list is read once.
+	// A run reads each distinct object once, so each count is the number of
+	// distinct objects of that kind. The per-issue reads (prsForBranch?open=1,
+	// files) run once per distinct in-progress issue and are not memoized.
 	workBase := map[string]int{
 		"/tracker/listIssues?state=dispatchable": 1,
 		"/tracker/listIssues?state=in-progress":  1,
@@ -334,9 +312,8 @@ func TestDemandReportReadsASharedCrossRepoBlockerOnce(t *testing.T) {
 }
 
 // A pull-request blocker shared by two candidates costs one refused issue read
-// and one pull-request read however many issues it blocks: the first candidate
-// reads #77 as an issue, then as a pull request, and the second is answered
-// from what that proved. Both are held as on any open-PR blocker.
+// and one pull-request read however many issues it blocks: the second
+// candidate is answered from what the first proved.
 func TestDemandReportReadsASharedPRBlockerOnce(t *testing.T) {
 	x := newDemandReadsFixture(t, 0)
 	for _, n := range []string{"17", "18"} {

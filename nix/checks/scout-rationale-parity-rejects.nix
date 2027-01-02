@@ -1,10 +1,7 @@
-# Negative-path pins for nix/checks/helpers/scout-rationale-pointer-window.nix
-# (issue #3613): scout-rationale-parity.nix only sees real comments, which all
-# pass, so a matcher regressed to a joined-block match would stay green. The
-# accept cases stop an always-false matcher from passing every rejection
-# vacuously. The predicate never throws, so both tables are plain booleans in
-# one attr: a new failure mode adds a table line, and the assert names every
-# wrong case at once.
+# Pins nix/checks/helpers/scout-rationale-pointer-window.nix's matcher:
+# scout-rationale-parity.nix only sees real comments, which all pass, so a
+# regressed matcher would stay green. The accept cases stop an always-false
+# matcher from passing every rejection vacuously.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg concatStringsSep;

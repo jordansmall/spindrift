@@ -13,11 +13,8 @@ import (
 const zwsp = "\u200b" // U+200B ZERO WIDTH SPACE
 
 // Internal seam: a pure body-text matrix; the Settle draft-PR rows pin only the
-// append and already-closed cases.
-// Pins closeOnlyOwnIssue's body handling (append, dedup, defuse, empty body)
-// and that it appends only when backend.ClosesRef(forge, tracker) holds, the
-// same predicate the prompt's PR_BODY_CLOSES gate uses (issue #7058). A zero
-// Descriptor on either side fails closed.
+// append and already-closed cases. A zero Descriptor on either side fails
+// closed.
 func TestInternalSeam_CloseOnlyOwnIssue(t *testing.T) {
 	const num = "1919"
 	tests := []struct {
@@ -81,10 +78,9 @@ func TestInternalSeam_CloseOnlyOwnIssue(t *testing.T) {
 	}
 }
 
-// The gate is backend.ClosesRef(forge, tracker), the predicate the prompt's
-// PR_BODY_CLOSES uses: a Closes keyword only auto-closes when the forge shares
-// the tracker's issue namespace, so a github tracker on a forgejo, local, or
-// git forge appends nothing (#7058).
+// A Closes keyword only auto-closes when the forge shares the tracker's issue
+// namespace, so a github tracker on a forgejo, local, or git forge appends
+// nothing.
 func TestMediation_Open_ClosesGateFollowsClosesRef(t *testing.T) {
 	tests := []struct {
 		tracker, forge string
@@ -173,11 +169,8 @@ func TestMediation_Open_IntentClosingKeywordsDefused(t *testing.T) {
 }
 
 // Internal seam: a pure keyword matrix over commit subjects, too wide to drive
-// through Settle row by row.
-// A Box-authored string embedded verbatim in a reconstructed PR body (issues
-// #2447, #7248) must never carry a live closing keyword: the keyword set is
-// closed while reference syntaxes are open-ended, so U+200B goes inside the
-// keyword and every reference form dies with it.
+// through Settle row by row. A Box-authored string embedded verbatim in a
+// reconstructed PR body must never carry a live closing keyword.
 func TestInternalSeam_DefuseClosingKeywords(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"GH- prefix", "Closes GH-9", "C" + zwsp + "loses GH-9"},

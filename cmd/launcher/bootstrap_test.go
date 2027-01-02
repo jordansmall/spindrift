@@ -47,9 +47,8 @@ func TestBootstrap_PropagatesValidateError(t *testing.T) {
 }
 
 // bootstrap() wraps a validate(c) failure so errors.Is(err, errConfigInvalid)
-// holds (issue #2568 slice 1), letting a caller tell a config-validation
-// failure from any other bootstrap failure. validate(c) itself is unchanged:
-// TestBootstrap_PropagatesValidateError still asserts the raw REPO_SLUG text.
+// holds, letting a caller tell a config-validation failure from any other
+// bootstrap failure. TestBootstrap_PropagatesValidateError asserts the text.
 func TestBootstrap_ValidateError_WrapsErrConfigInvalid(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 
@@ -60,10 +59,9 @@ func TestBootstrap_ValidateError_WrapsErrConfigInvalid(t *testing.T) {
 	}
 }
 
-// bootstrap()'s wrapping of validate(seedConfig) preserves the Remedy text
-// (issue #2886). This picks the driver-credentials row because its Remedy
-// differs from its own Probe error text (see
-// TestValidate_RequiredKnobFailure_IncludesRemedy in main_test.go).
+// bootstrap()'s wrapping of validate(seedConfig) preserves the Remedy text.
+// The driver-credentials row is used because its Remedy differs from its own
+// Probe error text.
 func TestBootstrap_PropagatesRemedyText_WrapsErrConfigInvalid(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "owner/repo")
 	t.Setenv("GH_TOKEN", "test-token")
@@ -90,9 +88,7 @@ func TestBootstrap_PropagatesRemedyText_WrapsErrConfigInvalid(t *testing.T) {
 }
 
 // The non-matching entries around the matching one prove that host-matching,
-// not "first entry wins", resolves the credential. internal/credresolver's own
-// tests define a separate copy because that package cannot import this
-// test-only const.
+// not "first entry wins", resolves the credential.
 const multiEntryNetrc = `machine other.example.com
 login someone
 password wrong-entry
@@ -106,10 +102,8 @@ login someone
 password also-wrong
 `
 
-// The least env a bootstrap test needs to reach the registry-proxy
-// resolution step: local tracker and forge, bwrap runtime, so no test makes a
-// real network call. The two retirement-gate tests above each pin a distinct
-// env shape and so spell theirs out in full instead.
+// The least env a bootstrap test needs to reach the registry-proxy resolution
+// step: local tracker and forge, bwrap runtime, so no real network call.
 func setMinimalLocalBootstrapEnv(t *testing.T, repoPath string) {
 	t.Helper()
 	setKnob(t, "REPO_SLUG", "owner/repo")
@@ -126,9 +120,8 @@ func setMinimalLocalBootstrapEnv(t *testing.T, repoPath string) {
 	setKnob(t, "LOCAL_ISSUES_DIR", t.TempDir())
 }
 
-// buildRegistryProxyRoutes' routes-file branch runs a route's credential
-// through the same destructive credresolver.New(...).Resolve() the retired
-// scalar knobs used (issue #3139): the value lands on
+// buildRegistryProxyRoutes' routes-file branch resolves a route's credential
+// destructively (credresolver.New(...).Resolve()): the value lands on
 // lc.config.registryProxyRoutes and the source env var is unset afterward.
 func TestBootstrap_RegistryProxyRoutesFile_EnvCredential_ResolvesAndUnsets(t *testing.T) {
 	stubPastaOnPath(t)
@@ -197,10 +190,8 @@ credential = { env = "SPINDRIFT_TEST_ROUTES_BASIC_CRED" }
 	}
 }
 
-// The routes file is the only surviving netrc credential path now the scalar
-// knobs are retired, and the credential resolves by the route's own
-// match-host. multiEntryNetrc puts a non-matching machine entry ahead of the
-// matching one, so "first entry wins" would fail this.
+// The credential resolves by the route's own match-host: multiEntryNetrc puts a
+// non-matching machine entry first, so "first entry wins" would fail this.
 func TestBootstrap_RegistryProxyRoutesFile_NetrcCredential_ResolvesByRouteHost(t *testing.T) {
 	stubPastaOnPath(t)
 	checkout := mustSeedableCheckout(t)
@@ -229,11 +220,8 @@ credential = { netrc = "`+netrcPath+`" }
 	}
 }
 
-// The cargo-credentials sibling of the netrc test above: the credential comes
-// from the [registries.NAME] table matching the route's registry-name, not its
-// match-host. An unrelated table sits ahead of the matching one so "first table
-// wins" would fail, and the token differs from the netrc test's so a
-// copy-paste between the two tests fails instead of passing silently.
+// An unrelated [registries.NAME] table sits first, and the token differs from
+// the netrc test's so a copy-paste between the two fails.
 func TestBootstrap_RegistryProxyRoutesFile_CargoCredential_ResolvesByRegistryName(t *testing.T) {
 	stubPastaOnPath(t)
 	checkout := mustSeedableCheckout(t)
@@ -268,8 +256,8 @@ credential = { cargo-credentials = "`+credentialsPath+`", registry-name = "myreg
 	}
 }
 
-// The registry proxy's documented off state survives becoming a routes builder
-// (issue #3139): with REGISTRY_PROXY_ROUTES_FILE unset, bootstrap() succeeds
+// The registry proxy's documented off state survives becoming a routes builder:
+// with REGISTRY_PROXY_ROUTES_FILE unset, bootstrap() succeeds
 // with an empty route table and never touches credresolver.
 func TestBootstrap_NoRoutesFile_EmptyRoutes(t *testing.T) {
 	stubPastaOnPath(t)
@@ -288,11 +276,8 @@ func TestBootstrap_NoRoutesFile_EmptyRoutes(t *testing.T) {
 	}
 }
 
-// An unresolvable route credential aborts bootstrap() naming that route's
-// match-host, wrapped in errConfigInvalid. It fails at the registry-proxy-routes
-// row's Peek probe in checks.go, which validate(c) runs before
-// buildRegistryProxyRoutes, so this asserts that Peek wrap, not
-// resolveRegistryRoutesFromFile's Resolve wrap (covered in its own test).
+// Fails at the routes row's Peek probe, which validate(c) runs before
+// buildRegistryProxyRoutes: this asserts the Peek wrap, not the Resolve wrap.
 func TestBootstrap_RegistryProxyRoutesFile_ResolveFailure_ChecksGateNamesRoute(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
@@ -329,9 +314,7 @@ func mustSeedableCheckout(t *testing.T) string {
 }
 
 // Presence on disk is not enough: HEAD must resolve to a real ref with a
-// commit, not the dangling ref git init --bare leaves behind (see
-// SeedAccumulationRepo's symbolic-ref step), because cloning is what the
-// acceptance criterion turns on.
+// commit, not the dangling ref git init --bare leaves, or a clone fails.
 func assertClonableAccumulationRepo(t *testing.T, repoPath, baseBranch string) {
 	t.Helper()
 	if _, err := os.Stat(repoPath); err != nil {
@@ -349,10 +332,8 @@ func assertClonableAccumulationRepo(t *testing.T, repoPath, baseBranch string) {
 	}
 }
 
-// seedAccumulationRepoIfHostSeeded wires local.SeedAccumulationRepo (ADR
-// 0033) against the config's resolved codeForgeAccumulationRepoDir and
-// baseBranch. Seeding must happen before any Box runs (issue #1726): a
-// defaulted but nonexistent path makes the /repo mount silently skip.
+// Seeding must happen before any Box runs (ADR 0033): a defaulted but
+// nonexistent path makes the /repo mount silently skip.
 func TestSeedAccumulationRepoIfHostSeeded_Local_SeedsFromPwd(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 
@@ -374,7 +355,7 @@ func TestSeedAccumulationRepoIfHostSeeded_Local_SeedsFromPwd(t *testing.T) {
 	assertClonableAccumulationRepo(t, repoPath, "main")
 }
 
-// No seeding occurs for github/git (issue #1726). The nonexistent pwd would
+// No seeding occurs for github/git. The nonexistent pwd would
 // fail SeedAccumulationRepo's git push if it were invoked, so a nil error
 // proves the no-op.
 func TestSeedAccumulationRepoIfHostSeeded_NonLocal_NoOp(t *testing.T) {
@@ -390,10 +371,8 @@ func TestSeedAccumulationRepoIfHostSeeded_NonLocal_NoOp(t *testing.T) {
 	}
 }
 
-// The research dispatch kind seeds too under CODE_FORGE=local while
-// c.selfContained is false (issue #2439): research still clones and explores
-// the repo in-box via the box main's clone, so it needs /repo
-// mounted like work does. Only the selfContained sub-mode stays a no-op.
+// Research seeds too under CODE_FORGE=local unless self-contained: it still
+// clones the repo in-box, so it needs /repo mounted like work does.
 func TestSeedAccumulationRepoIfHostSeeded_ResearchKind_SeedsFromPwd(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 
@@ -417,10 +396,8 @@ func TestSeedAccumulationRepoIfHostSeeded_ResearchKind_SeedsFromPwd(t *testing.T
 }
 
 // Self-contained research skips seeding even under CODE_FORGE=local: it never
-// mounts /repo or clones anything, so seeding would only add a way to fail (a
-// missing baseBranch in pwd) for a run that never uses the repo. The
-// nonexistent pwd would fail SeedAccumulationRepo's git push if it were
-// invoked, so a nil error proves the no-op.
+// mounts /repo. The nonexistent pwd would fail SeedAccumulationRepo's git push
+// if it were invoked, so a nil error proves the no-op.
 func TestSeedAccumulationRepoIfHostSeeded_ResearchSelfContained_NoOp(t *testing.T) {
 	c := baseConfig()
 	c.CodeForge = "local"
@@ -438,11 +415,9 @@ func TestSeedAccumulationRepoIfHostSeeded_ResearchSelfContained_NoOp(t *testing.
 	}
 }
 
-// The core regression test for issue #2441: a second call against the same
-// repoPath, standing in for a concurrent spindrift process, must fail while
-// the first call's lock is held rather than race SeedAccumulationRepo's
-// seed+mount window. A third call after release succeeds, proving the lock is
-// per-run and not permanent.
+// A second call against the same repoPath, standing in for a concurrent
+// spindrift process, must fail while the first call's lock is held. A third
+// call after release succeeds, proving the lock is per-run.
 func TestSeedAccumulationRepoIfHostSeeded_ConcurrentCallSameRepo_FailsUntilReleased(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	repoPath := filepath.Join(t.TempDir(), "accum.git")
@@ -481,11 +456,9 @@ func TestSeedAccumulationRepoIfHostSeeded_ConcurrentCallSameRepo_FailsUntilRelea
 	t.Cleanup(func() { _ = thirdLock.Release() })
 }
 
-// Regression test for the seed-failure path's `_ = lock.Release()` in
-// bootstrap.go: a push that fails after the lock is held must release it, or
-// the repo stays wedged for the rest of the process. A nil returned lock does
-// not prove that (a caller could nil it out without releasing), so this
-// reacquires the flock directly against the same repoPath.
+// A push that fails after the lock is held must release it, or the repo stays
+// wedged for the rest of the process. A nil returned lock does not prove that,
+// so this reacquires the flock directly against the same repoPath.
 func TestSeedAccumulationRepoIfHostSeeded_SeedFailure_ReleasesLock(t *testing.T) {
 	checkout := t.TempDir()
 	testutil.GitRun(t, checkout, "init", "-b", "main")
@@ -513,11 +486,8 @@ func TestSeedAccumulationRepoIfHostSeeded_SeedFailure_ReleasesLock(t *testing.T)
 	t.Cleanup(func() { _ = reacquired.Release() })
 }
 
-// Regression test for bootstrap's early-return window (issue #2441): every
-// step after seedAccumulationRepoIfHostSeeded hands back a held lock used to
-// leak it on `return nil, err`. RUNTIME=bwrap keeps EnsureReady() a no-op, so
 // BOX_FORGE_AND_ISSUE_ACCESS=read-only against the github tracker fails
-// checkReadOnlyCapabilityGate offline, exactly inside that window.
+// checkReadOnlyCapabilityGate offline, after the seed hands back the held lock.
 func TestBootstrap_EarlyErrorAfterAccumLockAcquired_ReleasesLock(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	repoPath := filepath.Join(t.TempDir(), "accum.git")
@@ -550,11 +520,9 @@ func TestBootstrap_EarlyErrorAfterAccumLockAcquired_ReleasesLock(t *testing.T) {
 	t.Cleanup(func() { _ = reacquired.Release() })
 }
 
-// The load-bearing half of issue #2441: the accum lock stays held across a
-// successful bootstrap() return and is released only by lc.cleanup(). Deleting
-// cleanup's accumLock.Release() leaves every other test green, since nothing
-// else calls lc.cleanup() and then reacquires, so this checks contention
-// before cleanup and a free lock after.
+// The accum lock stays held across a successful bootstrap() return and is
+// released only by lc.cleanup(). No other test calls cleanup and then
+// reacquires, so this checks contention before cleanup and a free lock after.
 func TestBootstrap_Success_HoldsAccumLockUntilCleanup(t *testing.T) {
 	stubPastaOnPath(t)
 	checkout := mustSeedableCheckout(t)
@@ -608,11 +576,9 @@ body
 	t.Cleanup(func() { _ = reacquired.Release() })
 }
 
-// Issue #3522: marks written to lc.terminated must reach the merge settler's
-// checkpoints, so bootstrap() must hand the launch context the settler's own
-// registry rather than a fresh one. TestNewSettlers_MergeSettlerSharesTheSessionRegistry
-// covers newSettlers alone; only this catches the launchContext literal's
-// terminated: being swapped for a fresh terminate.NewRegistry().
+// Marks written to lc.terminated must reach the merge settler's checkpoints, so
+// bootstrap() must hand the launch context the settler's own registry. Only
+// this catches the launchContext literal swapping in a fresh registry.
 func TestBootstrap_Success_SharesTheSessionRegistry(t *testing.T) {
 	stubPastaOnPath(t)
 	checkout := mustSeedableCheckout(t)
@@ -637,10 +603,9 @@ func TestBootstrap_Success_SharesTheSessionRegistry(t *testing.T) {
 	}
 }
 
-// A PATH that still resolves "git" (bootstrap's seeding shells out to it) and
-// a stub "bwrap" (validate(c)'s runtime prerequisite LookPath probe runs even
-// earlier), but excludes pasta, so the bwrap pasta launch gate's LookPath("pasta")
-// fails whether or not the real test runner has pasta installed.
+// A PATH that resolves "git" (for seeding) and a stub "bwrap" (for validate's
+// runtime probe) but excludes pasta, so the pasta launch gate fails whether or
+// not the test host has pasta installed.
 func pathWithoutPasta(t *testing.T) string {
 	t.Helper()
 	git, err := exec.LookPath("git")
@@ -655,11 +620,9 @@ func pathWithoutPasta(t *testing.T) string {
 	return bwrapStubDir + string(os.PathListSeparator) + filepath.Dir(git)
 }
 
-// The wiring test for issue #2666: internal/runner/bwrap/prerequisites_test.go covers
-// the pasta gate directly, but every other RUNNER_KIND=bwrap bootstrap
-// test stubs pasta onto PATH, so a bootstrap() that stopped calling the gate
-// would leave them all green. Here pasta is absent, and bootstrap() itself
-// must return an error naming pasta and PATH.
+// Every other RUNNER_KIND=bwrap bootstrap test stubs pasta onto PATH, so a
+// bootstrap() that stopped calling the pasta gate would leave them all green.
+// Here pasta is absent, and bootstrap() must return an error naming it.
 func TestBootstrap_BwrapDefaultNetworkModeMissingPasta_BlocksLaunch(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	repoPath := filepath.Join(t.TempDir(), "accum.git")
@@ -710,11 +673,9 @@ body
 	}
 }
 
-// runner.ValidateRuntime only probes presence with exec.LookPath, so any
-// executable file satisfies it. The stub exits nonzero on every invocation,
-// mimicking an OCI CLI failing `image inspect` against a missing image: the
-// bwrap branch never runs it, so a selection wrongly routed to the OCI branch
-// shows up as a readiness failure instead of passing either way.
+// runner.ValidateRuntime only probes presence, so any executable satisfies it.
+// The stub exits nonzero on every invocation: the bwrap branch never runs it,
+// so a selection wrongly routed to the OCI branch shows as a readiness failure.
 func stubExecutableOnPath(t *testing.T, name string) {
 	t.Helper()
 	bin := t.TempDir()
@@ -741,11 +702,9 @@ func stubPastaOnPath(t *testing.T) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// Runner selection keys off RUNNER_KIND, not a runtime-name comparison (issue
-// #2538). RUNTIME=podman is what the old `c.runtime == "bwrap"` check read as
-// "select OCI". bwrapAdapter's IsReady() never shells out, so a successful
-// bootstrap() proves the bwrap branch was taken; the old comparison would run
-// `podman image inspect` and fail. The stub podman only satisfies LookPath.
+// Runner selection keys off RUNNER_KIND, not the runtime's name. bwrapAdapter's
+// IsReady() never shells out, so a successful bootstrap() under RUNTIME=podman
+// proves the bwrap branch was taken. The stub podman only satisfies LookPath.
 func TestBootstrap_RunnerKindBwrap_OverridesMismatchedRuntime(t *testing.T) {
 	stubExecutableOnPath(t, "podman")
 	stubPastaOnPath(t)
@@ -789,11 +748,8 @@ body
 	t.Cleanup(lc.cleanup)
 }
 
-// The mirror of the test above: RUNNER_KIND=oci routes to the OCI adapter even
-// with RUNTIME=bwrap. The stub bwrap keeps ValidateRuntime's LookPath (keyed
-// off RUNTIME) from short-circuiting before selection runs, which would make
-// this pass whichever branch was taken. Asserting the adapter's own "image
-// absent" message, not just err != nil, is what pins the OCI branch.
+// The stub bwrap keeps ValidateRuntime from short-circuiting before selection
+// runs; the adapter's own "image absent" message pins the OCI branch.
 func TestBootstrap_RunnerKindOCI_OverridesMatchingRuntime(t *testing.T) {
 	stubExecutableOnPath(t, "bwrap")
 	checkout := mustSeedableCheckout(t)
@@ -836,10 +792,8 @@ body
 }
 
 // `dispatch --no-build` with the image absent exits non-zero naming
-// `spindrift build`, never building and never starting a Box (issue #4284).
-// RUNNER_KIND=oci with a stub bwrap runtime makes the OCI adapter's
-// readiness check hit "image absent" with no real podman or network; the
-// stubs record their argv so a build or a `run` would show up.
+// `spindrift build`, never building and never starting a Box. The stubs record
+// their argv so a build or a `run` would show up.
 func TestMainRun_DispatchNoBuild_ImageAbsentFailsFastNamingBuild(t *testing.T) {
 	bin, logs := t.TempDir(), t.TempDir()
 	for _, name := range []string{"bwrap", "nix"} {
@@ -883,10 +837,9 @@ func TestMainRun_DispatchNoBuild_ImageAbsentFailsFastNamingBuild(t *testing.T) {
 	}
 }
 
-// An EnsureReady failure aborts bootstrap before any launch context (and so
-// any Box) exists. The stub podman fails every call, so the image is absent;
-// the stub nix fails with a genuine derivation error, so no container
-// fallback masks it.
+// An EnsureReady failure aborts bootstrap before any launch context exists.
+// The stub podman fails every call and the stub nix fails with a genuine
+// derivation error, so no container fallback masks it.
 func TestBootstrap_EnsureReadyError_AbortsBeforeLaunch(t *testing.T) {
 	stubExecutableOnPath(t, "podman")
 	nixBin := t.TempDir()
@@ -912,7 +865,7 @@ func TestBootstrap_EnsureReadyError_AbortsBeforeLaunch(t *testing.T) {
 	}
 }
 
-// The mirror is re-seeded for every Pass (issue #6896): a commit the operator
+// The mirror is re-seeded for every Pass: a commit the operator
 // lands on the base branch between two Passes must be in the mirror the second
 // Pass mounts, not just the one bootstrap seeded at launch.
 func TestSeedMirrorHook_Local_ReseedsBaseAdvanceBetweenPasses(t *testing.T) {
@@ -951,9 +904,7 @@ func TestSeedMirrorHook_Local_ReseedsBaseAdvanceBetweenPasses(t *testing.T) {
 }
 
 // With no MirrorSeeder handed in, a backend row that does not host-seed a
-// mirror gets no hook, and self-contained research never gets one. No
-// registered forge reaches the nil-seeder input in production; see
-// seedMirrorHook's doc.
+// mirror gets no hook, and self-contained research never gets one.
 func TestSeedMirrorHook_NoMirror_Nil(t *testing.T) {
 	cases := map[string]func(*config){
 		"self-contained research": func(c *config) { c.CodeForge = "local"; c.selfContained = true },
@@ -974,10 +925,9 @@ func TestSeedMirrorHook_NoMirror_Nil(t *testing.T) {
 	}
 }
 
-// git hosts a mirror only under a read-only Box (issue #6898): the Box holds
-// no credential for the remote, so the launcher seeds a per-Pass mirror with
-// the host's and the Box clones from it. Every head lands in it, so an agent
-// branch already on the remote is there for branch recovery.
+// git hosts a mirror only under a read-only Box: the Box holds no credential
+// for the remote, so the launcher seeds a per-Pass mirror and the Box clones
+// from it. Every head lands in it, for branch recovery.
 func TestSeedMirrorHook_Git_ReadOnlySeedsFromRemote(t *testing.T) {
 	gitIdentity(t)
 	fx := forgetest.NewGitRepoFixture(t, "main")
@@ -1342,8 +1292,8 @@ func TestCloseRunner_ClosesAnIoCloserRunnerAndToleratesOthers(t *testing.T) {
 	closeRunner(struct{ runner.Runner }{}) // no io.Closer: must not panic
 }
 
-// `build` realizes the Connector sandbox image as well as the Box image
-// (issue #8464): with the Box image present and the sandbox image absent, it
+// `build` realizes the Connector sandbox image as well as the Box image:
+// with the Box image present and the sandbox image absent, it
 // loads the sandbox archive and exits 0.
 func TestMainRun_Build_LoadsAbsentConnectorSandboxImage(t *testing.T) {
 	bin, logs := t.TempDir(), t.TempDir()

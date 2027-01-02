@@ -1,7 +1,6 @@
 # Pins agent-setup's restore-only nix cache key to ci.yml's x86_64-linux save
-# key: a mismatch never errors, it silently degrades every agent run to a cold
-# build (issue #3937). Also pins what keeps ci.yml's saved store worth
-# restoring, since each of those failures degrades silently too.
+# key, and what keeps ci.yml's saved store worth restoring: each failure never
+# errors, it silently degrades every agent run to a cold build.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -28,8 +27,8 @@ let
   ciHasCacheKey = occurrences "primary-key: ${ciKey}" == linuxCacheJobs;
   ciHasCachePrefix = occurrences "restore-prefixes-first-match: ${ciPrefix}" == linuxCacheJobs;
   ciHasMatrixLeg = hasInfix "nix-system: x86_64-linux" ciSrc;
-  # The docs-only lane (issue #5155) restores the aarch64-linux leg's cache
-  # outside the matrix; that runner finishes faster than the x86_64 one.
+  # The docs-only lane restores the aarch64-linux leg's cache outside the
+  # matrix; that runner finishes faster than the x86_64 one.
   renderDocs = replaceStrings [ "\${{ matrix.nix-system }}" ] [ "aarch64-linux" ];
   ciHasDocsMatrixLeg = hasInfix "nix-system: aarch64-linux" ciSrc;
   ciDocsLaneHasCacheKey = hasInfix "primary-key: ${renderDocs ciKey}" ciSrc;
@@ -65,13 +64,12 @@ in
 
   ci-nix-cache-keeps-check-outputs =
     # Neither `nix flake check` nor a `--no-link` build registers GC roots, so
-    # cache-nix-action's pre-save `nix store gc --max` deleted every check
-    # output and each PR rebuilt ~900 derivations from a store holding only
-    # toolchains.
+    # cache-nix-action's pre-save `nix store gc --max` would delete every check
+    # output and each PR rebuild them all.
     assert assertMsg (occurrences checkRoot == savingJobs)
       "ci.yml no longer roots the check outputs in both saving jobs before the cache save — the pre-save GC deletes them and every PR rebuilds every check.";
     # The Linux main job roots only its own partition: rooting all of
-    # checks.<system> would build the image set there too (issue #7524).
+    # checks.<system> would build the image set there too.
     assert assertMsg (hasInfix "${checkRoot} <\"$RUNNER_TEMP/main-set\"" ciSrc)
       "ci.yml's Linux cache-save rooting no longer builds only the main set — the main job's rooting builds the image set too, rebuilding the whole image chain in the main job (issue #7524).";
     # agent-setup restores the x86_64-linux entry and realizes the agent image

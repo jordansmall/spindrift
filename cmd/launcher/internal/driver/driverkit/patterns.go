@@ -8,10 +8,9 @@ type Pattern struct {
 	Reason Reason
 }
 
-// BaseTransientPatterns holds the network-level transient markers every Driver
-// strategy shares. Every marker maps to Network, so checking the block last
-// never reorders a driver's own markers. Keep the markers specific: a looser
-// one would match ordinary log content such as issue numbers or port numbers.
+// BaseTransientPatterns are the network-level transient markers every Driver
+// shares, all Network, so checking them last reorders nothing. Keep them
+// specific: a looser one would match issue or port numbers in ordinary logs.
 var BaseTransientPatterns = []Pattern{
 	{"connection refused", Network},
 	{"connection reset", Network},
@@ -20,11 +19,10 @@ var BaseTransientPatterns = []Pattern{
 	{"no such host", Network},
 }
 
-// MatchTransient checks the per-Driver extras, ordered most specific first,
-// before the shared BaseTransientPatterns network suffix; first match wins.
-// The API-error rows (rate_limit_error, overloaded_error, Overloaded) belong
-// in each driver's extras, not the base: their order against a driver's own
-// markers differs per strategy, so a fixed base position would misclassify.
+// MatchTransient checks the per-Driver extras, most specific first, before
+// BaseTransientPatterns; first match wins. The API-error rows
+// (rate_limit_error, overloaded_error, Overloaded) belong in each driver's
+// extras: their order against its own markers differs per strategy.
 func MatchTransient(line string, extras []Pattern) (Reason, bool) {
 	if r, ok := MatchExtras(line, extras); ok {
 		return r, true

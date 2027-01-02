@@ -49,10 +49,8 @@ func FormatHeartbeat(issue string, turns int, lastTool, role, phase string) stri
 }
 
 // FormatCountLine returns a count summary line for accumulated tool calls,
-// e.g. "#42 scout [explore] · 1 read". It names any role other than the
-// implementor first so the line is never mistaken for implementor output. It
-// uses the neutral default vocabulary (every kind sorted, plural by "s"), so a
-// driver's own count lines go through its HeartbeatTracking.FormatCountLine.
+// e.g. "#42 scout [explore] · 1 read", in the neutral default vocabulary; a
+// Driver's own count lines go through HeartbeatTracking.FormatCountLine.
 func FormatCountLine(issue, role, phase string, counts map[string]int) string {
 	return HeartbeatTracking{}.FormatCountLine(issue, role, phase, counts)
 }

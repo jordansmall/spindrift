@@ -25,10 +25,9 @@ func terminatedAfter(n int) func() bool {
 	}
 }
 
-// scriptedCheckState walks states in order, returning an errAt error instead
-// of a state on those zero-based call indices. It repeats the final entry once
-// the script runs out, so a test can let the loop run the deadline out without
-// spelling every poll.
+// scriptedCheckState walks states in order, returning errAt's error on those
+// zero-based call indices, and repeats the final entry once the script runs
+// out.
 func scriptedCheckState(states []forge.RollupState, errAt map[int]error) func() (forge.RollupState, error) {
 	i := 0
 	return func() (forge.RollupState, error) {

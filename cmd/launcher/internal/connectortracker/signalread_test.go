@@ -50,9 +50,8 @@ func TestSignalIssueReadThroughAConnectorTracker(t *testing.T) {
 }
 
 // The host's http_request path records the audit entry before it returns
-// ErrRouteRefused (connectorhost's TestNetworkFixtureRefusesUndeclaredRequestsUnsent
-// pins DecisionRefused); the tracker read must surface it as a refusal, not a
-// generic tracker failure.
+// ErrRouteRefused; the tracker read must surface it as a refusal, not a generic
+// tracker failure.
 func TestSignalIssueReadRefusesWhatTheRouteTableDoesNotAdmit(t *testing.T) {
 	refused := fmt.Errorf("%w: %w: connector \"c\": GET /secret not admitted", connectorhost.ErrCall, connectorhost.ErrRouteRefused)
 	h, _ := connectorIssueHandler(t, map[string]string{"tracker.issue": `{}`}, refused)

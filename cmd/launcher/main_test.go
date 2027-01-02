@@ -52,7 +52,7 @@ import (
 )
 
 // A bare `spindrift` prints help and exits 0 rather than falling through to
-// the dispatch default (issue #555).
+// the dispatch default.
 func TestMainRun_NoArgs_PrintsHelpAndDoesNotDispatch(t *testing.T) {
 	t.Setenv("SOME_KEY", "")
 	os.Unsetenv("SOME_KEY")
@@ -72,7 +72,7 @@ func TestMainRun_NoArgs_PrintsHelpAndDoesNotDispatch(t *testing.T) {
 }
 
 // An unrecognized subcommand prints help to stderr and exits 1 rather than
-// falling through to the dispatch default (issue #555).
+// falling through to the dispatch default.
 func TestMainRun_UnknownSubcommand_PrintsHelpToStderrAndExits1(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := mainRunT(t, []string{"frobnicate"}, &stdout, &stderr)
@@ -91,7 +91,7 @@ func TestMainRun_UnknownSubcommand_PrintsHelpToStderrAndExits1(t *testing.T) {
 }
 
 // Pass-through booleans parseFlags leaves ahead of the verb must not be read
-// as the verb (issue #3784): each case reaches the verb's own handler.
+// as the verb: each case reaches the verb's own handler.
 func TestMainRun_LeadingFlagsBeforeVerb_ReachVerbHandler(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 
@@ -123,7 +123,7 @@ func TestMainRun_LeadingFlagsBeforeVerb_ReachVerbHandler(t *testing.T) {
 	}
 }
 
-// Flags with no verb at all print help to stderr and exit 1 (issue #3784).
+// Flags with no verb at all print help to stderr and exit 1.
 func TestMainRun_FlagsOnly_MissingSubcommand(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := mainRunT(t, []string{"--no-build"}, &stdout, &stderr)
@@ -141,10 +141,8 @@ func TestMainRun_FlagsOnly_MissingSubcommand(t *testing.T) {
 }
 
 // A leading flag must not displace the verb's own first positional: registry
-// reads args[0] as "discover", so splitVerb has to hand it the post-verb args
-// first. The empty repo dir makes discovery fail after the usage gate (its
-// own message goes to os.Stderr, not the handed buffer), so no routes file
-// is written.
+// reads args[0] as "discover". The empty repo dir makes discovery fail after
+// the usage gate, so no routes file is written.
 func TestMainRun_LeadingForceBeforeRegistry_PassesDiscoverGate(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	repoDir, routesFile := t.TempDir(), filepath.Join(t.TempDir(), "routes.json")
@@ -162,12 +160,9 @@ func TestMainRun_LeadingForceBeforeRegistry_PassesDiscoverGate(t *testing.T) {
 	}
 }
 
-// The leading spelling of each pass-through flag behaves exactly like the
-// verb-first one (issue #3784). An empty REPO_SLUG fails bootstrap at
-// validation, so no runner or gh is needed. reconcile is a no-op on the default
-// tracker and writes straight to os.Stderr, leaving both stderr buffers empty,
-// so for it only the stdout comparison catches a leading flag knocking it into
-// mainRun's help branch.
+// An empty REPO_SLUG fails bootstrap at validation, so no runner or gh is
+// needed. reconcile writes straight to os.Stderr, so for it only the stdout
+// comparison catches a leading flag knocking it into mainRun's help branch.
 func TestMainRun_LeadingFlag_MatchesVerbFirstSpelling(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 	setKnob(t, "ISSUE_TRACKER", "")
@@ -235,10 +230,9 @@ func TestMainRun_Research_RoutesThroughBootstrap(t *testing.T) {
 	}
 }
 
-// The bare `--continuous` flag sets CONTINUOUS_DISPATCH the same way
-// `--continuous-dispatch=1` does (issue #2033). `dispatch` routes a
-// config-invalid bootstrap error through bootstrapExitCode, so the expected
-// code is exitcode.ConfigInvalid rather than the generic 1 (issue #2568 slice 2).
+// The bare `--continuous` flag sets CONTINUOUS_DISPATCH as
+// `--continuous-dispatch=1` does; the config-invalid bootstrap error exits
+// exitcode.ConfigInvalid rather than the generic 1.
 func TestMainRun_Dispatch_ContinuousSetsEnv(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 
@@ -252,10 +246,9 @@ func TestMainRun_Dispatch_ContinuousSetsEnv(t *testing.T) {
 	}
 }
 
-// The #2032 repro: CODE_FORGE=local with ISSUE_TRACKER at its github default
-// is not the fully-local exemption (launcherchecks.repoSlugRequired), which
-// needs both axes local, so REPO_SLUG stays required. `dispatch` surfaces that as
-// exitcode.ConfigInvalid rather than a bare 1 (issue #2568 slice 2).
+// CODE_FORGE=local with ISSUE_TRACKER at its github default is not the
+// fully-local exemption, which needs both axes local, so REPO_SLUG stays
+// required and `dispatch` exits exitcode.ConfigInvalid.
 func TestMainRun_Dispatch_MissingRepoSlugUnderLocalForge_ExitsConfigInvalid(t *testing.T) {
 	setKnob(t, "CODE_FORGE", "local")
 	setKnob(t, "ISSUE_TRACKER", "github")
@@ -274,7 +267,7 @@ func TestMainRun_Dispatch_MissingRepoSlugUnderLocalForge_ExitsConfigInvalid(t *t
 	}
 }
 
-// `--continuous` on `research` also sets CONTINUOUS_DISPATCH (issue #2033).
+// `--continuous` on `research` also sets CONTINUOUS_DISPATCH.
 func TestMainRun_Research_ContinuousSetsEnv(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 
@@ -289,7 +282,7 @@ func TestMainRun_Research_ContinuousSetsEnv(t *testing.T) {
 }
 
 // `dispatch` rejects the research-only --self-contained before reaching
-// bootstrap (issue #2202). Asserting on the error text rather than a
+// bootstrap. Asserting on the error text rather than a
 // REPO_SLUG validation error proves the guard fires first.
 func TestDispatch_RejectsSelfContained(t *testing.T) {
 	var stdout, stderr bytes.Buffer
@@ -322,9 +315,8 @@ func TestRegistry_MissingOrUnknownSubcommand_UsageError(t *testing.T) {
 }
 
 // `doctor`'s verb handler rejects an unrecognised positional before reaching
-// cmdDoctor/newReadContext (issue #3777), so this stays hermetic. A
-// "--"-prefixed bogus flag never reaches the handler: parseFlags rejects any
-// unknown "--flag" for every subcommand, also pinned below.
+// cmdDoctor, so this stays hermetic. A "--"-prefixed bogus flag never reaches
+// the handler: parseFlags rejects it for every subcommand, also pinned below.
 func TestDoctor_UnrecognizedArg_UsageError(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := mainRunT(t, []string{"doctor", "extra"}, &stdout, &stderr)
@@ -354,7 +346,7 @@ func TestDoctor_UnrecognizedFlag_RejectedUpstreamOfVerbHandler(t *testing.T) {
 }
 
 // `recover` rejects the research-only --self-contained the same way dispatch
-// does (issue #2202).
+// does.
 func TestRecover_RejectsSelfContained(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	code := mainRunT(t, []string{"recover", "--self-contained", "42"}, &stdout, &stderr)
@@ -366,11 +358,9 @@ func TestRecover_RejectsSelfContained(t *testing.T) {
 	}
 }
 
-// `recover` routes through parseIssuePositionals rather than reading args[0]
-// raw (issue #3054). "recover --yes" has no positional left once the flag is
-// stripped, so it is queue mode (issue #4654) and reaches bootstrap; before the
-// fix "--yes" itself was taken as the issue ID. "recover --yes 42" is the
-// mirror case.
+// "recover --yes" has no positional left once the flag is stripped, so it is
+// queue mode and reaches bootstrap rather than taking "--yes" as the issue
+// ID. "recover --yes 42" is the mirror case.
 func TestMainRun_Recover_StripsFlagsBeforeIssueID(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
 
@@ -411,7 +401,7 @@ func TestMainRun_Recover_AcceptsNonNumericIssueID(t *testing.T) {
 }
 
 // A smoke check that `preview` reaches the same REPO_SLUG bootstrap error
-// wherever "--no-build" sits (issue #3055); flags_test.go's
+// wherever "--no-build" sits; flags_test.go's
 // TestParseIssuePositionals_* tests cover the strip mechanism itself.
 func TestMainRun_Preview_StripsFlagsBeforeIssueID(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
@@ -434,8 +424,7 @@ func TestMainRun_Preview_StripsFlagsBeforeIssueID(t *testing.T) {
 	}
 }
 
-// preview's report reaches the stdout mainRun is handed, with no fd redirect
-// (issue #3722).
+// preview's report reaches the stdout mainRun is handed, with no fd redirect.
 func TestMainRun_Preview_WritesReportToInjectedStdout(t *testing.T) {
 	setFullyLocalEnv(t)
 	setArtifact(t, "RUNTIME", "echo")
@@ -454,10 +443,8 @@ func TestMainRun_Preview_WritesReportToInjectedStdout(t *testing.T) {
 }
 
 // setBootstrapReadyLocalEnv sets up a fully-local environment that clears
-// bootstrap() end to end. Dispatch/research's selective-vs-queue routing
-// runs only after bootstrap succeeds, so the REPO_SLUG-failure shortcut the
-// other mainRun tests use would prove nothing about which path was taken.
-// Returns the local issues dir so callers can seed issue files by ID.
+// bootstrap() end to end, for tests of routing that runs only after bootstrap
+// succeeds. Returns the local issues dir so callers can seed issue files.
 func setBootstrapReadyLocalEnv(t *testing.T) (issuesDir string) {
 	t.Helper()
 	stubPastaOnPath(t)
@@ -480,11 +467,9 @@ func setBootstrapReadyLocalEnv(t *testing.T) (issuesDir string) {
 	return issuesDir
 }
 
-// dispatch, research, and preview all route non-numeric IDs through their
-// selective path (issue #3055 slice 2). fetchSelectiveIssues fails fast on an
-// unknown issue and names the literal ID in its error, so that ID in stderr
-// proves the selective path ran rather than a full-queue drain, which names
-// no issue. Ordering is pinned separately in selective_test.go.
+// fetchSelectiveIssues fails fast on an unknown issue and names the literal ID
+// in its error, so that ID in stderr proves the selective path ran rather
+// than a full-queue drain, which names no issue.
 func TestMainRun_NonNumericAndMixedIssueIDs_HitSelectivePath(t *testing.T) {
 	verbs := []struct {
 		verb          string
@@ -595,7 +580,7 @@ func TestMainRun_AmbientKnobEnv_StopsEveryEarlyPath(t *testing.T) {
 }
 
 // A stray knob stops doctor with its own config-invalid code, not the
-// dispatch-space ConfigInvalid, wherever doctor sits among the flags (#6716).
+// dispatch-space ConfigInvalid, wherever doctor sits among the flags.
 func TestMainRun_AmbientKnobEnv_DoctorExitsDoctorConfigInvalid(t *testing.T) {
 	t.Setenv("MAX_JOBS", "5")
 
@@ -707,10 +692,9 @@ func TestMainRun_FlagSettingKnob_NotAmbientAndLeavesEnvUntouched(t *testing.T) {
 	}
 }
 
-// The verb-level proof of ADR 0020's precedence chain: a --input document
-// resolves REPO_SLUG, and an explicit --repo-slug flag on top of it wins.
-// Both are observed by validate() failing on the next required field
-// (GIT_USER_NAME), proving resolution happened before any gh/network call.
+// ADR 0020's precedence chain at the verb: a --input document resolves
+// REPO_SLUG and an explicit --repo-slug flag wins. validate() failing on the
+// next required field proves resolution happened before any network call.
 func TestMainRun_InputDocument_SeedsConfig_FlagOverridesDocument(t *testing.T) {
 	t.Setenv("GH_TOKEN", "")
 	os.Unsetenv("GH_TOKEN")
@@ -746,10 +730,8 @@ func TestMainRun_InputDocument_SeedsConfig_FlagOverridesDocument(t *testing.T) {
 	}
 }
 
-// The verb dispatch table is the single source of truth for which
-// subcommands exist (issue #1574). The hidden __complete-issues and
-// daemon.LateMergeSweepVerb verbs dispatch before the table lookup, so neither
-// may appear here.
+// The hidden __complete-issues and daemon.LateMergeSweepVerb verbs dispatch
+// before the table lookup, so neither may appear here.
 func TestVerbHandlers_CoversExactlyFourteenRealVerbs(t *testing.T) {
 	want := []string{"build", "butler", "connectors", "demand", "dispatch", "doctor", "late-merges", "preview", "reconcile", "recover", "registry", "research", "security", "stats"}
 
@@ -791,9 +773,8 @@ func TestSubcommandRegistry_MatchesVerbHandlers(t *testing.T) {
 }
 
 // scoutModel/reviewModel stay out of the config struct; those models forward
-// via BOX_ENV_VARS. model itself is the one exception (ADR 0009 amendment,
-// #260): validate() reads it to detect the opencode Driver's github-copilot
-// Provider prefix, and must not thread it any further than that gate.
+// via BOX_ENV_VARS. model is the one exception (ADR 0009): validate() reads it
+// to detect the opencode Driver's github-copilot Provider prefix.
 func TestConfigHasNoModelFields(t *testing.T) {
 	ct := reflect.TypeOf(config{})
 	for _, name := range []string{"scoutModel", "reviewModel"} {
@@ -805,9 +786,7 @@ func TestConfigHasNoModelFields(t *testing.T) {
 
 // DRIVER_SESSION_CACHE_DIR (nix-baked from the Driver declaration, ADR 0009)
 // reaches runner.Config, so the adapters mount the session-cache dir at its
-// declared path rather than a hardcoded ".claude" literal (issue #448).
-// DRIVER_SKILLS_DIR left this Go-side plumbing in issue #2489; only
-// entrypoint.sh reads it now.
+// declared path rather than a hardcoded literal.
 func TestRunnerConfig_DriverMountTargets(t *testing.T) {
 	setArtifact(t, "DRIVER_SESSION_CACHE_DIR", "/home/agent/.claude/projects")
 
@@ -840,10 +819,8 @@ func TestRunnerConfig_LimitsSkillsOverrides(t *testing.T) {
 	}
 }
 
-// The bwrap artifacts (nix-sourced account files, issue #2663; nix.conf plus
-// store-DB snapshot, issue #2664; the writable /nix/store overlay gate, issue
-// #2665) stay on the document's bwrap part in c.artifacts, which the bwrap
-// adapter reads directly.
+// The bwrap artifacts stay on the document's bwrap part in c.artifacts, which
+// the bwrap adapter reads directly.
 func TestLoadConfig_BwrapArtifactsLandOnArtifacts(t *testing.T) {
 	setRunner(t, "bwrap", "bwrap")
 	// Bare store-path files (pkgs.writeText output), not directories holding a
@@ -921,9 +898,7 @@ func TestRunnerConfig_DriverSessionCacheDirUnset(t *testing.T) {
 }
 
 // ISSUE_TRACKER=local reaches resolveCapabilitySignals' inBoxUnreachableTracker
-// as true (issue #1691, ADR 0032; issue #3471): the /issues mount and its
-// runner.Config fields are gone, but the signal still drives fully-local and
-// the preambles, so it must survive untouched.
+// as true (ADR 0032): the signal drives fully-local and the preambles.
 func TestResolveCapabilitySignals_LocalTracker_InBoxUnreachable(t *testing.T) {
 	setKnob(t, "ISSUE_TRACKER", "local")
 
@@ -935,7 +910,7 @@ func TestResolveCapabilitySignals_LocalTracker_InBoxUnreachable(t *testing.T) {
 	}
 }
 
-// The /issues mount source never reaches runner.Config (issue #3471).
+// The /issues mount source never reaches runner.Config.
 // Asserting by string containment over fmt.Sprintf("%+v", rc), not a named
 // field, catches it in whatever field might carry it.
 func TestRunnerConfig_LocalIssuesDirNeverReachesRunnerConfig(t *testing.T) {
@@ -953,7 +928,7 @@ func TestRunnerConfig_LocalIssuesDirNeverReachesRunnerConfig(t *testing.T) {
 
 // core obtains the Accumulation repo path through the local Strategy, so
 // newCodeForge's host-side landing forge and runnerConfig's /repo mount source
-// agree on one resolved absolute path (issue #1726).
+// agree on one resolved absolute path.
 func TestLoadConfig_CodeForgeLocal_DefaultsAccumulationRepoDir(t *testing.T) {
 	setKnob(t, "CODE_FORGE", "local")
 	setKnob(t, "CODE_FORGE_ACCUMULATION_REPO_DIR", "")
@@ -992,7 +967,7 @@ func TestLoadConfig_CodeForgeLocal_RelativeAccumulationRepoDirResolvedAbsolute(t
 }
 
 // The default is local-only: github/git forges get no Accumulation repo
-// default, so the field stays empty (issue #1726).
+// default, so the field stays empty.
 func TestLoadConfig_NonLocalForge_AccumulationRepoDirStaysEmpty(t *testing.T) {
 	for _, cf := range []string{"github", "git", "forgejo"} {
 		setKnob(t, "CODE_FORGE", cf)
@@ -1014,8 +989,7 @@ func TestLoadConfig_NonLocalForge_AccumulationRepoDirStaysEmpty(t *testing.T) {
 
 // The /repo mount source (seedMirrorHook) and the host-side landing forge
 // (localloopConfig) both read c.hostRepoDir(), which must resolve to an
-// absolute path when CODE_FORGE=local and the knob is left to default (issue
-// #1726).
+// absolute path when CODE_FORGE=local and the knob is left to default.
 func TestHostRepoDir_CodeForgeLocal_DefaultsAbsoluteAndFeedsLanding(t *testing.T) {
 	setKnob(t, "CODE_FORGE", "local")
 	setKnob(t, "CODE_FORGE_ACCUMULATION_REPO_DIR", "")
@@ -1129,7 +1103,7 @@ func TestApplyDispatchKind_ValueEmbed_DoesNotAliasOriginal(t *testing.T) {
 }
 
 // workLabel survives the butler swap, so no caller depends on reading LABEL
-// before applyDispatchKind runs (issue #4054).
+// before applyDispatchKind runs.
 func TestApplyDispatchKind_Butler_PreservesConfiguredWorkLabel(t *testing.T) {
 	setKnob(t, "LABEL", "agent-go")
 
@@ -1143,10 +1117,9 @@ func TestApplyDispatchKind_Butler_PreservesConfiguredWorkLabel(t *testing.T) {
 	}
 }
 
-// A research-kind config's IssueTracker resolves verdict labels
-// (CompleteVerdict) while a work-kind config's does not: the kind-aware seam
-// of ADR 0022, exercised through the local adapter because its state field is
-// observable from disk.
+// A research-kind config's IssueTracker resolves verdict labels while a
+// work-kind config's does not (ADR 0022), exercised through the local adapter
+// because its state field is observable from disk.
 func TestNewIssueTracker_ResearchKind_WiresVerdictLabels(t *testing.T) {
 	dir := t.TempDir()
 	issueFile := `---
@@ -1179,10 +1152,8 @@ body
 	}
 }
 
-// A custom RESEARCH_VERDICTS override (c.ResearchVerdicts) reaches
-// newIssueTracker end to end: the "approve" verdict applies the configured
-// "agent-research-approve" label instead of any compiled default (ADR 0022,
-// issue #2201).
+// A custom RESEARCH_VERDICTS override reaches newIssueTracker end to end: the
+// "approve" verdict applies the configured label, not a compiled default.
 func TestNewIssueTracker_ResearchKind_WiresCustomVerdictLabels(t *testing.T) {
 	dir := t.TempDir()
 	issueFile := `---
@@ -1243,8 +1214,8 @@ func TestMaxParallelEdgeCases(t *testing.T) {
 	}
 }
 
-// The atoiNonneg() fallback: zero is valid and means unlimited, negatives
-// fall back to the default (0).
+// Zero is valid and means unlimited; a negative or unparseable MAX_JOBS falls
+// back to the default (0).
 func TestMaxJobsEdgeCases(t *testing.T) {
 	cases := []struct {
 		env  string
@@ -1266,7 +1237,7 @@ func TestMaxJobsEdgeCases(t *testing.T) {
 }
 
 // loadConfig() sources LABEL's default from the generated inputdoc.SchemaFlags table
-// (issue #670) rather than a hand-written literal: swapping the table's entry
+// rather than a hand-written literal: swapping the table's entry
 // changes what an unset LABEL resolves to.
 func TestLoadConfig_LabelDefaultComesFromSchemaTable(t *testing.T) {
 	// Force LABEL absent for the test but restore its pre-test value
@@ -1288,7 +1259,7 @@ func TestLoadConfig_LabelDefaultComesFromSchemaTable(t *testing.T) {
 }
 
 // loadConfig() sources spindriftPromptDir/spindriftSkillsDir defaults from
-// the generated inputdoc.SchemaFlags table (issue #812) rather than raw os.Getenv.
+// the generated inputdoc.SchemaFlags table rather than raw os.Getenv.
 func TestLoadConfig_SpindriftDirsDefaultComesFromSchemaTable(t *testing.T) {
 	// Force each key absent for the test but restore its pre-test value
 	// (including "was unset") on cleanup.
@@ -1309,7 +1280,7 @@ func TestLoadConfig_SpindriftDirsDefaultComesFromSchemaTable(t *testing.T) {
 
 // A set SPINDRIFT_PROMPT_DIR/SPINDRIFT_SKILLS_DIR env var beats the
 // inputdoc.SchemaFlags table default, the precedence half the default-only test above
-// leaves unexercised (issue #1180).
+// leaves unexercised.
 func TestLoadConfig_SpindriftDirsEnvBeatsSchemaTable(t *testing.T) {
 	setKnob(t, "SPINDRIFT_PROMPT_DIR", "from-env-prompt")
 	setKnob(t, "SPINDRIFT_SKILLS_DIR", "from-env-skills")
@@ -1347,19 +1318,16 @@ func TestLoadConfig_SpindriftDirsEnvBeatsSchemaTable_Mixed(t *testing.T) {
 	}
 }
 
-// loadConfig() routes PIDS_LIMIT and MEMORY_LIMIT through the schema's
-// emptyDisables rule (inputdoc.FlagEntry.EmptyIsSetting): an unset var still falls
-// back to the schema default, but an explicit KEY="" resolves to "" instead
-// of collapsing into it (#3048).
+// PIDS_LIMIT and MEMORY_LIMIT follow the schema's emptyDisables rule: an unset
+// var falls back to the schema default, but an explicit KEY="" resolves to ""
+// instead of collapsing into it.
 func TestLoadConfig_EmptyDisablesLimit(t *testing.T) {
 	cases := []struct {
 		name string
 		env  string
-		// useRealTable leaves the ambient package-level inputdoc.SchemaFlags in
-		// place instead of stubbing it, so a drifted flagtable_gen.go
-		// default fails this test instead of matching a disconnected stub
-		// (issue #3048). The other cases assert override behavior that is
-		// independent of the default value, so stubbing is fine there.
+		// useRealTable leaves the real inputdoc.SchemaFlags in place, so a
+		// drifted flagtable_gen.go default fails this test instead of matching
+		// a disconnected stub.
 		useRealTable bool
 		setEnv       bool
 		envVal       string
@@ -1400,7 +1368,7 @@ func TestLoadConfig_EmptyDisablesLimit(t *testing.T) {
 
 // resolvedKnob on an emptyDisables knob: an unset env var falls back to the
 // schema default, one set to "" returns "" verbatim, and a non-empty value
-// passes through (issue #3048).
+// passes through.
 func TestGetenvSchema_EmptyDisablesKnob(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -1430,8 +1398,8 @@ func TestGetenvSchema_EmptyDisablesKnob(t *testing.T) {
 }
 
 // GIT_USER_NAME/GIT_USER_EMAIL fall back to the host git config when the
-// document, flag and env chain supplies nothing: the in-process replacement
-// for the wrapper's retired `${VAR:-$(git config ...)}` fallback (ADR 0020).
+// document and flag supply nothing. The lookup runs in process, since the
+// wrapper exports no knob env (ADR 0020).
 func TestGitIdentityField_FallsBackToHostGitConfig(t *testing.T) {
 	fakeHostGitConfig(t, map[string]string{"user.name": "Host Git User"})
 
@@ -1442,7 +1410,7 @@ func TestGitIdentityField_FallsBackToHostGitConfig(t *testing.T) {
 
 // loadSchemaConfig fills every hostGitConfigKey member from the host git
 // config, and HostGitConfigValue answers exactly those members' env names from
-// the loaded fields (issue #5372).
+// the loaded fields.
 func TestLoadSchemaConfig_HostGitConfigMembersLoadFromHostGitConfig(t *testing.T) {
 	fakeHostGitConfig(t, map[string]string{"user.name": "Host Name", "user.email": "host@example.com"})
 	sc := loadSchemaConfig()
@@ -1503,7 +1471,7 @@ func TestLoadConfig_EnvBeatsDocument(t *testing.T) {
 }
 
 // IN_PROGRESS_LABEL and FAILED_LABEL env vars reach the dispatch label
-// mapping, beating the document's settings (issue #4284).
+// mapping, beating the document's settings.
 func TestLoadConfig_LabelEnvOverridesDocumentAndDefaults(t *testing.T) {
 
 	useDoc(t, &inputdoc.Document{Settings: map[string]string{
@@ -1524,7 +1492,7 @@ func TestLoadConfig_LabelEnvOverridesDocumentAndDefaults(t *testing.T) {
 
 // The prompt-dir specialization of
 // TestLoadConfig_DocumentSettingBeatsSchemaDefault: the document's settings
-// value backs spindriftPromptDir ahead of the inputdoc.SchemaFlags table (issue #2200).
+// value backs spindriftPromptDir ahead of the inputdoc.SchemaFlags table.
 func TestLoadConfig_PromptDirDocumentSettingBeatsSchemaDefault(t *testing.T) {
 
 	useDoc(t, &inputdoc.Document{Settings: map[string]string{"SPINDRIFT_PROMPT_DIR": "from-document-prompt"}})
@@ -1536,7 +1504,7 @@ func TestLoadConfig_PromptDirDocumentSettingBeatsSchemaDefault(t *testing.T) {
 }
 
 // The prompt-dir specialization of TestLoadConfig_EnvBeatsDocument: an
-// ambient SPINDRIFT_PROMPT_DIR still overrides the document (issue #2200).
+// ambient SPINDRIFT_PROMPT_DIR still overrides the document.
 func TestLoadConfig_PromptDirEnvBeatsDocument(t *testing.T) {
 
 	useDoc(t, &inputdoc.Document{Settings: map[string]string{"SPINDRIFT_PROMPT_DIR": "from-document-prompt"}})
@@ -1549,8 +1517,7 @@ func TestLoadConfig_PromptDirEnvBeatsDocument(t *testing.T) {
 }
 
 // The nix-computed artifact fields resolve from the loaded document's
-// artifacts section when no env var supplies them: the replacement for the
-// retired goRunPreamble/goBuildPreamble env exports (ADR 0020).
+// artifacts section (ADR 0020).
 func TestLoadConfig_ArtifactsFromDocument(t *testing.T) {
 	// Force each key absent for the test but restore its pre-test value
 	// (including "was unset") on cleanup.
@@ -1597,10 +1564,9 @@ func TestValidate_RepoSlugRequired(t *testing.T) {
 	}
 }
 
-// With no loaded document (a direct binary invocation), resolveCapabilitySignals
-// derives the signals fresh from the backend registry rather than trusting a
-// forwarded artifact that was never populated: Shared.FullyLocal
-// is always "" with no document (issue #2527).
+// With no loaded document, resolveCapabilitySignals derives the signals from
+// the backend registry rather than trusting an artifact that was never
+// populated.
 func TestResolveCapabilitySignals_NoDocumentFallsBackToRegistry(t *testing.T) {
 	useDoc(t, nil)
 
@@ -1645,10 +1611,9 @@ func TestResolveCapabilitySignals_MatchingDocumentTrustsForwardedArtifact(t *tes
 	}
 }
 
-// When the pairing in effect diverges from what the document baked in (a CLI
-// flag or env override), the forwarded artifact is not trusted: a
-// github-baked document run with --forge-backend local --tracker local must
-// not keep reading the baked FULLY_LOCAL=false (issue #2527).
+// When the pairing in effect diverges from what the document baked in, the
+// forwarded artifact is not trusted: a github-baked document overridden to
+// local/local must not keep reading the baked FULLY_LOCAL=false.
 func TestResolveCapabilitySignals_OverrideAwayFromBakedDocumentFallsBack(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings:  map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -1661,10 +1626,8 @@ func TestResolveCapabilitySignals_OverrideAwayFromBakedDocumentFallsBack(t *test
 	}
 }
 
-// In the matching-document branch the four capability-signal keys come
-// strictly from the document's Artifacts section, never os.Getenv: these four
-// are nix-resolved policy, not operator knobs, so a stray ambient
-// FULLY_LOCAL=true must not override what nix baked (issue #2527).
+// The four capability-signal keys are nix-resolved policy, not operator
+// knobs, so a stray ambient FULLY_LOCAL=true must not override the document.
 func TestResolveCapabilitySignals_MatchingDocumentIgnoresAmbientEnvOverride(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -1695,10 +1658,9 @@ func TestResolveCapabilitySignals_MatchingDocumentIgnoresAmbientEnvOverride(t *t
 	}
 }
 
-// A matching document carrying none of the four capability-signal keys (an
-// old document, or a nix rendering bug) must not be trusted for an all-false
-// answer: it falls through to the registry-derived fallback, so a local/local
-// document still resolves fullyLocal=true (issue #2527).
+// A matching document carrying none of the four capability-signal keys must
+// not be trusted for an all-false answer: it falls back to the registry, so a
+// local/local document still resolves fullyLocal=true.
 func TestResolveCapabilitySignals_MatchingDocumentMissingArtifactKeysFallsBack(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings:  map[string]string{"CODE_FORGE": "local", "ISSUE_TRACKER": "local"},
@@ -1717,10 +1679,9 @@ func TestResolveCapabilitySignals_MatchingDocumentMissingArtifactKeysFallsBack(t
 	}
 }
 
-// A matching document carrying only some of the four keys falls back to the
-// registry derivation for all four. Presence must be checked with AND, not
-// OR: an OR lets a document missing one key into the trust branch, where
-// the missing key's typed field reads as false (issue #2527).
+// A matching document carrying only some of the four keys falls back for all
+// four. Presence must be checked with AND: an OR lets a document missing one
+// key into the trust branch, where the missing key reads as false.
 func TestResolveCapabilitySignals_MatchingDocumentPartialArtifactKeysFallsBack(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "local", "ISSUE_TRACKER": "local"},
@@ -1753,10 +1714,9 @@ func TestResolveCapabilitySignals_MatchingDocumentPartialArtifactKeysFallsBack(t
 	}
 }
 
-// With no loaded document, resolveTrackerAndForgeSignals derives the
-// tracker-axis and forge-backend strings fresh from the pure mirror of
-// lib/mkHarness.nix's computation rather than reading an unpopulated
-// typed artifact as "" (issue #2533).
+// With no loaded document, resolveTrackerAndForgeSignals computes the
+// tracker-axis and forge-backend strings rather than reading an unpopulated
+// artifact as "".
 func TestResolveTrackerAndForgeSignals_NoDocumentFallsBackToComputation(t *testing.T) {
 	useDoc(t, nil)
 
@@ -1776,10 +1736,9 @@ func TestResolveTrackerAndForgeSignals_NoDocumentFallsBackToComputation(t *testi
 	}
 }
 
-// When the pairing matches what the document's settings section baked in, the
-// forwarded artifact strings are trusted rather than recomputed. The wanted
-// values are ones a fresh github/github computation would never produce, so
-// the test cannot pass by coincidence.
+// A matching document's forwarded artifact strings are trusted rather than
+// recomputed. The wanted values are ones a fresh github/github computation
+// would never produce, so the test cannot pass by coincidence.
 func TestResolveTrackerAndForgeSignals_MatchingDocumentTrustsForwardedArtifact(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -1797,10 +1756,9 @@ func TestResolveTrackerAndForgeSignals_MatchingDocumentTrustsForwardedArtifact(t
 	}
 }
 
-// When the pairing in effect diverges from the document (a dispatch-time
-// --tracker/--forge-backend override), the stale forwarded artifact is not
-// trusted: a github-baked document overridden to forgejo must not keep
-// reading the baked BOX_TRACKER_AXIS_READ=GITHUB (issue #2533).
+// When the pairing in effect diverges from the document, the stale forwarded
+// artifact is not trusted: a github-baked document overridden to forgejo must
+// not keep reading the baked BOX_TRACKER_AXIS_READ=GITHUB.
 func TestResolveTrackerAndForgeSignals_OverrideAwayFromBakedDocumentFallsBack(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -1820,7 +1778,7 @@ func TestResolveTrackerAndForgeSignals_OverrideAwayFromBakedDocumentFallsBack(t 
 
 // A matching document carrying only some of the four tracker/forge keys falls
 // back to the fresh computation for all four, mirroring the
-// capability-signals partial-key guard (issue #2533).
+// capability-signals partial-key guard.
 func TestResolveTrackerAndForgeSignals_PartialArtifactKeysFallsBack(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "forgejo", "ISSUE_TRACKER": "forgejo"},
@@ -1839,9 +1797,8 @@ func TestResolveTrackerAndForgeSignals_PartialArtifactKeysFallsBack(t *testing.T
 }
 
 // With no loaded document, resolveAgentPresenceSignals returns
-// schema-default-derived values rather than unconditional false:
-// WORKER_MODEL's default is non-empty, so workerProvisioned defaults true
-// (issue #2533).
+// schema-default-derived values rather than unconditional false: WORKER_MODEL's
+// default is non-empty, so workerProvisioned defaults true.
 func TestResolveAgentPresenceSignals_NoDocumentFallsBackToSchemaDefaults(t *testing.T) {
 	useDoc(t, nil)
 	// Isolate from this test process's own ambient environment (a dispatched
@@ -1859,10 +1816,8 @@ func TestResolveAgentPresenceSignals_NoDocumentFallsBackToSchemaDefaults(t *test
 	}
 }
 
-// When both roster artifact keys are present and the live
-// FILER_MODEL/WORKER_MODEL match what the document baked
-// into its Settings section, the forwarded values are trusted. The wanted
-// values are ones the schema-default fallback would never produce.
+// With both roster artifact keys present, the forwarded values are trusted.
+// The wanted values are ones the schema-default fallback would never produce.
 func TestResolveAgentPresenceSignals_MatchingDocumentTrustsForwardedArtifact(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{
@@ -1888,11 +1843,9 @@ func TestResolveAgentPresenceSignals_MatchingDocumentTrustsForwardedArtifact(t *
 	}
 }
 
-// A dispatch-time FILER_MODEL override does not defeat trust in the
-// document's FILER_ENABLED artifact (issue #2533): FILER_MODEL and
-// WORKER_MODEL never reach the box at runtime, since lib/image.nix bakes
-// AGENTS_JSON_TEMPLATE at build time and lib/mkHarness.nix computes the flags
-// from that template, so a live override cannot change the real roster.
+// A dispatch-time FILER_MODEL override does not defeat trust in the document's
+// FILER_ENABLED artifact: lib/image.nix bakes AGENTS_JSON_TEMPLATE at build
+// time, so a live override cannot change the real roster.
 func TestResolveAgentPresenceSignals_FilerModelOverride_DocumentArtifactStillTrusted(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{
@@ -1904,9 +1857,8 @@ func TestResolveAgentPresenceSignals_FilerModelOverride_DocumentArtifactStillTru
 			"WORKER_PROVISIONED": "true",
 		}),
 	})
-	// FILER_MODEL is overridden away from the document's baked "", the
-	// scenario that tripped the old all-three-must-match trust gate. The
-	// other two stay matched, isolating the divergence to FILER_MODEL.
+	// FILER_MODEL is overridden away from the document's baked ""; the other
+	// two stay matched, isolating the divergence to FILER_MODEL.
 	setKnob(t, "FILER_MODEL", "haiku")
 	setKnob(t, "WORKER_MODEL", "claude-sonnet-5")
 
@@ -1920,11 +1872,8 @@ func TestResolveAgentPresenceSignals_FilerModelOverride_DocumentArtifactStillTru
 }
 
 // The WORKER_MODEL counterpart of the FILER_MODEL case above, run under the
-// opencode Driver so the fallback really diverges: a document baked with
-// WORKER_MODEL="anthropic/claude-sonnet-5" still reports
-// workerProvisioned=true when the live value is overridden to a bare
-// "claude-sonnet-5". On opencode the fallback computation would drop that bare
-// model and say false, diverging from the baked --agents roster.
+// opencode Driver so the fallback really diverges: it would drop the bare
+// override model and say false, against the baked --agents roster.
 func TestResolveAgentPresenceSignals_WorkerModelOverride_DocumentArtifactStillTrusted(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{
@@ -1936,10 +1885,9 @@ func TestResolveAgentPresenceSignals_WorkerModelOverride_DocumentArtifactStillTr
 			"WORKER_PROVISIONED": "true",
 		}),
 	})
-	// WORKER_MODEL is overridden away from the document's baked value while
-	// FILER_MODEL stays matched, isolating the divergence to WORKER_MODEL. The
-	// opencode Driver is load-bearing: under the default Driver the bare
-	// override still resolves to true and the artifact goes unguarded.
+	// Only WORKER_MODEL diverges from the document. The opencode Driver is
+	// load-bearing: under the default Driver the bare override still resolves
+	// to true and the artifact goes unguarded.
 	setKnob(t, "FILER_MODEL", "")
 	setKnob(t, "WORKER_MODEL", "claude-sonnet-5")
 
@@ -1952,10 +1900,8 @@ func TestResolveAgentPresenceSignals_WorkerModelOverride_DocumentArtifactStillTr
 	}
 }
 
-// The version-skew fallback is driver-aware (issues #2533, #5330, #5331,
-// #5338): opencode is a provider-namespaced Driver, so lib/mkHarness.nix drops
-// a worker model with no "/", which a driver-blind fallback would report
-// provisioned. The Filer is provisioned from on-disk agent files there, so
+// opencode is a provider-namespaced Driver, so lib/mkHarness.nix drops a worker
+// model with no "/", which a driver-blind fallback would report provisioned.
 // FILER_ENABLED follows FILER_MODEL like every other Driver.
 func TestResolveAgentPresenceSignals_NoDocumentOpencodeDriverFallback(t *testing.T) {
 	cases := []struct {
@@ -1983,7 +1929,7 @@ func TestResolveAgentPresenceSignals_NoDocumentOpencodeDriverFallback(t *testing
 }
 
 // A Driver without provider-namespaced model ids keeps a bare WORKER_MODEL in
-// the no-document fallback (issues #5331, #5338).
+// the no-document fallback.
 func TestResolveAgentPresenceSignals_NoDocumentNonNamespacedDriverKeepsBareWorker(t *testing.T) {
 	for _, name := range []string{"claude", ""} {
 		t.Run("driver="+name, func(t *testing.T) {
@@ -1997,10 +1943,9 @@ func TestResolveAgentPresenceSignals_NoDocumentNonNamespacedDriverKeepsBareWorke
 	}
 }
 
-// With no loaded document, scoutProvisioned falls back to SCOUT_MODEL's own
-// non-empty schema default, mirroring workerProvisioned (issue #3157). getenv
-// treats a KEY="" override as unset, so this path cannot drive it false; the
-// false case is covered by the SCOUT_PROVISIONED artifact test below.
+// With no loaded document, scoutProvisioned falls back to SCOUT_MODEL's
+// non-empty schema default. A KEY="" override reads as unset, so the false
+// case is covered by the SCOUT_PROVISIONED artifact test below.
 func TestResolveAgentPresenceSignals_ScoutNoDocumentFallsBackToSchemaDefault(t *testing.T) {
 	useDoc(t, nil)
 	setKnob(t, "FILER_MODEL", "")
@@ -2013,10 +1958,9 @@ func TestResolveAgentPresenceSignals_ScoutNoDocumentFallsBackToSchemaDefault(t *
 	}
 }
 
-// scoutProvisioned mirrors filerEnabled/workerProvisioned's fixed-bake trust
-// shape: once SCOUT_PROVISIONED is in the document's Artifacts it is trusted
-// whether or not the live SCOUT_MODEL matches, because AGENTS_JSON_TEMPLATE
-// is a fixed, non-overridable bake (issue #3157).
+// Once SCOUT_PROVISIONED is in the document's Artifacts it is trusted whether
+// or not the live SCOUT_MODEL matches, because AGENTS_JSON_TEMPLATE is a
+// fixed bake.
 func TestResolveAgentPresenceSignals_ScoutDocumentArtifactTrustedRegardlessOfLiveOverride(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{
@@ -2041,10 +1985,9 @@ func TestResolveAgentPresenceSignals_ScoutDocumentArtifactTrustedRegardlessOfLiv
 	}
 }
 
-// scoutProvisioned's trust gate is independent of the roster pair's (issue
-// #3157, version-skew case): a document predating this slice carries no
-// SCOUT_PROVISIONED key, so scoutProvisioned alone falls back to the live
-// SCOUT_MODEL value while the roster pair stays trusted from the document.
+// scoutProvisioned's trust gate is independent of the roster pair's: a
+// document with no SCOUT_PROVISIONED key falls back to the live SCOUT_MODEL
+// for scout alone while the roster pair stays trusted.
 func TestResolveAgentPresenceSignals_ScoutMissingArtifactKeyFallsBackIndependently(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{
@@ -2093,10 +2036,8 @@ func TestResolveAgentPresenceSignals_ScoutNoDocumentOpencodeDriverFallsBackToSco
 }
 
 // validate() requires neither REPO_SLUG nor GH_TOKEN when both CODE_FORGE and
-// ISSUE_TRACKER are local (issue #1895): the github Connector that reads
-// them is never constructed. The capability fields stay at their zero value,
-// so this exercises resolveCapabilitySignals' registry-fallback derivation
-// rather than a directly-set, tautological config field.
+// ISSUE_TRACKER are local. The capability fields stay at their zero value, so
+// this exercises the registry fallback rather than a directly-set field.
 func TestValidate_FullyLocalExemptsRepoSlugAndGhToken(t *testing.T) {
 	c := minimalValidLocalConfig()
 	c.IssueTracker = "local"
@@ -2107,10 +2048,8 @@ func TestValidate_FullyLocalExemptsRepoSlugAndGhToken(t *testing.T) {
 	}
 }
 
-// Issue #2527: a github-baked input document run with an
-// override to --forge-backend local --tracker local must still exempt
-// REPO_SLUG/GH_TOKEN, not keep trusting the stale FULLY_LOCAL=false baked for
-// the pre-override pairing.
+// A github-baked input document overridden to local/local must still exempt
+// REPO_SLUG/GH_TOKEN, not keep trusting the baked FULLY_LOCAL=false.
 func TestValidate_OverrideAwayFromBakedGithubDocumentExemptsRepoSlugAndGhToken(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -2181,10 +2120,8 @@ func TestValidate_MixedLocalStillRequiresRepoSlugAndGhToken(t *testing.T) {
 	}
 }
 
-// The original ordering restored by issue #2559: validateChoice(MERGE_MODE)
-// runs, and its enum-choice error wins, before the CODE_FORGE=local cross-knob
-// check that requires MERGE_MODE=immediate. A refactor once moved the
-// cross-knob checks ahead, so the wrong error surfaced.
+// validateChoice(MERGE_MODE) runs, and its enum-choice error wins, before the
+// CODE_FORGE=local cross-knob check that requires MERGE_MODE=immediate.
 func TestValidate_ChoiceErrorsPrecedeCrossKnobErrors(t *testing.T) {
 	c := minimalValidLocalConfig()
 	c.IssueTracker = "local"
@@ -2204,9 +2141,7 @@ func TestValidate_ChoiceErrorsPrecedeCrossKnobErrors(t *testing.T) {
 
 // The inverse: BOX_FORGE_AND_ISSUE_ACCESS is the one choiceKnobRegistry row
 // marked AfterCrossKnobChecks, so with both broken the CODE_FORGE=local
-// cross-knob error must win. This catches AfterCrossKnobChecks flipped to
-// false, or the registry reordered so its validateChoice runs ahead of
-// launcherCrossKnobChecks; either flips precedence silently.
+// cross-knob error must win.
 func TestValidate_CrossKnobErrorsPrecedeBoxForgeAndIssueAccessChoiceError(t *testing.T) {
 	c := minimalValidLocalConfig()
 	c.IssueTracker = "local"
@@ -2252,7 +2187,7 @@ func TestValidate_AcceptsBothSignalCarrierValues(t *testing.T) {
 }
 
 // validate() requires neither REPO_SLUG nor GH_TOKEN for a self-contained
-// research dispatch with a local issue tracker (issue #2202): the Box clones
+// research dispatch with a local issue tracker: the Box clones
 // no repo and the local tracker supplies the issue content directly.
 func TestValidate_ResearchSelfContainedExemptsRepoSlugAndGhToken(t *testing.T) {
 	c := applyDispatchKind(minimalValidConfig(), dispatchkind.Research)
@@ -2265,9 +2200,8 @@ func TestValidate_ResearchSelfContainedExemptsRepoSlugAndGhToken(t *testing.T) {
 	}
 }
 
-// The self-contained relaxation does not fire for a github issue tracker
-// (issue #2202): reading the issue and posting the verdict still need
-// REPO_SLUG and GH_TOKEN.
+// The self-contained relaxation does not fire for a github issue tracker:
+// reading the issue and posting the verdict still need REPO_SLUG and GH_TOKEN.
 func TestValidate_ResearchSelfContainedGithubTrackerStillRequiresRepoSlug(t *testing.T) {
 	c := applyDispatchKind(minimalValidConfig(), dispatchkind.Research)
 	c.selfContained = true
@@ -2282,7 +2216,7 @@ func TestValidate_ResearchSelfContainedGithubTrackerStillRequiresRepoSlug(t *tes
 }
 
 // validate() rejects the research-only selfContained on any other dispatch
-// kind (issue #2202).
+// kind.
 func TestValidate_SelfContainedRejectedOutsideResearch(t *testing.T) {
 	c := minimalValidConfig()
 	c.selfContained = true
@@ -2420,7 +2354,7 @@ func TestValidate_ForgejoCodeForge(t *testing.T) {
 }
 
 // A pure-Forgejo deployment authenticates with FORGEJO_TOKEN alone: validate()
-// must not demand GH_TOKEN (#3325).
+// must not demand GH_TOKEN.
 func TestValidate_PureForgejoNeedsNoGHToken(t *testing.T) {
 	c := minimalValidConfig()
 	c.IssueTracker = "forgejo"
@@ -2434,10 +2368,9 @@ func TestValidate_PureForgejoNeedsNoGHToken(t *testing.T) {
 	}
 }
 
-// validate() gates credential required-ness on the Driver: the opencode
-// Driver's github-copilot Provider is OAuth-only and needs
-// OPENCODE_AUTH_CONTENT, other opencode Providers need neither, and the
-// default claude Driver still requires a claude credential (ADR 0009, #260).
+// validate() gates credential required-ness on the Driver (ADR 0009): the
+// opencode Driver's github-copilot Provider needs OPENCODE_AUTH_CONTENT, other
+// opencode Providers need neither, and claude requires a claude credential.
 func TestValidate_OpencodeCopilotCredential(t *testing.T) {
 	c := minimalValidConfig()
 	c.driver = "opencode"
@@ -2616,10 +2549,9 @@ func TestValidateCodeForge_RejectsUnknown(t *testing.T) {
 	}
 }
 
-// Pins validate()'s exact CODE_FORGE-invalid error string so a registry-driven
-// rewrite (issue #2267) cannot silently drift it. The "must be ..." list
-// renders from validCodeForgeNames() (issue #2520), so its order tracks the
-// registered Strategies; want also pins the row's remedy line (issue #2886).
+// Pins validate()'s exact CODE_FORGE-invalid error string. The "must be ..."
+// list renders from validCodeForgeNames(), so its order tracks the registered
+// Strategies; want also pins the row's remedy line.
 func TestValidateCodeForge_RejectsUnknown_ExactMessage(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "gitlab"
@@ -2636,7 +2568,7 @@ func TestValidateCodeForge_RejectsUnknown_ExactMessage(t *testing.T) {
 
 // The doctor.RemedyError seam validate() returns survives as a structured
 // value, not just text a caller has to re-parse: errors.As recovers it, and
-// its Check.Name identifies exactly which row failed (issue #2886).
+// its Check.Name identifies exactly which row failed.
 func TestValidateCodeForge_RejectsUnknown_RecoversRemedyErrorViaErrorsAs(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "gitlab"
@@ -2651,9 +2583,8 @@ func TestValidateCodeForge_RejectsUnknown_RecoversRemedyErrorViaErrorsAs(t *test
 	}
 }
 
-// Covers the other doctor.RunRequiredFailFast call site, the
-// launcherRequiredKnobChecks group. It uses the driver-credentials row
-// because its Remedy text differs from its Probe error text, so the
+// Covers the launcherRequiredKnobChecks call site. The driver-credentials row
+// is used because its Remedy text differs from its Probe error text, so the
 // repeats-the-error-text suppression rule does not eat the remedy line.
 func TestValidate_RequiredKnobFailure_IncludesRemedy(t *testing.T) {
 	c := minimalValidConfig()
@@ -2670,10 +2601,9 @@ func TestValidate_RequiredKnobFailure_IncludesRemedy(t *testing.T) {
 	}
 }
 
-// Covers the third cross-knob row, the one issue #2886 was raised about:
-// unlike issue-tracker-config and code-forge-config, registry-proxy-routes is
-// wired in from cmd/launcher itself (launcherCrossKnobDeps), so its Remedy
-// travels a path internal/launcherchecks' rows do not.
+// Unlike the other cross-knob rows, registry-proxy-routes is wired in from
+// cmd/launcher itself (launcherCrossKnobDeps), so its Remedy travels a path
+// internal/launcherchecks' rows do not.
 func TestValidate_RegistryProxyRoutesFailure_IncludesRemedy(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = filepath.Join(t.TempDir(), "absent-routes.toml")
@@ -2723,9 +2653,9 @@ func TestValidateCodeForge_AcceptsKnown(t *testing.T) {
 	}
 }
 
-// validate() no longer requires CODE_FORGE_ACCUMULATION_REPO_DIR under
-// CODE_FORGE=local (issue #1726): loadConfig() defaults it to
-// .spindrift/accum.git, so an empty value here must not fail fast.
+// validate() does not require CODE_FORGE_ACCUMULATION_REPO_DIR under
+// CODE_FORGE=local: it defaults to .spindrift/accum.git, so an empty value
+// here must not fail fast.
 func TestValidateCodeForge_Local_AcceptsUnsetAccumulationRepoDir(t *testing.T) {
 	c := minimalValidLocalConfig()
 	c.setRowKnob("CODE_FORGE_ACCUMULATION_REPO_DIR", "")
@@ -2736,7 +2666,7 @@ func TestValidateCodeForge_Local_AcceptsUnsetAccumulationRepoDir(t *testing.T) {
 
 // validate() fails fast when CODE_FORGE=local is paired with any MERGE_MODE
 // but immediate: only immediate relays the seam bundle into the Accumulation
-// repo, while manual and auto strand it in the outbox (issue #1725).
+// repo, while manual and auto strand it in the outbox.
 func TestValidateCodeForge_Local_RequiresImmediateMergeMode(t *testing.T) {
 	for _, mode := range []string{"manual", "auto"} {
 		c := minimalValidLocalConfig()
@@ -2784,10 +2714,8 @@ func TestNewCodeForge_Git_ReturnsPushOnlyAdapter(t *testing.T) {
 	}
 }
 
-// CODE_FORGE=forgejo wires newCodeForge to the Forgejo adapter, the second
-// full-parity forge.PRForge backend beside github (issue #1961): it opens PRs,
-// watches CI, and drives merge, auto-merge and draft-ready through the same
-// seam.
+// CODE_FORGE=forgejo wires newCodeForge to the Forgejo adapter, a full
+// forge.PRForge backend beside github.
 func TestNewCodeForge_Forgejo_IsPRForge(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "forgejo"
@@ -2838,10 +2766,9 @@ func TestNewCodeForge_Github_ImplementsPRForge(t *testing.T) {
 	}
 }
 
-// CODE_FORGE=github under BOX_FORGE_AND_ISSUE_ACCESS=read-only satisfies
-// forge.BundleRelay as well as PRForge (issue #1918): the Box no longer pushes
-// in-box, so the launcher needs the bundle-relay hand-off settle's merge gate
-// looks for by type assertion.
+// CODE_FORGE=github under read-only access satisfies forge.BundleRelay as well
+// as PRForge: the Box does not push, so settle's merge gate looks for the
+// bundle-relay hand-off by type assertion.
 func TestNewCodeForge_GithubReadOnly_ImplementsBundleRelay(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "github"
@@ -2857,10 +2784,9 @@ func TestNewCodeForge_GithubReadOnly_ImplementsBundleRelay(t *testing.T) {
 	}
 }
 
-// github on both axes under read-only passes checkReadOnlyCapabilityGate:
-// github's backend registry row (issue #2526) carries RelayCapable and
-// HostPostingCapable. The gate reads that row, not the adapter, so
-// newCodeForge is called separately to prove it constructs.
+// github on both axes under read-only passes checkReadOnlyCapabilityGate. The
+// gate reads the backend registry row, not the adapter, so newCodeForge is
+// called separately to prove it constructs.
 func TestNewCodeForge_GithubReadOnly_SatisfiesCapabilityGate(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "github"
@@ -2873,9 +2799,8 @@ func TestNewCodeForge_GithubReadOnly_SatisfiesCapabilityGate(t *testing.T) {
 }
 
 // CODE_FORGE=forgejo under read-only wires the read-only Forgejo wrapper,
-// which satisfies both forge.BundleRelay and forge.DraftPRCreator: the same
-// host-mediation seams github's read-only wrapper provides, mirrored for the
-// second full-parity PRForge backend (issue #1964).
+// which satisfies both forge.BundleRelay and forge.DraftPRCreator, as github's
+// does.
 func TestNewCodeForge_ForgejoReadOnly_SatisfiesBundleRelayAndDraftPRCreator(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "forgejo"
@@ -2893,7 +2818,7 @@ func TestNewCodeForge_ForgejoReadOnly_SatisfiesBundleRelayAndDraftPRCreator(t *t
 	}
 }
 
-// Capabilities.HostCanOpenPR (issue #4071) holds for github and forgejo under
+// Capabilities.HostCanOpenPR holds for github and forgejo under
 // read-only, and never for git (push-only) or local (no PR at all).
 func TestResolveCapabilities_HostCanOpenPR(t *testing.T) {
 	tests := []struct {
@@ -2965,10 +2890,9 @@ func TestNewCodeForge_GitReadOnly_ReturnsPlainAdapter(t *testing.T) {
 	}
 }
 
-// The all-delivered wording per forge: github alone claims PRs (issue #1733),
-// git and forgejo share "branches pushed", and local lands host-side onto the
-// Accumulation repo's Integration branch (ADR 0033), naming no single branch
-// since each seam resolves its own from its parent frontmatter (issue #1734).
+// The all-delivered wording per forge: github alone claims PRs, git and
+// forgejo share "branches pushed", and local names no single branch, since
+// each seam resolves its own Integration branch (ADR 0033).
 func TestDispatchCompletionBanner_AllDelivered(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -3016,7 +2940,7 @@ func TestDispatchCompletionBanner_AllDelivered(t *testing.T) {
 }
 
 // An advise-only kind's Complete gets its wording from its descriptor, never the
-// Code Forge's landing claim, on every forge (issue #5164).
+// Code Forge's landing claim, on every forge.
 func TestDispatchCompletionBanner_AdviseOnlyKindsUseDescriptorWording(t *testing.T) {
 	for _, tc := range []struct {
 		kind   *dispatchkind.Descriptor
@@ -3059,11 +2983,7 @@ func settledOutcome(key, reason, prURL string) settle.DispatchOutcome {
 }
 
 // mixedOutcomes is one delivered dispatch plus a representative mix of ways a
-// dispatch can fail to deliver, each shaped as settle really records it: a
-// Complete merge-blocked record with no PR (a push-only landing failure), an
-// InProgress handoff-blocked (blockHandoff), relay-failed, a Failed ci-red with
-// its PR still open, already-resolved, blocked, ambiguous, a Chore key, and the
-// off-script InProgress.
+// dispatch can fail to deliver, each shaped as settle really records it.
 func mixedOutcomes() []settle.DispatchOutcome {
 	return []settle.DispatchOutcome{
 		settledOutcome("11", dispatchrecord.ReasonMerged, "https://github.com/owner/repo/pull/11"),
@@ -3080,10 +3000,8 @@ func mixedOutcomes() []settle.DispatchOutcome {
 }
 
 // When any dispatch did not deliver, every forge prints the same neutral line
-// naming those dispatches and their status, claiming nothing about what
-// failed: a merge-blocked dispatch may have pushed its branch (a git merge
-// failure, a forgejo draft-create failure), so "pushed no branch" could be
-// false (issue #5145).
+// naming those dispatches and their status: a merge-blocked dispatch may have
+// pushed its branch, so "pushed no branch" could be false.
 func TestDispatchCompletionBanner_NamesDispatchesThatDidNotDeliver(t *testing.T) {
 	want := "==> all agents finished — 9 of 10 dispatches did not deliver: " +
 		"#12 (merge-blocked), #13 (merge-blocked), #14 (relay-failed), #15 (ci-red), " +
@@ -3111,10 +3029,9 @@ func TestDispatchCompletionBanner_NamesDispatchesThatDidNotDeliver(t *testing.T)
 	}
 }
 
-// dispatchConfig wires resolveTrackerAndForgeSignals and
-// resolveAgentPresenceSignals, not raw artifact reads: with no document,
-// WorkerProvisioned is true and the tracker-axis and forge-backend strings are
-// the fresh github computation, not false and empty (issue #2533).
+// dispatchConfig goes through the guarded resolvers, not raw artifact reads:
+// with no document, WorkerProvisioned is true and the tracker-axis and
+// forge-backend strings are the fresh github computation.
 func TestDispatchConfig_NoDocument_UsesGuardedResolvers(t *testing.T) {
 	useDoc(t, nil)
 	// Isolate from this test process's own ambient environment (a dispatched
@@ -3163,7 +3080,7 @@ func TestDispatchConfig_RegistryProxyRewriteRowsFromRegisteredStrategies(t *test
 
 // One Factory built from this Config outlives many dispatches in the
 // continuous loop, so the Factory-level resolver must not memoize:
-// per-Dispatch memoizing lives in dispatch.newDispatch (issue #4160).
+// per-Dispatch memoizing lives in dispatch.newDispatch.
 func TestDispatchConfig_IssueTextForResolvesFresh(t *testing.T) {
 	it := forge.NewFake()
 	it.SetIssue(forge.Issue{Number: "7", Title: "Seventh", Body: "before"})
@@ -3319,10 +3236,9 @@ type errThreadReader struct{ err error }
 
 func (r errThreadReader) PRReview(string) (forge.PRReview, error) { return forge.PRReview{}, r.err }
 
-// dispatchConfig fills ReviewModelOverride/ReviewEffortOverride from the
-// ambient environment alone (issue #3171): a document's settings and the
-// schema defaults must never leak in, because those values already reached
-// the baked roster at eval time and would beat it on every dispatch.
+// ReviewModelOverride/ReviewEffortOverride come from the explicit flag alone:
+// document settings and schema defaults already reached the baked roster at
+// eval time and would beat it on every dispatch.
 func TestDispatchConfig_ReviewOverridesExplicitEnvOnly(t *testing.T) {
 	useDoc(t, &inputdoc.Document{Settings: map[string]string{
 		"REVIEW_MODEL":  "doc-model",
@@ -3346,11 +3262,9 @@ func TestDispatchConfig_ReviewOverridesExplicitEnvOnly(t *testing.T) {
 	}
 }
 
-// dispatchConfig copies its caps argument's ForgeDescriptor and
-// TrackerDescriptor straight into the returned dispatch.Config rather than
-// dropping or swapping one (issue #3063); buildBoxEnv and box.go's needsOutbox
-// read them to decide outbox-relay routing. The two carry distinct names here
-// so a swap or a drop fails reflect.DeepEqual instead of comparing equal.
+// dispatchConfig copies caps' ForgeDescriptor and TrackerDescriptor through;
+// outbox-relay routing reads them. The two carry distinct names here so a
+// swap or a drop fails reflect.DeepEqual.
 func TestDispatchConfig_CopiesDescriptorRowsThrough(t *testing.T) {
 	caps := forge.Capabilities{
 		ForgeDescriptor:   backend.Descriptor{Name: "test-forge", HostMediatedRemote: true},
@@ -3411,7 +3325,7 @@ func TestDispatchConfig_ForwardsSignalCarrierAndNetworkMode(t *testing.T) {
 }
 
 // The Dispatch kind name and --self-contained must reach dispatch.Config,
-// since the Box reads DISPATCH_KIND and SELF_CONTAINED off it (issue #4284).
+// since the Box reads DISPATCH_KIND and SELF_CONTAINED off it.
 func TestDispatchConfig_ForwardsKindAndSelfContained(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -3442,11 +3356,9 @@ func TestDispatchConfig_ForwardsKindAndSelfContained(t *testing.T) {
 	}
 }
 
-// Pins issue #3062: a loaded document whose Settings match the resolved names
-// but whose Artifacts contradict the caps argument must not reach
-// dispatchConfig's Capabilities. resolveCapabilitySignals trusts that
-// document; dispatchConfig passes caps through unchanged. See dispatchConfig's
-// doc comment (main.go) for why the two paths differ.
+// Artifacts that contradict the caps argument must not reach dispatchConfig's
+// Capabilities, even when the document's Settings match the resolved names:
+// caps passes through unchanged.
 func TestDispatchConfig_DivergentDocumentArtifactsDoNotReachCapabilities(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -3550,9 +3462,8 @@ func seedMirrorDispatchConfig(t *testing.T, c config) dispatch.Config {
 }
 
 // SeedMirror is built inside dispatchConfig, so every dispatch entry point
-// re-seeds per Pass (issue #6896) for every code forge: local and git from
-// their registry-row seeding hook, github and forgejo from a host-side fetch
-// (issue #6897).
+// re-seeds per Pass for every code forge: local and git from their
+// registry-row seeding hook, github and forgejo from a host-side fetch.
 func TestDispatchConfig_SeedMirror_SetPerBackend(t *testing.T) {
 	for _, row := range backendkit.Strategies() {
 		if !row.ValidAsCodeForge {
@@ -3579,9 +3490,8 @@ func useForgejoFixtureBase(t *testing.T, c *config) {
 }
 
 // useForgejoFixtureRow installs a forgejo row over the fixture forge-pr
-// Connector and returns the stub base URL it answers on. Forgejo's Code Forge
-// is built only from a row's Connector, so any test that builds one needs it.
-// The global transport swap means a caller must not run in parallel.
+// Connector and returns the stub base URL it answers on. It swaps the global
+// transport, so a caller must not run in parallel.
 func useForgejoFixtureRow(t *testing.T) string {
 	t.Helper()
 	dir, err := fixturebuild.ConnectorDir()
@@ -3639,11 +3549,10 @@ func TestDispatchConfig_SeedMirror_NilWhenSelfContained(t *testing.T) {
 	}
 }
 
-// Under CODE_FORGE=local, ResolveEnv resolves BASE_BRANCH to the dispatched
-// issue's own Integration branch once it exists (ADR 0033, issue #1734), so a
-// dependent seam's Box clones a branch that already holds its blocker's landed
-// code (issue #1700). This issue sets no parent frontmatter, so its resolved
-// parent falls back to its own number.
+// Under CODE_FORGE=local, ResolveEnv resolves BASE_BRANCH to the issue's
+// Integration branch once it exists (ADR 0033), so a dependent seam's Box
+// clones its blocker's landed code. Absent parent frontmatter, the issue is its
+// own parent.
 func TestDispatchConfig_Local_ResolveEnv_ForwardsIntegrationBranchAsBaseBranch(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -3661,7 +3570,7 @@ func TestDispatchConfig_Local_ResolveEnv_ForwardsIntegrationBranchAsBaseBranch(t
 }
 
 // Two issues dispatched in one run resolve BASE_BRANCH from their own distinct
-// parent frontmatter (issue #1734): a mixed-parent batch must never collapse
+// parent frontmatter: a mixed-parent batch must never collapse
 // onto a single Integration branch.
 func TestDispatchConfig_Local_ResolveEnv_UsesEachIssuesOwnParent(t *testing.T) {
 	c := minimalValidConfig()
@@ -3684,11 +3593,9 @@ func TestDispatchConfig_Local_ResolveEnv_UsesEachIssuesOwnParent(t *testing.T) {
 	}
 }
 
-// The other half of the same seam: before any blocker lands,
-// integration/<parent> does not exist yet, since ensureIntegrationBranch only
-// creates it host-side from inside RelayBundle. Forwarding that ref would make
-// the Box's `git checkout -b $BRANCH origin/$BASE_BRANCH` fail, so ResolveEnv
-// falls back to the operator's base branch until BranchExists confirms it.
+// Before any blocker lands the Integration branch does not exist, and
+// forwarding it would make the Box's checkout fail, so ResolveEnv falls back
+// to the operator's base branch until BranchExists confirms it.
 func TestDispatchConfig_Local_ResolveEnv_FallsBackToBaseBranchBeforeFirstLand(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -3705,11 +3612,9 @@ func TestDispatchConfig_Local_ResolveEnv_FallsBackToBaseBranchBeforeFirstLand(t 
 	}
 }
 
-// The hardening half of issue #2130: a seam DepsOf reports has blockers should
-// never reach the resolver with its Integration branch still missing, since
-// the readiness gate holds it until the blocker's work lands there. If one
-// slips through, ResolveEnv still falls back to the operator's base branch but
-// says so loudly on stdout rather than silently seeding bare base.
+// A seam with blockers should never reach the resolver with its Integration
+// branch missing, since the readiness gate holds it. If one slips through,
+// ResolveEnv falls back to the base branch but says so loudly on stdout.
 func TestDispatchConfig_Local_ResolveEnv_LoudlyFallsBackWhenBlockedSeamMissesIntegrationBranch(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -3762,11 +3667,9 @@ func TestDispatchConfig_Local_ResolveEnv_SilentlyFallsBackWhenBlockerFreeSeamMis
 	}
 }
 
-// The path AC5's blocker-count diagnostic left silent: with the Integration
-// branch missing and DepsOf itself erroring, the resolver cannot confirm
-// whether the seam was blocked, so it falls back loudly rather than seeding
-// bare base in silence. An unknown blocker status is not a known
-// blocker-free one.
+// With the Integration branch missing and DepsOf erroring, the resolver
+// cannot confirm whether the seam was blocked, so it falls back loudly: an
+// unknown blocker status is not a known blocker-free one.
 func TestDispatchConfig_Local_ResolveEnv_LoudlyFallsBackWhenBlockerLookupErrors(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -3809,7 +3712,7 @@ func TestDispatchConfig_NonLocal_ResolveEnv_PassesThroughUnchanged(t *testing.T)
 	}
 }
 
-// The identity is a startup snapshot (issue #5333): a host git config change
+// The identity is a startup snapshot: a host git config change
 // after loadConfig must not reach later Box env builds, and they must not
 // shell out to git at all.
 func TestDispatchConfig_ResolveEnv_GitIdentityIsStartupSnapshot(t *testing.T) {
@@ -3874,7 +3777,7 @@ func TestDispatchConfig_ResolveEnv_EmptyGitIdentityStaysEmpty(t *testing.T) {
 }
 
 // Every knob the schema declares both host-derived and forwarded to the Box
-// must carry the launcher's snapshot into the Box (#5329, #5333), so a future
+// must carry the launcher's snapshot into the Box, so a future
 // knob of that kind cannot skip hostGitConfigResolver.
 func TestDispatchConfig_ResolveEnv_EveryBoxHostDerivedKnobGetsSnapshot(t *testing.T) {
 	lookups := map[string]string{}
@@ -3968,10 +3871,8 @@ func TestDispatchConfig_ResolveEnv_JiraTokenFallsThroughUntouched(t *testing.T) 
 	}
 }
 
-// A BranchExists failure, an unreadable Accumulation repo path say, falls back
-// to the operator's base branch rather than forwarding a ref never confirmed
-// to exist: the same safe posture as "not found", reached through the error
-// return instead of exists=false.
+// A BranchExists failure falls back to the operator's base branch rather than
+// forwarding a ref never confirmed to exist.
 func TestDispatchConfig_Local_ResolveEnv_FallsBackToBaseBranchOnBranchExistsError(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -4004,11 +3905,9 @@ func createIntegrationBranchForTest(t *testing.T, bare, fromBranch, newBranch st
 	return sha
 }
 
-// settleConfig sets Unclaimed true for the butler kind (issue #4076): a
-// landed patch PR's finding issue was never claimed, so there is no
-// Dispatcher to run a fix pass, and the gate must treat red CI as terminal.
-// The butler config goes through applyDispatchKind, as production's does, so
-// the configured Complete label must survive the label-family swap.
+// Unclaimed is true for the butler kind: a landed patch PR's finding issue was
+// never claimed, so no Dispatcher can run a fix pass and red CI is terminal.
+// The configured Complete label must survive applyDispatchKind's label swap.
 func TestSettleConfig_ButlerKindForcesUnclaimed(t *testing.T) {
 	fc := forge.NewFake()
 
@@ -4045,7 +3944,7 @@ func TestSettleConfig_ButlerKindForcesUnclaimed(t *testing.T) {
 
 // A green butler patch PR under immediate merges and completes its finding
 // through the production wiring (applyDispatchKind, newSettlers), not a
-// hand-built settle.Config (issue #4076).
+// hand-built settle.Config.
 func TestButlerPatchGate_GreenImmediateMergeCompletesIssue(t *testing.T) {
 	c := minimalValidConfig()
 	c.MergeMode = "immediate"
@@ -4084,7 +3983,7 @@ func TestButlerPatchGate_GreenImmediateMergeCompletesIssue(t *testing.T) {
 	}
 }
 
-// settleConfig's BaseBranch mirrors c.BaseBranch (issue #1919): settle's
+// settleConfig's BaseBranch mirrors c.BaseBranch: settle's
 // hostMediateDraftPR needs the target branch for a read-only Box's
 // host-mediated draft PR, the same base an in-box `gh pr create` would pass.
 func TestSettleConfig_BaseBranchThreadsFromConfig(t *testing.T) {
@@ -4116,10 +4015,9 @@ func TestConfigs_ThreadBranchPrefix(t *testing.T) {
 	}
 }
 
-// wavesConfig threads c.TransientRetryMax and c.TransientBackoffSecs into
-// waves.Config's Policy field (issues #2866, #2928): the same launcher-wide
-// knobs dispatch's exit-retry path and settleConfig thread, now reaching
-// RunContinuous's rate-limited re-discover retry loop too.
+// wavesConfig threads the launcher-wide transient-retry knobs into
+// waves.Config's Policy, reaching RunContinuous's rate-limited re-discover
+// loop.
 func TestWavesConfig_WiresTransientRetryKnobs(t *testing.T) {
 	c := minimalValidConfig()
 	c.TransientRetryMax = 5
@@ -4136,7 +4034,7 @@ func TestWavesConfig_WiresTransientRetryKnobs(t *testing.T) {
 
 // retryPolicy converts all three transient-retry knobs into a retry.Policy,
 // scaling transientBackoffSecs and holdJitterSecs by time.Second rather than
-// passing raw seconds through as nanoseconds (issue #2928).
+// passing raw seconds through as nanoseconds.
 func TestRetryPolicy_ConvertsSecondsToDuration(t *testing.T) {
 	c := minimalValidConfig()
 	c.TransientRetryMax = 7
@@ -4155,10 +4053,9 @@ func TestRetryPolicy_ConvertsSecondsToDuration(t *testing.T) {
 	}
 }
 
-// For the research kind under read-only, newSettlers wires a ResearchSettle that
-// relays the SPINDRIFT_COMMENT verdict via it.Comment for a github-shaped
-// tracker: the same host-mediated posting local always got, now driven by the
-// read-only mode rather than the tracker's shape (issue #1917).
+// For the research kind under read-only, newSettlers wires a ResearchSettle
+// that relays the SPINDRIFT_COMMENT verdict via it.Comment for a github-shaped
+// tracker: host-mediated posting follows the access mode, not the tracker.
 func TestNewSettle_ResearchReadOnly_RelaysVerdictComment(t *testing.T) {
 	c := minimalValidConfig()
 	c.dispatchKind = dispatchkind.Research
@@ -4282,10 +4179,8 @@ func TestNewSettle_ResearchJiraFilerOff_MissingCommentFails(t *testing.T) {
 }
 
 // settleConfig wires Config.CodeForgeForIssue so mergeImmediate lands each
-// dispatched issue through its own resolved parent's CodeForge instance
-// (ADR 0033, issue #1734): a mixed-parent batch must never collapse onto one
-// Integration branch the way the removed CODE_FORGE_INTEGRATION_PARENT knob
-// did.
+// issue through its own resolved parent's CodeForge instance (ADR 0033): a
+// mixed-parent batch must never collapse onto one Integration branch.
 func TestSettleConfig_Local_CodeForgeForIssueResolvesEachIssuesOwnParent(t *testing.T) {
 	t.Setenv("GIT_AUTHOR_NAME", "Test Bot")
 	t.Setenv("GIT_AUTHOR_EMAIL", "bot@example.com")
@@ -4333,11 +4228,9 @@ func TestSettleConfig_Local_CodeForgeForIssueResolvesEachIssuesOwnParent(t *test
 	}
 }
 
-// The read-tier Capabilities value (resolved once by newReadContext, issues
-// #2944 and #2945) reaches settleConfig's Config.Capabilities unchanged rather
-// than being left at its zero value, which would leave settle.New's pr and
-// landing nil though the read tier resolved real handles. The fully-local
-// fixture is the pairing already proven to resolve a LandingRecorder.
+// The read-tier Capabilities value reaches settleConfig's Config.Capabilities
+// unchanged; a zero value would leave settle.New's pr and landing nil. The
+// fully-local fixture is the pairing known to resolve a LandingRecorder.
 func TestSettleConfig_CapabilitiesThreadsFromReadContext(t *testing.T) {
 	setFullyLocalEnv(t)
 
@@ -4361,10 +4254,8 @@ func TestSettleConfig_CapabilitiesThreadsFromReadContext(t *testing.T) {
 }
 
 // minimalValidLocalConfig wires minimalValidConfig() for a valid
-// CODE_FORGE=local run, so local-specific tests override only the field under
-// test. validate() derives its capability signals fresh via
-// resolveCapabilitySignals (issue #2527), so setting c.CodeForge and
-// c.IssueTracker to "local" is enough.
+// CODE_FORGE=local run. validate() derives its capability signals fresh, so
+// setting c.CodeForge and c.IssueTracker to "local" is enough.
 func minimalValidLocalConfig() config {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -4397,10 +4288,8 @@ func minimalValidConfig() config {
 	}
 }
 
-// runDoctor passes doctorCheckSets(c)'s report half, which starts with
-// doctorExtraChecks(c), as doctor.Run's extraChecks (AC2), so a
-// doctorExtraChecks row failure shows in doctor's output. The config adds the
-// four work-tier labels doctor.Run would otherwise fail on, and clears
+// A doctorExtraChecks row failure shows in doctor's output. The config adds
+// the four work-tier labels doctor.Run would otherwise fail on, and clears
 // gitUserName to fail exactly the "git-user-name" row.
 func TestRunDoctor_WiresDoctorReportChecksIntoOutput(t *testing.T) {
 	f := forge.NewFake()
@@ -4423,11 +4312,9 @@ func TestRunDoctor_WiresDoctorReportChecksIntoOutput(t *testing.T) {
 	}
 }
 
-// runDoctor passes doctorCheckSets(c)'s report half, not doctorExtraChecks(c),
-// so a bwrap-runner config shows the bwrap family's three prerequisite rows
-// (issue #2671). The bwrap Strategy's probes are swapped through
-// lookupRunnerStrategy so no real bwrap or PATH lookup runs; the cgroup probe
-// fails so its row renders predictably.
+// The bwrap Strategy's probes are swapped through lookupRunnerStrategy so no
+// real bwrap or PATH lookup runs; the cgroup probe fails so its row renders
+// predictably.
 func TestRunDoctor_WiresBwrapCapabilityChecksIntoOutput(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -4627,10 +4514,9 @@ func TestDoctor_RepoNotFound_Forgejo(t *testing.T) {
 	}
 }
 
-// Pins today's behavior for ISSUE_TRACKER=local: the backend registry carries
-// no doctor hint override for "local", so it falls through to the
-// github-shaped default and the remediation text still names GH_TOKEN and
-// --repo-slug rather than a local-specific hint.
+// The backend registry carries no doctor hint override for "local", so it
+// falls through to the github-shaped default and the remediation text names
+// GH_TOKEN and --repo-slug.
 func TestDoctor_AuthFailure_Local(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeErr = forge.ErrAuthFailure
@@ -4657,11 +4543,9 @@ func defaultLabelConfig() config {
 			CodeForge:       "github",
 			IssueTracker:    "github",
 			BaseBranch:      "main",
-			// mergeMode "manual" keeps the branch-protection row (issue
-			// #2570) Advisory rather than Required: these tests exercise
-			// label, runtime and token-gate behavior, and their forge.Fake
-			// instances rarely script SetBranchProtected, so "main" would
-			// otherwise report a spurious Required failure.
+			// mergeMode "manual" keeps the branch-protection row Advisory: these
+			// tests' forge.Fake instances rarely script SetBranchProtected, so
+			// "main" would otherwise report a spurious Required failure.
 			MergeMode: "manual",
 		},
 		// "echo" is always on PATH, so the doctor runtime row prints "ok"
@@ -4672,7 +4556,7 @@ func defaultLabelConfig() config {
 
 // advisoryLabelsExcept returns every advisory-tier label except those in
 // exclude, so a fixture scoped to "every advisory tier but one" stays correct
-// as advisoryTiers grows a new tier — no fixture edit needed (issue #3908).
+// as advisoryTiers grows a new tier — no fixture edit needed.
 func advisoryLabelsExcept(exclude []string) []string {
 	drop := make(map[string]bool, len(exclude))
 	for _, name := range exclude {
@@ -4831,9 +4715,8 @@ func TestDoctor_ReportsRecoverableCount(t *testing.T) {
 }
 
 // doctor reports zero recoverable issues, not the full open-issue count,
-// against a tracker whose label family leaves Recoverable unmapped (#2255).
-// The adapters list no issue for an unmapped state, so the Recoverable count
-// stays zero and doctor skips the round-trip.
+// against a tracker whose label family leaves Recoverable unmapped: the
+// adapters list no issue for an unmapped state.
 func TestDoctor_RecoverableCount_ZeroWhenLabelUnmapped(t *testing.T) {
 	f := forge.NewFake(forge.DispatchLabels{
 		Dispatchable: "ready-for-agent",
@@ -4864,7 +4747,7 @@ func TestDoctor_RecoverableCount_ZeroWhenLabelUnmapped(t *testing.T) {
 
 // The early-return path taken when work and research labels are all present
 // prints an explicit success confirmation, mirroring the post-creation success
-// line (#1170).
+// line.
 func TestDoctor_AllLabelsPresent_PrintsSuccess(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -4920,7 +4803,7 @@ func TestDoctor_LabelsAllMissing(t *testing.T) {
 
 // Missing research labels (ADR 0022) are advisory only: doctor prefixes each
 // row "advisory:" and exits zero as long as the fatal work labels are all
-// present (#796).
+// present.
 func TestDoctor_NoTTY_ResearchLabelsMissing_ExitZero(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -4988,10 +4871,9 @@ func TestDoctor_TTY_Decline(t *testing.T) {
 	}
 }
 
-// Issue #2569's tiered-label prompt: when the required work tier and an
-// advisory tier both have missing labels, the three-way prompt names both
-// counts and says that declining the required tier fails the check while
-// declining the advisory tier is safe, with no extra round-trip.
+// When the required work tier and an advisory tier both have missing labels,
+// the prompt names both counts and says that declining the required tier
+// fails the check while declining the advisory tier is safe.
 func TestDoctor_TTY_Decline_PromptShowsTierBreakdown(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5095,10 +4977,9 @@ func TestDoctor_TTY_Confirm(t *testing.T) {
 	}
 }
 
-// bothTiersMissing scripts a fake with agent-failed and agent-complete (required)
-// and every research label (advisory) missing. The re-verify ListLabels sees the
-// required labels created and research still absent, which is what a run that
-// created only the required tier observes.
+// bothTiersMissing scripts a fake with the required agent-failed and
+// agent-complete labels and every advisory research label missing. The
+// re-verify ListLabels sees only the required tier created.
 func bothTiersMissing() (*forge.Fake, []string) {
 	research := doctor.ResearchLabelNames()
 	present := append([]string{"ready-for-agent", "agent-in-progress"}, advisoryLabelsExcept(research)...)
@@ -5271,9 +5152,8 @@ func TestDoctor_TTY_Quiet_BothTiersMissing_RecapsAdvisoryAbovePrompt(t *testing.
 }
 
 // Interactive doctor also offers to create missing research labels (advisory
-// tier, ADR 0022 and ADR 0041) alongside work labels, with real colors and
-// descriptions rather than the "ededed" gray fallback (#796), and the
-// pre-creation row uses the same advisory wording as the no-TTY path.
+// tier, ADR 0022 and ADR 0041), with real colors and descriptions rather than
+// the gray fallback, and the same advisory wording as the no-TTY path.
 func TestDoctor_TTY_Confirm_ResearchLabels(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5312,11 +5192,9 @@ func TestDoctor_TTY_Confirm_ResearchLabels(t *testing.T) {
 	}
 }
 
-// When an operator renames a work-tier label away from its default, doctor
-// still resolves its color and description by role (MetaDispatchable and
-// friends), not by a TriageLabelMeta[name] lookup on the default name, which
-// would fall back to the gray "ededed" default (#2528 AC2). All four roles are
-// covered, since a swapped field-to-role mapping shows up only on renamed ones.
+// doctor resolves a renamed work-tier label's color and description by role,
+// not default name, which would fall back to gray. All four roles are covered:
+// a swapped field-to-role mapping shows only on renamed ones.
 func TestDoctor_TTY_Confirm_RenamedLifecycleLabel_UsesCorrectMeta(t *testing.T) {
 	tests := []struct {
 		role      string
@@ -5392,8 +5270,7 @@ func TestDoctor_TTY_Confirm_RenamedLifecycleLabel_UsesCorrectMeta(t *testing.T) 
 
 // When a create run's re-verify still finds research labels missing (eventual
 // consistency on the forge side), doctor prints a non-fatal advisory summary
-// instead of silently returning nil, mirroring the work tier's "still missing
-// after creation" message but never failing the check (#800).
+// and never fails the check.
 func TestDoctor_TTY_Confirm_ResearchStillMissing_Advisory(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5434,7 +5311,7 @@ func TestDoctor_TTY_Confirm_ResearchStillMissing_Advisory(t *testing.T) {
 
 // Missing priority labels (ADR 0040) are advisory only: doctor prefixes each
 // row "advisory:" and exits zero as long as the fatal work labels are present,
-// mirroring the research tier (#2282).
+// mirroring the research tier.
 func TestDoctor_NoTTY_PriorityLabelsMissing_ExitZero(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5463,9 +5340,8 @@ func TestDoctor_NoTTY_PriorityLabelsMissing_ExitZero(t *testing.T) {
 }
 
 // Interactive doctor also offers to create missing priority labels (advisory
-// tier, ADR 0040) alongside work labels, with real colors and descriptions
-// rather than the "ededed" gray fallback (#2282), and the pre-creation row
-// uses the same advisory wording as the no-TTY path.
+// tier, ADR 0040), with real colors and descriptions rather than the gray
+// fallback, and the same advisory wording as the no-TTY path.
 func TestDoctor_TTY_Confirm_PriorityLabels(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5506,7 +5382,7 @@ func TestDoctor_TTY_Confirm_PriorityLabels(t *testing.T) {
 
 // When a create run's re-verify still finds priority labels missing, doctor
 // prints a non-fatal advisory summary instead of silently returning nil,
-// mirroring the research tier and never failing the check (#2282).
+// mirroring the research tier and never failing the check.
 func TestDoctor_TTY_Confirm_PriorityStillMissing_Advisory(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5546,7 +5422,7 @@ func TestDoctor_TTY_Confirm_PriorityStillMissing_Advisory(t *testing.T) {
 	}
 }
 
-// The missing agent-ambiguous-spec label (issue #2275) is advisory only:
+// The missing agent-ambiguous-spec label is advisory only:
 // doctor prefixes its row "advisory:" and exits zero as long as the fatal work
 // labels are present, mirroring the research and priority tiers.
 func TestDoctor_NoTTY_AmbiguousLabelMissing_ExitZero(t *testing.T) {
@@ -5587,9 +5463,8 @@ func TestDoctor_NoTTY_AmbiguousLabelMissing_ExitZero(t *testing.T) {
 }
 
 // Interactive doctor also offers to create the missing agent-ambiguous-spec
-// label (advisory tier, issue #2275) with a real color and description rather
-// than the "ededed" gray fallback, and the pre-creation row uses the same
-// advisory wording as the no-TTY path.
+// label (advisory tier), with a real color and description rather than the
+// gray fallback, and the same advisory wording as the no-TTY path.
 func TestDoctor_TTY_Confirm_AmbiguousLabel(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -5676,7 +5551,7 @@ func TestDoctor_TTY_Confirm_AmbiguousStillMissing_Advisory(t *testing.T) {
 
 // Guards the docs' manual `gh label create` fallback commands, for consumers
 // who skip `spindrift doctor`, against drifting from doctor.TriageLabelMeta,
-// the single source of truth for those defaults (#611, #641, #796).
+// the single source of truth for those defaults.
 func TestReferenceDocLabelSnippetMatchesTriageDefaults(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference.md"))
 	if err != nil {
@@ -5684,7 +5559,7 @@ func TestReferenceDocLabelSnippetMatchesTriageDefaults(t *testing.T) {
 	}
 	line := regexp.MustCompile(`gh label create (\S+)\s+--repo owner/repo --color (\S+) --description "([^"]*)"`)
 	matches := line.FindAllStringSubmatch(string(raw), -1)
-	// Repo-local Actions trigger label (#3936): lives outside lib/labels.nix
+	// Repo-local Actions trigger label: lives outside lib/labels.nix
 	// and doctor.TriageLabelMeta on purpose, so it's exempt from the
 	// unknown-label check below, unlike every triage label doctor manages.
 	docOnly := map[string]bool{"agent-research-trigger": true}
@@ -5721,8 +5596,7 @@ func TestReferenceDocLabelSnippetMatchesTriageDefaults(t *testing.T) {
 }
 
 // Guards against the `system` option table row restating the auto-supplied
-// pass-through mechanism the intro paragraph above the table already explains
-// (#880, #660).
+// pass-through mechanism the intro paragraph above the table already explains.
 func TestReferenceDocSystemRowDoesNotDuplicateIntro(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference.md"))
 	if err != nil {
@@ -5737,10 +5611,9 @@ func TestReferenceDocSystemRowDoesNotDuplicateIntro(t *testing.T) {
 	}
 }
 
-// The `CODE_FORGE=local` host-mediated loop (ADR 0033) must not stay
-// discoverable only as scattered knob-table rows: it needs its own section,
-// parallel to the `ISSUE_TRACKER=local` one, cross-linking both ADR 0033 and
-// ADR 0032, and must never reintroduce CODE_FORGE_INTEGRATION_PARENT (#1877).
+// The `CODE_FORGE=local` host-mediated loop needs its own section, parallel to
+// the `ISSUE_TRACKER=local` one, cross-linking ADR 0033 and ADR 0032, and must
+// never reintroduce CODE_FORGE_INTEGRATION_PARENT.
 func TestReferenceDocHasLocalCodeForgeSection(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference.md"))
 	if err != nil {
@@ -5806,10 +5679,8 @@ func parseLegacySettingsSectionNamesContent(t fataler, content string) []string 
 }
 
 // The canary for parseLegacySettingsSectionNames: it proves the regex parses
-// the real lib/legacy-settings-section.nix rather than pinning that file's
-// output, so a row added there needs no edit here. Dedupe leaves no per-row
-// quantity to cross-check, so it asserts the helper's contract plus spot
-// checks; the exact-set drift guard is the deprecatedDocSpellings test below.
+// the real lib/legacy-settings-section.nix rather than pinning its output, so
+// a row added there needs no edit here.
 func TestParseLegacySettingsSectionNames_ParsesRealFile(t *testing.T) {
 	got := parseLegacySettingsSectionNames(t)
 
@@ -5852,11 +5723,10 @@ func TestParseLegacySettingsSectionNamesContent_IgnoresNixComments(t *testing.T)
 	}
 }
 
-// deprecatedDocSpellings are the old settings.<section>.<knob> shim spellings
-// findDeprecatedDocSpellings denylists in doc prose: either a section-level
-// marker covering every knob under it, or one of two hybrid markers that never
-// had any valid settings.* form (legacySettingsExempt in lib/env-schema.nix).
-// Bare flat shim spellings go through flatShimGeneralizedMarkers instead.
+// deprecatedDocSpellings are the shim spellings denylisted in doc prose: a
+// section-level marker covering every knob under it, or one of two hybrid
+// markers with no valid settings.* form (legacySettingsExempt in
+// lib/env-schema.nix).
 var deprecatedDocSpellings = []string{
 	"settings.repository",
 	"settings.lifecycleLabels",
@@ -5871,11 +5741,9 @@ var deprecatedDocSpellings = []string{
 	"settings.issues.research.verdicts",
 }
 
-// The drift guard for deprecatedDocSpellings' section-level markers: it
-// derives "settings.<section>" for every distinct section name in
-// lib/legacy-settings-section.nix and asserts the list holds exactly those,
-// order independent, so gaining or losing one (ADR 0037 deletes that file at
-// 1.0) fails here. The two hybrid markers are asserted present, not derived.
+// The list must hold exactly "settings.<section>" for every section name in
+// lib/legacy-settings-section.nix. The two hybrid markers are asserted present,
+// not derived.
 func TestDeprecatedDocSpellings_SectionMarkersMatchLegacySettingsSection(t *testing.T) {
 	sectionNames := parseLegacySettingsSectionNames(t)
 
@@ -5911,11 +5779,9 @@ func TestDeprecatedDocSpellings_SectionMarkersMatchLegacySettingsSection(t *test
 	}
 }
 
-// flatShimGeneralizedMarkers generalizes bare-flat-shim detection to every
-// structural shim from lib/structural-paths.nix with no collision with a live
-// bare doc usage; flatShimDeliberateCollisions below holds the ones that do.
-// canonicalPrefix is the dotted path that must precede a "<name> = " for it to
-// be canonical, and is empty where lib/structural-paths.nix renames the leaf.
+// flatShimGeneralizedMarkers holds every lib/structural-paths.nix shim that
+// does not collide with a live bare doc usage. canonicalPrefix is the dotted
+// path that makes a "<name> = " canonical, empty where the leaf is renamed.
 var flatShimGeneralizedMarkers = []struct {
 	name            string
 	canonicalPrefix string
@@ -5932,18 +5798,13 @@ var flatShimGeneralizedMarkers = []struct {
 }
 
 // flatShimDeliberateCollisions lists flat marker names kept out of
-// flatShimGeneralizedMarkers because each still appears bare in the docs
-// today: docs/reference.md's mkHarness examples use `packages = p: [ p.go ];`,
-// `nixpkgs = inputs.nixpkgs;` and `roster = rosterLib.defaultRoster {...}`, and
-// its Driver Connector data example sets `driver = import ./row.nix {...};`.
-// Adding one back turns the check into a false-positive generator.
+// flatShimGeneralizedMarkers because docs/reference.md's examples use each
+// bare, so adding one back makes the check a false-positive generator.
 var flatShimDeliberateCollisions = []string{"packages", "roster", "nixpkgs", "driver"}
 
-// findDeprecatedDocSpellings scans content for any deprecatedDocSpellings
-// substring, plus any occurrence anywhere (a bare spelling can appear
-// mid-sentence in prose, not just at a line start) of a
-// flatShimGeneralizedMarkers name, told from its canonical dotted spelling by
-// the preceding characters. It reports one finding per marker.
+// findDeprecatedDocSpellings reports one finding per marker: any
+// deprecatedDocSpellings substring, plus any flatShimGeneralizedMarkers name
+// not preceded by its canonical dotted prefix.
 func findDeprecatedDocSpellings(content string) []string {
 	var found []string
 	for _, deprecated := range deprecatedDocSpellings {
@@ -5978,10 +5839,8 @@ func findDeprecatedDocSpellings(content string) []string {
 }
 
 // bareOccurrenceExists reports whether name appears in content as a bare
-// "<name> = " assignment, one not immediately preceded by ".", rather than
-// only as the tail of a longer dotted path. Unlike findDeprecatedDocSpellings'
-// canonicalPrefix check it rejects any dotted prefix at all, since a
-// flatShimDeliberateCollisions name has no single canonical dotted form.
+// "<name> = " assignment, not preceded by ".". It rejects any dotted prefix,
+// since a flatShimDeliberateCollisions name has no single canonical form.
 func bareOccurrenceExists(content, name string) bool {
 	marker := name + " = "
 	searchFrom := 0
@@ -5998,11 +5857,9 @@ func bareOccurrenceExists(content, name string) bool {
 	}
 }
 
-// The guard-demo acceptance criterion from issue #2566: the lint helper
-// actually fails on a reintroduced deprecated spelling, covering a
-// deprecatedDocSpellings marker, the bare runtime structural shim, and clean
-// content that reports nothing. The bare form reports without its trailing
-// quote, like every other flatShimGeneralizedMarkers entry.
+// The lint helper fails on a reintroduced deprecated spelling and reports
+// nothing for clean content. The bare form reports without its trailing quote,
+// like every other flatShimGeneralizedMarkers entry.
 func TestFindDeprecatedDocSpellings_DetectsReintroducedSpelling(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -6116,11 +5973,10 @@ func TestFindDeprecatedDocSpellings_DetectsReintroducedSpelling(t *testing.T) {
 	}
 }
 
-// Enforces at the Go level the rule documented on flatShimDeliberateCollisions:
-// packages, roster, nixpkgs and driver must never be added to
-// flatShimGeneralizedMarkers. It pins that list's exact membership, order
-// insensitively, since shrinking it would leave the exclusion loop asserting
-// nothing, then confirms each name still appears bare in README.md or docs/.
+// packages, roster, nixpkgs and driver must never join
+// flatShimGeneralizedMarkers. Exact membership is pinned, since shrinking the
+// list would leave the exclusion loop asserting nothing; each name must still
+// appear bare in README.md or docs/.
 func TestFlatShimGeneralizedMarkers_ExcludesDeliberateCollisions(t *testing.T) {
 	wantCollisions := []string{"packages", "roster", "nixpkgs", "driver"}
 	gotCollisions := append([]string(nil), flatShimDeliberateCollisions...)
@@ -6155,19 +6011,15 @@ func TestFlatShimGeneralizedMarkers_ExcludesDeliberateCollisions(t *testing.T) {
 }
 
 // parseStructuralPaths reads lib/structural-paths.nix and maps each flat
-// structural knob name to its ordered domain-tree path segments. Test-only:
-// production code consumes that file as Nix data, so this helper has no
-// non-test counterpart. Mirrors parseLegacySettingsSectionNames above.
+// structural knob name to its ordered domain-tree path segments.
 func parseStructuralPaths(t *testing.T) map[string][]string {
 	t.Helper()
 
 	return parseStructuralPathsContent(t, readStructuralPathsFile(t))
 }
 
-// readStructuralPathsFile returns the raw text of lib/structural-paths.nix.
-// Split out so the cross-check in TestParseStructuralPaths_ParsesRealFile,
-// which scans the same content a second way, need not repeat the path and its
-// read-failure message.
+// readStructuralPathsFile returns the raw text of lib/structural-paths.nix,
+// which TestParseStructuralPaths_ParsesRealFile scans a second way.
 func readStructuralPathsFile(t *testing.T) string {
 	t.Helper()
 
@@ -6187,10 +6039,8 @@ type fataler interface {
 }
 
 // stripNixLineComments strips Nix line comments before regex matching, so a
-// commented-out row that merely looks like a real data row is never picked up
-// as one. Sufficient for the flat attrset fixture files this package parses,
-// which hold no string literals containing '#'; deliberately not a general Nix
-// tokenizer.
+// commented-out row is never picked up as data. Not a general Nix tokenizer:
+// the files this package parses hold no string literal containing '#'.
 func stripNixLineComments(content string) string {
 	lines := strings.Split(content, "\n")
 	for i, line := range lines {
@@ -6246,11 +6096,9 @@ func (r *fatalRecorder) Fatalf(format string, args ...any) {
 	r.message = fmt.Sprintf(format, args...)
 }
 
-// Guards against a silent slice-bounds panic: an entry whose list has no
-// string segments must make parseStructuralPathsContent fail via Fatalf,
-// naming the offending entry, rather than store an empty segments slice for
-// TestFlatShimGeneralizedMarkers_MatchesStructuralPaths's
-// `segments[len(segments)-1]` lookup to panic on later.
+// An entry whose list has no string segments must fail via Fatalf, naming the
+// entry, rather than store an empty slice for a later
+// `segments[len(segments)-1]` lookup to panic on.
 func TestParseStructuralPathsContent_EmptySegmentListFailsCleanly(t *testing.T) {
 	const synthetic = `{
   emptyThing = [ ];
@@ -6319,10 +6167,8 @@ func TestParseStructuralPathsContent_IgnoresNixComments(t *testing.T) {
 }
 
 // The canary for parseStructuralPaths: it proves the regexes parse the real
-// lib/structural-paths.nix rather than pinning that file's output, so a new
-// entry there needs no edit here. It spot-checks three entries unlikely to
-// churn, nixStoreWritable among them for the renamed-leaf case, then
-// cross-checks entry and segment counts against countStructuralPathShapes.
+// lib/structural-paths.nix rather than pinning its output, then cross-checks
+// entry and segment counts against countStructuralPathShapes.
 func TestParseStructuralPaths_ParsesRealFile(t *testing.T) {
 	got := parseStructuralPaths(t)
 
@@ -6351,11 +6197,9 @@ func TestParseStructuralPaths_ParsesRealFile(t *testing.T) {
 	}
 }
 
-// countStructuralPathShapes counts entry-header and segment lines by trimmed
-// line shape alone, never by the parser's own regexes: a second, independent
-// count is what gives the cross-check its teeth. It assumes today's nixfmt
-// layout, so a reformat fails by design. Near-duplicate of quickstart_test.go's
-// countLegacySettingsRows on purpose; see that package for why.
+// countStructuralPathShapes counts by trimmed line shape alone, never the
+// parser's regexes: the independent count gives the cross-check its teeth. It
+// assumes today's nixfmt layout, so a reformat fails by design.
 func countStructuralPathShapes(t *testing.T, content string) (entryCount, segmentCount int) {
 	t.Helper()
 
@@ -6372,11 +6216,9 @@ func countStructuralPathShapes(t *testing.T, content string) (entryCount, segmen
 	return entryCount, segmentCount
 }
 
-// The drift guard for flatShimGeneralizedMarkers' canonicalPrefix values: for
-// every lib/structural-paths.nix entry outside flatShimDeliberateCollisions it
-// derives the prefix as the segments minus their leaf, dotted, and asserts the
-// list holds exactly that pair. A prefix is derivable only when the flat name
-// is the leaf; otherwise it must be "", and the check keys on that condition.
+// Each canonicalPrefix must be the lib/structural-paths.nix segments minus
+// their leaf, dotted. A prefix is derivable only when the flat name is the
+// leaf; otherwise it must be "".
 func TestFlatShimGeneralizedMarkers_MatchesStructuralPaths(t *testing.T) {
 	structuralPaths := parseStructuralPaths(t)
 
@@ -6414,11 +6256,9 @@ type namedDoc struct {
 	content string
 }
 
-// collectMarkdownDocs returns README.md plus every .md file under docs/,
-// recursively. MIGRATING.md is the one place deprecated spellings are expected
-// and documented on purpose, so the walk skips it by name, not merely because
-// it currently lives outside docs/: moving it under docs/ must not silently
-// start linting it.
+// collectMarkdownDocs returns README.md plus every .md file under docs/.
+// MIGRATING.md documents deprecated spellings on purpose, so the walk skips it
+// by name: moving it under docs/ must not start linting it.
 func collectMarkdownDocs(t *testing.T) []namedDoc {
 	t.Helper()
 
@@ -6458,11 +6298,8 @@ func collectMarkdownDocs(t *testing.T) []namedDoc {
 	return docs
 }
 
-// Guards every doc collectMarkdownDocs returns against the old
-// settings.<section>.<knob> shim paths and the bare flat structural-shim
-// spellings creeping back in: the integration counterpart to
-// TestFindDeprecatedDocSpellings_DetectsReintroducedSpelling, which exercises
-// the checker only against synthetic content (#2566).
+// Guards every doc collectMarkdownDocs returns against the deprecated
+// settings.<section>.<knob> paths and bare flat structural-shim spellings.
 func TestDocsHaveNoDeprecatedSpellings(t *testing.T) {
 	for _, doc := range collectMarkdownDocs(t) {
 		if found := findDeprecatedDocSpellings(doc.content); len(found) > 0 {
@@ -6472,7 +6309,7 @@ func TestDocsHaveNoDeprecatedSpellings(t *testing.T) {
 }
 
 // Guards against two label tiers visually colliding in the GitHub label UI by
-// reusing the same hex color (#801); the docs-to-code parity test checks per
+// reusing the same hex color; the docs-to-code parity test checks per
 // name but never asserts uniqueness across the map.
 func TestTriageLabelMeta_ColorsAreDistinct(t *testing.T) {
 	byColor := map[string][]string{}
@@ -6486,11 +6323,9 @@ func TestTriageLabelMeta_ColorsAreDistinct(t *testing.T) {
 	}
 }
 
-// Pins issue #2538 AC1, "the artifact rides the document; the launcher
-// performs no runtime-name comparison to determine kind": RUNTIME=bwrap with
-// RUNNER_KIND genuinely absent must not derive runnerKind from the runtime
-// name, and resolves to "", the empty default every absent artifact field
-// gets.
+// The launcher performs no runtime-name comparison to determine the runner
+// kind: RUNTIME=bwrap with RUNNER_KIND absent must resolve runnerKind to "",
+// not derive it from the runtime name.
 func TestLoadConfig_RunnerKind_NoRuntimeFallback_Bwrap(t *testing.T) {
 	setArtifact(t, "RUNTIME", "bwrap")
 
@@ -6514,10 +6349,8 @@ func TestLoadConfig_RunnerKind_ReadsArtifactRegardlessOfRuntime(t *testing.T) {
 	}
 }
 
-// loadConfig() reads FLAKE_LAUNCHER_ATTR into config.flakeLauncherAttr, as
-// flakeImageAttr is nix-rendered into the artifacts section (issue #2677 slice
-// 3): the launcher-currency check needs the launcher's own flake attr,
-// distinct from the OCI image's.
+// The launcher-currency check needs the launcher's own flake attr, distinct
+// from the OCI image's.
 func TestLoadConfig_FlakeLauncherAttr_ReadsArtifact(t *testing.T) {
 	setArtifact(t, "FLAKE_LAUNCHER_ATTR", ".#launcher-currency")
 
@@ -6528,11 +6361,8 @@ func TestLoadConfig_FlakeLauncherAttr_ReadsArtifact(t *testing.T) {
 	}
 }
 
-// loadConfig() reads LAUNCHER_CURRENCY_HASH into config.loadedLauncherHash
-// (issue #1364 slice 4): freshness.Probe's launcher-staleness comparison needs
-// the loaded launcher's own store hash, computed at build time by
-// lib/preambles.nix and lib/mkHarness.nix (issue #2677), distinct from the OCI
-// image's IMAGE_TAG.
+// freshness.Probe's launcher-staleness comparison needs the loaded launcher's
+// own store hash, distinct from the OCI image's IMAGE_TAG.
 func TestLoadConfig_LoadedLauncherHash_ReadsArtifact(t *testing.T) {
 	setArtifact(t, "LAUNCHER_CURRENCY_HASH", "abc123")
 
@@ -6576,7 +6406,7 @@ func TestBootstrapExitCode(t *testing.T) {
 }
 
 // research and dispatch must map the same bootstrap error to the same exit
-// code (issue #3617): a missing REPO_SLUG is config-invalid regardless of
+// code: a missing REPO_SLUG is config-invalid regardless of
 // which verb hits it first.
 func TestMainRun_ResearchDispatchParity_SameBootstrapErrorSameExitCode(t *testing.T) {
 	setKnob(t, "REPO_SLUG", "")
@@ -6600,7 +6430,7 @@ func TestMainRun_ResearchDispatchParity_SameBootstrapErrorSameExitCode(t *testin
 }
 
 // newIssue copies all three fields, priority included, from a forge.Issue into
-// the launcher's local issue type (issue #2925).
+// the launcher's local issue type.
 func TestNewIssue_CarriesFieldsFromForgeIssue(t *testing.T) {
 	fi := forge.Issue{Number: "42", Title: "some title", Priority: forge.PriorityHigh}
 
@@ -6612,10 +6442,9 @@ func TestNewIssue_CarriesFieldsFromForgeIssue(t *testing.T) {
 	}
 }
 
-// Issue #3544: a Required-tier row whose probe wrapped doctor.ErrDegraded
-// could not determine the answer, so it must not be reported as an invalid
-// configuration (issue #2962) -- while a genuinely failing Required row on
-// the same run still is.
+// A Required-tier row whose probe wrapped doctor.ErrDegraded could not
+// determine the answer, so it must not be reported as an invalid
+// configuration, while a genuinely failing Required row on the same run is.
 func TestValidateConfigChecks_DegradedRequiredRowIsNotAConfigError(t *testing.T) {
 	c := minimalValidConfig()
 	checks := []doctor.Check{{
@@ -6671,10 +6500,9 @@ func TestLoadConfig_SignalCarrierDefaultsToSocket(t *testing.T) {
 	}
 }
 
-// Issue #4376: the Box env takes its own path to the knob — dispatchConfig's
-// ResolveEnv chain, falling back to resolveBoxEnvVar's schema default — so an
-// unset knob must reach the Box as "socket", not empty (which the Box reads
-// as log).
+// The Box env takes its own path to the knob, dispatchConfig's ResolveEnv
+// chain, so an unset knob must reach the Box as "socket", not empty (which
+// the Box reads as log).
 func TestDispatchConfig_SignalCarrierBoxEnv(t *testing.T) {
 	useDoc(t, nil)
 	for _, tc := range []struct {
@@ -6738,7 +6566,7 @@ func TestGetenvSchema_EmptyStringKnobStillFallsBack(t *testing.T) {
 
 // Ambiguous is a work-family label only: the research kind's unclear outcome
 // is a verdict label, so a research issue wearing agent-ambiguous-spec from an
-// earlier work halt must not read as settled (issue #4888).
+// earlier work halt must not read as settled.
 func TestSettledLabels_ByKind(t *testing.T) {
 	work := minimalValidConfig()
 	work.CompleteLabel, work.FailedLabel = "agent-complete", "agent-failed"
@@ -6786,11 +6614,9 @@ func TestConfigArtifact_EmptyBoxArtifactFollowsRunnerFamily(t *testing.T) {
 	}
 }
 
-// A document's Driver rows reach the runtime before any verb runs,
-// so a Connector-backed Driver is resolvable by name through it.
-// The rows are the `drivers` section of the document Nix renders for a
-// Consumer importing the fixture Driver Connector; only that section is taken,
-// since the real document's settings would drive a research run.
+// A document's Driver rows reach the runtime before any verb runs. Only the
+// fixture document's `drivers` section is taken, since its settings would drive
+// a research run.
 func TestMainRun_InputDocument_AppliesDriverRows(t *testing.T) {
 	var built *connectorruntime.Runtime
 	prev := newConnectorRuntime
@@ -7007,10 +6833,9 @@ func writeProbeJiraDoc(t *testing.T) string {
 	return docPath
 }
 
-// A backend row's credential env resolves through <ENV>_CMD in the runtime
-// connectorsetup.New builds, which can only happen after mainRun has
-// decoded the document's rows. The row must be one this run reads (the
-// active jira tracker): an unread row's _CMD never runs.
+// A backend row's credential env resolves through <ENV>_CMD after mainRun has
+// decoded the document's rows. The row must be one this run reads (the active
+// jira tracker): an unread row's _CMD never runs.
 func TestMainRun_InputDocument_BackendRowCredentialFromCmd(t *testing.T) {
 	var ran []string
 	stubRuntimeBuild(t, func(cmd string) (string, error) {

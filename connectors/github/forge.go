@@ -172,7 +172,6 @@ func (c rawContext) check(repo string) forge.Check {
 	return forge.Check{Kind: c.Typename}
 }
 
-// rollup is the head commit's statusCheckRollup.
 type rollup struct {
 	State    string `json:"state"`
 	Contexts struct {
@@ -237,11 +236,9 @@ func checks(t forge.Target, number string) (forge.Rollup, error) {
 	return out, nil
 }
 
-// runURLRE matches a whole Actions run URL, with the /job/<id> segment a
-// CheckRun's detailsUrl carries optional. It is anchored over the raw string,
-// so a query, fragment, userinfo or upper-case scheme is refused rather than
-// normalised away. Group 1 is the host, group 2 owner/repo, group 3 the run
-// path.
+// runURLRE matches a whole Actions run URL, its /job/<id> segment optional. It
+// is anchored over the raw string, so a query, fragment, userinfo or upper-case
+// scheme is refused rather than normalised away.
 var runURLRE = regexp.MustCompile(`^https://([^/]+)/([^/]+/[^/]+)(/actions/runs/\d+)(?:/job/\d+)?/?$`)
 
 // runMatch is the runURLRE match for a CheckRun of the target repo on the PR's
@@ -258,7 +255,6 @@ func runMatch(c rawContext, host, repo string) []string {
 	return m
 }
 
-// hostOf is the host of a PR URL, or "" when it does not parse.
 func hostOf(prURL string) string {
 	if p, err := url.Parse(prURL); err == nil {
 		return p.Host
@@ -266,12 +262,9 @@ func hostOf(prURL string) string {
 	return ""
 }
 
-// runURL is the URL of the head commit's Actions run: the first run with a
-// CheckRun still not COMPLETED, else the first run, so the link follows live
-// work rather than a finished sibling workflow. Only runs of the target repo on
-// the PR's own host count; "" when there is none, or when the PR reports no
-// URL. The /job/<id> segment is dropped so the URL stays stable as a run's jobs
-// register.
+// runURL is the head commit's Actions run: the first with a CheckRun not yet
+// COMPLETED, else the first, so the link follows live work. The /job/<id>
+// segment is dropped so the URL stays stable as a run's jobs register.
 func runURL(roll *rollup, prURL, repo string) string {
 	if roll == nil {
 		return ""
@@ -310,10 +303,8 @@ var rerunConclusions = map[string]bool{
 }
 
 // rerunFailedCI re-runs the failed jobs of every Actions run behind a failed
-// CheckRun on the head commit, once per run however many of its jobs failed.
-// With no such run it errors, so core treats the attempt as not made. A failed
-// POST does not stop the rest, and any one that succeeds counts as a re-run:
-// it errors on a POST only when none succeeded, returning the first failure.
+// CheckRun, once per run. With no such run it errors, so core treats the
+// attempt as not made; it errors on a POST only when none succeeded.
 func rerunFailedCI(t forge.Target, number string) error {
 	roll, prURL, err := readRollup(t, number)
 	if err != nil {
@@ -388,9 +379,8 @@ func jobLog(t forge.Target, id string) (string, error) {
 	return string(resp.Body), nil
 }
 
-// neverStarted reports a CheckRun cancelled before any runner ran a step (for
-// example, queued then superseded). A missing step count is treated as started.
-// A check with no Actions job id is never flagged: a third-party app's check
+// neverStarted reports a CheckRun cancelled before any runner ran a step. A
+// check with no Actions job id is never flagged: a third-party app's check
 // always has zero steps, and rerunFailedCI cannot re-run it.
 func (c rawContext) neverStarted(id string) bool {
 	return c.Conclusion == "CANCELLED" && c.Steps != nil && c.Steps.TotalCount == 0 && id != ""

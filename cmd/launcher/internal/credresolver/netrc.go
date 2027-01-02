@@ -7,11 +7,9 @@ import (
 	"strings"
 )
 
-// netrcCredential returns the password of the first netrc entry whose machine
-// case-insensitively equals host, first match wins as in curl and git.
-// Quoting follows curl 7.84+ (git-credential-netrc's Perl Net::Netrc
-// differs). A miss, or an unterminated quote on or before the matching line,
-// is an error, so a caller cannot run unauthenticated. Never log sourceName beside a credential value.
+// netrcCredential matches machine against host case-insensitively, as curl and
+// git do, with curl 7.84+ quoting. A miss or unterminated quote is an error, so
+// no caller runs unauthenticated. Never log sourceName beside a credential.
 func netrcCredential(content []byte, sourceName, host string) (string, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 
@@ -109,9 +107,8 @@ func isNetrcSpace(c byte) bool {
 }
 
 // netrcFields splits a line into netrc tokens, truncating at the first
-// unquoted "#" token so a commented-out record is never live. A quoted token
-// is unwrapped with curl's escapes (\" \\ \n \r \t; any other escaped
-// byte maps to itself). ok is false when a quote is never closed.
+// unquoted "#" token so a commented-out record is never live. ok is false
+// when a quote is never closed.
 func netrcFields(line string) (fields []string, ok bool) {
 	for i := 0; i < len(line); {
 		switch {

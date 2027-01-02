@@ -31,9 +31,8 @@ var Strategy = backendkit.Strategy{
 	AcquireToken:        acquireTokenWith(introspectToken),
 	RecordSandboxTotals: RecordRoutedSandboxTotals,
 	// The tracker and Code Forge build without a row and fail each call with
-	// ErrNoRoute (routeRow, #6811): a build that failed here would take down
-	// every launch path that merely constructs one. A missing runtime is a
-	// wiring error, not a missing row, so it does refuse.
+	// ErrNoRoute: failing here would take down every launch path that merely
+	// constructs one. A missing runtime is a wiring error, so it does refuse.
 	NewIssueTracker: func(s backendkit.Shared, _ backendkit.Lookup) (forge.IssueTracker, error) {
 		if err := requireRuntime(s); err != nil {
 			return nil, err

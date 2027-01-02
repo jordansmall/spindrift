@@ -64,10 +64,9 @@ var migrations = []string{
 	-- The sentinel (forceReparseSize in Go) makes statSame false on that re-parse, so do not ship this
 	-- alongside a change to Record ID derivation: the stale Record would stay.
 	UPDATE ingested_files SET size = -1;`,
-	// v3: stamped Records (issue #4783). A Record can now draw passes from
-	// several logs, so passes are keyed by the log's segment identity too;
-	// existing rows get their Record's claim time, the segment of an inferred
-	// log.
+	// v3: stamped Records. A Record can now draw passes from several logs, so
+	// passes are keyed by the log's segment identity too; existing rows get
+	// their Record's claim time, the segment of an inferred log.
 	`ALTER TABLE records ADD COLUMN revision TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN driver TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN driver_version TEXT NOT NULL DEFAULT '';
@@ -102,7 +101,7 @@ var migrations = []string{
 	FROM passes p JOIN records r ON r.record_id = p.record_id;
 	DROP TABLE passes;
 	ALTER TABLE passes_v2 RENAME TO passes;`,
-	// v4: Box-reported prompt template hashes (issue #4786). Keyed by log
+	// v4: Box-reported prompt template hashes. Keyed by log
 	// segment like passes, so re-ingesting one changed log replaces only what it
 	// reported and a Record reads back the union across its logs.
 	`CREATE TABLE prompt_hashes (
@@ -112,7 +111,7 @@ var migrations = []string{
 		hash      TEXT NOT NULL,
 		PRIMARY KEY (record_id, log_start, role)
 	);`,
-	// v5: the host's dispatch_settled outcome (issue #4785). outcome_source
+	// v5: the host's dispatch_settled outcome. outcome_source
 	// 'none' is OutcomeSourceNone, the value for every pre-v5 row.
 	`ALTER TABLE records ADD COLUMN outcome_source TEXT NOT NULL DEFAULT 'none';
 	ALTER TABLE records ADD COLUMN reason TEXT NOT NULL DEFAULT '';
@@ -120,7 +119,7 @@ var migrations = []string{
 	ALTER TABLE records ADD COLUMN pr_url TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN box_status TEXT NOT NULL DEFAULT '';`,
 	// v6: unstamped fix and conflict-resolve logs join an inferred Record by
-	// time (issue #4782), so a pass names the log it was read from, and a file
+	// time, so a pass names the log it was read from, and a file
 	// remembers its segment so a moved provisional one can be cleared. Only an
 	// inferred Record's segment is its claim time; a stamped row gets 0.
 	`ALTER TABLE passes ADD COLUMN log TEXT NOT NULL DEFAULT ''; -- source log base name; empty when migrated
@@ -130,14 +129,10 @@ var migrations = []string{
 	-- Rows from the older schema were parsed under older rules, so re-read them (mtime -1 never matches a real
 	-- file, so each row re-parses).
 	UPDATE ingested_files SET mtime_ns = -1;`,
-	// v7: explicit segment identity (issue #4833). A satellite starting on a
-	// primary's claim millisecond shared its (record_id, log_start) key, so the
-	// log column joins the passes and prompt_hashes keys, and orphan_log names
-	// the satellite that minted an orphan Record. The backfill replays the old
-	// inference once but skips a Record holding a primary log's pass, since a
-	// primary always writes its own Record ID. Only a Record whose primary
-	// passes predate v6 (log empty) and whose primary log is gone can still be
-	// mis-marked.
+	// v7: explicit segment identity. A satellite starting on a primary's claim
+	// millisecond shared its (record_id, log_start) key, so the log column joins
+	// the keys. The backfill can still mis-mark only a Record whose primary
+	// passes predate v6 and whose primary log is gone.
 	`ALTER TABLE records ADD COLUMN orphan_log TEXT NOT NULL DEFAULT '';
 	UPDATE records SET orphan_log = COALESCE((SELECT MIN(p.log) FROM passes p
 		WHERE p.record_id = records.record_id AND p.log_start = records.claim_time
@@ -191,23 +186,21 @@ var migrations = []string{
 	DROP TABLE prompt_hashes;
 	ALTER TABLE prompt_hashes_v2 RENAME TO prompt_hashes;
 	UPDATE ingested_files SET mtime_ns = -1;`,
-	// v8: revert tracking (issue #4950). merge_commit is log-derived like
+	// v8: revert tracking. merge_commit is log-derived like
 	// pr_url; reverted (0/1) and matured_at (unix ms, UTC) are filled by
 	// FillMaturity and NULL until then, so no upsert touches them.
 	`ALTER TABLE records ADD COLUMN merge_commit TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN reverted INTEGER;
 	ALTER TABLE records ADD COLUMN matured_at INTEGER;`,
-	// v9: 14-day churn (issue #4955), filled with reverted by FillMaturity.
-	// Records matured under v8 never had churn judged, so clearing matured_at
-	// sends them through the next pass again. reverted is kept: the pass
-	// overwrites it when it can answer, but a merge since gone from the clone
-	// would otherwise lose its v8 verdict for good.
+	// v9: 14-day churn. Records matured under v8 never had churn judged, so
+	// clearing matured_at sends them through the next pass again. reverted is
+	// kept: a merge since gone from the clone would otherwise lose its v8
+	// verdict for good.
 	`ALTER TABLE records ADD COLUMN churn_14d REAL;
 	UPDATE records SET matured_at = NULL;`,
-	// v10: settle order (issue #4951). The upsert assigns settled_seq once, the
-	// first time a row is written as settled, so it orders Records by settle
-	// time, which claim_time cannot (a long Dispatch claims early, settles
-	// late). Rows settled before v10 fall back to claim order.
+	// v10: settle order. The upsert assigns settled_seq once, the first time
+	// a row is written as settled; claim_time cannot order by settle time (a
+	// long Dispatch claims early, settles late). Older rows get claim order.
 	`ALTER TABLE records ADD COLUMN settled_seq INTEGER;
 	UPDATE records SET settled_seq = (
 		SELECT COUNT(*) FROM records r2
@@ -223,7 +216,7 @@ var migrations = []string{
 		rendered   TEXT NOT NULL,
 		created_at INTEGER NOT NULL -- unix ms, UTC
 	);`,
-	// v12: each pass's per-agent usage (issue #5485), keyed by the pass's
+	// v12: each pass's per-agent usage, keyed by the pass's
 	// segment key plus the agent. rank keeps the Driver's order (main loop,
 	// then costliest first), which the agent name alone cannot reproduce.
 	`CREATE TABLE pass_agents (
@@ -255,22 +248,15 @@ var migrations = []string{
 	INSERT INTO snapshots (chore, record_id, sha256, rendered, created_at)
 		SELECT 'tuning', record_id, sha256, rendered, created_at FROM tuning_snapshots;
 	DROP TABLE tuning_snapshots;`,
-	// v14: the observed reasoning effort per Pass, comma-joined like models (issue #5592).
+	// v14: the observed reasoning effort per Pass, comma-joined like models.
 	`ALTER TABLE passes ADD COLUMN efforts TEXT NOT NULL DEFAULT '';
 	-- Existing rows were parsed before efforts were tallied, so re-read them (mtime -1 never matches a real file).
 	UPDATE ingested_files SET mtime_ns = -1;`,
 }
 
 // Store holds the per-root Dispatch Records. A Record outlives the logs it was
-// inferred from (ADR 0061), so deleting a log never removes its Record. The
-// only Records the store discards are ones its own still-present log has since
-// replaced with a different ID: a provisional (mtime-derived) one, one whose
-// stat-identical log re-parses differently under Reingest, one whose
-// timestamped log re-parses to the same start under a new ID, or an orphan
-// satellite's own Record once a Dispatch of its key starts before it. Accepted
-// residual: deleting a provisional log and reusing its path with no Ingest in
-// between reads as the same Dispatch growing, so that earlier Record, which has
-// no real claim time, is replaced.
+// inferred from (ADR 0061); the store discards only one its own still-present
+// log has replaced under a different ID.
 type Store struct {
 	db      *sql.DB
 	writer  *os.File // the lock file write flocks
@@ -278,13 +264,9 @@ type Store struct {
 	drivers *driver.Set
 }
 
-// write runs fn holding an exclusive flock that every Store handle on the
-// root, in any process, takes before writing. SQLite's busy handler polls
-// with a growing backoff under a fixed budget, so under sustained contention
-// a handle could lose every poll and fail with SQLITE_BUSY while the lock
-// kept changing hands; a blocked flock sleeps in the kernel until it is free.
-// It wraps write transactions only, never a log parse, and is not re-entrant:
-// a nested call's LOCK_UN on the shared fd would drop the outer hold.
+// write runs fn holding an exclusive flock shared by every Store handle on the
+// root: SQLite's busy handler can lose every poll under sustained contention.
+// Not re-entrant: a nested call's LOCK_UN would drop the outer hold.
 func (s *Store) write(fn func() error) error {
 	for {
 		err := syscall.Flock(int(s.writer.Fd()), syscall.LOCK_EX)
@@ -363,8 +345,7 @@ func (s *Store) migrate() error {
 
 // enableWAL switches a fresh database to WAL. SQLite reports SQLITE_BUSY from
 // that switch without consulting busy_timeout when another connection is
-// creating the same database, so retry until busyTimeoutMs elapses. Once any
-// connection has won, the mode persists and the pragma is a no-op.
+// creating the same database, so retry until busyTimeoutMs elapses.
 func (s *Store) enableWAL() error {
 	deadline := time.Now().Add(busyTimeoutMs * time.Millisecond)
 	for {
@@ -407,21 +388,13 @@ func (s *Store) migrateOnce() (done bool, err error) {
 // Close releases the database handle and the writer lock file.
 func (s *Store) Close() error { return errors.Join(s.db.Close(), s.writer.Close()) }
 
-// Ingest parses every pass log under the root's log directory that is new or
-// changed since it was last ingested and upserts its Record: a chain log's
-// inferred one, or any stamped log's own (issue #4783). It returns how many
-// distinct files it parsed, counting satellites re-parsed to re-window; a file
-// whose path, size, and mtime match its ingested_files row is not opened.
-// Primary logs go first, so an unstamped satellite (fix, conflict resolve)
-// finds the Dispatch it started under. ingested_files rows for logs gone from
-// disk, all of them when the log directory is gone, are forgotten (Records
-// kept), so a reused path starts fresh. An unreadable log is reported in the
-// error and retried next ingest.
+// Ingest parses every pass log under the root that is new or changed since its
+// last ingest and upserts its Record. Primary logs go first, so an unstamped
+// satellite finds the Dispatch it started under.
 func (s *Store) Ingest() (parsed int, err error) { return s.ingest(false, "") }
 
 // IngestChain is Ingest restricted to the chain key of the log named logName:
-// that key's primary log, rotations, and satellites. Other keys' logs are never
-// opened and their ingested_files rows are left alone. A name logKey cannot
+// that key's primary log, rotations, and satellites. A name logKey cannot
 // classify ingests everything.
 func (s *Store) IngestChain(logName string) (parsed int, err error) {
 	key, _ := logKey(logName)
@@ -673,10 +646,9 @@ func (s *Store) forgetMissingChain(dir, chainKey string, seen []string) error {
 	})
 }
 
-// The window rule placing a satellite log on a Dispatch: the latest claim at or
-// before the log's start, ties by record_id. Shared by the join and the
-// deleted-peer re-window so they cannot drift. start and exclude are SQL
-// expressions; the dispatch key binds first.
+// windowQuery is the rule placing a satellite log on a Dispatch: the latest
+// claim at or before the log's start, ties by record_id. start and exclude are
+// SQL expressions; the dispatch key binds first.
 func windowQuery(start, exclude string) string {
 	return `SELECT record_id FROM records WHERE dispatch_key = ? AND claim_time <= ` + start +
 		` AND ` + exclude + ` ORDER BY claim_time DESC, record_id LIMIT 1`
@@ -699,20 +671,9 @@ func (s *Store) isIngested(path string, info fs.FileInfo) (bool, error) {
 	return sameStat(size, mtime, info), nil
 }
 
-// upsert records one parsed log. A nil rec is an event-free log: only its
-// ingested_files row is written, with an empty record_id. An unstamped
-// satellite joins the Record of its key with the greatest claim time not after
-// its own start, other than a Record it owns, and only becomes a Record of its
-// own when no other Dispatch of that key started by then. It returns the
-// Record's dispatch key when it inserted a Record or replaced a stale one,
-// which moves the window of every satellite of that key; otherwise "".
-//
-// It re-stats the log under the write lock and returns errStaleParse when it no
-// longer matches info: the log changed after this parse, so a fresher ingest
-// has written it or the next one will, and this parse must not overwrite it. A
-// log still being appended can lose its parse this way and lags one ingest; a
-// live primary's discarded first-sighting parse can leave a stable satellite of
-// its key standing as its own Record until the next ingest replaces it.
+// upsert records one parsed log and returns the dispatch key whose satellite
+// windows moved, if any. It re-stats the log under the write lock and returns
+// errStaleParse when the log changed after this parse, so a fresher one wins.
 func (s *Store) upsert(path string, info fs.FileInfo, rec *Record, segment time.Time, provisional bool, role logRole) (shifted string, err error) {
 	err = s.write(func() error {
 		shifted, err = s.upsertLocked(path, info, rec, segment, provisional, role)
@@ -899,11 +860,8 @@ func (s *Store) upsertLocked(path string, info fs.FileInfo, rec *Record, segment
 		return "", err
 	}
 	// A provisional ID is the same Dispatch under a stale mtime-derived ID; a
-	// changed timestamp-derived ID is a new Dispatch reusing the path. A nil rec
-	// (log emptied in place) set oldID to "" above, so whatever the log regrows
-	// into is a new Dispatch and the old provisional Record stays. A
-	// stat-identical (forced) re-parse is the same Dispatch, so an ID change
-	// there means the parser changed and the old Record is stale.
+	// changed timestamp-derived ID is a new Dispatch reusing the path. On a
+	// forced re-parse an ID change means the parser changed.
 	if rec != nil && oldID != newID && sameFile && !joined {
 		// A satellite joined to the stale Record would keep it alive and, on a
 		// claim-time tie, win the window against the replacement. An orphan
@@ -1122,9 +1080,8 @@ func loadPromptHashes(tx *sql.Tx, recs []Record, byID map[string]int) error {
 }
 
 // detachSatellites unlinks the satellite logs joined to recordID other than
-// except: their segments go and their ingested_files rows lose the Record and
-// the stat match, so each re-parses later this ingest and rejoins by time
-// window. forceReparseSize breaks the match.
+// except: their segments go and their ingested_files rows lose the stat match
+// (forceReparseSize), so each re-parses this ingest and rejoins by time window.
 func detachSatellites(tx *sql.Tx, recordID, except string) error {
 	rows, err := tx.Query("SELECT path, log_start FROM ingested_files WHERE record_id = ? AND path <> ?", recordID, except)
 	if err != nil {
@@ -1176,12 +1133,8 @@ func stemOf(name string) string {
 }
 
 // deleteSegment clears the segment of the log named name under (recordID,
-// start), plus any legacy row that predates the log column. A renamed log
-// (rotated or quarantined) is the same log moving, so rows at the key under
-// another name of the same stem go too. Any other stem at the key, a coincident
-// primary's or peer's, is another log and stays. Two distinct same-stem logs at
-// one millisecond (a quarantined fix log and a fresh one after an mtime
-// collapse) are indistinguishable from a rename and still overwrite each other.
+// start). Rows under another name of the same stem go too, since a rotated or
+// quarantined log is the same log moving; another stem is another log.
 func deleteSegment(tx *sql.Tx, table, recordID string, start int64, name string) error {
 	rows, err := tx.Query("SELECT DISTINCT log FROM "+table+" WHERE record_id = ? AND log_start = ?", recordID, start)
 	if err != nil {
@@ -1214,9 +1167,8 @@ func deleteSegment(tx *sql.Tx, table, recordID string, start int64, name string)
 
 // renamedSegment finds, in one segment table, the segment of a renamed log of
 // the same stem as base: the key's segment at start whose name's current file
-// no longer holds it (gone, renamed, or replaced), so it cannot belong to a
-// coincident primary or peer. A legacy segment (log empty) names no file and is
-// taken as renamed.
+// no longer holds it, so it cannot belong to a coincident primary or peer. A
+// legacy segment (log empty) names no file and is taken as renamed.
 func renamedSegment(tx *sql.Tx, table, dir, base, key string, start int64) (recordID, logName string, err error) {
 	rows, err := tx.Query(
 		`SELECT record_id, log FROM `+table+` WHERE log_start = ? AND record_id IN (SELECT record_id FROM records WHERE dispatch_key = ?)
@@ -1258,10 +1210,9 @@ func renamedSegment(tx *sql.Tx, table, dir, base, key string, start int64) (reco
 	return "", "", nil
 }
 
-// nameHoldsSegment reports whether the file now at path is still the one that
-// holds recordID's segment at start: its ingested_files row names that segment
-// and still matches the file's stat. A reused name whose new file is not yet
-// re-parsed fails the stat test, leaving the old segment free to be adopted.
+// nameHoldsSegment reports whether the file now at path still holds recordID's
+// segment at start. A reused name whose new file is not yet re-parsed fails
+// the stat test, leaving the old segment free to be adopted.
 func nameHoldsSegment(tx *sql.Tx, path, recordID string, start int64) (bool, error) {
 	var id string
 	var size, mtime, rowStart int64

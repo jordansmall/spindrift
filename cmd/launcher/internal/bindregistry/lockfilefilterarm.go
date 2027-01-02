@@ -24,17 +24,9 @@ const lockfileFilterName = "spindrift-lockfile"
 // stays unarmed with nothing of it left behind.
 const LockfileFilterSkippedWarning = "the registry proxy lockfile filter is skipped, lockfile URLs stay as committed"
 
-// ArmLockfileFilter arms the lockfile clean/smudge filter on every tracked
-// identity lockfile of rows (yarn v1; berry never matches), so the working
-// tree names the Forwarder while git records the real upstream URLs. It lives
-// only in the clone's private git config and info/attributes, never a tracked
-// file, and is "required" so a filter failure fails the git command. Arming
-// rewrites the working-tree files in place and refreshes the index; it never
-// checks out, so uncommitted content survives. Nothing happens unless the gate
-// is ready and the manifest yields a mapping. On any failure it disarms what
-// it armed and warns that the filter is skipped; the caller carries on with the
-// filter unarmed. filterBin is run as
-// `filterBin lockfile-filter <clean|smudge> <map>`.
+// ArmLockfileFilter arms the required clean/smudge filter on rows' tracked
+// identity lockfiles, so the working tree names the Forwarder while git records
+// the upstream URLs. It never checks out, so uncommitted content survives.
 func ArmLockfileFilter(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, filterBin string) {
 	if gate.outcome != gateReady || len(lockfileFilterPairs(gate.manifest.Routes, gate.port)) == 0 {
 		return
@@ -103,9 +95,8 @@ func armLockfileFilter(stdout io.Writer, workDir string, rows []ecosystem.Strate
 }
 
 // FilterLockfiles selects the tracked identity lockfiles of rows that the
-// filter covers, each once, and the name of the first row that claimed it. A
-// lockfile whose path git attributes cannot name safely is skipped with a
-// warning to stdout.
+// filter covers, each once, and the first row that claimed it. A path git
+// attributes cannot name safely is skipped with a warning.
 func FilterLockfiles(stdout io.Writer, workDir string, rows []ecosystem.Strategy) (paths []string, rowOf map[string]string, err error) {
 	tracked, err := trackedPaths(workDir)
 	if err != nil {
@@ -135,12 +126,9 @@ func FilterLockfiles(stdout io.Writer, workDir string, rows []ecosystem.Strategy
 	return paths, rowOf, nil
 }
 
-// DisarmLockfileFilter undoes ArmLockfileFilter: each armed working-tree
-// lockfile gets the clean mapping in place, then the attributes entries, the
-// filter config and the mapping file go, and the index is refreshed.
-// Uncommitted lockfile edits survive with real URLs. It is idempotent and a
-// no-op when nothing is armed, and reports whether anything failed after
-// narrating each failure to w. A failure keeps the mapping file for diagnosis.
+// DisarmLockfileFilter undoes ArmLockfileFilter, leaving uncommitted lockfile
+// edits in place with real URLs. It is idempotent, and on failure keeps the
+// mapping file for diagnosis.
 func DisarmLockfileFilter(workDir string, w io.Writer) (failed bool) {
 	fail := func(err error) {
 		fmt.Fprintln(w, "registry binding: revert lockfile filter:", err)
@@ -261,16 +249,10 @@ func gitRun(workDir string, args ...string) error {
 	return err
 }
 
-// refreshIndex makes paths' rewritten working-tree files read as clean. It is
-// not `git add`: an uncommitted edit must never be staged. git treats a size
-// mismatch against the index's stat data as a content change without ever
-// running the clean filter, and the filter changes sizes, so each entry is
-// first re-fed unchanged (zeroing its recorded size, which makes git compare
-// content) before the refresh. -q keeps a genuinely modified file from
-// failing the refresh, and --unmerged keeps unmerged entries (a rebase stopped
-// on a conflict) from failing it. Entries flagged skip-worktree or
-// assume-unchanged are not re-fed: git never compares their working-tree file,
-// and re-feeding would drop the flag.
+// refreshIndex makes paths' rewritten files read as clean without `git add`,
+// which would stage an uncommitted edit. git calls a size mismatch a change
+// without running the clean filter, so each entry is first re-fed to zero its
+// recorded size, except flagged ones, which would lose the flag.
 func refreshIndex(workDir string, paths []string) error {
 	if len(paths) > 0 {
 		staged, err := gitOut(workDir, append([]string{"ls-files", "-s", "-z", "--"}, paths...)...)

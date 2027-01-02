@@ -12,12 +12,9 @@ import (
 	"testing"
 )
 
-// The in-process Connector engine runs a Connector inside the host's own
-// process. A Connector the Launcher hosts must run only in the Connector
-// sandbox (internal/connectorsandbox), so no production binary may reach an
-// in-process load of one. connectorhost is linked everywhere (the sandbox
-// client needs its session side), so a link-level check cannot prove this:
-// the guard allowlists the call sites instead.
+// A Connector the Launcher hosts must run only in the Connector sandbox.
+// connectorhost is linked everywhere (the sandbox client needs its session
+// side), so the guard allowlists call sites instead of checking links.
 const (
 	modulePath       = "spindrift.dev/launcher"
 	connectorhostPkg = modulePath + "/internal/connectorhost"
@@ -122,9 +119,8 @@ var (
 )
 
 // mains are the production binaries, as module-relative package directories.
-// The Launcher side hosts Connectors for the operator, so the engine must
-// never run a Connector there; the Box side runs inside the sandbox it is
-// confined to.
+// The Launcher side must never run a Connector in the engine; the Box side runs
+// inside the sandbox it is confined to.
 var (
 	launcherMains = []string{".", "daemon", "quickstart"}
 	boxMains      = []string{"orchestrator", "box", "driver-exec"}
@@ -217,10 +213,9 @@ func violations(t *testing.T, root string, dirs []string, allowed []allowedCall)
 }
 
 // TestNoProductionBinaryLoadsAConnectorInProcess fails when a production main
-// can reach the in-process Connector engine other than through the allowlist,
-// or links a test-support package that does. It needs every main's source, so
-// the core go test, which strips them, skips it; launcher-binaries-go-test
-// sets SPINDRIFT_ENGINE_GUARD_FULL_TREE, where an absent main is an error.
+// can reach the in-process Connector engine other than through the allowlist.
+// The core go test strips the mains' source and skips it; only
+// SPINDRIFT_ENGINE_GUARD_FULL_TREE makes an absent main an error.
 func TestNoProductionBinaryLoadsAConnectorInProcess(t *testing.T) {
 	root := filepath.Join("..", "..")
 	if _, err := os.Stat(filepath.Join(root, "main.go")); err != nil {

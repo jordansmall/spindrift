@@ -1,7 +1,6 @@
-# Issue #6792: scans the launcher module's dependencies (wazero included)
-# against the Go vulnerability database. Why this is an app and not a
-# sandboxed check: docs/reference.md#pinned-wazero. `go` is a runtimeInput
-# because govulncheck loads packages through it.
+# Scans the launcher module's dependencies (wazero included) against the Go
+# vulnerability database; docs/reference.md#pinned-wazero says why it is an app
+# and not a sandboxed check. govulncheck loads packages through `go`.
 { pkgs }:
 pkgs.writeShellApplication {
   name = "govulncheck";

@@ -3,9 +3,8 @@ package forge
 import "spindrift.dev/launcher/internal/backend"
 
 // Capabilities holds one typed handle per optional forge/tracker seam
-// interface, resolved once. A nil field means the adapter does not implement
-// that interface. Consumers read these fields instead of asserting for
-// themselves (ADR 0013's second amendment).
+// interface, resolved once; nil means the adapter lacks it. Consumers read
+// these fields instead of asserting for themselves (ADR 0013).
 type Capabilities struct {
 	// One field per optional CodeForge-side interface declared anywhere in
 	// this package. capabilities_completeness_test.go scans the whole

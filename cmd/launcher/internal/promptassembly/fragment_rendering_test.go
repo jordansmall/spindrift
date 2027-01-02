@@ -25,7 +25,7 @@ func fragForgejoForge(e *Env) {
 	e.ForgeBackend = "FORGEJO"
 }
 
-// A git Code Forge has no PR and no outbox relay (issue #5233).
+// A git Code Forge has no PR and no outbox relay.
 func fragGitForge(e *Env) {
 	e.CodeForge = "git"
 	e.OutboxRelayCapable = false
@@ -45,7 +45,7 @@ func fragResearch(e *Env) { e.DispatchKind = "research" }
 func fragSocket(e *Env) { e.SignalCarrier = "socket" }
 
 // fragIssueRead and fragIssueSearch stand for the host forwarding
-// BOX_SIGNAL_ISSUE_READ / BOX_SIGNAL_ISSUE_SEARCH (issue #6924).
+// BOX_SIGNAL_ISSUE_READ / BOX_SIGNAL_ISSUE_SEARCH.
 func fragIssueRead(e *Env)   { e.SignalIssueRead = true }
 func fragIssueSearch(e *Env) { e.SignalIssueSearch = true }
 
@@ -58,9 +58,8 @@ func fragFiler(e *Env) {
 }
 
 // gatedRow is a synthetic registry row: the gate under test and the var its
-// stub body binds. Gate names mirror lib/fragments.nix; the bodies are
-// markers, so the table pins which row each environment selects and nothing
-// of what the production fragments say (that is the clause contracts' job).
+// stub body binds. The bodies are markers, so the table pins which row each
+// environment selects, not what the production fragments say.
 type gatedRow struct{ gate, v string }
 
 // selectionCase names the vars whose rows must render under the mutations;
@@ -135,10 +134,9 @@ func assertSelection(t *testing.T, rows []gatedRow, target selectionTarget, case
 	}
 }
 
-// The issue-read step follows the tracker read axis and the carrier: the
-// Signal socket's issue verb reads linked issues on github, forgejo and jira
-// alike (issue #6894); without a socket every tracker but local renders the
-// unreadable arm.
+// The issue-read step follows the tracker read axis and the carrier: the Signal
+// socket's issue verb reads linked issues on every host tracker; without a
+// socket every tracker but local renders the unreadable arm.
 func TestAssembleIssueReadSelection(t *testing.T) {
 	rows := []gatedRow{
 		{"ISSUE_TRACKER_LINKS_READABLE", "IR_READABLE"},
@@ -183,10 +181,8 @@ func TestAssembleResearchOutcomeLandingSelection(t *testing.T) {
 	})
 }
 
-// Landing the branch forks on the carrier and the push route: the Box hands
-// the branch to the harness (host-mediated) or the outbox, emits a PR-intent
-// line over the carrier, and reports the branch on a forge with no PRs. It
-// never forks on the forge's client.
+// Landing the branch forks on the carrier and the push route, never on the
+// forge's client.
 func TestAssembleLandingSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"BOX_ACCESS_READ_ONLY_LOG", "OPEN_CREATE_RO_LOG"},
@@ -216,7 +212,7 @@ func TestAssembleLandingSelection(t *testing.T) {
 }
 
 // A git Code Forge has no PR, so a blocked run opens none and reports the
-// branch (issue #5233).
+// branch.
 func TestAssembleGitForgeBlockedSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"NO_PR_FORGE", "BLOCKED_PR_NONE"},
@@ -226,11 +222,9 @@ func TestAssembleGitForgeBlockedSelection(t *testing.T) {
 	})
 }
 
-// The Filer's own prompt files through the host-relayed intent on every
-// tracker. Its dedup follows whether a search reaches the Box: the socket's
+// The Filer's dedup follows whether a search reaches the Box: the socket's
 // issue-search verb on github and forgejo, local's own folder search; jira and
-// every tracker under the log carrier run no search at all (issues #5233,
-// #6895).
+// every tracker under the log carrier run no search at all.
 func TestAssembleFilerPromptSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"FILER_FILE_RELAY_LOG", "FILE_RELAY_LOG"},
@@ -250,7 +244,7 @@ func TestAssembleFilerPromptSelection(t *testing.T) {
 
 // The relay's stated reason follows the tracker: a tracker with no in-Box
 // client says so, while a writable one says the Box holds no tracker
-// credential, on both signal carriers (issues #6354, #7289).
+// credential, on both signal carriers.
 func TestAssembleFilerRelayReasonSelection(t *testing.T) {
 	for _, target := range []struct {
 		name string
@@ -327,7 +321,7 @@ func TestAssembleSkillBakedPairSelection(t *testing.T) {
 }
 
 // The Filer decides which twin of a step carries the FILE ISSUES mentions, so
-// a Filer-less prompt names no step it does not render (issue #5300); a
+// a Filer-less prompt names no step it does not render; a
 // provisioned worker alone turns IMPLEMENT into the coordinator step.
 func TestAssembleFilerAndWorkerStepSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
@@ -341,11 +335,9 @@ func TestAssembleFilerAndWorkerStepSelection(t *testing.T) {
 	})
 }
 
-// Each step var is followed by a blank line however its fragment file ends,
-// and an off step leaves nothing behind, so adjacent steps and the text around
-// them never glue together (the failure mode when a fragment's trailing blank
-// line is dropped). The CI failure step takes the fix-pass template and a
-// substituted summary, which must stay on its own lines.
+// Each step var is followed by a blank line however its fragment file ends, and
+// an off step leaves nothing behind, so adjacent steps never glue together. The
+// CI failure step's substituted summary must stay on its own lines.
 func TestAssembleStepsStaySeparated(t *testing.T) {
 	reg, env0 := syntheticRegistry(t, []FragmentRow{
 		{Gate: "AUTO_FORMAT", Fragment: "a.md", Var: "STEP_A"},
@@ -481,7 +473,7 @@ func TestAssembleAgentsJSONRosterShape(t *testing.T) {
 
 // The scout's issue-read step is rendered into the agents JSON, not the
 // prompt: under the log carrier, which has no socket for the issue verb, the
-// unreadable arm renders instead of the verb arm (issues #6344, #6894).
+// unreadable arm renders instead of the verb arm.
 func TestAssembleScoutIssueReadFollowsCarrier(t *testing.T) {
 	reg, env0 := syntheticRegistry(t, []FragmentRow{
 		{Gate: "ISSUE_TRACKER_LINKS_REACHABLE", Fragment: "reachable.md", Var: "SCOUT_READ_STEP"},
@@ -520,9 +512,8 @@ func TestAssembleScoutIssueReadFollowsCarrier(t *testing.T) {
 }
 
 // Jira reads its own tracker folder and the dedup row is not Shared, so a jira
-// Filer with a search verb forwarded needs jira/filer-dedup.md to get a search
-// step rather than an empty FILER_DEDUP_STEP (issue #6924). The jira fragment
-// is the shipped file, so a missing or search-less one fails here.
+// Filer with a search verb forwarded needs jira/filer-dedup.md. The fragment is
+// the shipped file, so a missing or search-less one fails here.
 func TestAssembleFilerDedupJiraSearchable(t *testing.T) {
 	shipped, err := os.ReadFile("../../../../templates/default/prompts/fragments/jira/filer-dedup.md")
 	if err != nil {

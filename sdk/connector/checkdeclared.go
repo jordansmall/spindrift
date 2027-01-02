@@ -17,20 +17,10 @@ type Sample struct {
 	Answer func(Request) (Response, error)
 }
 
-// CheckDeclared calls, for every capability the Connector registered, each
-// method that capability serves, through the fake host, and fails t unless the
-// Connector gives a real answer: a handler exists, the call returns a result
-// rather than an error, and that result is a non-null JSON value. A not-enabled
-// answer from a method in notEnabledAnswers also passes: there it is a
-// definite answer that the forge has no such feature. samples is keyed by
-// method name and must cover every method a declared capability serves
-// (a method the protocol marks optional, like forge.jobLog, is not required), so
-// a Connector cannot declare a capability its checks never exercise. A
-// capability the protocol does not define for a tracker or forge also fails.
-//
-// The SDK holds no result schema, so "real" stops at a decodable non-null
-// result; shape checks belong to the Connector's own tests and core's
-// conformance suite.
+// CheckDeclared calls every method each registered capability serves through
+// the fake host and fails t unless each gives a non-null result, or a
+// not-enabled error where notEnabledAnswers allows one. samples must cover
+// every such method but the optional ones.
 func (h *FakeHost) CheckDeclared(t TB, samples map[string]Sample) {
 	t.Helper()
 	for _, c := range capabilities {

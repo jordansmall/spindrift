@@ -1,7 +1,6 @@
 // Package connectorrecord names and writes the per-process record files a
-// Connector-routed backend row leaves in the host's log directory: a
-// connector-<backend>-<stamp>-<pid>.audit.jsonl of Connector audit lines and a
-// .log of the reads and calls that failed (ADR 0073).
+// Connector-routed backend row leaves in the host's log directory: an audit
+// .jsonl and a .log of the reads and calls that failed (ADR 0073).
 package connectorrecord
 
 import (
@@ -33,9 +32,8 @@ func Name(backend, suffix string) string {
 }
 
 // OpenFile opens the named file in the host's log directory for appending. An
-// unopenable file returns a nil writer and an error naming the file, never a
-// discarding writer: a caller that can live without the record ignores the
-// error, and one that must not run unrecorded fails on it.
+// unopenable file returns a nil writer and an error, never a discarding writer,
+// so a caller that must not run unrecorded can fail on it.
 func OpenFile(name string) (io.Writer, func(), error) {
 	path, err := logPath(name)
 	if err != nil {
@@ -65,10 +63,9 @@ var audits = struct {
 	files map[string]io.Writer
 }{files: map[string]io.Writer{}}
 
-// AuditFile is this process's Connector audit file for backend, opened on
-// first use and held until exit: a Connector may be reloaded and the trackers
-// and forges of one process share it, so no caller owns the handle. It is keyed
-// by path because a test changes directory. A failed open is not remembered.
+// AuditFile is this process's Connector audit file for backend, opened on first
+// use and held until exit, since no caller owns the handle. It is keyed by path
+// because a test changes directory. A failed open is not remembered.
 func AuditFile(backend string) (io.Writer, error) {
 	name := Name(backend, ".audit.jsonl")
 	path, err := logPath(name)
@@ -89,10 +86,8 @@ func AuditFile(backend string) (io.Writer, error) {
 }
 
 // Note appends the error a Connector-routed operation returned to backend's
-// .log and returns err unchanged. A nil err records nothing. A record that
-// cannot be written goes to stderr instead, so the failure is not lost. A lost
-// claim race records nothing: forge.ErrAlreadyClaimed is core policy, not a
-// Connector fault, and an empty .log is what marks a clean run.
+// .log and returns err unchanged. A lost claim race records nothing:
+// forge.ErrAlreadyClaimed is core policy, and an empty .log marks a clean run.
 func Note(backend, op string, err error) error {
 	if err == nil || errors.Is(err, forge.ErrAlreadyClaimed) {
 		return err

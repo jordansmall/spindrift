@@ -139,7 +139,7 @@ func TestReviewAnchorGating(t *testing.T) {
 }
 
 // A deployment with no Filer renders no FILE ISSUES section, and the handoff
-// is built from one RunState on host and Box alike (issue #5300), so it must
+// is built from one RunState on host and Box alike, so it must
 // not name a section the prompt may lack.
 func TestHandoffNamesNoFileIssuesSection(t *testing.T) {
 	dir := t.TempDir()

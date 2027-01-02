@@ -37,7 +37,6 @@ func repository(t forge.Target) (rawRepo, error) {
 	return *data.Repository, nil
 }
 
-// probe is the repository's canonical owner/name.
 func probe(t forge.Target) (string, error) {
 	r, err := repository(t)
 	return r.NameWithOwner, err
@@ -201,12 +200,9 @@ func threadReply(t forge.Target, number, thread, body string) error {
 	return graphql(t.API, threadReplyMutation, map[string]any{"thread": thread, "body": body}, nil)
 }
 
-// merge always rebases: the protocol carries no method (core refuses any other
-// MERGE_METHOD for a routed row). GitHub answers 405 both for a genuine
-// refusal (failing checks, missing review, merge conflicts, can't be rebased)
-// and for a disallowed method, so only a 405 whose message names the former is
-// NotMergeable, the class core re-reads the PR for; a repo with rebase
-// disabled must fail fast instead.
+// merge always rebases. GitHub answers 405 both for a genuine refusal and for
+// a disallowed method, so only a 405 whose message names the former is
+// NotMergeable; a repo with rebase disabled must fail fast instead.
 func merge(t forge.Target, number string) error {
 	if _, err := parseNumber(number); err != nil {
 		return err
@@ -251,10 +247,9 @@ func enqueueAutoMerge(t forge.Target, number string) error {
 	return graphql(t.API, enableAutoMergeMutation, map[string]any{"id": raw.NodeID}, nil)
 }
 
-// branchProtected reports classic protection or a repository ruleset. A 404
-// rules out a classic rule, so the ruleset count decides; a 403 (a fine-grained
-// PAT without Administration: read) leaves the classic rule unread, so only a
-// ruleset is definitive and none is an error, never "unprotected".
+// branchProtected reports classic protection or a repository ruleset. A 403
+// (a fine-grained PAT without Administration: read) leaves the classic rule
+// unread, so only a ruleset is definitive and none is an error.
 func branchProtected(t forge.Target, branch string) (bool, error) {
 	p, err := branchPath(branch)
 	if err != nil {

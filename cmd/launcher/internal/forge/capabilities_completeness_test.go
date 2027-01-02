@@ -17,9 +17,8 @@ var notOptional = map[string]bool{
 }
 
 // scanOptionalInterfaceNames returns the name of every top-level interface
-// declared in filename, excluding CodeForge and IssueTracker (mandatory for every
-// adapter) and Unwrapper and CodeForgeUnwrapper (the wrapper conventions As and AsCodeForge walk): none is an optional
-// seam Capabilities resolves.
+// declared in filename except the mandatory CodeForge and IssueTracker and the
+// two Unwrapper conventions: the optional seam Capabilities resolves.
 func scanOptionalInterfaceNames(t *testing.T, filename string) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -50,10 +49,8 @@ func scanOptionalInterfaceNames(t *testing.T, filename string) []string {
 	return names
 }
 
-// packageGoFiles returns this package's own non-test *.go files. go test runs
-// with the package directory as its working directory, so "." is this package.
-// Scanning the directory rather than a hardcoded filename list picks up an
-// optional interface that arrives in a new file, with no filename to remember.
+// packageGoFiles returns this package's own non-test *.go files, scanned
+// rather than listed so an optional interface in a new file is picked up.
 func packageGoFiles(t *testing.T) []string {
 	t.Helper()
 	entries, err := os.ReadDir(".")
@@ -87,10 +84,8 @@ func inspectFuncs(t *testing.T, filename string, funcs []string, visit func(ast.
 }
 
 // scanResolvedFieldNames returns the Capabilities field names that
-// ResolveCodeForge or ResolveCapabilities assigns, found as assignments whose
-// left side is the selector c.X. A field with no such line passes the
-// completeness test's "field exists" check but stays permanently nil at
-// runtime, so that test needs this scan to catch it.
+// ResolveCodeForge or ResolveCapabilities assigns (c.X = ...). A field with no
+// such line exists but stays nil at runtime.
 func scanResolvedFieldNames(t *testing.T, filename string) map[string]bool {
 	t.Helper()
 	assigned := make(map[string]bool)
@@ -127,11 +122,9 @@ func TestScanResolvedFieldNames_FindsKnownAssignments(t *testing.T) {
 	}
 }
 
-// Issue #2945 requires the optional seam interfaces declared in this package
-// and Capabilities' fields to stay in correspondence. The test parses the
-// source rather than hand-listing today's interfaces or files, and checks all
-// three directions: every interface has a field, every interface-typed field
-// names an interface the scan found, and a resolver assigns each one.
+// The optional seam interfaces declared in this package and Capabilities'
+// fields must stay in correspondence: every interface has a field, every
+// interface-typed field names a scanned interface, and a resolver assigns each.
 func TestCapabilities_CoversEveryOptionalInterface(t *testing.T) {
 	var interfaceNames []string
 	for _, f := range packageGoFiles(t) {

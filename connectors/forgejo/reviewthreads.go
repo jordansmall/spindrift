@@ -102,9 +102,7 @@ func keptReviews(t forge.Target, number string) ([]rawReview, error) {
 
 // reviewThreads groups every kept review's comments into threads. Forgejo
 // stores a reply under the thread root's review, so a thread is keyed by the
-// review id, path and signed line; the same path and line under another review
-// is a separate thread. The thread id "<review id>/<root comment id>" lets a
-// reader fetch one review's comments.
+// review id, path and signed line, and its id is "<review id>/<root comment id>".
 func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) {
 	rs, err := keptReviews(t, number)
 	if err != nil {

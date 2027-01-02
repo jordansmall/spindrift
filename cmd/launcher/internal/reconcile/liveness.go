@@ -14,7 +14,7 @@ import (
 // crashed run's issue for a full day.
 const staleAfter = 3 * time.Hour
 
-// FSProbe is LivenessProbe's real implementation (issue #1432), reading log
+// FSProbe is LivenessProbe's real implementation, reading log
 // staleness from pwd and container presence from r.
 type FSProbe struct {
 	pwd string

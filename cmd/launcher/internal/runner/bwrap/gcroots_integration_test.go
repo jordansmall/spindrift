@@ -11,10 +11,9 @@ import (
 )
 
 // Drives the production register and reclaim paths against a throwaway chroot
-// nix store (no daemon, never the host store) and asks nix which paths are
-// collectable. The roots must protect the artifacts both with a store-DB
-// snapshot (nixInBox on) and with just a lock file and roots dir (nixInBox
-// off, issue #5996).
+// nix store (no daemon, never the host store) and asks nix what is collectable.
+// The roots must protect the artifacts with a store-DB snapshot (nixInBox on)
+// and with just a lock file and roots dir (nixInBox off).
 func TestGenerationRootsProtectStoreArtifactsFromGC(t *testing.T) {
 	for _, nixInBox := range []bool{true, false} {
 		name := "nixInBox-off"

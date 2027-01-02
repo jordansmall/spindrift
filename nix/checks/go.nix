@@ -17,12 +17,9 @@ let
   launcherDir = ../../cmd/launcher;
   # The Connector under connectors/<name>, built from the batteries core.
   connectorFor = dir: (import dir).lib.connector { core = import ../../core; };
-  # Everything that links the Driver bundle: the root package, its testdata and
-  # the mains. The root's *.go files are listed one by one because internal/
-  # lies beneath it. They run in launcher-binaries-go-test, so the core go test
-  # derivation compiles without any Driver (ADR 0066 decision 8).
-  # bundle-binaries-match-guard pins the mains to bundleBinaries in
-  # internal/driver/bundle_guard_test.go.
+  # Everything that links the Driver bundle, run in launcher-binaries-go-test
+  # so the core go test compiles without any Driver (ADR 0066 decision 8). The
+  # root's *.go files are listed one by one because internal/ lies beneath it.
   bundleMains = [
     "box"
     "daemon"
@@ -37,10 +34,9 @@ let
       )
     )
     ++ map (d: launcherDir + "/${d}") ([ "testdata" ] ++ bundleMains);
-  # The backends core keeps (ADR 0068, decision 7): the rows marked `core`.
-  # Mirrors coreBackends in internal/driver/bundle_guard_test.go
-  # (bundle-binaries-match-guard pins them). Every other backend row is
-  # stripped from the core run.
+  # The backends core keeps (ADR 0068, decision 7); every other row is stripped
+  # from the core run. Mirrors coreBackends in bundle_guard_test.go
+  # (bundle-binaries-match-guard pins them).
   coreBackendNames = map (row: row.name) (builtins.filter (row: row.core or false) backendRowList);
   bundledBackendNames = builtins.filter (n: !builtins.elem n coreBackendNames) backendNames;
   bundledBackendDirs = map (n: launcherDir + "/internal/forge/${n}") bundledBackendNames;
@@ -50,10 +46,8 @@ let
   bundleDir = launcherDir + "/internal/driver/bundle";
   allRunnerDirs = map runnerDir runnerNames;
   # One Ecosystem package per directory beneath internal/ecosystem, so a new
-  # ecosystem yields its go test derivation with no hand-pinned attr. The kit
-  # (ecosystemkit) is shared library code, not an ecosystem; the testdata
-  # exclusion stays so a corpus dir restored under the core package is never
-  # mistaken for an ecosystem package.
+  # one yields its go test derivation with no hand-pinned attr. The kit is
+  # shared code, and testdata is excluded in case a corpus dir is restored here.
   ecosystemDir = launcherDir + "/internal/ecosystem";
   ecosystemKitDir = "ecosystemkit";
   ecosystemNamesIn =
@@ -83,16 +77,10 @@ let
         allRunnerDirs ++ ecosystemPkgDirs ++ bundledBackendDirs ++ [ bundleDir ] ++ bundleBinaryDirs
       )
     );
-  # The vendor tree is re-derived from a source with no Driver, runner family,
-  # Ecosystem package, bundled backend, bundle or binary, so editing one never
-  # moves another's drvPath nor the core go test's. It has its own
-  # launcherCoreVendorHash: only the root package and quickstart import
-  # charmbracelet/x/term, so the narrowed tree vendors without it and cannot
-  # share launcherVendorHash. `go mod vendor -e` tolerates imports of the absent
-  # directories but hides download failures, so go-vendor-errors.sh fails on
-  # any other stderr line.
-  # Gotcha: any of those importing a third-party module no other package uses
-  # changes the vendored set and mismatches launcherCoreVendorHash.
+  # The vendor tree is re-derived from a source with no adapter, bundle or
+  # binary, so editing one never moves another's drvPath. It cannot share
+  # launcherVendorHash: the narrowed tree vendors without charmbracelet/x/term.
+  # `go mod vendor -e` hides download failures, hence go-vendor-errors.sh.
   vendorFor =
     files:
     launcherGoModules.overrideAttrs (_: {
@@ -149,18 +137,9 @@ let
     fi
   '';
   # One go test derivation per adapter of any registry (ADR 0066 decision 5,
-  # ADR 0068 decision 7) or Ecosystem package directory, so a new row or
-  # directory yields `${prefix}-${name}-go-test` with no hand-pinned attr.
-  # `pkgFor name` is the adapter's package directory under cmd/launcher,
-  # `sharedFor name` the extra packages its tests reach, `setupFor name` shell
-  # run after the copy for files outside cmd/launcher its tests read. `files`
-  # is the fileset every source is cut from. coreFiles keeps the core backends
-  # (git, local), so editing one moves every backend's drvPath, though not its
-  # outPath. Each also gofmts and vets its own package, so launcher-go-fmt and
-  # launcher-go-vet need not. The independence checks read only each
-  # derivation's `passthru.fileset`, so a cross-adapter dependency arriving
-  # through a `setupFor` path interpolation or `nativeBuildInputs` is
-  # unguarded.
+  # ADR 0068 decision 7) or Ecosystem package directory, so a new row yields
+  # `${prefix}-${name}-go-test` with no hand-pinned attr. The independence
+  # checks read only `passthru.fileset`: a `setupFor` dependency is unguarded.
   adapterGoTests =
     {
       files,
@@ -214,12 +193,9 @@ let
             '';
       }) names
     );
-  # Packages the backends' tests reach (go list -test -deps over every
-  # backend's package): the union of their closures, so one list serves
-  # every backend. Never a backend's directory. The forge, driver and runner
-  # roots are listed file by file because backend, Driver and runner family
-  # directories lie beneath them; the driver root is seamtest's registry
-  # import, non-test files only. Backends need only the runner root package.
+  # Packages the backends' tests reach (go list -test -deps), one union list for
+  # all. Never a backend's directory. The forge, driver and runner roots are
+  # listed file by file because adapter directories lie beneath them.
   rootGoFiles =
     dir:
     pkgs.lib.mapAttrsToList (n: _: dir + "/${n}") (
@@ -333,20 +309,16 @@ let
         '') ((rowFor name).goTestRepoFiles or [ ]);
       nativeBuildInputs = goTestInputs;
     };
-  # Bundled rows only (issue #7318): the core run (launcher-go-test) already
-  # runs the core rows' packages, carries the SPINDRIFT_CONNECTOR_HOST their
-  # tests need, which setupFor above lacks, and is cut from coreFiles, so a
-  # bundled edit never moves it. A per-row derivation would run them twice.
+  # Bundled rows only: the core run (launcher-go-test) already runs the core
+  # rows' packages, with the SPINDRIFT_CONNECTOR_HOST their tests need and
+  # setupFor lacks. A per-row derivation would run them twice.
   backendGoTests = backendGoTestsFor {
     files = launcherDir;
     names = bundledBackendNames;
   };
-  # Packages the runner families' tests reach (go list -test -deps over every
-  # family's package), one union list for all. A family whose tests import a
-  # new internal package must add it here; a stale list fails the build loudly.
-  # Never a family's directory. The runner and driver roots are listed file by
-  # file because family and Driver directories lie beneath them; the driver
-  # root is bwrap's credential-rule import, non-test files only.
+  # Packages the runner families' tests reach (go list -test -deps), one union
+  # list for all, never a family's directory; a stale list fails the build. The
+  # runner and driver roots go file by file: family and Driver dirs lie beneath.
   runnerGoTestShared =
     map (p: internalDir + "/${p}") [
       "agentpaths"
@@ -435,11 +407,9 @@ let
     files = launcherDir;
     names = runnerNames;
   };
-  # Packages an ecosystem's tests reach (go list -deps -test over every
-  # ecosystem package): hand-listed like backendGoTestShared, and a stale list
-  # fails the build loudly. The kit and the core ecosystem package's non-test
-  # files, never another ecosystem's directory, so one ecosystem's edit leaves
-  # every other's derivation alone while a kit edit reruns them all.
+  # Packages an ecosystem's tests reach (go list -deps -test); a stale list
+  # fails the build. Never another ecosystem's directory, so one ecosystem's
+  # edit leaves the others' derivations alone while a kit edit reruns them all.
   ecosystemGoTestShared =
     map (p: internalDir + "/${p}") [
       "bindregistry"
@@ -477,10 +447,8 @@ let
     names = ecosystemNames;
   };
   # Directories under internal/ecosystem holding Go files, the kit apart: each
-  # is a package and needs its go test derivation. Filtered separately from
-  # ecosystemNames, though both read the same listing: on the real tree the
-  # every-directory check fails only if a package directory is excluded from
-  # ecosystemNames; the stub case proves the check can fail at all.
+  # needs its go test derivation. Filtered separately from ecosystemNames so
+  # the every-directory check can catch a package directory excluded from it.
   ecosystemPackageDirs = builtins.attrNames (
     pkgs.lib.filterAttrs (
       n: t:
@@ -493,20 +461,10 @@ let
   );
   ecosystemsLackingDerivation =
     dirs: set: builtins.filter (d: !(set ? ${adapterGoTestAttr "ecosystems" d})) dirs;
-  # The two registry-row checks every adapter registry shares; `testsFor` is
-  # the registry's `{ files, names }` go test builder. A registry row yields its
-  # derivation with no other edit (issues #5508, #5637, #5688); only attr names
-  # are forced, since building the stub's derivation would fail on its missing
-  # package directory.
-  # With `independence = { dirFor, noun; }`, no other adapter's go test source
-  # holds files under an adapter's directory (issues #5508, #5545, #5562,
-  # #5688); core checks need no comparison, as coreFiles strips those
-  # directories. The check reads file sets, not drvPaths, which would copy the
-  # whole tree to the store per adapter. `others` lists further
-  # `{ prefix, testsFor, names }` registries held to the same rule. An
-  # adapter's own set must hold its directory, and, given two adapters (or
-  # `others`), a planted foreign directory must be reported, so no assert
-  # passes vacuously.
+  # The two registry-row checks every adapter registry shares. Only attr names
+  # are forced: the stub's derivation would fail on its missing package
+  # directory. `independence` compares file sets, not drvPaths, and plants a
+  # foreign directory so no assert passes vacuously.
   adapterRegistryChecks =
     {
       prefix,
@@ -592,15 +550,10 @@ let
         assert others == [ ] || plantedOther independence;
         pkgs.runCommand independentName { } "touch $out";
     };
-  # go test guards config-parsing regressions (#112). docs/, .github/,
-  # .forgejo/, templates/, agent/, README.md (if present), lib/
-  # dashboard/testdata/{contract,report-pipe} and contracts/{demand,doctor-runtime-only} are copied
-  # beside cmd/launcher, mirroring the repo layout, so the tests resolve their
-  # relative paths (#611, #1985, #2038, #2507, #2566, #2741, #2743, #3988, #8541).
-  # forge's tests shell out to git; the RUNTIME=bwrap tests LookPath "bwrap"
-  # (#2441), and bubblewrap is Linux-only.
-  # repopath.MergedPromptsDir overlays connectors/<name>/fragments onto the
-  # prompts tree (issue #6857), so those dirs sit beside templates/ too.
+  # The paths the tests read are copied beside cmd/launcher, mirroring the repo
+  # layout. forge's tests shell out to git; the RUNTIME=bwrap tests LookPath
+  # "bwrap", which is Linux-only. repopath.MergedPromptsDir overlays
+  # connectors/<name>/fragments onto the prompts tree, hence these trees.
   connectorFragmentTrees = pkgs.lib.concatMapStrings (c: ''
     mkdir -p src/connectors/${c.name}
     cp -r ${c.dir} src/connectors/${c.name}/fragments
@@ -652,10 +605,9 @@ let
   # launcher-binaries-go-test.
   corePkgs = ''$(go list ./... | grep -vxF "$(go list -m)/internal/driver")'';
   # The core packages (dirs under internal/) whose tests read the fixture
-  # Connectors or the connector-host binary. Measured, not derived from
-  # imports: `go list -deps` overcounts, since every forge importer reaches
-  # fixturebuild but most never load the Fake. A reader missing here fails
-  # launcher-go-test, so add it.
+  # Connectors or the connector-host binary. Measured, not derived: `go list
+  # -deps` overcounts, since most forge importers reach fixturebuild but never
+  # load the Fake. A reader missing here fails launcher-go-test.
   connectorFixtureReaders = [
     "backend/backendrows"
     "butler"
@@ -682,9 +634,7 @@ let
     "waves"
   ];
   # Writes $TMPDIR/reader-pkgs (the readers) and $TMPDIR/free-pkgs (the rest of
-  # corePkgs); a reader that is no longer a core package is a stale list.
-  # Spliced into both core runs, each using one list, so the stale check runs
-  # twice; it is cheap.
+  # corePkgs), failing on a reader that is no longer a core package.
   splitCorePkgs = ''
     mod=$(go list -m)
     printf '%s\n' ${corePkgs} >"$TMPDIR/core-pkgs"
@@ -697,11 +647,9 @@ let
     fi
     grep -vxFf "$TMPDIR/reader-pkgs" "$TMPDIR/core-pkgs" >"$TMPDIR/free-pkgs"
   '';
-  # The core runs: every package that needs no Driver, bundle or main. They cut
-  # their source from coreFiles, so a Driver edit never reaches these
-  # derivations; the assert fails if the copied tree still holds one. The corpus
-  # find is defence in depth, for a corpus landing under internal/driver
-  # outside a Driver directory.
+  # The core runs: every package that needs no Driver, bundle or main, cut from
+  # coreFiles so a Driver edit never reaches these derivations. The corpus find
+  # is defence in depth, for one under internal/driver outside a Driver dir.
   coreGoTestFor =
     name: src: vendor: goTestCmd:
     pkgs.runCommand name { nativeBuildInputs = goTestInputs; } ''
@@ -763,10 +711,9 @@ let
       # derivation. cgo off, like the shipped binary.
       CGO_ENABLED=0 go build -o "$TMPDIR/connector-host" ./connector-host
       export SPINDRIFT_CONNECTOR_HOST="$TMPDIR/connector-host"
-      # -timeout bounds each package binary, not the whole run.
+      # -timeout bounds each package binary, not the whole run:
       # internal/connectorhost runs up to 569s green on aarch64-darwin and past
-      # Go's 10m default on slow runners; 30m clears that and still backstops a
-      # real hang.
+      # Go's 10m default on slow runners.
       go test -timeout 30m $(cat "$TMPDIR/reader-pkgs")
     '';
   # Copies the core source and its vendor tree; ends with src as the working
@@ -972,12 +919,9 @@ backendGoTests
     touch $out
   '';
 
-  # nix-fmt must see every tracked .nix file (issue #3850). The reference side
-  # uses a different primitive (listFilesRecursive + suffix test) than nixSrc
-  # (fileFilter + hasExt), so one predicate edit cannot narrow both (each side
-  # still names its own ../.. root literal); a git flake's source copy holds
-  # only tracked files. Asserting on nixSrc, the realized input, catches a
-  # narrowed root as well as a narrowed fileset.
+  # nix-fmt must see every tracked .nix file. The reference side uses a
+  # different primitive than nixSrc, so one predicate edit cannot narrow both.
+  # Asserting on nixSrc catches a narrowed root as well as a narrowed fileset.
   nix-fmt-covers-tracked =
     let
       inherit (pkgs.lib)
@@ -997,10 +941,8 @@ backendGoTests
       "nix-fmt's source no longer covers every tracked .nix file; missing: ${concatStringsSep ", " missing}";
     pkgs.runCommand "nix-fmt-covers-tracked" { } "touch $out";
 
-  # helpers/go-check-env.nix's GOMAXPROCS bound (issue #3915), and its unset/0
-  # fallback against lib/image.nix's baked nix.conf `cores` (issue #3965), and
-  # its HOME redirect under $TMPDIR (issue #6009), and its pin of nix's
-  # configuration against whatever the builder's /etc/nix holds (issue #7083).
+  # Pins helpers/go-check-env.nix: its GOMAXPROCS bound and fallback (against
+  # lib/image.nix's baked `cores`), HOME redirect, and nix configuration pin.
   go-check-env =
     let
       # Spliced inside shell double quotes: without the \\` escapes a
@@ -1093,17 +1035,9 @@ backendGoTests
       "launcher-go-test-fixtures no longer depends on connector-wasm-fixtures, so the fixture-free pin is inert";
     pkgs.runCommand "launcher-go-test-fixture-free" { } "touch $out";
 
-  # The packages that link every native Driver through the bundle
-  # (bundleBinaryDirs; claude is a Connector, not linked), the bundle's own
-  # tests, and the full-tree guards: the registry root's cross-Driver guards,
-  # forge's contract guard (every backend directory) and capability-probe guard
-  # (package main's files), the host-profile advisory guard (main's
-  # route-resolution file), and the seamtest guard (no native Strategy outside
-  # the Drivers, no in-process Connector load outside its allowlist). The whole
-  # tree is copied, so a Driver edit reruns this. It also gofmts and vets those
-  # packages, so launcher-go-fmt and launcher-go-vet need not.
-  # Each full-tree guard must run and print its PASS line: go test exits 0 with
-  # "[no tests to run]" when -run matches nothing (a renamed guard).
+  # The packages that link every native Driver through the bundle, plus the
+  # full-tree guards; the whole tree is copied, so a Driver edit reruns this.
+  # Guards must print PASS: go test exits 0 when -run matches nothing.
   launcher-binaries-go-test =
     let
       binaryPkgs = ". ${
@@ -1203,13 +1137,8 @@ backendGoTests
     pkgs.runCommand "bundle-binaries-match-guard" { } "touch $out";
 
   # Stands in for adapterRegistryChecks' independence half, which cannot hold
-  # for backends: the core backends live in the core checks. No backend's go
-  # test source holds another's directory, bar git's for the bundled backends
-  # built on it (issue #5637), and none holds a runner family, as they need
-  # only the runner root package. Both are asserted on filesets, never by
-  # perturbing a tree: a core backend edit moves every backend's vendor
-  # drvPath. The core checks are cut from coreFiles, which strips every adapter
-  # directory. The sensitivity asserts keep it from passing vacuously.
+  # for backends since the core ones live in the core checks. The bundled
+  # backends built on git may hold git's directory.
   backends-go-test-independent =
     let
       inherit (pkgs.lib) assertMsg concatStringsSep;
@@ -1265,17 +1194,10 @@ backendGoTests
     assert assertMsg (leaks == "") "backend go test sources hold sibling backends: ${leaks}";
     pkgs.runCommand "backends-go-test-independent" { } "touch $out";
 
-  # Seam tests (issue #4280): the integration-tagged packages run against the
-  # bats harness's rendered fixtures via SPINDRIFT_SEAM_FIXTURES_DIR (the
-  # sandbox can't build them); the locked pi, its hook bridge and baked hooks
-  # reach the piseam tests via SPINDRIFT_PI_BIN, _BRIDGE and _HOOKS_DIR. Other
-  # integration tests self-skip without bwrap/podman/docker. pkgs.nix is on
-  # PATH for the bwrap gcroots test's chroot store. It copies the whole tree
-  # (issue #5562): the fixtures name the image built from the bundle-linking
-  # box binary, so any Driver, runner family or bundled backend edit moves
-  # them anyway, and several tagged packages (the root, box, driver-exec,
-  # internal/forge/forgejo, internal/runner/bwrap and oci) lie outside
-  # coreFiles.
+  # Seam tests: the integration-tagged packages run against the bats harness's
+  # rendered fixtures, which the sandbox cannot build; others self-skip without
+  # bwrap/podman/docker. The whole tree is copied: the fixtures name the image
+  # built from the bundle-linking box binary, so any adapter edit moves them.
   launcher-go-seam-test =
     pkgs.runCommand "launcher-go-seam-test"
       {
@@ -1312,8 +1234,7 @@ backendGoTests
       }
       ''
         # The root package's TestMain registers each connectorHosted Driver from
-        # its compiled Connector (issue #6799); there is no flake beside the copied
-        # tree.
+        # its compiled Connector; there is no flake beside the copied tree.
         ${hostedConnectorEnv}
         mkdir -p src/cmd
         cp -r ${../../cmd/launcher} src/cmd/launcher
@@ -1341,14 +1262,9 @@ backendGoTests
           exit 1
         fi
         # Run each package with only its own tagged test names: its untagged
-        # tests need the full repo tree and already run in launcher-go-test or
-        # launcher-binaries-go-test. The escapeprobe connectorhost run joins the
-        # set: its tests compile only under that tag, so no other run exercises
-        # the probe host.
-        # A name scraped from the sources is a heuristic, so a tagged test
-        # sharing a name with an untagged one in its package would run both.
-        # The scrape runs here, not in a job: a job's shell does not inherit this
-        # one's error handling, and an empty scrape would pass having run nothing.
+        # tests need the full repo tree and run elsewhere. escapeprobe joins
+        # because its tests compile only under that tag. The scrape runs here,
+        # not in a job, whose shell would let an empty scrape pass.
         jobs="escapeprobe ./internal/connectorhost ^TestEscape"
         for pkg in $(echo "$files" | xargs -n1 dirname | sort -u); do
           tests=$(echo "$files" | grep "^$pkg/[^/]*\$" | xargs grep -h '^func Test' | sed 's/^func \(Test[A-Za-z0-9_]*\).*/\1/' | paste -sd'|')
@@ -1359,13 +1275,9 @@ backendGoTests
           jobs="$jobs
         integration $pkg ^($tests)\$"
         done
-        # The jobs run concurrently, at most GOMAXPROCS at a time: unbounded, the
-        # builder's process limit fails fork/exec. Each go test itself compiles and
-        # runs up to GOMAXPROCS wide, so peak process load is roughly GOMAXPROCS
-        # times the serial loop's and counts against that limit (issue #3915); the
-        # cap keeps it bounded. Each job buffers its output to a log that prints
-        # whole afterwards so lines do not interleave. They share GOCACHE, which go
-        # keeps safe for concurrent use.
+        # At most GOMAXPROCS jobs run at once: each go test is itself GOMAXPROCS
+        # wide, and unbounded they hit the builder's process limit. Each job
+        # buffers its output to a log so lines do not interleave.
         mkdir -p "$TMPDIR/seam"
         seam_log() { echo "$TMPDIR/seam/$1_$(echo "$2" | tr / _).log"; }
         # A failed go test leaves a marker naming its job and returns 0, so xargs
@@ -1420,9 +1332,8 @@ backendGoTests
 }
 // {
   # Host-side, github goes through its wasm Connector only, so the launcher
-  # wrapper must not pin `gh`. The Box image keeps its own gh for the in-box
-  # PR path. Matches store-path names, not `pkgs.gh`, because the harness
-  # fixture's hostPkgs need not be this check's pkgs.
+  # wrapper must not pin `gh`. Matches store-path names, not `pkgs.gh`, because
+  # the harness fixture's hostPkgs need not be this check's pkgs.
   launcher-host-closure-no-gh =
     let
       closure = pkgs.closureInfo { rootPaths = [ fixtures.harness.spindrift ]; };
@@ -1441,11 +1352,11 @@ backendGoTests
     '';
 }
 // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
-  # The escape primitives (issue #7017) must never reach a release artifact.
-  # The escape build and the release host are separate derivations, so a hit
-  # means a production build picked up the tag or the escape image shipped.
-  # The sandbox image is scanned by unpacking it: its gzipped layers hide the
-  # connector-host reference from closureInfo.
+  # The escape primitives must never reach a release artifact. The escape build
+  # and the release host are separate derivations, so a hit means a production
+  # build picked up the tag or the escape image shipped. The sandbox image is
+  # scanned by unpacking it: its gzipped layers hide the connector-host
+  # reference from closureInfo.
   connector-host-escapeprobe-absent-from-release =
     let
       release = fixtures.harness.internals;
@@ -1501,8 +1412,8 @@ backendGoTests
       touch $out
     '';
 
-  # The Connector host is bound into a sandbox as one file (issue #7013), so a
-  # dynamic interpreter or library it needs would not be there.
+  # The Connector host is bound into a sandbox as one file, so a dynamic
+  # interpreter or library it needs would not be there.
   connector-host-static =
     pkgs.runCommand "connector-host-static" { nativeBuildInputs = [ pkgs.file ]; }
       ''

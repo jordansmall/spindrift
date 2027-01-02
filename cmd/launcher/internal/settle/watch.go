@@ -35,11 +35,8 @@ type watch struct {
 	deadline            int
 	requireRegistration bool
 	// distrustRed withholds trust in a terminal FAILURE or ERROR until a
-	// non-terminal state or the registration window shows otherwise. A CI re-run
-	// keeps the head SHA, so the first red read after it may still be the
-	// pre-re-run rollup. A SUCCESS stays trusted: the rollup was red before. A
-	// FAILURE on its confirm read returns gateRedRetry without redTrusted, since
-	// a red after a green read is new.
+	// non-terminal state or the registration window shows otherwise: a CI re-run
+	// keeps the head SHA, so the first red read after it may be the old rollup.
 	distrustRed bool
 	clock       dispatch.Clock
 	// transients retries a CheckState read that fails with
@@ -51,10 +48,9 @@ type watch struct {
 }
 
 // registrationWindowPolls bounds how many poll intervals watch.poll withholds
-// trust in an inherited SUCCESS while requireRegistration is set (issue #2475).
-// Once that many intervals pass with the rollup reading SUCCESS throughout and
-// no non-terminal state ever seen, CI already finished and the SUCCESS is
-// accepted. A non-terminal state seen inside the window still forces the wait (#1652).
+// trust in an inherited SUCCESS under requireRegistration. A SUCCESS held
+// throughout means CI already finished; a non-terminal state still forces
+// the wait.
 const registrationWindowPolls = 3
 
 // actualInterval floors pollInterval to 1 so elapsed advances and the loop
@@ -67,9 +63,8 @@ func (w watch) actualInterval() int {
 }
 
 // registrationWindow is registrationWindowPolls*actualInterval, clamped to
-// deadline. Without the clamp a deadline shorter than the unclamped window
-// would hit the ci-timeout before the window could ever elapse, turning an
-// already-green adopted PR into gateTerminal (issue #2475 follow-up).
+// deadline: a shorter deadline would otherwise hit the ci-timeout before the
+// window could elapse, failing an already-green adopted PR.
 func (w watch) registrationWindow() int {
 	window := registrationWindowPolls * w.actualInterval()
 	if window > w.deadline {
@@ -78,11 +73,9 @@ func (w watch) registrationWindow() int {
 	return window
 }
 
-// pollState accumulates the evidence poll() gathers across loop iterations. The
-// registered method derives registration from these fields rather than storing
-// it, so it cannot drift from the evidence. sawNonTerminal stays separate from
-// windowElapsed so the caller can tell an ordinary ran-out-the-clock timeout
-// from one where the guard never cleared on real evidence (#2476).
+// pollState accumulates the evidence poll() gathers. registered is derived
+// from it, never stored, so it cannot drift. sawNonTerminal stays apart from
+// windowElapsed so a plain timeout differs from a guard that never cleared.
 type pollState struct {
 	sawNonTerminal bool
 	// windowElapsed latches true when the window ran out before any
@@ -115,12 +108,9 @@ func (s pollState) observation(outcome gateResult, err error) watchObservation {
 	}
 }
 
-// read is one CheckState read. A transient failure is retried with the shared
-// loop's backoff, each read with its own Policy.Max budget. The backoff counts
-// toward the watch deadline, but the check follows each full backoff sleep, so
-// the watch can overrun the deadline by at most one backoff. timedOut reports
-// the deadline hit in a backoff, which poll settles as an ordinary timeout
-// rather than a check error.
+// read is one CheckState read, retrying a transient failure on its own
+// Policy.Max budget. The deadline check follows each full backoff sleep, so
+// the watch can overrun it by at most one backoff; timedOut reports that case.
 func (w watch) read(st *pollState, checkState func() (forge.RollupState, error)) (state forge.RollupState, timedOut bool, err error) {
 	if w.transients == nil {
 		state, err = checkState()

@@ -1,8 +1,8 @@
 # Frozen snapshot (ADR 0037 Pass 2) of each flakeOption knob's original
-# `settings.<section>` attr name, kept until the deprecated aliases go at 1.0.
-# Pass 2 re-cut the schema `group` field to domains, so the section name can no
-# longer be derived from `group`. The schema-drift check (issue #2522) fails a
-# knob that has no row here and is not `legacySettingsExempt` in lib/env-schema.nix.
+# `settings.<section>` attr name, kept until the aliases go at 1.0: Pass 2
+# re-cut the schema `group` field to domains, so it can no longer be derived.
+# The schema-drift check fails a knob with no row here that is not
+# `legacySettingsExempt`.
 {
   autoFormat = "promptSkillIteration";
   autoLint = "promptSkillIteration";

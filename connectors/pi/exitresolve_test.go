@@ -10,7 +10,7 @@ const (
 	progress   = `{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"timestamp":2}}`
 )
 
-// paddedFailedTurn returns failedTurn grown to exactly n bytes by padding its
+// paddedFailedTurn grows failedTurn to exactly n bytes by padding its
 // errorMessage, so it stays a decodable error.
 func paddedFailedTurn(n int) string {
 	s := strings.Replace(failedTurn, "400: bad", "400: bad"+strings.Repeat("x", n-len(failedTurn)), 1)
@@ -32,7 +32,7 @@ func TestResolveExit(t *testing.T) {
 		"nonzero exit passes through":              {failedTurn + "\n", 3, 3},
 		"error line of maxLine bytes is skipped":   {paddedFailedTurn(maxLine) + "\n", 0, 0},
 		"error line of maxLine-1 bytes is decoded": {paddedFailedTurn(maxLine-1) + "\n", 0, 1},
-		// The \r counts toward the native scan's buffer, as it does toward len(line).
+		// The \r counts toward the host scan's buffer, as it does toward len(line).
 		"CRLF error line of maxLine bytes is skipped":           {paddedFailedTurn(maxLine-1) + "\r\n", 0, 0},
 		"CRLF error line of maxLine-1 bytes is decoded":         {paddedFailedTurn(maxLine-2) + "\r\n", 0, 1},
 		"unterminated error line of maxLine bytes is skipped":   {paddedFailedTurn(maxLine), 0, 0},

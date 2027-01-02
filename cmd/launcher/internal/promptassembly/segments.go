@@ -29,8 +29,7 @@ type segment struct {
 	into Source
 	// deprecatedRef, on a zero-byte marker segment, names the deprecated
 	// fragment variable the owner's raw text referenced. Substitution replaces
-	// the ${NAME} token, so the scan could not otherwise see an override
-	// still using a deprecated var that renders.
+	// the ${NAME} token, so the scan could not otherwise see it.
 	deprecatedRef string
 }
 
@@ -47,10 +46,9 @@ func (b body) text() string {
 	return sb.String()
 }
 
-// trimTrailingNewlines mirrors RenderText's strings.TrimRight(..., "\n").
-// A tail segment trimmed to empty is dropped, so the result never carries an
-// attributed-but-empty segment a caller would have to special-case. Zero-byte
-// deprecatedRef markers are skipped over and kept.
+// trimTrailingNewlines mirrors RenderText's strings.TrimRight(..., "\n"). A
+// tail segment trimmed to empty is dropped; zero-byte deprecatedRef markers are
+// skipped over and kept.
 func (b body) trimTrailingNewlines() body {
 	out := make(body, len(b))
 	copy(out, b)
@@ -74,11 +72,10 @@ func (b body) trimTrailingNewlines() body {
 	return out
 }
 
-// renderSegments returns the attributed breakdown of raw, walking substTokenRe
-// in the same single non-recursive pass substitute does. A ${NAME} listed in
-// vars is replaced by that var's own segments, keeping their original sources;
-// one not listed stays a literal owned by owner, matching substitute's "leave
-// unlisted tokens verbatim" behaviour.
+// renderSegments returns the attributed breakdown of raw, in the same single
+// non-recursive pass substitute makes. A ${NAME} listed in vars is replaced by
+// that var's own segments, keeping their sources; one not listed stays a
+// literal owned by owner.
 func renderSegments(raw string, owner Source, vars map[string]body) body {
 	var out body
 	appendLiteral := func(s string) {

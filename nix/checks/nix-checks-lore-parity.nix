@@ -1,9 +1,6 @@
 # Drift parity between the in-repo `/nix-checks` skill and the "## Nix edits"
-# section of CLAUDE.md (issue #3448). See
-# nix/checks/helpers/mk-fragment-parity.nix for the shared two-surface
-# rationale. There is no verbatim comparison: CLAUDE.md's section is longer,
-# cites things the skill never mentions, and wraps narrower, so this asserts
-# only the vocabulary any faithful rewording would keep.
+# section of CLAUDE.md. CLAUDE.md's section is longer and wraps narrower, so
+# this asserts only the vocabulary any faithful rewording would keep.
 {
   pkgs,
   imageNixCores,
@@ -24,9 +21,9 @@ let
   inherit (pkgs.lib.lists) findFirstIndex;
 
   # hasInfix plus "the next character, if any, is not a digit": plain hasInfix
-  # lets "--cores 1" match "--cores 16", so a one-sided digit bump slips past
-  # (issue #3495). Only the trailing side is guarded, which stays harmless
-  # while every needle starts with a non-digit.
+  # lets "--cores 1" match "--cores 16", so a one-sided digit bump slips past.
+  # Only the trailing side is guarded, which stays harmless while every needle
+  # starts with a non-digit.
   hasDigitSafeInfix =
     needle: text: builtins.match (".*" + escapeRegex needle + "([^0-9].*)?") text != null;
 
@@ -41,10 +38,8 @@ let
     if idx == null then null else start + idx;
 
   # Unlike helpers/mk-fragment-parity.nix's normalize, this also strips
-  # backticks and `*`: the two texts emphasize the same phrases differently
-  # (`**scoped**` in CLAUDE.md, plain in the skill), and several shared clauses
-  # are the emphasized ones, so they cannot avoid a `**...**` wrapper the way
-  # the fragment-parity call sites do.
+  # backticks and `*`: the two texts emphasize the same phrases differently,
+  # and several shared clauses are the emphasized ones.
   normalize =
     text:
     let
@@ -90,9 +85,7 @@ let
 
   # Each row is one phrase both texts must contain. A clause earns its place
   # only if losing it from either side would mean the skill and CLAUDE.md teach
-  # different disciplines, not just the same one in different words. The
-  # "not-tracked-by-git" and "overrides-acceptance-criteria" rows predate issue
-  # #3448, so this check guards the whole mirror.
+  # different disciplines, not just the same one in different words.
   sharedClauses = [
     {
       name = "print-build-logs-flag";
@@ -104,7 +97,7 @@ let
       name = "gate-app";
       # The in-Box gate itself. A surface that loses it would teach the other
       # gate, so an agent following it would pay the single-threaded
-      # checks-inbox eval the gate exists to avoid (issue #5862).
+      # checks-inbox eval the gate exists to avoid.
       clause = "nix run .#gate";
     }
     {
@@ -133,15 +126,13 @@ let
     {
       name = "oom-cores-carve-out";
       # Pinned because a surface that loses the carve-out falls back to the
-      # blanket ban and leaves a killed scoped check with no remedy at all
-      # (issue #3452).
+      # blanket ban and leaves a killed scoped check with no remedy at all.
       clause = "--cores 1";
     }
     {
       name = "git-add-new-file";
-      # The remedy for the error `not-tracked-by-git` pins (issue #714): that
-      # row arms an agent to recognize the failure, this one to avoid it
-      # (issue #4265).
+      # The remedy for the error `not-tracked-by-git` pins: that row arms an
+      # agent to recognize the failure, this one to avoid it.
       clause = "git add any new file";
     }
     {
@@ -156,14 +147,13 @@ let
     }
     {
       name = "docs-edit-isolation-main-only";
-      # Pinned because a surface that loses it leaves an agent unaware that
-      # the gate and PR CI skip docs-edit-isolation (issues #5849, #7726).
+      # Pinned because a surface that loses it leaves an agent unaware that the
+      # gate and PR CI skip docs-edit-isolation.
       clause = "re-evaluating the whole checkset twice";
     }
     {
       name = "list-check-attrs";
-      # How an agent finds the single check attr the narrow tier builds
-      # (issue #4408).
+      # How an agent finds the single check attr the narrow tier builds.
       clause = "--apply builtins.attrNames";
     }
     {
@@ -180,13 +170,13 @@ let
     }
     {
       name = "workers-targeted-checks-only";
-      # Keeps workers off the full gate, which the coordinator owns (issue #4408).
+      # Keeps workers off the full gate, which the coordinator owns.
       clause = "worker subagents run targeted checks only — its coordinator agent owns the full gate";
     }
     {
       name = "connector-contract-check";
-      # Connector conformance runs outside the gate (issue #7011), so a surface
-      # that drops this step or its trigger lets a contract break pass unchecked.
+      # Connector conformance runs outside the gate, so a surface that drops
+      # this step or its trigger lets a contract break pass unchecked.
       clause = "a change touching a Connector contract path (.github/scripts/ci-connector-contract) runs nix run .#connector-dev -- <name> flake check for each first-party Connector";
     }
   ];
@@ -270,10 +260,9 @@ builtins.listToAttrs (map clauseCheck sharedClauses)
       "nix-checks lore drift: ${claudeDesc} does not quote \"max-jobs = ${imageNixMaxJobs}\", the value lib/image.nix's nixConfigFile actually bakes -- update CLAUDE.md's prose to match the baked bound.";
     pkgs.runCommand "nix-checks-lore-max-jobs-matches-nix-conf" { } "touch $out";
 
-  # The live texts never exercise the multi-digit case, so pin it here for
-  # both call-site shapes, a clause row and coresNeedle. The name stays
-  # outside clauseCheck's "-clause-" namespace, so no future sharedClauses
-  # row can shadow it.
+  # The live texts never exercise the multi-digit case, so it is pinned here
+  # for both call-site shapes. The name stays outside clauseCheck's "-clause-"
+  # namespace, so no future sharedClauses row can shadow it.
   nix-checks-lore-digit-safe-infix =
     let
       failed = builtins.filter (

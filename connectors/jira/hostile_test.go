@@ -10,11 +10,9 @@ import (
 	"spindrift.dev/sdk/tracker"
 )
 
-// jiraAnswer is a plausible Jira that carries v back wherever the Connector
-// reads a key, label, status, link or issue-type id from it. A hostile value
-// therefore also reaches the requests the Connector builds from what Jira said
-// (the createmeta issue-type id becomes a path segment), not only from what the
-// caller sent.
+// jiraAnswer carries v back wherever the Connector reads a value from Jira, so
+// a hostile value also reaches the requests built from what Jira said (the
+// createmeta issue-type id becomes a path segment).
 func jiraAnswer(v string) func(connector.Request) (connector.Response, error) {
 	q := func(s string) string { return fmt.Sprintf("%q", s) }
 	issueJSON := `{"key":` + q(v) + `,"fields":{"summary":"s","status":{"name":` + q(v) + `,"statusCategory":{"key":"new"}},` +
@@ -53,10 +51,8 @@ func jiraAnswer(v string) func(connector.Request) (connector.Response, error) {
 	}
 }
 
-// TestHostileInputs runs the SDK's hostile corpus through every method that
-// takes a key, label, status, route or issue type, on both dialects. Serve
-// fails the test on any request outside a declared Route, so a pass means each
-// input was refused before sending or stayed inside one.
+// TestHostileInputs relies on Serve failing any request outside a declared
+// Route: a pass means each input was refused before sending or stayed inside one.
 func TestHostileInputs(t *testing.T) {
 	label := func(v string) []tracker.Selector { return []tracker.Selector{{Kind: "label", Value: v}} }
 	mapTo := func(status string) map[string]tracker.StatusTarget {
@@ -167,8 +163,6 @@ func TestHostileInputs(t *testing.T) {
 	}
 }
 
-// TestDeclaredCapabilitiesAnswer calls every method the registered
-// capabilities require, through the SDK's dispatcher, and needs a real result.
 func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 	tt := tracker.Target{API: cloud.API, Repo: cloud.Repo, Dialect: cloud.Dialect}
 	answer := jiraAnswer("ENG-1")

@@ -1,7 +1,6 @@
-// Package unixsocket owns the AF_UNIX sun_path length limit (issue #3104):
-// sun_path holds 104 bytes on Darwin and 108 on Linux. Check a candidate path
-// before binding, because an over-limit bind fails with an EINVAL that names
-// neither the cap nor the path.
+// Package unixsocket owns the AF_UNIX sun_path length limit (104 bytes on
+// Darwin, 108 on Linux). Check a path before binding: an over-limit bind fails
+// with an EINVAL that names neither the cap nor the path.
 package unixsocket
 
 import "runtime"

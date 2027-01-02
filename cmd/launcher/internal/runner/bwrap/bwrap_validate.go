@@ -30,11 +30,8 @@ var pastaProbeTimeout = 60 * time.Second
 const pastaProbeWaitDelay = 5 * time.Second
 
 // runPastaProbe runs cmd under a deadline, because pasta can outlive its child
-// and hang forever (issue #7884). cmd arrives built by an injected seam, so it
-// cannot carry a Context for CommandContext to cancel; the timer kills the
-// process group instead. WaitDelay needs no Context: its clock starts when Wait
-// sees the group-killed child exit, so a descendant that escaped the group
-// cannot hold the output pipe open past it.
+// and hang forever. cmd cannot carry a Context, so the timer kills the process
+// group and WaitDelay bounds a descendant that escaped it.
 func runPastaProbe(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
 	if cmd.SysProcAttr == nil {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
@@ -54,11 +51,9 @@ func runPastaProbe(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err err
 	return fired.Load() && err != nil, err
 }
 
-// ValidatePasta checks that pasta is on PATH, can create a network namespace
-// on this host, and leaves it with an UP interface, an IPv4 address and a
-// default route under the launcher's own pasta flags (issue #5983). The
-// launcher refuses to start otherwise rather than fall back to the weaker
-// shared-host-netns sandbox (issue #2666).
+// ValidatePasta checks that pasta is on PATH and leaves a network namespace
+// with an UP interface, an IPv4 address and a default route. The launcher
+// refuses to start otherwise rather than fall back to the shared host netns.
 func ValidatePasta() error {
 	return validatePastaWith(exec.LookPath, execCommand, pastaFlags())
 }
@@ -102,10 +97,8 @@ func validatePastaWith(lookPath func(string) (string, error), run func(string, .
 }
 
 // ValidateOverlay checks that the host kernel allows an unprivileged user
-// namespace to mount an overlayfs, required whenever a bwrap Box's in-box
-// /nix/store is made writable through an ephemeral tmpfs overlay (ADR 0042,
-// issue #2665). Without the check, bwrap's --overlay-src/--tmp-overlay mount
-// fails deep inside sandbox startup and the launcher cannot say why.
+// namespace to mount an overlayfs, which a writable in-box /nix/store needs
+// (ADR 0042). Without it the mount fails deep inside sandbox startup.
 func ValidateOverlay() error {
 	return ValidateOverlayWithExec(execCommand)
 }
@@ -121,9 +114,8 @@ func ValidateOverlayWithExec(run func(string, ...string) *exec.Cmd) error {
 	defer os.RemoveAll(dir)
 
 	// --ro-bind / / gives the sandboxed root a real filesystem to resolve
-	// "true" from. Without it an empty sandbox root fails to exec anything
-	// whether or not the overlay mounted, so the probe reports a false
-	// failure.
+	// "true" from; an empty root fails to exec whether or not the overlay
+	// mounted.
 	cmd := run("bwrap", "--unshare-user", "--uid", "1000", "--gid", "1000", "--ro-bind", "/", "/", "--overlay-src", dir, "--tmp-overlay", dir, "--", "true")
 	stderr, err := cmd.CombinedOutput()
 	if err != nil {
@@ -144,11 +136,9 @@ var cgroupControlFiles = map[string]string{
 	"memory": "memory.max",
 }
 
-// ValidateCgroupDelegation checks that a cgroup v2 subtree is delegated to
-// this process and that each controller in controllers is available in it,
-// both required for bwrap to enforce PIDS_LIMIT/MEMORY_LIMIT (ADR 0042). It
-// creates and removes a throwaway subtree, so it changes the cgroup
-// filesystem transiently. An empty controllers slice checks writability only.
+// ValidateCgroupDelegation checks that a cgroup v2 subtree is delegated to this
+// process with each controller in controllers (ADR 0042). It creates and
+// removes a throwaway subtree. An empty slice checks writability only.
 func ValidateCgroupDelegation(controllers []string) error {
 	// cgroupParentDir is the seam provisionCgroup anchors through, so what
 	// this probe reports and what the runner enforces cannot disagree, on

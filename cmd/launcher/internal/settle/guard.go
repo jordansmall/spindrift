@@ -8,7 +8,6 @@ import (
 	"spindrift.dev/launcher/internal/glob"
 )
 
-// containsLabel reports whether labels contains target.
 func containsLabel(labels []string, target string) bool {
 	for _, l := range labels {
 		if l == target {
@@ -28,10 +27,8 @@ func mergeGuardComment(matched []string) string {
 	)
 }
 
-// matchedGuardPaths returns the subset of files that match any glob in the
-// comma-separated guardPaths (MERGE_GUARD_PATHS). An empty guardPaths always
-// returns nil — the explicit opt-out disables the guard entirely rather than
-// matching nothing.
+// matchedGuardPaths returns the files matching any glob in the comma-separated
+// guardPaths (MERGE_GUARD_PATHS). An empty guardPaths disables the guard.
 func matchedGuardPaths(guardPaths string, files []string) []string {
 	if strings.TrimSpace(guardPaths) == "" {
 		return nil

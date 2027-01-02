@@ -76,7 +76,7 @@ func TestRun_HeartbeatEmitsToStdout(t *testing.T) {
 	}
 }
 
-// Run's dispatch-start announce line reaches stdout (issue #1829).
+// Run's dispatch-start announce line reaches stdout.
 func TestRun_AnnounceEmitsToStdout(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -99,7 +99,7 @@ func TestRun_AnnounceEmitsToStdout(t *testing.T) {
 	}
 }
 
-// Fix's fix-pass announce line reaches stdout (issue #1829).
+// Fix's fix-pass announce line reaches stdout.
 func TestFix_AnnounceEmitsToStdout(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -122,7 +122,7 @@ func TestFix_AnnounceEmitsToStdout(t *testing.T) {
 	}
 }
 
-// ResolveConflict's announce line reaches stdout (issue #1829).
+// ResolveConflict's announce line reaches stdout.
 func TestResolveConflict_AnnounceEmitsToStdout(t *testing.T) {
 	dir := tempLogDir(t)
 

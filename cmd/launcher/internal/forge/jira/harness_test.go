@@ -105,10 +105,9 @@ var jqlDoneClause = regexp.MustCompile(`statusCategory (!?=) Done`)
 
 // jqlDispatchClause is the dispatch selection the Connector puts right after
 // the project scope: a parenthesised status/labels group, or the bare label of
-// a labeled-backlog read. The route clauses are searched after it. A query
-// with no dispatch group (MatchesRoute's `project AND key AND route`) does not
-// match, so the whole JQL is the remainder. A lone `(labels = "x")` group is
-// ambiguous between selector and route; either reading filters identically.
+// a labeled-backlog read. A query with no dispatch group (MatchesRoute's) does
+// not match, so the whole JQL is the remainder. A lone `(labels = "x")` group
+// could be selector or route; either reading filters identically.
 var jqlDispatchClause = regexp.MustCompile(`^project = "[^"]*" AND (?:\(((?:status|labels) = "[^"]*"(?: OR labels = "[^"]*")*)\)|(labels = "[^"]*"))`)
 var jqlRouteLabelClause = regexp.MustCompile(` AND \(labels = "([^"]+)"\)`)
 var jqlKeyClause = regexp.MustCompile(` AND key = "([^"]+)"`)
@@ -243,10 +242,9 @@ func (h *jiraHarness) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		out := h.matching(r.URL.Query().Get("jql"), fullPayload, r.URL.Query().Get("properties"))
 
-		// Genuinely paginate on startAt/maxResults (issue #2265) in real Jira's
-		// response shape; total is the full matching count, since the
-		// Connector's searchServer stops once rows reach it and errors on an
-		// empty page before it.
+		// Paginate on startAt/maxResults in real Jira's response shape; total
+		// is the full matching count, since the Connector's searchServer stops
+		// once rows reach it and errors on an empty page before it.
 		startAt := 0
 		if s := r.URL.Query().Get("startAt"); s != "" {
 			if v, err := strconv.Atoi(s); err == nil && v >= 0 {
@@ -518,10 +516,9 @@ func (h *jiraHarness) doTransition(w http.ResponseWriter, r *http.Request, num s
 // missing required field, the contract's failing-filing seed.
 const failingIssueTitle = "fail-issue"
 
-// createIssue serves POST /rest/api/2/issue the way Jira's create-issue API
-// does: fields.project/issuetype are validated, entity properties ride as a
-// top-level [{"key","value"}] array, and a rejection is a 400 with an
-// "errors" map.
+// createIssue serves POST /rest/api/2/issue as Jira's create-issue API does:
+// fields.project/issuetype are validated, entity properties ride as a top-level
+// [{"key","value"}] array, and a rejection is a 400 with an "errors" map.
 func (h *jiraHarness) createIssue(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Fields struct {
@@ -654,11 +651,10 @@ func (h *jiraHarness) rejectMissingKey(w http.ResponseWriter, jql string) bool {
 	return true
 }
 
-// matching returns the payloads of the issues satisfying the JQL's selector,
-// in creation order: with both a status and a labels clause an issue matches
-// either (as the Connector's query spells them), with neither every issue
-// does. With idOnly it returns only the id, as real Cloud search/jql does
-// when no fields are requested.
+// matching returns the payloads of the issues satisfying the JQL's selector, in
+// creation order: with both a status and a labels clause an issue matches
+// either, with neither every issue does. With idOnly it returns only the id, as
+// real Cloud search/jql does when no fields are requested.
 func (h *jiraHarness) matching(jql string, shape payloadShape, wantProps string) []map[string]any {
 	var wantLabel, wantStatus string
 	category := jqlDoneClause.FindStringSubmatch(jql)

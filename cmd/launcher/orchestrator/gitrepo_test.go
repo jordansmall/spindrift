@@ -6,10 +6,9 @@ import (
 	"testing"
 )
 
-// Code that resolves the repo root via os.Getwd() needs a real repo: the
-// checked-out tree has no .git directory once copied into the Nix build
-// sandbox that checks-inbox runs under, so `git rev-parse HEAD` against "."
-// fails there even though it succeeds under a plain `go test` run.
+// Code that resolves the repo root via os.Getwd() needs a real repo: the tree
+// copied into the Nix build sandbox has no .git directory, so `git rev-parse
+// HEAD` against "." fails there though it succeeds under a plain `go test`.
 func chdirToFreshGitRepo(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()

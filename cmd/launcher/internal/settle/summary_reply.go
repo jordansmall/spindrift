@@ -27,10 +27,8 @@ type summaryAnswer struct {
 }
 
 // postSummaryReply answers the Agent's review-summary dispositions with one PR
-// conversation comment, in disposition order. A summary has no thread to reply
-// in, so the comment quotes each answered review. Like postThreadReplies it is
-// best-effort: failures are logged, noted once on the issue, and never change
-// the settle outcome. head yields the commit an addressed answer cites.
+// conversation comment. A summary has no thread to reply in, so the comment
+// quotes each answered review. Best-effort, like postThreadReplies.
 func (s *Settle) postSummaryReply(num, pr string, result dispatch.Result, head func() (string, error)) {
 	fresh := make(map[string]forge.Review, len(result.FreshReviews))
 	for _, r := range result.FreshReviews {

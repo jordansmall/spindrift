@@ -1,11 +1,6 @@
 // Package connector is the Connector author's side of the Connector protocol
-// (version 0.4.0, ADR 0073): it hides the wasm export plumbing and the JSON
-// encoding so an author only declares capabilities.
-//
-// A Connector is built as a wasip1 reactor
-// (GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared). The host runs
-// _initialize, which runs package inits but never main.main, so a Connector
-// registers from init().
+// (ADR 0073). A Connector is a wasip1 reactor: the host runs _initialize,
+// which runs package inits but never main.main, so it registers from init().
 package connector
 
 import (
@@ -64,12 +59,9 @@ func Handle(method string, fn func(params json.RawMessage) (any, error)) {
 	handlers[method] = fn
 }
 
-// HandleRaw registers fn for a raw request, which the host frames as
-// "<method>\n<payload>" rather than a JSON envelope (every JSON request
-// starts with '{', so the first byte tells them apart). fn reads payload in
-// place with no JSON decode; payload aliases the call buffer, so fn must not
-// retain it past the call. The response is encoded as for Handle. Call it
-// from init(); registering a method twice (raw or not) panics.
+// HandleRaw registers fn for a raw request, framed "<method>\n<payload>"
+// rather than as a JSON envelope. payload aliases the call buffer, so fn must
+// not retain it past the call. Call it from init().
 func HandleRaw(method string, fn func(payload []byte) (any, error)) {
 	mustBeUnregistered(method)
 	if rawHandlers == nil {
@@ -88,13 +80,9 @@ type errorBody struct {
 	Class Class  `json:"class"`
 }
 
-// call runs one request and returns the response JSON: {"result": ...} on
-// success, {"error": "...", "class": "..."} on any failure. A handler error
-// reports the class of the *Error in its chain; any other failure (a handler
-// error with no class, a malformed request, an unknown method, an encode
-// failure) is Permanent. A request whose first byte is not '{' is raw; see
-// HandleRaw. The host's JSON encoding never emits leading whitespace, so a
-// request with any is raw, not JSON.
+// call runs one request and returns the response JSON. A handler error
+// reports the class of the *Error in its chain; any other failure is
+// Permanent. A request whose first byte is not '{' is raw.
 func call(req []byte) []byte {
 	var (
 		res any

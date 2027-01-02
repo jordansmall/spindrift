@@ -22,10 +22,9 @@ func TestNewAgentGeneration_DerivesFilesAndEnvFromAgentClosurePath(t *testing.T)
 				Generation:    "abc123-agent-closure",
 			},
 		},
-		// filepath.Join elides an empty first element rather than preserving
-		// it, so an empty closure still yields relative "files"/"env"/
-		// "nix-config"/"prefetch" (not ""); Generation still comes out ""
-		// since SafePathComponent rejects an empty input directly.
+		// filepath.Join elides an empty first element, so an empty closure still
+		// yields relative "files"/"env"/"nix-config"/"prefetch"; Generation is ""
+		// since SafePathComponent rejects an empty input.
 		{"empty", "", AgentGeneration{AgentFiles: "files", AgentEnv: "env", NixConfigFile: "nix-config", PrefetchFile: "prefetch", Generation: ""}},
 	}
 	for _, tc := range cases {

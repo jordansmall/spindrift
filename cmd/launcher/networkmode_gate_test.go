@@ -8,11 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// Pins issue #2562: NETWORK_MODE is runtime-overridable but RUNNER_KIND is
-// baked at eval time, so mkHarness's networkModeCoherenceOk assert never sees
-// this pairing, and bwrap renders no-host-loopback the same as open. The gate
-// keys on c.runnerKind, never c.runtime (issue #2538), because runnerForKind
-// reads runnerKind to select the bwrap adapter.
+// NETWORK_MODE is runtime-overridable but RUNNER_KIND is baked at eval time, so
+// mkHarness's networkModeCoherenceOk assert never sees this pairing, and bwrap
+// renders no-host-loopback the same as open.
 func TestNetworkModeRuntimeGate_BwrapNoHostLoopbackFails(t *testing.T) {
 	c := minimalValidConfig()
 	c.runnerKind = "bwrap"
@@ -97,10 +95,9 @@ func TestNetworkModeRuntimeGate_OpenModeIsNoOp(t *testing.T) {
 	}
 }
 
-// The second gap this gate backstops (issue #2562): a runtime override can set
-// a non-open NETWORK_MODE on an image baked with a raw knob (PODMAN_NETWORK /
-// BWRAP_UNSHARE_NET), past networkModeCoherenceOk, and
-// runner.Config.OCINetwork then picks the raw knob and renders full egress.
+// A runtime override can set a non-open NETWORK_MODE on an image baked with a
+// raw knob, past networkModeCoherenceOk; runner.Config.OCINetwork then picks
+// the raw knob and renders full egress.
 func TestNetworkModeRuntimeGate_ModeAndRawKnobCoherence(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -147,11 +144,9 @@ func TestNetworkModeRuntimeGate_ModeAndRawKnobCoherence(t *testing.T) {
 	}
 }
 
-// A raw knob with networkMode "open" or "" (unset, distinct from
-// minimalValidConfig()'s "open") is the documented escape hatch for users who
-// never set NETWORK_MODE, and OCINetwork's raw-wins has no mode to disagree
-// with. Without both cases, deleting either half of the guard's mode
-// condition leaves go test green.
+// A raw knob with networkMode "open" or "" is the escape hatch for users who
+// never set NETWORK_MODE. Both cases are needed: with one, deleting half of
+// the guard's mode condition leaves go test green.
 func TestNetworkModeRuntimeGate_RawKnobAloneIsNoOp(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -194,10 +189,8 @@ func TestNetworkModeRuntimeGate_RawKnobAloneIsNoOp(t *testing.T) {
 	}
 }
 
-// Issue #2942 AC5 (gate wording stays byte-identical): wrapping with the
-// errLaunchGateConfigInvalid sentinel must not prepend its prefix to the text
-// dispatch, recover and preview print verbatim. It must still start with
-// "NETWORK_MODE=" while errors.Is holds for doctorExitCodeFor.
+// Wrapping with the errLaunchGateConfigInvalid sentinel must not prepend its
+// prefix to the text dispatch, recover and preview print verbatim.
 func TestNetworkModeRuntimeGate_ErrorTextHasNoSentinelPrefix(t *testing.T) {
 	c := minimalValidConfig()
 	c.runnerKind = "bwrap"

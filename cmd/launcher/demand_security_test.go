@@ -83,10 +83,8 @@ func TestDemandReport_SecurityListsEachSourceOnce(t *testing.T) {
 	}
 }
 
-// A source whose alerts cannot be read is listed unreadable with the reason,
-// never guessed due or not due, and never fails the record: the counts and the
-// exit code are those of an answer with every source readable. A source beside
-// it that can be read is still judged.
+// An unreadable source is listed with the reason, never guessed due or not due,
+// and never fails the record; a readable source beside it is still judged.
 func TestDemandReport_SecurityUnreadableSourceIsAnEntry(t *testing.T) {
 	cases := []struct {
 		name         string

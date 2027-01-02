@@ -44,9 +44,8 @@ func TestMain(m *testing.M) {
 }
 
 // classicRig is a yarn classic Target repo bound to the real Forwarder
-// handler. Requests reach three servers: the upstream, which accepts only the
-// credential the Forwarder injects, so a request that skipped the Forwarder is
-// refused; the storage host an upstream 302 names; and the Forwarder itself.
+// handler. Its upstream accepts only the credential the Forwarder injects, so
+// a request that skipped the Forwarder is refused.
 type classicRig struct {
 	Repo          string
 	UpstreamHost  string // host:port the committed lockfile and .npmrc name
@@ -89,10 +88,9 @@ func (r *classicRig) record(log *[]string, req *http.Request) {
 }
 
 // newClassicRig stands up the three servers, commits a yarn v1 repo naming the
-// upstream and serving the package name at 1.0.0, and binds
-// it as production does: Forwarder env exports, the in-tree rewrite, the
-// env-ref placeholder, then the armed lockfile filter. The upstream answers a
-// tarball with a 302 to the storage host.
+// upstream, and binds it as production does: Forwarder env exports, the
+// in-tree rewrite, the env-ref placeholder, then the armed lockfile filter.
+// The upstream answers a tarball with a 302 to the storage host.
 func newClassicRig(t *testing.T, name string) *classicRig {
 	t.Helper()
 	yarn := os.Getenv(yarnClassicBinEnv)

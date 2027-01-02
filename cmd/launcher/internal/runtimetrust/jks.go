@@ -9,9 +9,8 @@ import (
 )
 
 // JKS writes every CERTIFICATE block of a PEM bundle as one trusted-certificate
-// entry of a Java KeyStore with an empty password. Hand-rolled because the
-// image carries no JDK and the format is a few fixed fields. Blocks are copied
-// unparsed: a root Go rejects must not cost the JVM every other root.
+// entry of a Java KeyStore with an empty password. Blocks are copied unparsed:
+// a root Go rejects must not cost the JVM every other root.
 func JKS(bundle []byte) ([]byte, error) {
 	var ders [][]byte
 	for rest := bundle; ; {

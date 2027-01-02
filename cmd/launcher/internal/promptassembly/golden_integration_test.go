@@ -18,13 +18,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil/repopath"
 )
 
-// These tests pin every prompt-assembly golden cell in
-// testdata/prompt-assembly-golden byte for byte through
-// promptassembly.WriteAssembly, the entry point box calls. Each cell mirrors the
-// env and skill bake of the bats cell that used to pin it, as deltas over the
-// suite's default cell.
-// UPDATE_GOLDENS=1 (nix run .#regen-goldens) rewrites the goldens instead of
-// diffing them.
+// These tests pin every golden cell in testdata/prompt-assembly-golden byte for
+// byte through WriteAssembly, each as deltas over the default cell.
+// UPDATE_GOLDENS=1 (nix run .#regen-goldens) rewrites the goldens.
 
 const (
 	// roster is a realistic multi-agent roster. Its reviewer entry stays in the
@@ -93,7 +89,7 @@ func (c *cellInputs) export(k, v string) { c.vars[k] = v }
 func (c *cellInputs) unset(k string)     { delete(c.vars, k) }
 
 // hostIssueVerbs stands for the host forwarding the Signal socket's issue
-// read and search signals (issue #6924), as it does for github and forgejo.
+// read and search signals, as it does for github and forgejo.
 func (c *cellInputs) hostIssueVerbs() {
 	c.export("BOX_SIGNAL_ISSUE_READ", "1")
 	c.export("BOX_SIGNAL_ISSUE_SEARCH", "1")
@@ -203,12 +199,9 @@ func defaultCell() *cellInputs {
 	return c
 }
 
-// goldenCell is one golden: its inputs as deltas over defaultCell, the
-// Handoff.SessionMode it must report, and whether it is an orchestrator cell
-// that also pins the review prompt and the Handoff's review facts. A review
-// cell's review prompt and Handoff review facts, and every cell's roster, are
-// pinned through the file of the first cell holding that content, not
-// necessarily a file of its own.
+// goldenCell is one golden, as deltas over defaultCell. Review content and
+// every cell's roster are pinned through the file of the first cell holding
+// that content, not necessarily a file of its own.
 type goldenCell struct {
 	name string
 	// fullText is why the cell keeps its full-text prompt golden; empty means
@@ -316,8 +309,8 @@ func goldenCells() []goldenCell {
 		}},
 		{name: "local-tracker-issue-text", mode: modeInitial, setup: func(c *cellInputs) {
 			c.localTracker()
-			// The local tracker's issue-read fragment no longer walks the link
-			// chain in-box: it arrives pre-rendered through ISSUE_TEXT.
+			// The local tracker's issue-read fragment does not walk the link chain
+			// in-box: it arrives pre-rendered through ISSUE_TEXT.
 			c.export("ISSUE_TEXT", issueTextLocalTracker)
 		}},
 		{name: "local-tracker-issue-ref-on", fullText: "the local tracker x github forge x LOCAL_ISSUE_REFERENCE", mode: modeInitial, setup: func(c *cellInputs) {
@@ -330,7 +323,7 @@ func goldenCells() []goldenCell {
 		{name: "jira-tracker", mode: modeInitial, setup: func(c *cellInputs) {
 			// The Box never holds a Jira credential, so the blocked-comment relay
 			// step comes from jira's own folder, not the shared root body that
-			// says the Box holds no ${FORGE_DISPLAY_NAME} credential (issue #6857).
+			// says the Box holds no ${FORGE_DISPLAY_NAME} credential.
 			c.export("ISSUE_TRACKER", "jira")
 		}, check: func(t *testing.T, prompt string) {
 			if !strings.Contains(prompt, "You have no client that can post a comment to this tracker") {
@@ -349,7 +342,7 @@ func goldenCells() []goldenCell {
 		}},
 		{name: "jira-tracker-filer-signal-socket", fullText: "the jira tracker x socket signal verbs (searchable), which drive jira's Filer dedup; its review prompt equals jira-tracker-filer's, whose file holds the REVIEW_FANOUT_AGENT rendering", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			// A Jira Filer whose host built a searcher runs jira's own dedup
-			// fragment through the socket verb (issue #6924).
+			// fragment through the socket verb.
 			c.export("ISSUE_TRACKER", "jira")
 			c.filerOn()
 			c.export("BOX_SIGNAL_CARRIER", "socket")
@@ -427,7 +420,7 @@ func goldenCells() []goldenCell {
 			c.dropSkill("commit")
 		}},
 		// The fix pass renders the same CHECK slice, so both passes show the
-		// inline timing-failure guidance (issue #7699).
+		// inline timing-failure guidance.
 		{name: "check-hygiene-skill-absent", mode: modeInitial, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
 			c.dropSkill("check-hygiene")
@@ -543,7 +536,7 @@ func goldenCells() []goldenCell {
 		}},
 		{name: "butler-tuning-filer-on-signal-socket", fullText: "the butler kind; CHORE_INPUT and CHORE_CLASS_LIST; Filer x butler; the socket carrier on a forge that is not relay-capable", mode: modeInitial, setup: func(c *cellInputs) {
 			// butler-tuning plus a socket filer, so the filer's cite/metric
-			// hand-off renders into .agents.json (issue #5008).
+			// hand-off renders into .agents.json.
 			c.butler("tuning")
 			c.unset("CHORE_DIFF_RANGE")
 			c.unset("CHORE_SLICE")
@@ -581,7 +574,7 @@ func assembleCell(t *testing.T, c *cellInputs, outDir string) (promptassembly.Re
 	}
 	// The BOX_* tuple is derived from the cell's ISSUE_TRACKER/CODE_FORGE via the
 	// registry functions resolveTrackerAndForgeSignals uses; a cell may not set it
-	// by hand (issue #2674). An empty value (local's write axis) stays unset.
+	// by hand. An empty value (local's write axis) stays unset.
 	read, write, filer := backend.TrackerAxisSignals(c.vars["ISSUE_TRACKER"])
 	for k, v := range map[string]string{
 		"BOX_TRACKER_AXIS_READ":  read,
@@ -880,7 +873,7 @@ type researchVerdictRow struct {
 
 // Pins forge.VerdictLabels.RenderPrompt's three renderings (the status=<...>
 // alternation, the backtick enum, the verdict bullets) against the nix
-// renderPrompt (issues #4159, #2630). Row 0 is the default set, row 1 a custom one.
+// renderPrompt. Row 0 is the default set, row 1 a custom one.
 func TestResearchVerdictRenderingMatchesNix(t *testing.T) {
 	var rows []researchVerdictRow
 	if err := json.Unmarshal(mustRead(t, seamtest.Path(t, "research-verdicts-parity.json")), &rows); err != nil {
@@ -914,8 +907,8 @@ func TestResearchVerdictRenderingMatchesNix(t *testing.T) {
 
 // The worth-doing bar sits outside the configurable verdict descriptions, so a
 // custom RESEARCH_VERDICTS set still gets it while losing the default
-// `recommend` bullet (issue #8387); the `unclear` rule rides the same seam
-// (issue #8391). Row 1 of research-verdicts-parity.json is
+// `recommend` bullet; the `unclear` rule rides the same seam.
+// Row 1 of research-verdicts-parity.json is
 // the custom set.
 func TestResearchVerdictSeamRulesRenderUnderACustomVerdictSet(t *testing.T) {
 	var rows []researchVerdictRow
@@ -961,7 +954,7 @@ func TestResearchVerdictSeamRulesRenderUnderACustomVerdictSet(t *testing.T) {
 
 // The research duplicate search renders in the self-contained prompt too: its
 // searchable arm only when the host forwards the issue-search signal, and the
-// verdict still says no search ran otherwise (issue #8390).
+// verdict still says no search ran otherwise.
 func TestResearchDedupArmsRenderInTheSelfContainedPrompt(t *testing.T) {
 	for _, tc := range []struct {
 		name       string

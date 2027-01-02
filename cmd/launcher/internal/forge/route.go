@@ -22,9 +22,8 @@ type RouteSelector struct {
 type Route []RouteSelector
 
 // ParseRoute parses ISSUE_ROUTE's form, comma-joined kind=value pairs such as
-// "label=orders-api". The empty string is the nil route. A repeated kind
-// ("label=a,label=b") is accepted and ANDed like any other selectors, which the
-// flake attrset form cannot express.
+// "label=orders-api". The empty string is the nil route. A repeated kind is
+// accepted and ANDed, which the flake attrset form cannot express.
 func ParseRoute(s string) (Route, error) {
 	if strings.TrimSpace(s) == "" {
 		return nil, nil

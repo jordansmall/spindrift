@@ -44,10 +44,9 @@ type Config struct {
 	MaxFixAttempts    int
 	MaxRebaseAttempts int
 
-	// Policy tunes transient retries (issue #2928), the rebase-push loops'
-	// included (issue #2095); Policy.Max caps merge-transient and verifyMerged
-	// read retries (issue #2325), apart from the MaxRebaseAttempts
-	// merge-conflict budget.
+	// Policy tunes transient retries, the rebase-push loops' included;
+	// Policy.Max caps merge-transient and verifyMerged read retries, apart from
+	// the MaxRebaseAttempts merge-conflict budget.
 	Policy retry.Policy
 
 	// Clock is the sleep seam the rebase-push backoff sleeps through (issue
@@ -55,9 +54,8 @@ type Config struct {
 	Clock dispatch.Clock
 
 	// MaxBudgetTokens and MaxBudgetUSD cap cumulative usage across every
-	// attempt, checked before each fix pass (issues #2001, #2575); reaching
-	// either stops the run budget-exhausted, never merging partial work. Zero
-	// disables that dimension.
+	// attempt, checked before each fix pass; reaching either stops the run
+	// budget-exhausted. Zero disables that dimension.
 	MaxBudgetTokens int
 	MaxBudgetUSD    float64
 
@@ -81,11 +79,9 @@ type Config struct {
 	// cap. Nil disables it.
 	ClearReleaseRecord func(num string) error
 
-	// CodeForgeForIssue resolves num's own CodeForge for the parent-sensitive
-	// landing calls (ADR 0033, issue #1734): under CODE_FORGE=local each issue
-	// may key its Integration branch off a different parent, so RelayBundle,
-	// Merge, Rebase, and LandingRef must land through that instance. Nil
-	// returns New's cf.
+	// CodeForgeForIssue resolves num's own CodeForge for the landing calls (ADR
+	// 0033): under CODE_FORGE=local each issue may key its Integration branch
+	// off a different parent. Nil returns New's cf.
 	CodeForgeForIssue func(num string) forge.CodeForge
 
 	// BaseBranch is the branch hostMediateDraftPR opens against (issue #1919),
@@ -98,11 +94,8 @@ type Config struct {
 	Capabilities forge.Capabilities
 
 	// Unclaimed marks a PR whose issue was never claimed (a butler patch
-	// finding, ADR 0057, issue #4076): with no InProgress state to leave, the
-	// gate commits no tracker state but Complete on a real merge, and a red
-	// gate leaves the PR draft with a failure comment rather than
-	// agent-failed. New clamps MaxFixAttempts to 0, since no Dispatcher exists
-	// to run a fix pass.
+	// finding, ADR 0057): the gate commits no tracker state but Complete on a
+	// real merge, and New clamps MaxFixAttempts to 0.
 	Unclaimed bool
 
 	// Progress receives the per-issue progress steps; New defaults nil to
@@ -116,11 +109,8 @@ type Settler interface {
 	// Settle interprets result and drives num to its terminal label.
 	Settle(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement
 	// SettleBoxFailed settles a Pass whose Box failed: it moves num off
-	// in-progress with the Pass's failure note (led by the out-of-memory kill
-	// text when result carries one), clears num's release record
-	// once that write landed, and records the settlement inline, returning it.
-	// The reason is oom-killed when result carries an out-of-memory kill, else
-	// box-failed.
+	// in-progress, clears num's release record once that write landed, and
+	// records the settlement inline. The reason is oom-killed or box-failed.
 	SettleBoxFailed(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement
 }
 
@@ -138,9 +128,8 @@ type MergeSettler interface {
 }
 
 // Settle is the prod adapter, constructed once per top-level dispatch entry
-// point and reused across every issue in that invocation. Safe for concurrent
-// use by dispatchWave goroutines: the only mutable state beyond the
-// concurrency-safe it/cf is the per-issue maps settledMu guards.
+// point and reused across its issues. Safe for concurrent use: its only
+// mutable state is the per-issue maps settledMu guards.
 type Settle struct {
 	cfg Config
 	it  forge.IssueTracker
@@ -160,9 +149,8 @@ type Settle struct {
 	// ciRerun is nil for forges that cannot re-run failed CI jobs.
 	ciRerun forge.CIRerunner
 	// Every CI-watch, fix-pass and merge-gate checkpoint checks term, so a
-	// Reclaim mid-settle (ADR 0024, issue #649) abandons the settle instead of
-	// corrupting state it already reclaimed. Written once in New, so readers
-	// need no lock and no caller can displace it mid-run (issue #3522).
+	// Reclaim mid-settle (ADR 0024) abandons the settle instead of corrupting
+	// state it already reclaimed. Written once in New, so readers need no lock.
 	term *terminate.Registry
 	// cfForNum defaults to returning cf when Config.CodeForgeForIssue is nil
 	// (issue #1734).
@@ -192,7 +180,6 @@ type Settle struct {
 // the one New minted.
 func (s *Settle) Registry() *terminate.Registry { return s.term }
 
-// terminated reports whether num was marked terminated.
 func (s *Settle) terminated(num string) bool {
 	return s.term.Marked(num)
 }

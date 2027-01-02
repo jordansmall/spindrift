@@ -1,10 +1,8 @@
 package forge
 
-// TokenIntrospection reports what a Box token probe learned. Introspectable is
-// false when the hook cannot determine the token's grants. WriteCapable is
+// TokenIntrospection reports what a Box token probe learned. WriteCapable is
 // meaningful only when Introspectable is true. It lives here, not in
-// backendkit, so a Connector package can return it without importing the
-// package that imports the Connector runtime.
+// backendkit, so a Connector package can return it without an import cycle.
 type TokenIntrospection struct {
 	Introspectable bool
 	WriteCapable   bool

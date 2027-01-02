@@ -13,20 +13,18 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// The advisory roots are the enforcement paths ADR 0071 keeps
-// host-profile-free. Route resolution is guarded as one file because it lives
-// in package main, where walking the whole package would flag legitimate
-// consumers; a main-package helper it calls (checkoutIsTargetRepo, in a doctor
-// file) is outside the guard.
+// The enforcement paths ADR 0071 keeps host-profile-free. Route resolution is
+// guarded as one file: it lives in package main, where walking the whole
+// package would flag legitimate consumers, so a main-package helper it calls
+// (checkoutIsTargetRepo, in a doctor file) is outside the guard.
 var (
 	advisoryPackageRoots = []string{"internal/registryproxy", "internal/registryroutes"}
 	advisoryFileRoots    = []string{"registryroutesresolve.go"}
 )
 
 // The core go test run lacks package main's files (nix/checks/go.nix strips
-// them), so an absent file root is skipped there. launcher-binaries-go-test
-// copies the whole tree and sets SPINDRIFT_HOSTPROFILE_GUARD_FULL_TREE, where
-// an absent file root is an error.
+// them), so an absent file root is skipped there; launcher-binaries-go-test
+// sets SPINDRIFT_HOSTPROFILE_GUARD_FULL_TREE, where it is an error.
 func TestAdvisoryBoundaryHoldsOnRealTree(t *testing.T) {
 	// go.mod lives two directories up, at the module root.
 	const moduleRoot = "../.."

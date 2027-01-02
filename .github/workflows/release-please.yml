@@ -11,10 +11,9 @@ permissions:
   contents: write
   pull-requests: write
 
-# Push runs queue so one never reads or releases a body another push run's
-# action just rewrote raw. GitHub keeps only the newest pending run per group,
-# so edit runs (including the App's own `gh pr edit`) get a group each; sharing
-# one would replace a pending push run, and its release would never happen.
+# Push runs queue so one never releases a body another's action just rewrote
+# raw. GitHub keeps only the newest pending run per group, so edit runs get a
+# group each: sharing one would replace a pending push run and lose its release.
 concurrency:
   group: ${{ github.event_name == 'push' && 'release-please' || format('release-please-edit-{0}', github.run_id) }}
   cancel-in-progress: false

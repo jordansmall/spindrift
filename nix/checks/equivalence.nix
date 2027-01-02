@@ -57,22 +57,20 @@ let
         || { echo "run document for runtime ${runtime} disagrees with its runner row" >&2; exit 1; }
     '';
   bakedSettingCheck = import ./helpers/baked-setting-check.nix;
-  # Shared by the mkharness-review-effort-* checks below (issue #2512): each
-  # asserts against a differently-configured mkHarness call's own resolved
-  # `internals.roster` (issue #2529), but only needs the reviewer's effort.
+  # Shared by the mkharness-review-effort-* checks below: each asserts against a
+  # differently-configured mkHarness call's own resolved `internals.roster`, but
+  # only needs the reviewer's effort.
   reviewerEffortOf =
     roster: (builtins.head (builtins.filter (e: e.name == "reviewer") roster)).effort;
-  # Shared by mkharness-byname-* below (issue #2560).
+  # Shared by mkharness-byname-* below.
   modelOf = name: roster: (builtins.head (builtins.filter (e: e.name == name) roster)).model;
-  # Single hand-typed anti-vacuity root (issue #2514) for the expected default
-  # model literals below. lib/default-model-fixture.nix's own header says why it
-  # stays hand-typed rather than schema-derived.
+  # Single hand-typed anti-vacuity root for the expected default model literals
+  # below. lib/default-model-fixture.nix's own header says why it stays
+  # hand-typed rather than schema-derived.
   defaultModelFixture = import ../../lib/default-model-fixture.nix;
-  # Shared by the flake-lib-* checks below (issues #2560, #2721), the only ones
-  # that reach an export through flake.nix's own `outputs` function instead of
-  # importing lib/ directly. `caveman`/`matt-skills`/`jordan-skills` are dummy
-  # attrsets: `flake.lib` is a top-level output, never forced through
-  # `perSystem.spindrift.agents.skills`, the only consumer of those inputs.
+  # Shared by the flake-lib-* checks, the only ones that reach an export through
+  # flake.nix's own `outputs` function. The skills inputs are dummy attrsets:
+  # `flake.lib` is never forced through `perSystem.spindrift.agents.skills`.
   stubbedFlakeOutputs = (import ../../flake.nix).outputs {
     self = {
       outPath = ../../.;
@@ -102,10 +100,9 @@ let
 in
 {
   # The image store path is substituted into the generated Launcher input
-  # document and the placeholder is gone from it and from the shipped CLI
-  # wrapper. The wrapper carries no knob or artifact env of its own, only a
-  # single --input flag (ADR 0020). The toy document keeps the placeholder, so
-  # the negative control proves assertSubstituted can fail.
+  # document, and the shipped CLI wrapper carries only a single --input flag
+  # (ADR 0020). The toy document keeps the placeholder, so the negative control
+  # proves assertSubstituted can fail.
   mkharness-substitution = pkgs.runCommand "mkharness-substitution" { } ''
     cliCmd=${harness.spindrift}/bin/spindrift
     runDoc=${harness.internals.runInputDocumentFile}
@@ -126,10 +123,10 @@ in
       exit 1
     fi
 
-    # The default template's chores/*.md stems (issue #3905).
+    # The default template's chores/*.md stems.
     grep -q '"CHORE_CATALOG":"bugs docs-drift refactor tuning"' "$runDoc"
 
-    # The Pass log stamp inputs (issue #4783): roster models and Driver CLI version.
+    # The Pass log stamp inputs: roster models and Driver CLI version.
     grep -qE '"ROLE_MODELS":"\{\\"[a-z-]+\\":\\"[^"\\]+\\"' "$runDoc"
     grep -qE '"DRIVER_VERSION":"[0-9]' "$runDoc"
 
@@ -141,10 +138,9 @@ in
   '';
 
   # The declarative shim must produce byte-identical outputs to a direct
-  # `mkHarness` call with the same inputs (#5). Comparing store paths at eval
-  # time needs no Linux builder: the launcher commands are native and the image
-  # path is baked into them as text. `packages.{build,run}` were removed from
-  # the flake outputs (issue #613), so this uses `packages.spindrift`.
+  # `mkHarness` call with the same inputs. Comparing store paths at eval time
+  # needs no Linux builder: the launcher commands are native and the image path
+  # is baked into them as text.
   flakemodule-equivalence =
     pkgs.runCommand "flakemodule-equivalence"
       {
@@ -163,12 +159,9 @@ in
         touch $out
       '';
 
-  # The dogfood's Driver map (ADR 0064, issue #5054): claude stays the default
-  # Driver, so the unsuffixed apps are claude's (flakemodule-equivalence pins
-  # that Harness), and opencode and pi each expose their own apps and, on Linux,
-  # image, each equal to a direct mkHarness call for that Driver so a wrong
-  # model, roster, or daemon ref fails here rather than passing on the image
-  # name alone (issue #5090).
+  # claude stays the default Driver (ADR 0064), so the unsuffixed apps are
+  # claude's. opencode and pi each expose their own apps and, on Linux, image,
+  # each equal to a direct mkHarness call for that Driver.
   flakemodule-dogfood-drivers =
     let
       inherit (pkgs.lib) assertMsg;
@@ -214,8 +207,8 @@ in
     ) "agent-image-pi must be the direct pi mkHarness call's image (fixtures.dogfoodPiHarness)";
     pkgs.runCommand "flakemodule-dogfood-drivers" { } "touch $out";
 
-  # A minimal flake-parts consumer that imports the shim evaluates and
-  # yields the same outputs as the equivalent direct call (#5).
+  # A minimal flake-parts consumer that imports the shim evaluates and yields
+  # the same outputs as the equivalent direct call.
   flakemodule-fixture =
     pkgs.runCommand "flakemodule-fixture"
       {
@@ -234,10 +227,9 @@ in
         touch $out
       '';
 
-  # The `templates.default` starter (#6): its `spindrift` command must have the
-  # Linux image store path substituted in, and because its config mirrors the
-  # dogfood's, be byte-identical to the direct call. Eval-only; the Linux
-  # realize happens on the podman builder against an instantiated copy.
+  # The `templates.default` starter's config mirrors the dogfood's, so its
+  # `spindrift` command must be byte-identical to the direct call. Eval-only;
+  # the Linux realize happens on the podman builder against a real copy.
   template-fixture =
     pkgs.runCommand "template-fixture"
       {
@@ -296,11 +288,10 @@ in
         touch $out
       '';
 
-  # The configured `defaults` and `runtime` are baked into the generated run
-  # Launcher input document (ADR 0020), and this is the drift
-  # gate for the hand-written Go struct inputdoc.Document in
-  # cmd/launcher/internal/inputdoc/inputdoc.go. The greps hand-pick specific
-  # keys, so a new flakeOption knob is not automatically asserted here.
+  # The configured `defaults` and `runtime` are baked into the run Launcher
+  # input document (ADR 0020); this is the drift gate for the hand-written Go
+  # struct inputdoc.Document. The greps hand-pick keys, so a new flakeOption
+  # knob is not automatically asserted here.
   mkharness-defaults = pkgs.runCommand "mkharness-defaults" { } ''
     runDoc=${customHarness.internals.runInputDocumentFile}
     ! grep -q -- '@label@' "$runDoc" \
@@ -318,16 +309,10 @@ in
     # Default COMPLETE_LABEL baked into a default harness.
     grep -q '"COMPLETE_LABEL":"agent-complete"' ${harness.internals.runInputDocumentFile}
 
-    # Every runtime the runner rows list bakes its own RUNTIME verbatim (rancher
-    # is a knob value, not a binary name, issue #1274 — the nerdctl alias lives
-    # in the Go runner package, not here), its row's RUNNER_KIND and BOX_ARTIFACT
-    # (issue #2538), every key its row renders, and none that only another
-    # row renders. Asserted on the document's `artifacts` section, so a
-    # same-named key in `settings` cannot satisfy it. Absence keeps the OCI-only
-    # IMAGE_DRV / IMAGE_ARCHIVE store paths out of a bwrap document; the six
-    # bwrap *_DRV keys (issue #2672) are required because `spindrift build`
-    # reads this SAME run document, so a regression dropping them must fail
-    # here, not only in the synthetic fixture check (nix/checks/preambles.nix).
+    # Asserted on the document's `artifacts` section, so a same-named key in
+    # `settings` cannot satisfy it. The bwrap *_DRV keys are required because
+    # `spindrift build` reads this same run document; absence keeps the OCI-only
+    # store paths out of a bwrap document.
     ${pkgs.lib.concatMapStrings runArtifactsAssertion runners.runtimes}
 
     # The default harness bakes the first runtime of the first runner row.
@@ -335,15 +320,15 @@ in
       '.artifacts.RUNTIME == $rt' ${harness.internals.runInputDocumentFile} >/dev/null
 
     # A store-closure runner's IMAGE_TAG is the agent-closure store path, never
-    # a name:hash tag (issue #2966); the key's value is that row's own, so it
-    # is asserted on the store-closure fixture, not iterated.
+    # a name:hash tag; the key's value is that row's own, so it is asserted on
+    # the store-closure fixture, not iterated.
     ${pkgs.jq}/bin/jq -e '.artifacts.IMAGE_TAG | startswith("/nix/store/")' \
       ${bwrapHarness.internals.runInputDocumentFile} >/dev/null
     touch $out
   '';
 
-  # An unknown key in `defaults` must throw at eval time so typos
-  # hard-error instead of being silently ignored (issue #97).
+  # An unknown key in `defaults` must throw at eval time so typos hard-error
+  # instead of being silently ignored.
   mkharness-rejects-unknown-key =
     let
       inherit (pkgs.lib) assertMsg;
@@ -414,10 +399,9 @@ in
     assert assertMsg (!hasNix) "lean harness (nixInBox = false) must not bake in the nix CLI";
     pkgs.runCommand "lean-escape-hatch" { } "touch $out";
 
-  # The flakeModule must expose grouped settings.<section>.<knob> options derived
-  # from env-schema.nix (issue #352). A consumer that sets knobs under settings.*
-  # gets byte-identical outputs to a direct mkHarness call with the equivalent
-  # flat defaults.
+  # The flakeModule exposes grouped settings.<section>.<knob> options derived
+  # from env-schema.nix: a consumer setting knobs there gets byte-identical
+  # outputs to a direct mkHarness call with the equivalent flat defaults.
   flakemodule-schema-options =
     let
       consumer105 =
@@ -462,9 +446,8 @@ in
         touch $out
       '';
 
-  # The flakeModule must expose `agents.promptDir` as a real domain-tree option
-  # (issue #2200 slice 2). A consumer that sets it gets byte-identical outputs to
-  # a direct mkHarness call with the equivalent flat `spindriftPromptDir`
+  # `agents.promptDir` is a real domain-tree option: setting it gives outputs
+  # byte-identical to a direct mkHarness call with the flat `spindriftPromptDir`
   # default, and the value bakes in as SPINDRIFT_PROMPT_DIR.
   flakemodule-prompt-dir =
     let
@@ -509,10 +492,9 @@ in
         touch $out
       '';
 
-  # `agents.bashTimeoutMs` is an int knob with no schema default (issue #4420),
-  # so its option type comes from `kind = "int"`, not default inference: an
-  # unquoted int is accepted and still reaches the Box as a string, and the
-  # old quoted form is rejected by the declared option type itself.
+  # `agents.bashTimeoutMs` is an int knob with no schema default, so its option
+  # type comes from `kind = "int"`, not default inference: an unquoted int still
+  # reaches the Box as a string, and the old quoted form is rejected.
   flakemodule-int-kind-option =
     let
       evalConsumer =
@@ -568,9 +550,8 @@ in
         touch $out
       '';
 
-  # ADR 0037 Pass 1 (issue #2179): the OLD settings.* / flat structural paths
-  # must keep working through deprecation shims that forward via lib.warn. A
-  # spread of knobs set via old paths must give byte-identical outputs to a
+  # ADR 0037 Pass 1: the OLD settings.* / flat structural paths keep working
+  # through deprecation shims that forward via lib.warn, byte-identical to a
   # direct call with the equivalent flat `defaults`. Warnings print during eval.
   flakemodule-alias-parity =
     let
@@ -630,9 +611,9 @@ in
         touch $out
       '';
 
-  # Issue #4401: the registry (lib/removed-fragment-vars.nix, which holds the
-  # rationale) must never name a live fragment var or a ${NAME} the shipped
-  # templates still use, or the eval-time scan would reject the default build.
+  # The registry (lib/removed-fragment-vars.nix, which holds the rationale) must
+  # never name a live fragment var or a ${NAME} the shipped templates still use,
+  # or the eval-time scan would reject the default build.
   removed-fragment-var-registry =
     let
       inherit (pkgs.lib)
@@ -683,9 +664,9 @@ in
     assert builtins.all perVar (attrNames registry);
     pkgs.runCommand "removed-fragment-var-registry" { } "touch $out";
 
-  # Issue #7848: every removed or deprecated row carries the release it
-  # shipped in, so a contributor cannot add an open-ended row. One reject
-  # table covers each way a row can fail; messages are compared by value.
+  # Every removed or deprecated row carries the release it shipped in, so a
+  # contributor cannot add an open-ended row. One reject table covers each way a
+  # row can fail; messages are compared by value.
   removed-surfaces-reject-table =
     let
       inherit (pkgs.lib) assertMsg hasInfix;
@@ -798,11 +779,10 @@ in
     ) "every real removed-surface row must carry a valid release";
     pkgs.runCommand "removed-surfaces-reject-table" { } "touch $out";
 
-  # ADR 0037 (issue #2522): the 13 flat legacy shim options (oldFlatShims) must
-  # be generated from the same structuralOptions declaration as the domain-tree
-  # entries, not hand-copied, and each description is a one-line rename pointer.
-  # Expected strings come from lib/structural-paths.nix, the same source
-  # oldFlatShims generates from, rather than being hand-copied here too.
+  # ADR 0037: the 13 flat legacy shim options (oldFlatShims) must be generated
+  # from the same structuralOptions declaration as the domain-tree entries, each
+  # description a one-line rename pointer. Expected strings come from
+  # lib/structural-paths.nix too, rather than being hand-copied here.
   flakemodule-legacy-shim-description-generated =
     let
       inherit (pkgs.lib) assertMsg attrNames concatStringsSep;
@@ -853,11 +833,10 @@ in
       "oldFlatShims description mismatch (hand-copy regression) for: ${concatStringsSep ", " mismatches}";
     pkgs.runCommand "flakemodule-legacy-shim-description-generated" { } "touch $out";
 
-  # Issue #2572: every structural knob (lib/structural-paths.nix) plus byName
-  # and the driver map's drivers/defaultDriver needs a non-empty
-  # doc/docType/docDefault entry in lib/structural-options-doc.nix, plain data
-  # because lib/renderers.nix, which renders it into docs/flake-options.md,
-  # must stay pure builtins, no flake eval.
+  # Every structural knob (lib/structural-paths.nix) plus byName and the driver
+  # map's drivers/defaultDriver needs a non-empty doc/docType/docDefault entry
+  # in lib/structural-options-doc.nix, plain data because lib/renderers.nix,
+  # which renders it into docs/flake-options.md, must stay pure builtins.
   structural-options-doc-metadata =
     let
       inherit (pkgs.lib)
@@ -893,11 +872,10 @@ in
       "lib/structural-options-doc.nix: has doc entries for unknown/stale structural option(s) not in lib/structural-paths.nix, lib/byname-paths.nix or lib/driver-map.nix's optionPaths: ${concatStringsSep ", " extraNames}";
     pkgs.runCommand "structural-options-doc-metadata" { } "touch $out";
 
-  # Promoted operator-tunable knobs (issue #353): the 13 newly consumer-tunable
-  # knobs appear under their correct settings section and bake the expected
-  # default into the generated run command. REPO_SLUG must bake an empty default
-  # when unset so runtime required-validation is not masked, and ISSUE_NUMBER
-  # must stay unsettable from the flake (keep-off list).
+  # The 13 promoted operator knobs appear under their settings section and bake
+  # the expected default. REPO_SLUG must bake an empty default when unset so
+  # runtime required-validation is not masked, and ISSUE_NUMBER must stay
+  # unsettable from the flake (keep-off list).
   flakemodule-widen-operator-knobs =
     let
       inherit (pkgs.lib) assertMsg;
@@ -929,8 +907,7 @@ in
             ).packages.${system}.spindrift;
           # A direct mkHarness call with the equivalent flat `defaults`, so the
           # baked document is reachable: the flakeModule shim exposes only
-          # `packages`/`apps`. The derivation-equality assert below validates it
-          # against the module path.
+          # `packages`/`apps`.
           direct = import ../../lib/mkHarness.nix {
             inherit nixpkgs system;
             packages = p: [ p.hello ];
@@ -980,20 +957,17 @@ in
       defaultRun = assertModuleMatchesDirect (mkRun { });
 
       # ISSUE_NUMBER must not be settable via settings (per-run dispatch
-      # override; keep-off list). Forcing .moduleSpindrift, not just the lazily
-      # returned mkRun attrset, is what reaches the module evaluation that
-      # throws on an unknown option.
+      # override). Forcing .moduleSpindrift, not just the lazily returned mkRun
+      # attrset, reaches the module evaluation that throws on an unknown option.
       badIssueNumber =
         builtins.tryEval
           (mkRun {
             issueDiscovery.issueNumber = "42";
           }).moduleSpindrift;
 
-      # Guard-check for lib/mkHarness.nix's repoSlugCoherenceOk assert
-      # (issue #2527 slice 1): an explicitly empty repoSlug while the
-      # CODE_FORGE/ISSUE_TRACKER pairing is not fully local must throw at eval
-      # time. defaultRun above never mentions repoSlug and must keep succeeding,
-      # still baking "REPO_SLUG":"".
+      # lib/mkHarness.nix's repoSlugCoherenceOk assert: an explicitly empty
+      # repoSlug while the CODE_FORGE/ISSUE_TRACKER pairing is not fully local
+      # must throw at eval time; defaultRun, never mentioning it, still passes.
       badRepoSlug =
         builtins.tryEval
           (mkRun {
@@ -1001,10 +975,9 @@ in
           }).moduleSpindrift;
 
       # The four HOST_MEDIATED_REMOTE/OUTBOX_RELAY_CAPABLE/
-      # IN_BOX_UNREACHABLE_TRACKER/FULLY_LOCAL keys mkHarness derives from
-      # lib/backends/default.nix had no coverage of that lookup (issue #2527).
-      # defaultRun pins the github/github corner; local/local is the opposite
-      # one, so the greps below read real registry rows, not a hand-picked bool.
+      # IN_BOX_UNREACHABLE_TRACKER/FULLY_LOCAL keys derive from
+      # lib/backends/default.nix. defaultRun pins the github/github corner;
+      # local/local is the opposite one, so the greps read real registry rows.
       localForgeAndTrackerRun = assertModuleMatchesDirect (mkRun {
         repository.codeForge = "local";
         issueDiscovery.issueTracker = "local";
@@ -1056,13 +1029,9 @@ in
         grep -q '"REPO_SLUG":""' "$defaultDoc" \
           || { echo "REPO_SLUG must be empty in the document when not set; required validation must not be masked" >&2; exit 1; }
 
-        # Capability-signal registry derivation (issue #2527 review fix):
-        # github/github (the schema default, $defaultDoc) must resolve to
-        # lib/backends/github.nix's row -- outboxRelayCapable only -- and
-        # local/local ($localForgeAndTrackerDoc) must resolve to
-        # lib/backends/local.nix's row -- hostMediatedRemote and
-        # inBoxUnreachableTracker only, which is also the sole pairing where
-        # fullyLocal is true.
+        # github/github (the schema default) must resolve to
+        # lib/backends/github.nix's row, outboxRelayCapable only, and local/local
+        # to lib/backends/local.nix's, the sole pairing where fullyLocal is true.
         grep -q '"HOST_MEDIATED_REMOTE":"false"' "$defaultDoc" \
           || { echo "HOST_MEDIATED_REMOTE must be false for CODE_FORGE=github, registry derivation broken?" >&2; exit 1; }
         grep -q '"OUTBOX_RELAY_CAPABLE":"true"' "$defaultDoc" \
@@ -1081,10 +1050,10 @@ in
         grep -q '"FULLY_LOCAL":"true"' "$localForgeAndTrackerDoc" \
           || { echo "FULLY_LOCAL must be true for CODE_FORGE=local/ISSUE_TRACKER=local, registry derivation broken?" >&2; exit 1; }
 
-        # Tracker-axis / forge-backend derivation (issue #2674): the Go golden
-        # test derives these via backend.TrackerAxisSignals/ForgeBackendSignal,
-        # whose own tests pin the same values, so these greps tie mkHarness's
-        # fallbacks and registry-row reads to that table.
+        # Tracker-axis / forge-backend derivation: the Go golden test derives
+        # these via backend.TrackerAxisSignals/ForgeBackendSignal, whose own
+        # tests pin the same values, so these greps tie mkHarness's fallbacks
+        # and registry-row reads to that table.
         expectKey() { # doc key value
           grep -q "\"$2\":\"$3\"" "$1" \
             || { echo "$2 must be '$3' in $1, registry derivation broken?" >&2; exit 1; }
@@ -1104,13 +1073,13 @@ in
         touch $out
       '';
 
-  # The `roster` knob (issue #264, lib/roster.nix) must be reachable through the
-  # flakeModule, not only via a raw `mkHarness` call: a Consumer that sets
-  # `perSystem.spindrift.roster` must get byte-identical outputs to a direct
-  # `mkHarness` call with the same `roster`.
+  # The `roster` knob (lib/roster.nix) must be reachable through the
+  # flakeModule: a Consumer setting `perSystem.spindrift.roster` gets
+  # byte-identical outputs to a direct `mkHarness` call with the same `roster`.
   flakemodule-roster =
     let
-      # Arbitrary sample IDs: leave them literal when the default model is bumped (issue #5141).
+      # Arbitrary sample IDs: leave them literal when the default model is
+      # bumped.
       testRoster = [
         {
           name = "scout";
@@ -1178,13 +1147,9 @@ in
         touch $out
       '';
 
-  # Issue #2560: lib/roster.nix's `normalizeRosterResult` is internal test
-  # support for nix/checks/roster.nix, not a documented Consumer-facing function
-  # like normalizeRoster/dropOptedOut/defaultRoster (docs/reference.md). It must
-  # not leak onto the versioned `flake.lib.rosterLib` export, where a Consumer
-  # could start depending on it. It also pins that flake.nix still exports
-  # `flake.lib.mkHarness` (issue #2721), which no other check reaches through
-  # the flake's own outputs.
+  # `normalizeRosterResult` is test support for nix/checks/roster.nix and must
+  # not leak onto the versioned `flake.lib.rosterLib` export. This is also the
+  # only check that reaches `flake.lib.mkHarness` through the flake's outputs.
   flake-lib-rosterlib-excludes-normalize-roster-result =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1204,11 +1169,9 @@ in
     ) "flake.nix must export flake.lib.mkHarness, the Consumer-facing entry point (issue #2721)";
     pkgs.runCommand "flake-lib-rosterlib-excludes-normalize-roster-result" { } "touch $out";
 
-  # Issue #2560: the name-keyed `byName` shorthand reaches mkHarness via
+  # The name-keyed `byName` shorthand reaches mkHarness via
   # `agents.models.byName`, byte-identical to a direct mkHarness `byName` call.
-  # Unlike the 13 structural knobs, `byName` has no old flat path to fall back
-  # on (see flakemodule-byname-no-legacy-flat-alias below), so only the new path
-  # is exercised.
+  # It has no old flat path (flakemodule-byname-no-legacy-flat-alias below).
   flakemodule-byname =
     let
       testByName = {
@@ -1253,10 +1216,9 @@ in
         touch $out
       '';
 
-  # Issue #2560: `byName` is new, with no pre-existing flat spelling to migrate
-  # from, so it must NOT get a fabricated legacy flat alias the way the 13
-  # structural knobs do (oldFlatShims). A flat `perSystem.spindrift.byName` must
-  # be rejected at eval like any other undeclared option.
+  # `byName` is new, with no flat spelling to migrate from, so it must NOT get
+  # a fabricated legacy flat alias the way the 13 structural knobs do: a flat
+  # `perSystem.spindrift.byName` is rejected like any other undeclared option.
   flakemodule-byname-no-legacy-flat-alias =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1287,11 +1249,9 @@ in
       "flakeModule must throw on undeclared flat option 'byName' (no legacy alias for issue #2560's byName)";
     pkgs.runCommand "flakemodule-byname-no-legacy-flat-alias" { } "touch $out";
 
-  # ADR 0037 (issue #2522 slice 2): the structural-knob forwarding chain in
-  # config.perSystem must forward a knob reached via its NEW domain-tree path,
-  # not just the deprecated flat path flakemodule-alias-parity exercises. Picks
-  # `extraClosures` because no other flakemodule-* check routes a structural
-  # knob through the new path.
+  # ADR 0037: config.perSystem must forward a structural knob reached via its
+  # NEW domain-tree path, not just the deprecated flat path
+  # flakemodule-alias-parity exercises. No other check routes one that way.
   flakemodule-structural-domaintree-parity =
     let
       testExtraClosures = p: [ p.cowsay ];
@@ -1331,10 +1291,9 @@ in
         touch $out
       '';
 
-  # Unknown section or knob keys in `settings` must throw at eval time. Forcing
-  # evaluation down to `.packages.${system}.spindrift` is what actually
-  # evaluates the module config: flake-parts evaluates perSystem configs lazily
-  # on attribute access.
+  # Unknown section or knob keys in `settings` must throw at eval time. Only
+  # forcing `.packages.${system}.spindrift` evaluates the module config:
+  # flake-parts evaluates perSystem configs lazily on attribute access.
   flakemodule-rejects-unknown-settings =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1373,11 +1332,10 @@ in
     ) "flakeModule must throw on unknown knob 'typoKnob' in settings.branches";
     pkgs.runCommand "flakemodule-rejects-unknown-settings" { } "touch $out";
 
-  # A schema knob that declares `choices` (issue #2519) must be exposed as
-  # `types.nullOr (types.enum entry.choices)`, not mkKnobOption's type-inference
-  # fallback. Forced through `legacyPackages.mergePolicyProbe`, a plain read of
-  # the resolved option, never through `.packages.${system}`: that would route
-  # through mkHarness's own choices assert and pass even with the enum deleted.
+  # A schema knob that declares `choices` must be exposed as an enum, not
+  # mkKnobOption's type-inference fallback. Forced through
+  # `legacyPackages.mergePolicyProbe`, never `.packages.${system}`: that routes
+  # through mkHarness's own choices assert and passes even with the enum gone.
   flakemodule-rejects-invalid-choice =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1415,9 +1373,8 @@ in
 
   # The dogfood's tuned leaf values (mergeMode, autoFormat, autoLint, the
   # roster's `filer` model) must be defined once in nix/dogfood-defaults.nix and
-  # consumed by both flake.nix and fixtures.nix, not hand-restated at each site
-  # (issue #459; commit faf8d2d is that drifting already). `prefetch` is not
-  # pinned: harnessNoRevision reuses the same string, so it is no discriminant.
+  # consumed by both flake.nix and fixtures.nix. `prefetch` is not pinned:
+  # harnessNoRevision reuses the same string, so it is no discriminant.
   dogfood-leaf-values-single-source =
     let
       inherit (pkgs.lib)
@@ -1435,10 +1392,9 @@ in
         "autoLint = true"
         ''filer = "${defaultModelFixture.dogfoodPins.filer}"''
       ];
-      # The legacy `filerModel` knob (superseded by the roster's `models.filer`,
-      # issue #2388/#2435) is deliberately absent from nix/dogfood-defaults.nix,
-      # so it must not be asserted `missing` there. A hand-restatement of it at
-      # either consumption site is still drift, so it stays tracked for `leaked`.
+      # The legacy `filerModel` knob is deliberately absent from
+      # nix/dogfood-defaults.nix, so it is not asserted `missing` there, but a
+      # hand-restatement at either consumption site is still drift (`leaked`).
       leakOnlyLiterals = [
         ''filerModel = "${defaultModelFixture.dogfoodPins.filer}"''
       ];
@@ -1454,11 +1410,9 @@ in
       "dogfood leaf value(s) hand-restated outside nix/dogfood-defaults.nix: ${concatStringsSep ", " leaked}";
     pkgs.runCommand "dogfood-leaf-values-single-source" { } "touch $out";
 
-  # The dogfood's `memoryLimit` leaf resolves per Consumer host platform
-  # (issue #2379): native Linux runs the container on host RAM and warrants no
-  # `--memory` cap, while darwin runs podman inside a fixed-RAM VM where the 5g
-  # cap (issue #712) still applies. Importing the defaults twice, differing only
-  # in `system`, keeps this pure eval.
+  # The dogfood's `memoryLimit` resolves per Consumer host platform: native
+  # Linux runs the container on host RAM and needs no `--memory` cap, while
+  # darwin runs podman inside a fixed-RAM VM where the 5g cap still applies.
   dogfood-memory-limit-platform-aware =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1477,11 +1431,9 @@ in
       ''dogfood memoryLimit must stay "5g" on darwin/podman-in-VM (issue #2379): got "${defaultsDarwin.defaults.memoryLimit}"'';
     pkgs.runCommand "dogfood-memory-limit-platform-aware" { } "touch $out";
 
-  # The dogfood sources agent models and efforts from an explicit roster (issue
-  # #2388): `defaults` carries no `filerModel`, filer/reviewer/worker carry the
-  # local pins (#393), and scout resolves to its lib/env-schema.nix default
-  # (#2433, #2434). Expectations anchor to defaultModelFixture, not the schema,
-  # which would pass under drift (#2435 AC2).
+  # The dogfood sources agent models and efforts from an explicit roster, with
+  # scout at its lib/env-schema.nix default. Expectations anchor to
+  # defaultModelFixture, not the schema, which would pass under drift.
   dogfood-roster-and-review-effort =
     let
       inherit (pkgs.lib)
@@ -1496,9 +1448,8 @@ in
         lib = pkgs.lib;
       };
       rosterByName = listToAttrs (map (e: nameValuePair e.name e) defaults.roster);
-      # Single source for the per-agent effort literals (issue #2506).
-      # Deliberately does not extend to expectedModels below, which stays
-      # hand-typed (issue #2435 AC2).
+      # Single source for the per-agent effort literals. Deliberately does not
+      # extend to expectedModels below, which stays hand-typed.
       rosterHelper = import ../../lib/roster-schema-defaults.nix { inherit (pkgs) lib; };
       expectedModels = {
         filer = defaultModelFixture.dogfoodPins.filer;
@@ -1510,9 +1461,8 @@ in
         name: model: rosterByName.${name}.model or null != model
       ) expectedModels;
       # The reviewer entry's effort feeds the code-owned review pass through the
-      # Handoff (issues #2386, #2387). This compares only the resolved roster, so
-      # a local `reviewEffort` pin would slip past; nothing sets one today because
-      # flake.nix no longer wires dogfood-defaults.nix's field (issue #2512).
+      # Handoff. This compares only the resolved roster, so a local
+      # `reviewEffort` pin would slip past; flake.nix wires none.
       expectedEfforts = mapAttrs (_: v: v.effort) rosterHelper.rosterDefaults;
       effortMismatches = filterAttrs (
         name: effort: rosterByName.${name}.effort or null != effort
@@ -1532,12 +1482,10 @@ in
     ) "dogfood roster per-agent effort mismatch(es): ${builtins.toJSON effortMismatches}";
     pkgs.runCommand "dogfood-roster-and-review-effort" { } "touch $out";
 
-  # AC1 (issue #2435): the dogfood roster must name exactly the agents
+  # The dogfood roster must name exactly the agents
   # defaultModelFixture.dogfoodPins lists, besides the Filer. The resolved
-  # roster can't tell an unmentioned agent from one re-pinned to the value its
-  # schema default already produces, so grep the source instead, whitespace
-  # tolerantly, and scan the whole file for the legacy scoutModel/reviewModel/
-  # workerModel knobs, which take the same precedence as a `models` entry.
+  # roster cannot tell an unmentioned agent from one re-pinned to its schema
+  # default, so grep the source, legacy *Model knobs included.
   dogfood-roster-names-only-pins =
     let
       inherit (pkgs.lib)
@@ -1577,9 +1525,8 @@ in
     pkgs.runCommand "dogfood-roster-names-only-pins" { } "touch $out";
 
   # driverExecBin.src must not contain *_test.go: the image drvPath must be
-  # invariant under host-side launcher test churn (issue #474). A tight fileset
-  # is the invariant; a new import outside it fails the build loudly with a
-  # missing package rather than silently expanding the src.
+  # invariant under host-side launcher test churn. With a tight fileset, a new
+  # import outside it fails the build loudly rather than expanding the src.
   driver-exec-src-excludes-tests = pkgs.runCommand "driver-exec-src-excludes-tests" { } ''
     test_files=$(find ${nonRustHarness.internals.driverExecBin.src} -name '*_test.go')
     if [ -n "$test_files" ]; then
@@ -1591,10 +1538,9 @@ in
     touch $out
   '';
 
-  # Only the Box links backend adapters (ADR 0068 decision 1: it looks them up
-  # at runtime). orchestrator and driver-exec use none, so their srcs must carry
-  # no adapter path: an adapter-free src cannot move their drvPaths on a backend
-  # edit (issue #5738).
+  # Only the Box links backend adapters (ADR 0068 decision 1). orchestrator and
+  # driver-exec use none, so their srcs must carry no adapter path and a
+  # backend edit cannot move their drvPaths.
   inbox-bins-link-no-backends =
     let
       adapters = [
@@ -1664,12 +1610,10 @@ in
       touch $out
     '';
 
-  # The agent-image drvPath must be a pure function of flake content, not the
-  # Consumer's host system (issue #597): ADR 0019's freshness probe compares
-  # the Linux-twin image tag, an outPath hash, with the IMAGE_TAG the
-  # host-`system` Harness baked (issue #587), so a host-tagged drvPath reports
-  # "rebuild needed" forever on a macOS Consumer (issue #598). Two calls
-  # differing only in `system` show it.
+  # The agent-image drvPath must not depend on the Consumer's host system: ADR
+  # 0019's freshness probe compares the Linux-twin image tag with the IMAGE_TAG
+  # the host-`system` Harness baked, so a host-tagged drvPath reports "rebuild
+  # needed" forever on a macOS Consumer.
   skills-content-form-drvpath-host-independent =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1694,11 +1638,9 @@ in
         aarch64-darwin: ${harnessDarwin.image.drvPath}'';
     pkgs.runCommand "skills-content-form-drvpath-host-independent" { } "touch $out";
 
-  # The function-of-pkgs `packages` knob (issue #469) receives the image's own
-  # always-Linux pkgs, so `packages = p: [ p.hello ];` gets the Linux `hello`
-  # whatever the host. A refactor that closed the function over the Consumer's
-  # host pkgs would diverge the image drvPath between hosts, reintroducing the
-  # ADR 0019 / issue #597 freshness-probe bug (issue #2114).
+  # The function-of-pkgs `packages` knob receives the image's own always-Linux
+  # pkgs. Closing the function over the Consumer's host pkgs would diverge the
+  # image drvPath between hosts, the ADR 0019 freshness-probe bug.
   packages-function-form-drvpath-host-independent =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1719,9 +1661,9 @@ in
         aarch64-darwin: ${harnessDarwin.image.drvPath}'';
     pkgs.runCommand "packages-function-form-drvpath-host-independent" { } "touch $out";
 
-  # The function-of-pkgs `extraClosures` knob (issue #469) has the same contract
-  # as `packages` above: closing it over the Consumer's host pkgs would diverge
-  # the image drvPath between hosts (ADR 0019 / issue #597, issue #2114).
+  # The function-of-pkgs `extraClosures` knob has the same contract as
+  # `packages` above: closing it over the Consumer's host pkgs would diverge the
+  # image drvPath between hosts (ADR 0019 / issue #597).
   extraclosures-function-form-drvpath-host-independent =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1743,10 +1685,9 @@ in
     pkgs.runCommand "extraclosures-function-form-drvpath-host-independent" { } "touch $out";
 
   # The `skills` knob's path/derivation form (lib/image.nix) is copied verbatim
-  # with `cp -r` rather than re-realized with the image's own pkgs, unlike the
-  # `{ name; src; }` content form above. A plain source path is
+  # with `cp -r`, unlike the content form above. A plain source path is
   # content-addressed, but a derivation realized with the Consumer's host pkgs
-  # would tag the image drvPath with the host system (issue #597 / #2114).
+  # would tag the image drvPath with the host system.
   skills-path-form-drvpath-host-independent =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1767,11 +1708,9 @@ in
         aarch64-darwin: ${harnessDarwin.image.drvPath}'';
     pkgs.runCommand "skills-path-form-drvpath-host-independent" { } "touch $out";
 
-  # Negative counterpart to the three host-independence checks above: proof they
-  # have teeth. This reintroduces the regression they guard against, a knob
-  # closing over a derivation realized with the Consumer's host pkgs, and
-  # asserts the drvPaths DO diverge (issue #597 / #2114). If they ever stopped
-  # diverging, the positive `==` checks above would be vacuous.
+  # Proof the three host-independence checks above have teeth: a knob closing
+  # over a derivation realized with the Consumer's host pkgs must make the
+  # drvPaths diverge, or the positive `==` checks would be vacuous.
   consumer-knob-host-realized-derivation-tags-drvpath =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1826,8 +1765,7 @@ in
 
   # The `run`/`build` app-style aliases removed in v0.5.0 (MIGRATING.md;
   # promised for v0.2.0, see ADR 0010) must stay gone from the flake outputs:
-  # `nix run .#run` should give an unknown-output error, not a forwarding alias
-  # (issue #613).
+  # `nix run .#run` should give an unknown-output error, not a forwarding alias.
   run-build-aliases-removed =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1840,9 +1778,9 @@ in
     assert assertMsg (!(harness.packages ? run)) "packages.run must not exist (removed, issue #613)";
     pkgs.runCommand "run-build-aliases-removed" { } "touch $out";
 
-  # Each Driver's Daemon bakes its own child-dispatch and self app refs
-  # (ADR 0064, issue #5049); they ride the run document's settings section as
-  # the DAEMON_APP / DAEMON_SELF_APP knobs, which the daemon resolves from it.
+  # Each Driver's Daemon bakes its own child-dispatch and self app refs (ADR
+  # 0064); they ride the run document's settings section as the DAEMON_APP /
+  # DAEMON_SELF_APP knobs, which the daemon resolves from it.
   mkharness-daemon-app-refs =
     let
       defaultHarness = minimalDirect;
@@ -1870,9 +1808,9 @@ in
         touch $out
       '';
 
-  # The Consumer-facing attrset carries no check-only outputs (issue #2529 AC1):
-  # every check-only key lives under `internals`. Without this, a regression
-  # re-adding a top-level `imagePath` or `build` would pass every other check.
+  # The Consumer-facing attrset carries no check-only outputs: every check-only
+  # key lives under `internals`. Without this, a regression re-adding a
+  # top-level `imagePath` or `build` would pass every other check.
   mkharness-internals-attrset-scoped =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1891,8 +1829,8 @@ in
     pkgs.runCommand "mkharness-internals-attrset-scoped" { } "touch $out";
 
   # Mirrors mkharness-internals-attrset-scoped above one level down, pinning
-  # `internals`' own key set (issue #2529 AC1) so a dropped or stray key fails
-  # here instead of waiting for each key's own consumer to go stale.
+  # `internals`' own key set so a dropped or stray key fails here instead of
+  # waiting for each key's own consumer to go stale.
   mkharness-internals-keys-scoped =
     let
       inherit (pkgs.lib) assertMsg sort;
@@ -1944,11 +1882,10 @@ in
       "mkHarness's internals attrset must carry exactly ${builtins.toJSON expected}, got: ${builtins.toJSON actual}";
     pkgs.runCommand "mkharness-internals-keys-scoped" { } "touch $out";
 
-  # `defaultRoster`'s built-in `filer` entry carries `model = ""`, the #392
-  # opt-out sentinel, and `dropOptedOut` runs unconditionally ahead of every
-  # consumer of `internals.roster`, so `filer` never appears in a default
-  # roster. Pinned as the surviving name set rather than a count so a
-  # defaultRoster change shows up as a mismatch (issue #2571; MIGRATING.md).
+  # `defaultRoster`'s built-in `filer` entry carries `model = ""`, the opt-out
+  # sentinel, and `dropOptedOut` runs ahead of every consumer of
+  # `internals.roster`, so `filer` never appears in a default roster. Pinned as
+  # a name set, not a count, so a defaultRoster change shows as a mismatch.
   mkharness-default-roster-drops-filer =
     let
       inherit (pkgs.lib) assertMsg sort;
@@ -1967,9 +1904,8 @@ in
     pkgs.runCommand "mkharness-default-roster-drops-filer" { } "touch $out";
 
   # A custom roster entry omitting both `promptFile` and `prompt` must throw at
-  # eval time: `rosterLib.normalizeRoster` is strict (issue #2571), so a custom
-  # agent with no resolvable prompt fails loudly instead of silently running
-  # with no prompt (issue #2555 user story 23).
+  # eval time: `rosterLib.normalizeRoster` is strict, so such an agent fails
+  # loudly instead of silently running with no prompt.
   mkharness-roster-custom-entry-missing-prompt-fields-throws =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1993,11 +1929,9 @@ in
       "mkHarness must throw when a custom roster entry omits both promptFile and prompt (issue #2571, #2555 user story 23)";
     pkgs.runCommand "mkharness-roster-custom-entry-missing-prompt-fields-throws" { } "touch $out";
 
-  # The other AC4 shape: an inline `prompt` with no `promptFile`, which passes
-  # customRosterPromptFiles' `hasInlinePrompt` filter, so it IS baked.
-  # `resolvedRoster` is normalized before customRosterPromptFiles derives from
-  # it (issue #2152 slice B); a regression reading `e.promptFile` first throws
-  # a missing-attribute error here (#264).
+  # An inline `prompt` with no `promptFile` passes customRosterPromptFiles'
+  # `hasInlinePrompt` filter, so it IS baked. A regression reading
+  # `e.promptFile` before normalization throws a missing-attribute error here.
   mkharness-roster-custom-entry-inline-prompt-no-file =
     let
       inlineRoster = [
@@ -2022,10 +1956,8 @@ in
     pkgs.runCommand "mkharness-roster-custom-entry-inline-prompt-no-file" { } "touch $out";
 
   # `prompt = ""` means "no inline prompt" (normalizeRoster falls back to the
-  # promptFile), so it must not reach the custom-prompt copy loop: that loop
-  # runs after the shipped prompts are copied and would hit a read-only store
-  # file. Only building promptDir exercises the loop; evaluating the harness
-  # alone does not.
+  # promptFile), so it must not reach the custom-prompt copy loop, which would
+  # hit a read-only store file. Only building promptDir exercises the loop.
   mkharness-roster-reviewer-empty-inline-prompt-builds =
     let
       direct = import ../../lib/mkHarness.nix {
@@ -2048,11 +1980,10 @@ in
       touch $out
     '';
 
-  # Issue #2512: reviewEffort is the one legacy knob documented (lib/roster.nix)
-  # to override the reviewer entry's effort regardless of roster source, unlike
-  # the four legacy model knobs, which are explicit-roster-wins. mkHarness must
-  # apply it after normalize, so both branches assert against its own exposed
-  # `internals.roster` (issue #2529), not a re-derivation of the override logic.
+  # reviewEffort is the one legacy knob documented (lib/roster.nix) to override
+  # the reviewer entry's effort regardless of roster source; the legacy model
+  # knobs are explicit-roster-wins. Both branches assert against mkHarness's
+  # exposed `internals.roster`, not a re-derivation of the override logic.
   mkharness-review-effort-overrides-default-roster =
     let
       direct = import ../../lib/mkHarness.nix {
@@ -2100,11 +2031,10 @@ in
       "mkHarness must leave the reviewer entry at its roster default effort (${rosterHelper.rosterDefaults.reviewer.effort}) when defaults.reviewEffort is unset, got: ${builtins.toJSON (reviewerEffortOf direct.internals.roster)}";
     pkgs.runCommand "mkharness-review-effort-empty-leaves-reviewer-effort-untouched" { } "touch $out";
 
-  # Issue #2560: `inherit byName;` at lib/mkHarness.nix's resolvedRoster was
-  # untested end-to-end. flakemodule-byname above only proves the flakeModule and
-  # a direct call agree with each other, which stays true if that line is deleted
-  # (both would be equally byName-blind). First check: byName must actually
-  # change the resolved roster, so the value has an effect at all.
+  # flakemodule-byname only proves the flakeModule and a direct call agree,
+  # which stays true if `inherit byName;` at lib/mkHarness.nix's resolvedRoster
+  # is deleted (both equally byName-blind). So: byName must actually change the
+  # resolved roster.
   mkharness-byname-overrides-default-roster =
     let
       direct = filerByNameDirect;
@@ -2115,9 +2045,8 @@ in
     pkgs.runCommand "mkharness-byname-overrides-default-roster" { } "touch $out";
 
   # Second: mkHarness's resolved roster for a given byName must be byte-identical
-  # to calling rosterLib.defaultRoster directly with it. The check above would
-  # fail differently without the forwarding line, but wouldn't prove mkHarness
-  # routes the value through defaultRoster rather than some other path.
+  # to calling rosterLib.defaultRoster directly with it, proving the value is
+  # routed through defaultRoster rather than some other path.
   mkharness-byname-matches-direct-defaultroster-call =
     let
       direct = filerByNameDirect;
@@ -2130,11 +2059,10 @@ in
       "mkHarness's resolvedRoster must forward `byName` into rosterLib.defaultRoster unchanged (lib/mkHarness.nix's `inherit byName;`), got: ${builtins.toJSON direct.internals.roster} vs expected ${builtins.toJSON expected}";
     pkgs.runCommand "mkharness-byname-matches-direct-defaultroster-call" { } "touch $out";
 
-  # Issue #2533: FILER_ENABLED/WORKER_PROVISIONED must agree with what the
-  # selected Driver renders into the --agents JSON or agent files, not with
-  # roster name membership. Both drivers drop a roster entry whose model is empty
-  # (#392 semantics), the exact shape of the schema-default `filerModel = ""`, so
-  # a name-only check would report FILER_ENABLED=true for a filer-less render.
+  # FILER_ENABLED/WORKER_PROVISIONED must agree with what the selected Driver
+  # renders, not with roster name membership: both drivers drop an entry whose
+  # model is empty, the shape of the schema-default `filerModel = ""`, so a
+  # name-only check would report FILER_ENABLED=true for a filer-less render.
   mkharness-filer-worker-agree-with-roster-model-presence =
     let
       roster = [
@@ -2168,11 +2096,10 @@ in
       touch $out
     '';
 
-  # Issues #2533, #5330, #5331: both flags follow roster membership under every
-  # Driver, but opencode model ids are Provider-namespaced, so a worker whose
-  # model is not (here "m", like the inherited schema default) is dropped and
-  # nothing bakes worker.md or reports WORKER_PROVISIONED; the kept filer makes
-  # FILER_ENABLED true. mkharness-filer-worker-agree above covers only claude.
+  # Both flags follow roster membership under every Driver, but opencode model
+  # ids are Provider-namespaced, so a worker whose model is not (here "m") is
+  # dropped and nothing bakes worker.md or reports WORKER_PROVISIONED; the kept
+  # filer makes FILER_ENABLED true. The check above covers only claude.
   mkharness-worker-false-filer-follows-roster-for-opencode-driver =
     let
       inherit (pkgs.lib) assertMsg all;
@@ -2240,10 +2167,9 @@ in
       touch $out
     '';
 
-  # Issue #5331: the positive cell. A Provider-namespaced worker survives the
-  # opencode filter, so worker.md is baked and WORKER_PROVISIONED is true.
-  # The bake itself is pinned by image.nix's opencode-agent-files: agentFiles
-  # is a Linux-only Box derivation, and this file also evaluates on Darwin.
+  # The positive cell: a Provider-namespaced worker survives the opencode
+  # filter, so WORKER_PROVISIONED is true. The worker.md bake is pinned by
+  # image.nix's opencode-agent-files, since this file also evaluates on Darwin.
   mkharness-worker-provisioned-true-for-opencode-namespaced-model =
     let
       inherit (pkgs.lib) assertMsg any;
@@ -2259,9 +2185,8 @@ in
       touch $out
     '';
 
-  # Issue #5331: the inherited schema default for workerModel is
-  # not Provider-namespaced, so a default-roster opencode Harness provisions no
-  # worker.
+  # The inherited schema default for workerModel is not Provider-namespaced, so
+  # a default-roster opencode Harness provisions no worker.
   mkharness-worker-provisioned-false-for-opencode-inherited-default =
     let
       inherit (pkgs.lib) assertMsg all;
@@ -2284,8 +2209,8 @@ in
 
   # Scout is provisioned under opencode (#3157 review) while FILER_ENABLED
   # follows the roster and the non-namespaced worker is dropped
-  # (WORKER_PROVISIONED false, issue #5331). See lib/mkHarness.nix's
-  # scoutProvisioned comment for why.
+  # (WORKER_PROVISIONED false). See lib/mkHarness.nix's scoutProvisioned comment
+  # for why.
   mkharness-scout-provisioned-true-for-opencode-driver =
     let
       roster = [
@@ -2329,9 +2254,9 @@ in
       touch $out
     '';
 
-  # Issue #3157: pins SCOUT_PROVISIONED's false case through the real #392
-  # opt-out (lib/roster.nix's dropOptedOut) rather than a roster literal that
-  # just omits scout, since scoutProvisioned rests on that filter having run.
+  # Pins SCOUT_PROVISIONED's false case through the real #392 opt-out
+  # (lib/roster.nix's dropOptedOut) rather than a roster literal that just omits
+  # scout, since scoutProvisioned rests on that filter having run.
   # WORKER_PROVISIONED staying true proves scout alone was dropped.
   mkharness-scout-provisioned-false-for-opted-out-scout =
     let
@@ -2353,10 +2278,10 @@ in
     '';
 
   # The intersection of the two fixtures above, an opted-out scout under the
-  # opencode Driver (#3157). See lib/mkHarness.nix's scoutProvisioned comment
-  # for why membership in finalRoster is what decides. The scout-only
-  # assertion reads direct.internals.roster, with reviewer as the survivor
-  # (the inherited worker default is dropped under opencode, issue #5331).
+  # opencode Driver. See lib/mkHarness.nix's scoutProvisioned comment for why
+  # membership in finalRoster is what decides. The scout-only assertion reads
+  # direct.internals.roster, with reviewer as the survivor (the inherited worker
+  # default is dropped under opencode).
   mkharness-scout-provisioned-false-for-opencode-opted-out-scout =
     let
       inherit (pkgs.lib) assertMsg any all;
@@ -2381,10 +2306,9 @@ in
       touch $out
     '';
 
-  # Issue #2677 slice 1: launcherBin's store path moves on every commit because
-  # its ldflags bake the revision. `packages.launcher-currency` is a sibling
-  # derivation over the same source with revision normalized out (ADR 0043), so
-  # two calls differing only in `revision` must agree on its outPath. The
+  # launcherBin's store path moves on every commit because its ldflags bake the
+  # revision. `packages.launcher-currency` normalizes revision out (ADR 0043),
+  # so two calls differing only in `revision` must agree on its outPath. The
   # `spindrift` contrast rules out a vacuously-passing check.
   mkharness-launcher-currency-revision-independent =
     let
@@ -2405,11 +2329,10 @@ in
       "spindrift outPath should differ when revision changes (it still wraps launcherBin) -- if it doesn't, this check is vacuous";
     pkgs.runCommand "mkharness-launcher-currency-revision-independent" { } "touch $out";
 
-  # Flip side of the check above: launcher-currency's outPath must move when
-  # launcher SOURCE changes, or a future narrowing of launcherCurrencyFileset
-  # would leave it reporting the same hash forever. `overrideAttrs` only swaps
-  # the outer derivation's `src`, so the perturbed one is a valid outPath probe
-  # but not buildable as a stand-in for "flags.go removed" (issue #2677).
+  # Flip side: launcher-currency's outPath must move when launcher SOURCE
+  # changes, or a narrowing of launcherCurrencyFileset would leave it reporting
+  # the same hash forever. `overrideAttrs` only swaps the outer derivation's
+  # `src`, so the perturbed one is an outPath probe, not buildable.
   mkharness-launcher-currency-source-sensitive =
     let
       # The harness sets no revision: launcher-currency comes from the
@@ -2428,23 +2351,18 @@ in
       "launcher-currency outPath must change when launcher source changes: dropping cmd/launcher/flags.go from launcherCurrencyFileset produced the same outPath (${packagelessDirect.packages.launcher-currency.outPath})";
     pkgs.runCommand "mkharness-launcher-currency-source-sensitive" { } "touch $out";
 
-  # The two checks above only compare `.outPath` strings and never force a real
-  # build, and nothing else in the checkset realizes this derivation. Without
-  # this, a cmd/launcher/go.mod bump could leave launcherCurrencyVendorHash
-  # stale and checks-inbox would stay green. `test -x` forces realization
-  # without invoking the binary, matching its "never invoked" contract.
+  # The two checks above only compare `.outPath` strings, and nothing else
+  # realizes this derivation, so a cmd/launcher/go.mod bump could leave
+  # launcherCurrencyVendorHash stale with checks-inbox green. `test -x` forces
+  # realization without invoking the binary.
   mkharness-launcher-currency-builds = pkgs.runCommand "mkharness-launcher-currency-builds" { } ''
     test -x ${packagelessDirect.packages.launcher-currency}/bin/launcher
     touch $out
   '';
 
-  # Guards daemonBin's `src` staying free of docs/ (issue #3621) and of the
-  # prompt-assembly goldens (issue #7803): a docs-only or golden-only commit
-  # must not move the daemon's program path, or it halts or hands off a
-  # running daemon. The positives pin `src` to the module root, so a revert
-  # to a docs-bearing tree (cmd/launcher/ + docs/) fails positives and
-  # negative together, and the negative cannot pass on an unrelated tree
-  # that merely lacks docs/.
+  # A docs-only or golden-only commit must not move the daemon's program path,
+  # or it halts or hands off a running daemon. The positives pin `src` to the
+  # module root, so the negative cannot pass on a tree that merely lacks docs/.
   mkharness-daemon-src-excludes-docs-and-goldens =
     let
       src = packagelessDirect.internals.daemonBin.src;
@@ -2458,16 +2376,9 @@ in
       touch $out
     '';
 
-  # Flip side of the check above: daemonBin's outPath must still move when
-  # the daemon's own Go source changes, or a narrowing that dropped a real
-  # input would report the same hash forever. The guard re-derives the
-  # whole-module source rather than importing it from lib/: `fileset.toSource`
-  # is content-addressed, so only an identical tree matches, while a narrowing
-  # or a plain `src = ../cmd/launcher` copy (`…-launcher`, not `…-source`)
-  # breaks the equality. That stops a store-path *name* difference alone from
-  # passing the sensitivity assertion. As in
-  # mkharness-launcher-currency-source-sensitive, the `overrideAttrs` probe is
-  # an outPath probe only, not buildable.
+  # Flip side: daemonBin's outPath must still move when the daemon's own Go
+  # source changes. The guard re-derives the whole-module source, so a
+  # store-path name difference alone cannot pass. The probe is not buildable.
   mkharness-daemon-source-sensitive =
     let
       inherit (pkgs.lib) assertMsg;
@@ -2493,11 +2404,9 @@ in
       "daemon outPath must change when daemon source changes: dropping cmd/launcher/internal/daemon/pool.go produced the same outPath (${packagelessDirect.internals.daemonBin.outPath})";
     pkgs.runCommand "mkharness-daemon-source-sensitive" { } "touch $out";
 
-  # Neither check above realizes daemonBin itself -- the first only stats its
-  # `src`, the second only compares `.outPath` strings -- and nothing else in
-  # the checkset realizes it either. This proves the daemon actually compiles
-  # from the docs-free src and that launcherVendorHash still vendors it
-  # (issue #3621).
+  # Neither check above realizes daemonBin, and nothing else in the checkset
+  # does. This proves the daemon compiles from the docs-free src and that
+  # launcherVendorHash still vendors it.
   mkharness-daemon-builds = pkgs.runCommand "mkharness-daemon-builds" { } ''
     test -x ${packagelessDirect.internals.daemonBin}/bin/daemon
     touch $out

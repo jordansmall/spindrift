@@ -16,9 +16,8 @@ import (
 )
 
 // ciStateCases are the rows where the CI rollup sequence the gate polls is the
-// subject: which states it confirms green, which draw a fix pass, and which
-// end the landing without one (issue #757: the gate swaps no label itself, so
-// every row also pins the labels the settled landing leaves).
+// subject. The gate swaps no label itself, so every row also pins the labels
+// the settled landing leaves.
 func ciStateCases() []prCase {
 	failed := []string{"agent-failed"}
 	flipThenMerge := []string{"MarkReady:" + testPR, "Merge:" + testPR}
@@ -165,8 +164,7 @@ func ciStateCases() []prCase {
 
 // ciConflictCases are the rows where a PR that conflicts with its base before
 // CI ever ran leaves the rollup at NONE (GitHub builds no merge ref): the CI
-// wait reads mergeability and answers a confirmed conflict instead of timing
-// out.
+// wait answers a confirmed conflict instead of timing out.
 func ciConflictCases() []prCase {
 	none, green := forge.StateNone, forge.StateSuccess
 	conflicting, mergeable := forge.MergeableConflicting, forge.MergeableMergeable

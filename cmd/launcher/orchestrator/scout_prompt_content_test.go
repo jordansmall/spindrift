@@ -3,7 +3,7 @@ package main
 import "testing"
 
 // TestScoutPromptOperativeContract pins scout-prompt.md's output contract
-// clause by clause (issues #3225, #3449), so a prose cut cannot silently take
+// clause by clause, so a prose cut cannot silently take
 // a rule with it.
 func TestScoutPromptOperativeContract(t *testing.T) {
 	assertPromptClauses(t, "scout-prompt.md", []promptClause{

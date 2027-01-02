@@ -47,10 +47,9 @@ func newRoutedContractEnv(t *testing.T) *routedContractEnv {
 	return &routedContractEnv{h: h, shared: s, tr: tr, cf: cf, logDir: logDir}
 }
 
-// assertSplit is the run's proof that the contract stayed on the Connector:
-// the Connector sent each wanted read and none was refused, the backend saw
-// nothing outside its API, and the Connector log holds exactly the wantFailed
-// failures the contract injected.
+// assertSplit proves the contract stayed on the Connector: it sent each wanted
+// read and none was refused, the backend saw nothing outside its API, and the
+// Connector log holds exactly the wantFailed injected failures.
 func (e *routedContractEnv) assertSplit(t *testing.T, wantFailed int, wantReads []string) {
 	t.Helper()
 
@@ -141,17 +140,10 @@ func TestPlainRow_TrackerContract(t *testing.T) {
 
 	forgetest.RunTrackerContract(t, routedTrackerHarness{e})
 
-	// Sixteen failures are recorded: the injected native-deps read, the
-	// verdicts the contract settles on two issues that are not in progress,
-	// the negative-limit search the Connector refuses, the merged-state search
-	// the tracker refuses, the Issue read of each of the three pull requests
-	// the Connector refuses, the pull request read of a number that is an
-	// issue and of one that is neither, and the six requests the contract aims at
-	// an issue that does not exist: DepsOf/MissingIssue counts twice (the
-	// dependencies read and the Issue read), and Route/MatchesRouteMissingIssue,
-	// AddLabels/UnknownIssue, TransitionMissingIssue and
-	// CompleteVerdictMissingIssue once each. The lost claim race it also drives
-	// is core policy and stays out of the log.
+	// Sixteen failures are recorded: the injected native-deps read, two
+	// not-in-progress verdicts, two refused searches, three Issue reads of pull
+	// requests, two bad pull request reads, and six missing-issue requests
+	// (DepsOf/MissingIssue counts twice). The lost claim race stays out of the log.
 	e.assertSplit(t, 16,
 		[]string{"GET /repos/" + connectorRepo + "/issues", "GET /repos/" + connectorRepo + "/issues/302/dependencies/blocked_by", "GET /repos/" + connectorRepo + "/pulls/", "POST /graphql", "POST /repos/" + connectorRepo + "/issues"})
 }
@@ -193,10 +185,9 @@ func (h routedCodeForgeHarness) Forge() forge.CodeForge { return h.cf }
 // already wraps forge.ErrRepoNotFound on an unreachable Probe.
 func (routedCodeForgeHarness) KnownFailure(string) string { return "" }
 
-// Unreachable swaps the row for one whose backend is already closed and builds
-// the Strategy's Code Forge over it, so Probe fails on the production path. The
-// swap outlives the call (the forge resolves its row per call); no contract case
-// after Probe needs the reachable backend.
+// Unreachable swaps the row for one whose backend is already closed, so Probe
+// fails on the production path. The swap outlives the call (the forge resolves
+// its row per call); no contract case after Probe needs the reachable backend.
 func (h routedCodeForgeHarness) Unreachable() forge.CodeForge {
 	h.t.Helper()
 	srv := httptest.NewTLSServer(http.NotFoundHandler())

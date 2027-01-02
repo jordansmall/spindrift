@@ -6,10 +6,9 @@ import (
 )
 
 // buildFiledIssuesSection renders filed's entries as a "## Filed issues"
-// Markdown list, and returns "" for an empty filed. A failed filing degrades to
-// a bullet so a human notices and retries it; so does a non-http(s) URL (the
-// local tracker returns local:<slug>), which would otherwise be a dead link. An
-// Unusable filing's bullet instead says the issue exists, so nobody refiles it.
+// Markdown list. A failed filing, or a non-http(s) URL that would be a dead
+// link, degrades to a bullet so a human notices; an Unusable filing's bullet
+// says the issue exists, so nobody refiles it.
 func buildFiledIssuesSection(filed []filedIntent) string {
 	lines := make([]string, 0, len(filed))
 	for _, f := range filed {
@@ -40,8 +39,7 @@ func buildFiledIssuesSection(filed []filedIntent) string {
 
 // buildSkippedIssuesSection renders filed's Skipped entries as a "## Skipped
 // (deduplicated)" Markdown list, "" when none: without it a reader cannot tell
-// "deduplicated" from "never filed" (issue #3811). It is its own section
-// because nothing here was filed.
+// "deduplicated" from "never filed".
 func buildSkippedIssuesSection(filed []filedIntent) string {
 	lines := make([]string, 0, len(filed))
 	for _, f := range filed {
@@ -76,9 +74,8 @@ func buildVerdictCommentSections(filed []filedIntent) string {
 }
 
 // firstLine truncates s at its first line break, LF or CR (CommonMark treats a
-// lone CR as a line ending). A finding's Body can carry headings or fenced
-// code, which rendered whole would break out of the Markdown bullet and inject
-// arbitrary markup.
+// lone CR as a line ending). A finding's Body rendered whole could break out
+// of the Markdown bullet and inject arbitrary markup.
 func firstLine(s string) string {
 	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
 		return s[:i]
@@ -90,18 +87,15 @@ func firstLine(s string) string {
 // so the backslashes it adds before brackets are not re-escaped.
 var markdownLinkTextEscaper = strings.NewReplacer("\\", "\\\\", "[", "\\[", "]", "\\]")
 
-// escapeMarkdownLinkText escapes the backslashes and brackets in s: an
-// unescaped bracket breaks the surrounding Markdown syntax. A backslash is
-// escaped too: left raw, one before a bracket would escape the escaping
-// backslash and re-open the bracket as a live link (issue #4219).
+// escapeMarkdownLinkText escapes the backslashes and brackets in s. A raw
+// backslash before a bracket would escape the escaping backslash and re-open
+// the bracket as a live link.
 func escapeMarkdownLinkText(s string) string {
 	return markdownLinkTextEscaper.Replace(s)
 }
 
-// markdownInlineText renders an agent-authored value inside a Markdown bullet
-// -- as link text, as bold text, as a bare dedup reference, or as a failed
-// intent's body line: it cuts s at its first LF or CR (firstLine), then
-// escapes its backslashes and brackets (escapeMarkdownLinkText).
+// markdownInlineText renders an agent-authored value inside a Markdown bullet:
+// it cuts s at its first line break, then escapes backslashes and brackets.
 func markdownInlineText(s string) string {
 	return escapeMarkdownLinkText(firstLine(s))
 }

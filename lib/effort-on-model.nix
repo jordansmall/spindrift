@@ -1,10 +1,6 @@
-# The check behind a Driver's `effortOnModelLevels` fact (issue #5483): the
-# Driver sends a role's effort as a `<model>:<level>` suffix on its model, so a
-# level the Driver does not know is sent through as part of the model id (ADR
-# 0009 amendment). A model that already ends in a known `:<level>` keeps it and
-# the role's effort (still validated) is dropped, so the suffix is never
-# doubled (issue #5811). Pure so a check can read the message that a `throw`
-# inside mkHarness would hide from builtins.tryEval.
+# Checks a Driver's `effortOnModelLevels`: effort rides as a `<model>:<level>`
+# suffix, so an unknown level would pass through as part of the model id. Pure
+# so a check can read the message a `throw` would hide from builtins.tryEval.
 { lib }:
 let
   # Roster entries are already past the #392 opt-out drop, so every entry has a

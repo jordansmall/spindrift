@@ -9,9 +9,8 @@ import (
 )
 
 // maxIssueTextBytes bounds the string IssueText returns: it reaches a Box
-// through the runner's environment (OffArgvKeys, issue #3470), and execve
-// bounds each environment string. The subject text and any rendered link
-// chain share this one budget.
+// through the runner's environment, and execve bounds each environment string.
+// The subject text and any rendered link chain share this one budget.
 const maxIssueTextBytes = 64 * 1024
 
 // issueTextCommentWindow bounds the trailing slice of comments IssueText
@@ -32,19 +31,17 @@ type Comment struct {
 	// zero.
 	Minimized       bool
 	MinimizedReason string
-	// Association is the author's GitHub author_association (OWNER, MEMBER,
-	// COLLABORATOR, CONTRIBUTOR, NONE, ...), empty when the tracker cannot
-	// attest the author's standing. A value outside KnownAssociation's
-	// vocabulary arrives as "".
+	// Association is the author's GitHub author_association, empty when the
+	// tracker cannot attest the author's standing or reports a value outside
+	// KnownAssociation's vocabulary.
 	Association string
 	// Bot is true when the forge reports the author as an automated account.
 	// Adapters that cannot tell leave it false.
 	Bot bool
 }
 
-// CommentTrusted reports whether c's author is OWNER, MEMBER or COLLABORATOR,
-// the check #382's vetted-transcript filter will apply. An empty Association
-// (the tracker cannot attest standing) is untrusted: fail closed. Rationale:
+// CommentTrusted reports whether c's author is OWNER, MEMBER or COLLABORATOR.
+// An empty Association is untrusted: fail closed. Rationale:
 // docs/reference.md#threat-model.
 func CommentTrusted(c Comment) bool {
 	switch c.Association {
@@ -55,9 +52,8 @@ func CommentTrusted(c Comment) bool {
 }
 
 // KnownAssociation keeps an author_association from the vocabulary core
-// understands; anything else becomes "", the no-standing value, rather than
-// failing the read, so a Connector cannot mint trust with an invented value.
-// It lives beside CommentTrusted so the two vocabularies cannot drift apart.
+// understands; anything else becomes "", the no-standing value, so a Connector
+// cannot mint trust with an invented value.
 func KnownAssociation(a string) string {
 	switch a {
 	case "OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR",
@@ -68,9 +64,8 @@ func KnownAssociation(a string) string {
 }
 
 // CommentLister is the optional IssueTracker interface for adapters that can
-// list an issue's comments, discovered via type assertion. The local adapter
-// inlines its launcher- and Box-authored thread into the body instead, so
-// this stays outside IssueTracker.
+// list an issue's comments, looked up with As. The local adapter inlines its
+// thread into the body instead.
 type CommentLister interface {
 	// Comments returns issue num's comments, oldest first, the order IssueText
 	// assumes when it takes the trailing window of the slice.
@@ -86,13 +81,9 @@ type Thread struct {
 	CommentsErr error
 }
 
-// IssueThread reads issue num and, when t implements CommentLister, its last 10
-// live comments, oldest first: the step IssueText renders and the Signal
-// socket's issue read serves structured. A comments error lands in
-// Thread.CommentsErr and on warn, never in the returned error, so losing the
-// thread never fails a read the issue alone would have carried. Minimized
-// comments are dropped (one warn line each) before the window is taken, so
-// hidden ones cannot evict live ones.
+// IssueThread reads issue num and its last 10 live comments, oldest first. A
+// comments error lands in Thread.CommentsErr and on warn, never in the returned
+// error. Minimized comments are dropped first, so they cannot evict live ones.
 func IssueThread(t IssueTracker, num string, warn io.Writer) (Thread, error) {
 	iss, err := t.Issue(num)
 	if err != nil {
@@ -123,12 +114,9 @@ func refText(num string) string {
 	return num
 }
 
-// IssueText renders issue num's body, its IssueThread comments under
-// "## Comments", its native parent and open siblings under "## Parent and
-// sibling issues" when t implements SubIssueReader, and num's transitive link
-// chain under "## Linked issues" when t implements LinkedIssueLister. Only a
-// t.Issue error is returned: losing any section never fails a dispatch the
-// subject text alone would carry.
+// IssueText renders issue num's body, comments, native parent and open
+// siblings, and transitive link chain, as far as t serves each. Only a t.Issue
+// error is returned: losing a section never fails a dispatch.
 func IssueText(t IssueTracker, num string, warn io.Writer) (string, error) {
 	th, err := IssueThread(t, num, warn)
 	if err != nil {
@@ -173,11 +161,8 @@ func IssueText(t IssueTracker, num string, warn io.Writer) (string, error) {
 const subIssuesHeading = "\n\n## Parent and sibling issues\n\n"
 
 // renderSubIssues renders si's parent and its open siblings other than num
-// within budget bytes, or "" when there is no parent or the section does not
-// fit. A parent with no open siblings still renders its line: the Box may want
-// to read the parent. When open siblings exist but not even the "and N more"
-// line fits, the whole section is dropped: a bare parent line would read as
-// "no open siblings".
+// within budget bytes. When open siblings exist but not even the "and N more"
+// line fits, it returns "": a bare parent line would read as "no open siblings".
 func renderSubIssues(si SubIssues, num string, budget int) string {
 	if si.Parent == nil {
 		return ""
@@ -225,11 +210,7 @@ func relationRank(r LinkRelation) int {
 
 // renderLinkedIssues renders links as the body of a "## Linked issues" section
 // within budget bytes. An entry too big to fit is omitted whole and listed by
-// ref, never cut mid-body. The heading, the unresolved list, and the worst
-// case of every entry landing in the omitted list are reserved before bodies,
-// so the section never ends over budget; a list that does not fit is cut line
-// by line with the rest collapsed into an "and N more" line, or dropped if
-// even that cannot fit.
+// ref, never cut mid-body.
 func renderLinkedIssues(links []LinkedIssue, budget int) string {
 	if budget <= len(linkedIssuesHeading) {
 		return ""
@@ -316,10 +297,9 @@ func renderLinkedIssues(links []LinkedIssue, budget int) string {
 	return linkedIssuesHeading + strings.Join(blocks, blockSep)
 }
 
-// boundedList renders heading plus lines joined by '\n', never longer than
-// budget bytes. It keeps the longest prefix of lines that still leaves room for
-// a "- … and N more" line counting the rest, and returns "" when no such
-// prefix fits (not even a collapse line alone) or when lines is empty.
+// boundedList renders heading plus lines within budget bytes, keeping the
+// longest prefix that leaves room for a "- … and N more" line counting the
+// rest. It returns "" when nothing fits or lines is empty.
 func boundedList(heading string, lines []string, budget int) string {
 	n := len(lines)
 	if n == 0 {
@@ -348,9 +328,8 @@ func boundedList(heading string, lines []string, budget int) string {
 }
 
 // renderLinkedEntry renders one resolved LinkedIssue as a heading, a status
-// line built only from what the adapter recorded (nothing derived or invented),
-// and the issue's body verbatim, which for the local adapter already carries
-// its own "## Comments" section as plain body text.
+// line built only from what the adapter recorded, and the issue's body
+// verbatim.
 func renderLinkedEntry(l LinkedIssue) string {
 	var b strings.Builder
 	b.WriteString("### ")

@@ -53,10 +53,9 @@ func TestSettlePatch_UnclaimedRedComments(t *testing.T) {
 	}
 }
 
-// A red gate on an unclaimed PR with a nonzero MaxFixAttempts (a caller that
-// forgot to pair the two, issue #4076) must not panic reaching for a fix
-// pass: settle.New clamps MaxFixAttempts to 0 whenever Unclaimed is true, so
-// the nil Dispatcher here is never dereferenced.
+// A red gate on an unclaimed PR with a nonzero MaxFixAttempts must not panic
+// reaching for a fix pass: settle.New clamps MaxFixAttempts to 0 whenever
+// Unclaimed is true, so the nil Dispatcher is never dereferenced.
 func TestSettlePatch_UnclaimedIgnoresNonzeroMaxFixAttempts(t *testing.T) {
 	c := baseConfig()
 	c.MaxFixAttempts = 3
@@ -73,10 +72,8 @@ func TestSettlePatch_UnclaimedIgnoresNonzeroMaxFixAttempts(t *testing.T) {
 	}
 }
 
-// A gate-terminal failure (e.g. CheckState timeout) on an unclaimed PR must
-// also comment without transitioning state (issue #4076); the gateTerminal
-// arm already comments regardless of Unclaimed, so this pins that no double
-// path and no TransitionState call happen.
+// A gate-terminal failure on an unclaimed PR comments without transitioning
+// state: no double comment and no TransitionState call.
 func TestSettlePatch_UnclaimedGateTerminalComments(t *testing.T) {
 	c := baseConfig()
 	c.MergePollTimeout = 1 // less than registrationWindowPolls(3) * actualIv(1)
@@ -105,9 +102,8 @@ func TestSettlePatch_UnclaimedGateTerminalComments(t *testing.T) {
 }
 
 // A green gate on an unclaimed PR under MERGE_MODE=immediate still merges and
-// completes the issue (issue #4076): Complete is the one transition an
-// unclaimed issue does commit, since it reflects the PR having actually
-// landed rather than a claim being released.
+// completes the issue: Complete is the one transition an unclaimed issue
+// commits, since it reflects the PR having landed.
 func TestSettlePatch_UnclaimedGreenImmediateMerges(t *testing.T) {
 	c := baseConfig()
 	c.MergeMode = "immediate"
@@ -232,11 +228,10 @@ func TestSettlePatch_ReportsUnderOwnerAndEmitsNoSettled(t *testing.T) {
 	}
 }
 
-// A nil-Dispatcher settle that no Chore owns (no SettlePatch) still reports its
-// terminal record under the issue key: only an owned issue suppresses it.
-// Internal-seam test: SettlePatch, the only public entry that settles without a
-// Dispatcher, always latches an owner, and LandRecover passes one, so Settle
-// cannot reach the unowned shape; only a direct settleAdopted call does.
+// A nil-Dispatcher settle that no Chore owns still reports its terminal record
+// under the issue key: only an owned issue suppresses it.
+// Internal seam: SettlePatch always latches an owner and LandRecover passes a
+// Dispatcher, so only a direct settleAdopted call reaches the unowned shape.
 func TestInternalSeam_SettleAdoptedNilDispatcherUnownedEmitsIssueKeyedSettled(t *testing.T) {
 	readRecords := testutil.InstallPipeReporter(t)
 	c := baseConfig()

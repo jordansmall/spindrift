@@ -257,11 +257,10 @@ func TestBwrapRunEnsureReady_ColdKeepsGenerationWithLiveLock(t *testing.T) {
 	}
 }
 
-// TestHelperHoldFD is the child of the inherited-fd test, not a test of its
-// own: it holds the lock fd it was handed until the parent closes its stdin.
-// It blocks in a read rather than select {}: with no timer pending (a re-exec
-// gets no -test.timeout) the runtime would call select {} a deadlock and exit,
-// dropping the lock.
+// TestHelperHoldFD is the inherited-fd test's child: it holds the lock fd until
+// the parent closes its stdin. It blocks in a read, not select {}: a re-exec
+// gets no -test.timeout, so with no timer pending the runtime would call select
+// {} a deadlock and exit, dropping the lock.
 func TestHelperHoldFD(t *testing.T) {
 	if os.Getenv("SPINDRIFT_TEST_HOLD_FD") != "1" {
 		t.Skip("helper process only")

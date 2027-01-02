@@ -305,10 +305,9 @@ func TestPlainRow_PlaintextBaseNamesTheBase(t *testing.T) {
 	}
 }
 
-// The production forgejo forge, composed under a forgejo row, exposes the
-// head-pinned rebase to the Lander, refuses a PR whose guest-named head is not
-// the derived agent branch, and refuses a plain Rebase, each before any branch
-// is pushed (issue #6961). A matching head rebases.
+// The production forgejo forge exposes the head-pinned rebase to the Lander,
+// and refuses both a PR whose guest-named head is not the derived agent branch
+// and a plain Rebase, each before any branch is pushed.
 func TestConnectorForge_RebasePRHeadIsPinnedToTheAgentBranch(t *testing.T) {
 	h := newConnectorHarness(t, true)
 	rebaser := h.caps.PRHeadRebaser

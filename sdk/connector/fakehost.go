@@ -19,13 +19,6 @@ import (
 // Route mirrors the host's Route JSON shape: a Connector's declared grant to
 // send Method requests to Host under the subtree rooted at Path, or to Path
 // alone when Exact.
-//
-// RequestHeaders and ResponseHeaders declare the headers beyond the fixed sets
-// the Connector may send and read on this Route.
-//
-// Documents is the host's POST-only GraphQL query allowlist: the request body's
-// "query" text must equal one declared text exactly. The fake applies it with
-// the host's strict body walk.
 type Route struct {
 	Method          string            `json:"method"`
 	Host            string            `json:"host"`
@@ -95,10 +88,9 @@ func LoadResolvedRoutes(base, repo string) ([]Route, error) {
 	return ResolveRoutes(routes, base, repo)
 }
 
-// ResolveRoutes returns routes as the host holds the Connector to them: a Route
-// whose Host is "{base}" takes the host of base (a bare https URL) and its path
-// prefix, and "{repo}" in a path becomes repo. base is read only when a Route
-// uses "{base}".
+// ResolveRoutes returns routes as the host holds the Connector to them: a
+// "{base}" Host takes base's host and path prefix, and "{repo}" in a path
+// becomes repo.
 func ResolveRoutes(routes []Route, base, repo string) ([]Route, error) {
 	out := slices.Clone(routes)
 	var host, prefix string
@@ -140,14 +132,9 @@ type TB interface {
 }
 
 // FakeHost stands in for the host's http_request call under native go test. It
-// is a test aid only: the real host is the authority and applies the Route rule
-// (plus its address policy) to every request. The fake re-implements the core
-// rule and can lag it, so a request it admits is not proof the host will.
-//
-// Build one per test package so Unused covers every test that ran.
-//
-// Serial, same-goroutine use only: Serve swaps a package-global and updates
-// Unused's state unlocked, so no t.Parallel and no requests from other goroutines.
+// re-implements the host's Route rule and can lag it, so a request it admits
+// is not proof the host will. Serial, same-goroutine use only: Serve swaps a
+// package-global.
 type FakeHost struct {
 	routes []Route
 	used   []bool
@@ -159,9 +146,8 @@ func NewFakeHost(routes []Route) *FakeHost {
 }
 
 // Admit reports whether some Route admits req: nil, or an error wrapping
-// ErrRouteRefused ending in the host's reason. The fake reads `connector http
-// request refused: <reason>`; the host inserts `connector "<name>": ` before the
-// reason, so only the reason suffix matches.
+// ErrRouteRefused. The host inserts `connector "<name>": ` before the reason,
+// so only the reason suffix matches the host's text.
 func (h *FakeHost) Admit(req Request) error {
 	_, err := h.match(req)
 	return err
@@ -224,12 +210,8 @@ func (h *FakeHost) match(in Request) (int, error) {
 
 // admitsPath is the host's subtree test for one root, where a `*` segment
 // matches exactly one non-empty request segment. ";" is refused because
-// servlet containers strip path parameters before normalizing. Twin:
-// cmd/launcher/internal/connectorhost/network.go routeAdmits, pinned by the
-// shared admit cases (lib/connector-protocol/default.nix admitCases, rendered
-// into both admitcases_gen_test.go files and held in sync by the
-// "regen is clean" check). The fake host does not validate a
-// Route table, so a refused leading "*" is not a shared case.
+// servlet containers strip path parameters before normalizing. Twin of
+// connectorhost's routeAdmits; the shared admit cases hold them in sync.
 func admitsPath(root, p string, exact bool) bool {
 	if strings.Contains(p, ";") {
 		return false
@@ -250,12 +232,9 @@ func admitsPath(root, p string, exact bool) bool {
 	return true
 }
 
-// Serve routes HTTPRequest through the fake for the rest of the test, restored
-// by t.Cleanup. A request no Route admits fails the test with the refusal, as
-// the real host aborts the call; an admitted one is recorded in the returned
-// slice and answered by answer, whose error reaches HTTPRequest as a transport
-// failure. ResponseHeader reads the answer's Header, limited to what the matched
-// Route may read.
+// Serve routes HTTPRequest through the fake for the rest of the test. A
+// request no Route admits fails the test, as the real host aborts the call; an
+// admitted one is recorded in the returned slice and answered by answer.
 func (h *FakeHost) Serve(t TB, answer func(Request) (Response, error)) *[]Request {
 	t.Helper()
 	sent := &[]Request{}
@@ -297,7 +276,6 @@ func (h *FakeHost) Serve(t TB, answer func(Request) (Response, error)) *[]Reques
 	return sent
 }
 
-// declares reports whether list names the canonical header c.
 func declares(list []string, c string) bool {
 	return slices.ContainsFunc(list, func(d string) bool { return textproto.CanonicalMIMEHeaderKey(d) == c })
 }
@@ -330,13 +308,9 @@ func (h *FakeHost) Unused() []Route {
 	return out
 }
 
-// RunWithFakeHost is a Connector TestMain's body:
-// os.Exit(connector.RunWithFakeHost(m, &host, name, base, repo)). It sets *host
-// to a FakeHost over the resolved Route table before m runs, and fails a full
-// run that leaves a declared Route unexercised. name is the Connector's name,
-// used in the hint when the Route table is missing. Call it only from a test
-// binary: it reads the testing package's test.run, test.skip and test.list
-// flags.
+// RunWithFakeHost is a Connector TestMain's body. It sets *host to a FakeHost
+// over the resolved Route table before m runs, and fails a full run that
+// leaves a declared Route unexercised.
 func RunWithFakeHost(m runner, host **FakeHost, name, base, repo string) int {
 	return runWithFakeHost(m, os.Stderr, host, name, base, repo)
 }

@@ -2,15 +2,10 @@ package runner
 
 import "sort"
 
-// offArgvKeys names the box.Env keys whose values must never appear on a runner
-// process's argv: ps and /proc/<pid>/cmdline expose argv to any local user for
-// the Box's whole lifetime, while the process's own environment is readable only
-// by its owner. The test is "must never appear on argv", not "is a credential":
-// ISSUE_TEXT is a private issue body, sensitive without being a secret.
-//
-// The Driver credential half is the generated driverCredentialEnv
-// (credentialenv_gen.go), since runner does not import internal/driver.
-// It is unexported so no importer can widen or shrink it.
+// offArgvKeys names the box.Env keys whose values must stay off a runner's
+// argv, which ps and /proc/<pid>/cmdline expose to any local user. Wider than
+// credentials: ISSUE_TEXT is sensitive without being a secret. The Driver
+// credential half is generated, since runner does not import internal/driver.
 var offArgvKeys = withDriverCredentialEnv(nonDriverOffArgvKeys)
 
 // IsOffArgvKey reports whether k's value must stay off a runner's argv.

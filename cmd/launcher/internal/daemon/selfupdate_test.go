@@ -32,10 +32,9 @@ func selfUpdateEvents(events []Event) []Event {
 	return out
 }
 
-// prebuildAfterFirstChild scripts r so its prebuild returns result only once
-// a child has started, which a one-slot pool can only do if the build left
-// the slot free. It gives up after a bound so a regression fails rather than
-// hangs.
+// prebuildAfterFirstChild scripts r's prebuild to return result only once a
+// child has started, which a one-slot pool can only do if the build left the
+// slot free. It gives up after a bound so a regression fails rather than hangs.
 func prebuildAfterFirstChild(r *scriptedRunner, result error) {
 	started := make(chan struct{})
 	var once sync.Once
@@ -55,10 +54,9 @@ func prebuildAfterFirstChild(r *scriptedRunner, result error) {
 	}
 }
 
-// builtThenHalt asserts a built self_update is immediately followed by the
-// one halt, with no child starting after the built event: the pool must stop
-// starting work the moment it decides to restart. Draining children may still
-// finish.
+// builtThenHalt asserts a built self_update is immediately followed by the one
+// halt, with no child starting after the built event. Draining children may
+// still finish.
 func builtThenHalt(t *testing.T, events []Event) (built, halt Event) {
 	t.Helper()
 	for i, ev := range events {
@@ -479,10 +477,9 @@ func waitSelfPhase(t *testing.T, dir string, phase SelfUpdatePhase) {
 	t.Fatalf("status self_update never reached %q", phase)
 }
 
-// inPlaceWaiting runs a two-slot in-place pool whose build passes once both
-// slots hold a child, waits for the waiting phase, then frees slot 0 so the
-// pool has a free slot that must not start a child. Slot 1's child stays
-// running and has not reported, which holds the handoff off.
+// inPlaceWaiting runs a two-slot in-place pool to the waiting phase, then frees
+// slot 0, which must not start a child. Slot 1's child stays running and has
+// not reported, which holds the handoff off.
 func inPlaceWaiting(t *testing.T, setup ...func(*handoffRig)) *handoffRig {
 	t.Helper()
 	rig := newHandoffRig(t, 2)
@@ -988,10 +985,9 @@ func TestSelfUpdateInPlaceIdlePoolHandsOffAtOnce(t *testing.T) {
 	done := make(chan Halt, 1)
 	go func() { done <- Loop(context.Background(), cfg, r, newTestEmitter(buf), clk) }()
 
-	// Every child has exited with no work and both slots sleep: the pool is
-	// idle, and only the parked clock could end that sleep. Whether the second
-	// slot runs a child first is a race: once the first child's queue-empty
-	// lands, it idles without running one.
+	// Both slots sleep and only the parked clock could end that. Whether the
+	// second slot runs a child first is a race: once the first child's
+	// queue-empty lands, it idles without running one.
 	var runs int
 	deadline := time.Now().Add(5 * time.Second)
 	for {

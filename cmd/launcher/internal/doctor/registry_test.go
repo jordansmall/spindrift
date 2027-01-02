@@ -606,7 +606,7 @@ func TestReporter_Results_TierAndDegradedDriveRowPrefix(t *testing.T) {
 }
 
 // Blocking is shared by cmd/launcher's config classification and this
-// package's fail-fast chains (issue #3544).
+// package's fail-fast chains.
 func TestBlocking(t *testing.T) {
 	tests := []struct {
 		name string

@@ -1,7 +1,6 @@
 // Package deltareview decides whether a run spends one more review pass
 // checking that what a land pass landed stayed within what the reviewer
-// already looked at (issue #3246). It is I/O-free, so every Decide case is
-// table-testable against plain values without invoking a Driver.
+// already looked at. It is I/O-free.
 package deltareview
 
 import (
@@ -17,9 +16,8 @@ import (
 )
 
 // GateWorkPhrase is the substring GateWorkDeclared matches case-insensitively
-// against a land pass's decisions.md. Exported so a prompt-literal-coupling
-// test pins it against land-pass-order-orchestrator.md's "Gate-discovered work"
-// wording (issue #3245), catching a reword on either side pre-merge.
+// against a land pass's decisions.md. Exported so a test pins it against
+// land-pass-order-orchestrator.md's "Gate-discovered work" wording.
 const GateWorkPhrase = "gate-discovered"
 
 // GateWorkReason is the Reason Decide returns when the decisions record declares
@@ -42,22 +40,18 @@ var bulletRe = regexp.MustCompile(`^\s*[-*]\s+(.*)$`)
 
 var lineSuffixRe = regexp.MustCompile(`:(\d+)(?:-(\d+)|:\d+)?$`)
 
-// Location is a place a finding named: a repo-relative path and, when the
-// citation carried one, the span of lines it pointed at. Line and End bound
-// the span inclusively (End == Line for a single-line cite, Line <= End
-// always); Line == 0 and End == 0 mean the finding named the path alone,
-// which vouches for the whole file.
+// Location is a place a finding named: a repo-relative path and the inclusive
+// line span it pointed at. Line == 0 and End == 0 mean the finding named the
+// path alone, which vouches for the whole file.
 type Location struct {
 	Path string
 	Line int
 	End  int
 }
 
-// FindingLocations returns the distinct locations findings name, sorted by
-// path, line, then end, parsing the section format review-prompt.md defines.
-// Only bullets under the `## Blocking` and `## Non-blocking` headings count,
-// and it drops a bullet whose leading token does not look like a path rather
-// than widen the set Decide compares the land delta against.
+// FindingLocations returns the distinct locations findings name, sorted. It
+// drops a bullet whose leading token does not look like a path rather than
+// widen the set Decide compares the land delta against.
 func FindingLocations(findings string) []Location {
 	seen := map[Location]struct{}{}
 	inSection := false
@@ -97,11 +91,9 @@ func FindingLocations(findings string) []Location {
 	return locs
 }
 
-// bulletLocation extracts a bullet's leading token, unwrapping backtick and
-// "**" pairs in either nesting order and parsing off a :<line>[:<col>] or
-// :<line>-<line> suffix. The unwrap reruns after the strip so `path`:12
-// resolves. The path-shape check runs last: it rejects the `- none`
-// convention and any token still holding a ':' (an unparseable suffix).
+// bulletLocation extracts a bullet's leading token and its line suffix. The
+// unwrap reruns after the strip so `path`:12 resolves. The path-shape check
+// runs last: it rejects `- none` and any token still holding a ':'.
 func bulletLocation(content string) (Location, bool) {
 	fields := strings.Fields(content)
 	if len(fields) == 0 {
@@ -166,28 +158,26 @@ func GateWorkDeclared(decisions string) bool {
 	return strings.Contains(strings.ToLower(decisions), GateWorkPhrase)
 }
 
-// Trigger is the bounded delta-review gate's decision (issue #3246).
+// Trigger is the bounded delta-review gate's decision.
 type Trigger struct {
 	// Fire is true when the delta-review pass should run.
 	Fire bool
-	// Reason is always non-empty, whatever Fire is (issue #2655).
+	// Reason is always non-empty, whatever Fire is.
 	Reason string
 	// Beyond lists the delta locations outside the findings' named locations,
-	// sorted: a bare "path" when no finding named the path, else "path:N" or
-	// "path:N-M" for the pre-image span (see renderSpan). Decide sets it only
-	// on the delta-exceeded-findings case, never for gate-discovered work.
+	// sorted (see renderSpan). Decide sets it only on the
+	// delta-exceeded-findings case, never for gate-discovered work.
 	Beyond []string
 }
 
 // toleranceLines widens each cited line into the window a fold may touch: a
-// fix rewrites the cited line plus a neighbour, a reflow one more. Because a
-// hunk spans its longer side (issue #3532), inserting more than
-// 2*toleranceLines+1 = 5 lines beside a cited line always fires: a fold
-// answering a one-line finding never needs a block that long.
+// fix rewrites the cited line plus a neighbour, a reflow one more. A hunk
+// spans its longer side, so inserting more than 2*toleranceLines+1 lines
+// beside a cited line always fires.
 const toleranceLines = 2
 
 // Decide reports whether one more review pass should run before settling. The
-// caller runs at most one, never a loop (issues #3244, #3246).
+// caller runs at most one, never a loop.
 func Decide(delta landdelta.Delta, findings, decisions string) Trigger {
 	// Checked before delta: issue #3245 wants a human look at every inline
 	// gate fix, even when no comparison resolves.
@@ -252,16 +242,15 @@ func locationsBeyond(delta landdelta.Delta, findings []Location) []string {
 		var uncovered []landdelta.Range
 		for _, r := range ranges {
 			// A block inserted beside a cited line counts as the lines it
-			// adds, not the one line it anchors to (issue #3532); renderSpan
+			// adds, not the one line it anchors to; renderSpan
 			// keeps pre-image lines.
 			if !coveredBy(window{start: r.Start, end: r.ReachEnd()}, windows) {
 				uncovered = append(uncovered, r)
 			}
 		}
-		// Delta.Paths is sorted but per-path Ranges are not: sort numerically
-		// ("run.go:20" before "run.go:100"). SortFunc is unstable, so the key
-		// covers every field renderSpan reads; ranges still tied render
-		// identically.
+		// Per-path Ranges are unsorted: sort numerically ("run.go:20" before
+		// "run.go:100"). SortFunc is unstable, so the key covers every field
+		// renderSpan reads.
 		slices.SortFunc(uncovered, func(a, b landdelta.Range) int {
 			aStart, aEnd := shownBounds(a)
 			bStart, bEnd := shownBounds(b)
@@ -340,10 +329,9 @@ func shownBounds(r landdelta.Range) (start, end int) {
 	return start, end
 }
 
-// renderSpan renders a touched pre-image span as the whole hunk, not the
-// uncovered sub-slice — a reviewer reads a hunk as a unit. A hunk whose post
-// side is longer gets a " (+N)" suffix (under -U0 every post-side line is an
-// added one) rather than a span naming pre-image lines nothing touched.
+// renderSpan renders the whole hunk, not the uncovered sub-slice: a reviewer
+// reads a hunk as a unit. A longer post side gets a " (+N)" suffix rather than
+// a span naming pre-image lines nothing touched.
 func renderSpan(path string, r landdelta.Range) string {
 	start, end := shownBounds(r)
 	rendered := fmt.Sprintf("%s:%d", path, start)

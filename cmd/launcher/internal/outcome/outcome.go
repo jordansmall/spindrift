@@ -1,13 +1,6 @@
-// Package outcome owns the SPINDRIFT_OUTCOME grammar, parsing, and log scan:
-// the single source of truth for the per-Box result contract between the Agent
-// and the Harness (see CONTEXT.md, Outcome line).
-//
-// The line carries only what the Launcher cannot know without the Box, never
-// backend identity or other run config the Launcher already holds. It is
-// evidence, not the verdict (ADR 0039). It has no nonce: it is defended by
-// structure (ADR 0055), the Driver's ResultText scoped to the agent's own final
-// message and then StripResultText and ExtractOutcomeLine in-box, lastInLog's
-// leading-token rule host-side.
+// Package outcome owns the SPINDRIFT_OUTCOME grammar, parsing, and log scan
+// (CONTEXT.md, Outcome line). The line is evidence, not the verdict (ADR
+// 0039), and has no nonce: it is defended by structure (ADR 0055).
 package outcome
 
 import (
@@ -23,37 +16,28 @@ import (
 	"spindrift.dev/launcher/internal/logscan"
 )
 
-// Token is the exact SPINDRIFT_OUTCOME marker literal, generated from
-// lib/prompt-contract.nix's markerChannels registry (issue #2974). ADR 0035:
-// issue-prompt.md's OUTCOME contract must keep emitting it verbatim, because
-// rewording either side without the other hides the line from its readers
-// (scanPassOutcome and the box driver in-box, lastInLog host-side): the
-// orchestrator can never stop on a reached outcome, so it runs extra passes or
-// stops without one, and the box nudges for the line before writing a
-// synthetic backstop outcome.
+// Token is the exact SPINDRIFT_OUTCOME marker literal. issue-prompt.md's
+// OUTCOME contract must emit it verbatim (ADR 0035): rewording either side
+// alone hides the line from its readers.
 const Token = markerChannelOutcomeToken
 
-// PRIntentToken is the exact SPINDRIFT_PR_INTENT marker literal (issue #2045,
-// the #2036 fix): a read-only Box's draft-PR title/body hand-off, scanned
-// host-side by LastPRIntentInLog and in-box by the required-marker gate
-// (internal/markergate, run from cmd/launcher/box). Generated from the
-// markerChannels registry (#2974).
+// PRIntentToken is the exact SPINDRIFT_PR_INTENT marker literal: a read-only
+// Box's draft-PR title/body hand-off, scanned host-side by LastPRIntentInLog
+// and in-box by the required-marker gate.
 const PRIntentToken = markerChannelPRIntentToken
 
-// CommentToken is the exact SPINDRIFT_COMMENT marker literal (issue #1940):
+// CommentToken is the exact SPINDRIFT_COMMENT marker literal:
 // the mid-run comment-relay channel LastCommentLineInLog scans for. Generated
-// from the markerChannels registry (issue #2974).
+// from the markerChannels registry.
 const CommentToken = markerChannelCommentToken
 
 // IssueIntentToken is the exact SPINDRIFT_ISSUE_INTENT marker literal (issue
 // #2018): the file-an-issue relay channel AllIssueIntentLinesInLog scans for.
-// Generated from the markerChannels registry (issue #2974).
+// Generated from the markerChannels registry.
 const IssueIntentToken = markerChannelIssueIntentToken
 
-// ReviewVerdictToken is the bare SPINDRIFT review-verdict channel token (issue
-// #2974), distinct from the full "VERDICT: APPROVE" / "VERDICT: BLOCK" values
-// orchestrator's VerdictApprove/VerdictBlock compose from it. Exported because
-// orchestrator cannot see the unexported generated const it aliases.
+// ReviewVerdictToken is the bare review-verdict channel token, distinct from
+// the full "VERDICT: APPROVE" / "VERDICT: BLOCK" values composed from it.
 const ReviewVerdictToken = markerChannelReviewVerdictToken
 
 // Outcome is the machine-readable result written by a Box as its final line.
@@ -66,18 +50,15 @@ type Outcome struct {
 	// verdict-comment URL for the research dispatch kind.
 	Landing string
 	Status  string // ready | blocked | failed | merged | …
-	// Synthetic flags a line the outcome backstop generated (ADR 0036, issue
-	// #2223) rather than the driver authoring it. Rendered before the greedy
-	// note= tail, which only a legacy " nonce=" suffix may follow (noteField
-	// strips it; a current line carries none).
+	// Synthetic flags a line the outcome backstop generated (ADR 0036) rather
+	// than the Driver authoring it. Rendered before the greedy note= tail.
 	Synthetic bool
 	Note      string // free text; may contain spaces and '='
 }
 
 // ErrNearMiss marks a Parse error where the SPINDRIFT_OUTCOME token is present
-// in the line but the line still fails to parse. It is separable from the
-// token being entirely absent so a caller (e.g. a resume nudge) can react to
-// "almost got it" differently from "never tried".
+// but the line fails to parse, so a resume nudge can tell "almost got it" from
+// "never tried".
 var ErrNearMiss = errors.New("outcome: near-miss")
 
 // IsNearMiss reports whether err came from a present-but-unparseable
@@ -87,10 +68,8 @@ func IsNearMiss(err error) bool {
 }
 
 // Parse parses a single SPINDRIFT_OUTCOME line. A missing landing or status
-// field, and a token that appears but does not prefix the line, are wrapped in
-// ErrNearMiss. Deciding which line to hand Parse belongs to the caller:
-// lastInLog only ever offers a leading-token line, so a bare mention in prose
-// never reaches Parse from that path.
+// field, and a token that does not prefix the line, are wrapped in ErrNearMiss.
+// Choosing which line to hand Parse belongs to the caller.
 func Parse(line string) (Outcome, error) {
 	line = strings.TrimSpace(line)
 	rest, ok := stripToken(line, Token)
@@ -117,21 +96,17 @@ func Parse(line string) (Outcome, error) {
 	return o, nil
 }
 
-// fieldsPart returns the part of rest (a line's remainder after stripToken)
-// before the first " note=": the free-text note is the grammar's greedy tail,
-// so a key=value mention inside it must never count as a field. rest is
-// space-prefixed before the cut so a note at the very start of rest is still
-// recognised as the note; a non-empty result therefore starts with a space.
+// fieldsPart returns the part of rest before the first " note=": the note is
+// the grammar's greedy tail, so a key=value mention inside it must never count
+// as a field. A non-empty result starts with a space.
 func fieldsPart(rest string) string {
 	before, _, _ := strings.Cut(" "+rest, " note=")
 	return before
 }
 
 // ReadyBeforeNote reports whether line leads with the SPINDRIFT_OUTCOME token
-// and carries the literal token "status=ready" before the first " note=".
-// markergate.ShouldNudgePRIntent needs "is this line claiming ready" without
-// Parse's full validity contract, which rejects an empty landing. Bounding at
-// " note=" stops a "status=ready" mention inside the note text from counting.
+// and carries "status=ready" before the first " note=". It skips Parse's full
+// validity contract, which rejects an empty landing.
 func ReadyBeforeNote(line string) bool {
 	line = strings.TrimSpace(line)
 	rest, ok := stripToken(line, Token)
@@ -147,9 +122,8 @@ func ReadyBeforeNote(line string) bool {
 }
 
 // hasField reports whether line (already stripped of the leading token)
-// carries key as a space-delimited field. Unlike tokenField, which returns ""
-// for both an absent field and one present with an empty value, this answers
-// presence alone, the distinction markergate's outcome-nudge gate needs.
+// carries key as a space-delimited field. Unlike tokenField it tells an absent
+// field from one with an empty value.
 func hasField(line, key string) bool {
 	prefix := key + "="
 	for _, tok := range strings.Fields(line) {
@@ -160,20 +134,17 @@ func hasField(line, key string) bool {
 	return false
 }
 
-// hasOutcomeFields reports whether rest (a SPINDRIFT_OUTCOME line's remainder
-// after stripToken) carries both a landing= and a status= field marker, any
-// value included. This is looser than Parse's full-grammar validity, which
-// rejects an empty landing as ErrNearMiss. See LastFieldedOutcomeLine.
+// hasOutcomeFields reports whether rest carries both a landing= and a status=
+// field marker, any value included: looser than Parse, which rejects an empty
+// landing as ErrNearMiss.
 func hasOutcomeFields(rest string) bool {
 	fields := fieldsPart(rest)
 	return hasField(fields, "landing") && hasField(fields, "status")
 }
 
-// LastFieldedOutcomeLine returns the last SPINDRIFT_OUTCOME-token-leading line
-// in the file at path whose remainder satisfies hasOutcomeFields. Filtering
-// before taking the last line matters to markergate.ShouldNudgeOutcome: an
-// empty-landing fielded line must not nudge (as Parse would), and a later
-// non-fielded line must not shadow a genuine one. A missing file is not found.
+// LastFieldedOutcomeLine returns the last token-leading line in the file at
+// path that satisfies hasOutcomeFields. Filtering before taking the last
+// matters: a later non-fielded line must not shadow a genuine one.
 func LastFieldedOutcomeLine(path string) (line string, found bool, err error) {
 	var last string
 	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(l string) {
@@ -196,11 +167,9 @@ func LastFieldedOutcomeLine(path string) (line string, found bool, err error) {
 	return last, true, nil
 }
 
-// LastNearMissOutcomeLine returns the last SPINDRIFT_OUTCOME-token-leading
-// line in the file at path whose remainder does NOT satisfy hasOutcomeFields,
-// the complement LastFieldedOutcomeLine filters out. A caller quotes the
-// offending line in the corrective resume prompt. A missing file is not found
-// rather than an error.
+// LastNearMissOutcomeLine returns the last token-leading line in the file at
+// path that does not satisfy hasOutcomeFields, for the corrective resume
+// prompt to quote. A missing file is not found.
 func LastNearMissOutcomeLine(path string) (line string, found bool, err error) {
 	var last string
 	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(l string) {
@@ -223,16 +192,9 @@ func LastNearMissOutcomeLine(path string) (line string, found bool, err error) {
 	return last, true, nil
 }
 
-// LastRejectedOutcomeLine returns the line a corrective nudge should quote,
-// and why it was not accepted, when the file at path holds no accepted
-// outcome: a token-leading line carrying landing= and status= fields with a
-// status in statuses. It mirrors markergate.ShouldNudgeOutcome's acceptance
-// rule, not Parse's: only the last fielded line counts, so an accepted line
-// followed by a fielded line with a bad status is rejected for that later
-// status. With no fielded line, the last token-bearing line is rejected (a
-// leading one missing a field, or one with text before the token, which the
-// parsers never read). A missing file, or one with no token at all, is not
-// found.
+// LastRejectedOutcomeLine returns the line a corrective nudge should quote, and
+// why it was rejected. It mirrors markergate.ShouldNudgeOutcome's rule, not
+// Parse's: only the last fielded line counts, else the last token-bearing one.
 func LastRejectedOutcomeLine(path string, statuses []string) (line, reason string, found bool, err error) {
 	var fielded, other string
 	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(l string) { fielded, other = classifyOutcomeLine(l, fielded, other) })
@@ -310,11 +272,9 @@ func (o Outcome) Line() string {
 		Token, o.Issue, o.Landing, o.Status, o.Note)
 }
 
-// lastInLog parses, via Parse, the last line in the file at path that leads
-// with the SPINDRIFT_OUTCOME token, so a mid-JSON echo of the token (e.g. a
-// tool_result of issue text) is never a candidate. A missing file is not found
-// rather than an error; err satisfies IsNearMiss when the chosen line fails to
-// parse. No nonce gate (ADR 0055, issue #2274): the Box has exited by this read.
+// lastInLog parses the last line in the file at path that leads with the
+// SPINDRIFT_OUTCOME token, so a mid-JSON echo of the token is never a
+// candidate. No nonce gate (ADR 0055): the Box has exited by this read.
 func lastInLog(path string) (o Outcome, found bool, err error) {
 	var lastLeading string
 	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(line string) {
@@ -339,11 +299,9 @@ func lastInLog(path string) (o Outcome, found bool, err error) {
 	return o, true, nil
 }
 
-// SelfReport is the driver's own last non-synthetic leading-token
-// SPINDRIFT_OUTCOME line, kept distinct from the resolved outcome so a
-// synthetic backstop line (ADR 0036) can never shadow it via last-line-wins
-// (issue #2223). It is unauthenticated and ungated (ADR 0055, issue #2274), so
-// a consumer that acts on it owns weighing that trust.
+// SelfReport is the Driver's own last non-synthetic SPINDRIFT_OUTCOME line,
+// kept apart so a synthetic backstop line (ADR 0036) can never shadow it. It
+// is unauthenticated (ADR 0055), so a consumer acting on it owns that trust.
 type SelfReport struct {
 	Raw     string  // the raw driver-authored leading-token line
 	Status  string  // best-effort self-reported status (field value or bare word)
@@ -351,10 +309,9 @@ type SelfReport struct {
 	Parsed  bool    // whether Raw parsed the full SPINDRIFT_OUTCOME grammar
 }
 
-// SelfReportFromLogLine reports whether one log line is a driver-authored
-// leading-token SPINDRIFT_OUTCOME line (not flagged synthetic=true) and returns
-// its SelfReport. It is the per-line rule lastSelfReportInLog applies, exposed
-// for a caller that already scans the log itself.
+// SelfReportFromLogLine reports whether one log line is a Driver-authored
+// leading-token SPINDRIFT_OUTCOME line (not synthetic) and returns its
+// SelfReport, for a caller that already scans the log itself.
 func SelfReportFromLogLine(line string) (SelfReport, bool) {
 	trimmed := strings.TrimSpace(line)
 	rest, ok := stripToken(trimmed, Token)
@@ -365,10 +322,8 @@ func SelfReportFromLogLine(line string) (SelfReport, bool) {
 }
 
 // lastSelfReportInLog returns the last leading-token SPINDRIFT_OUTCOME line in
-// the log at path that is NOT flagged synthetic=true, so the backstop's own
-// appended line, which wins lastInLog's last-line-wins, is skipped here and the
-// driver's real signal survives. See SelfReport for the trust caveat; a missing
-// file is not found rather than an error.
+// the log at path not flagged synthetic=true, so the backstop's appended line
+// cannot hide the Driver's real signal. A missing file is not found.
 func lastSelfReportInLog(path string) (report SelfReport, found bool, err error) {
 	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(line string) {
 		if r, ok := SelfReportFromLogLine(line); ok {
@@ -384,11 +339,9 @@ func lastSelfReportInLog(path string) (report SelfReport, found bool, err error)
 	return report, found, nil
 }
 
-// LastSelfReport exposes lastSelfReportInLog's tier, and its found/error
-// contract, outside this package, for a caller that wants the self-report
-// alongside a possibly-also-present genuine outcome. Resolve reaches that tier
-// only when the genuine one found nothing at all; this always returns the
-// self-report and never adjudicates the two.
+// LastSelfReport exposes lastSelfReportInLog outside this package. Unlike
+// Resolve, which reaches that tier only when the genuine one found nothing, it
+// always returns the self-report and never adjudicates the two.
 func LastSelfReport(path string) (report SelfReport, found bool, err error) {
 	return lastSelfReportInLog(path)
 }
@@ -438,8 +391,6 @@ type PassLog struct {
 
 // Resolved is the result of Resolve: the selected outcome, the tier that
 // produced it, and the normalized dispatch kind the caller asked about.
-// dispatch.Result carries the whole value, and settle branches on it
-// (Provenance, SelfReport) without scanning a log itself.
 type Resolved struct {
 	Outcome    Outcome
 	Provenance Provenance
@@ -448,35 +399,25 @@ type Resolved struct {
 	// Resolve is kind-agnostic by design.
 	Kind  string
 	Found bool
-	// SelfReport and SelfReportFound carry the driver's unauthenticated
-	// self-report alongside whichever tier won Outcome, so a synthetic
-	// backstop line can win Outcome while the driver's own report stays
-	// readable here.
+	// SelfReport and SelfReportFound carry the Driver's unauthenticated
+	// self-report alongside whichever tier won Outcome.
 	SelfReport      SelfReport
 	SelfReportFound bool
-	// SelfReportError is the last I/O error lastSelfReportAcrossLogs hit
-	// (issue #2343), distinct from Resolve's returned error, which reflects
-	// only the genuine/synthetic tier. Observability only: it never changes
-	// which report lands on SelfReport.
+	// SelfReportError is the last I/O error the self-report walk hit, distinct
+	// from Resolve's returned error. Observability only.
 	SelfReportError error
 }
 
 // IsGenuineOrSynthetic reports whether r settled on the genuine or synthetic
-// tier. A caller deciding whether to settle on r's Outcome must exclude
-// ProvenanceSelfReport: that tier is unauthenticated, so a self-report-only
-// match must fall through to the caller's own classification instead.
+// tier. ProvenanceSelfReport is unauthenticated, so a caller must not settle
+// on it.
 func (r Resolved) IsGenuineOrSynthetic() bool {
 	return r.Provenance == ProvenanceGenuine || r.Provenance == ProvenanceSynthetic
 }
 
-// Resolve picks among the SPINDRIFT_OUTCOME tiers (a genuine driver-authored
-// line, the backstop's synthetic one, then the unauthenticated self-report as a
-// last resort) and reports the winner as Resolved.Provenance, so no caller
-// reimplements that order. The per-log scanners the tiers walk are unexported,
-// so Resolve is the one seam that decides what a Dispatch's outcome evidence
-// says across every pass log (LastSelfReport is the single-log exception).
-// Every walk is last-pass-wins. An unparsed self-report fills only
-// Outcome.Status, so a caller must not assume the rest.
+// Resolve picks among the SPINDRIFT_OUTCOME tiers (genuine, synthetic backstop,
+// then unauthenticated self-report), last pass wins, and reports the winner as
+// Resolved.Provenance. An unparsed self-report fills only Outcome.Status.
 func Resolve(logs []PassLog, kind string) (Resolved, error) {
 	if kind == "" {
 		kind = dispatchkind.Default.Name
@@ -504,9 +445,7 @@ func Resolve(logs []PassLog, kind string) (Resolved, error) {
 		// running state from prior logs untouched.
 	}
 	// Runs even when the tier above errored, so a caller wanting only the
-	// self-report (e.g. `spindrift recover`'s relayed-branch adopt arm) still
-	// gets it off the zero-Outcome Resolved returned alongside a near-miss
-	// error (issue #2268 slice 1).
+	// self-report still gets it alongside a near-miss error.
 	report, reportFound, reportErr := lastSelfReportAcrossLogs(logs)
 
 	if lastErr != nil {
@@ -554,11 +493,9 @@ func Resolve(logs []PassLog, kind string) (Resolved, error) {
 	}, nil
 }
 
-// lastSelfReportAcrossLogs walks logs in order calling lastSelfReportInLog,
-// keeping the last one that reports a match ("last pass wins"). Because this
-// is the last-resort tier, a single unreadable log is skipped rather than
-// aborting the selection; the last I/O error seen anywhere in the walk is
-// returned regardless of which log wins, so it stays observable.
+// lastSelfReportAcrossLogs keeps the last log's match. As the last-resort
+// tier it skips an unreadable log rather than aborting, and returns the last
+// I/O error seen so it stays observable.
 func lastSelfReportAcrossLogs(logs []PassLog) (SelfReport, bool, error) {
 	var (
 		winner  SelfReport
@@ -581,7 +518,7 @@ func lastSelfReportAcrossLogs(logs []PassLog) (SelfReport, bool, error) {
 
 // Rejections summarises the token occurrences a signal scan refused, split
 // by cause so a caller can say what was actually wrong instead of reporting
-// every rejection as a nonce mismatch (issue #3670).
+// every rejection as a nonce mismatch.
 type Rejections struct {
 	NonceMismatch int
 	Malformed     int
@@ -625,11 +562,9 @@ func (r Rejections) Detail() string {
 	}
 }
 
-// LastCommentLineInLog decodes the last verifying occurrence in the file at path
-// carrying the grammar SPINDRIFT_COMMENT <nonce> <base64-body> (issue #1940).
-// See lastVerifiedSignalInLog for the verify-then-prefer selection, which
-// differs from lastInLog's take-the-last-line behaviour. err is set only when
-// every token occurrence fails to verify, never when there was no comment.
+// LastCommentLineInLog decodes the last verifying SPINDRIFT_COMMENT <nonce>
+// <base64-body> occurrence in the file at path. err is set only when every
+// token occurrence fails to verify, never when there was no comment.
 func LastCommentLineInLog(path, expectedNonce string) (string, bool, Rejections, error) {
 	return lastVerifiedSignalInLog(path, CommentToken, expectedNonce,
 		"comment line found but did not verify")
@@ -651,31 +586,25 @@ func isBase64Char(b byte) bool {
 	return ('A' <= b && b <= 'Z') || ('a' <= b && b <= 'z') || ('0' <= b && b <= '9') || b == '+' || b == '/' || b == '='
 }
 
-// LastPRIntentInLog decodes the last verifying occurrence in the file at path
-// carrying SPINDRIFT_PR_INTENT <nonce> <base64-payload> (issue #1938): the
-// "title\n\nbody" a read-only Box hands the launcher in place of its own
-// `gh pr create` (issue #1919). The grammar is single-line because stream-json
-// collapses a multi-line block onto one line, hiding it (issue #1921).
+// LastPRIntentInLog decodes the last verifying SPINDRIFT_PR_INTENT <nonce>
+// <base64-payload> occurrence in the file at path. The grammar is single-line
+// because stream-json collapses a multi-line block onto one line.
 func LastPRIntentInLog(path, expectedNonce string) (string, bool, Rejections, error) {
 	return lastVerifiedSignalInLog(path, PRIntentToken, expectedNonce,
 		"PR-intent line found but did not verify")
 }
 
-// AllIssueIntentLinesInLog decodes every verifying occurrence in the file at path
-// carrying SPINDRIFT_ISSUE_INTENT <nonce> <base64-payload> (issue #2018), in
-// encounter order, deduped by decoded bytes because a Filer subagent echoes its
-// one intent line twice (issue #2068). A non-verifying occurrence is dropped, so an
-// untrusted author's echo is never filed, but counted in the returned
-// Rejections (#2976, #3670).
+// AllIssueIntentLinesInLog decodes every verifying SPINDRIFT_ISSUE_INTENT
+// occurrence in the file at path, in order, deduped by decoded bytes because a
+// Filer subagent echoes its intent line twice.
 func AllIssueIntentLinesInLog(path, expectedNonce string) ([]string, Rejections, error) {
 	return scanSignalLines(path, IssueIntentToken, expectedNonce, true)
 }
 
-// lastVerifiedSignalInLog backs LastCommentLineInLog and LastPRIntentInLog: the
-// last verifying occurrence beats a later one that merely carries the token,
-// since an untrusted author wrote their echo before this run's nonce was
-// minted. Callers must keep notVerifiedPrefix stable: acceptance criteria
-// elsewhere pin its leading words verbatim (issue #3670).
+// lastVerifiedSignalInLog prefers the last verifying occurrence over a later
+// one that merely carries the token, since an untrusted author wrote their
+// echo before this run's nonce was minted. Keep notVerifiedPrefix stable:
+// acceptance criteria elsewhere pin its leading words.
 func lastVerifiedSignalInLog(path, token, expectedNonce, notVerifiedPrefix string) (string, bool, Rejections, error) {
 	matches, rejected, err := scanSignalLines(path, token, expectedNonce, false)
 	if err != nil {
@@ -690,12 +619,9 @@ func lastVerifiedSignalInLog(path, token, expectedNonce, notVerifiedPrefix strin
 	return "", false, Rejections{}, nil
 }
 
-// scanSignalLines backs all three public signal scanners (issue #2976).
-// collectAll false is last-verifying-wins, so of two markers on one line the
-// later wins; true collects every verifying occurrence, deduped by decoded
-// payload, in encounter order (issue #2018/#2068). A non-verifying occurrence
-// is never an error here: last-wins and collect-all callers weigh the returned
-// Rejections differently.
+// scanSignalLines backs the public signal scanners: collectAll false is
+// last-verifying-wins, true collects every verifying occurrence deduped by
+// payload. A non-verifying occurrence is a Rejection, never an error.
 func scanSignalLines(path, token, expectedNonce string, collectAll bool) (matches []string, rejected Rejections, err error) {
 	var seen map[string]bool
 	if collectAll {
@@ -703,8 +629,8 @@ func scanSignalLines(path, token, expectedNonce string, collectAll bool) (matche
 	}
 	scanErr := logscan.ForEachLine(path, logscan.SkipOversized, func(line string) {
 		// One stream-json text message is one physical line, so a prose mention
-		// of the token must not hide a later genuine marker on that line
-		// (issue #6023): classify every standalone occurrence.
+		// of the token must not hide a later genuine marker on that line:
+		// classify every standalone occurrence.
 		for idx := tokenIndexFrom(line, token, 0); idx >= 0; idx = tokenIndexFrom(line, token, idx+1) {
 			body, cause, payloadLen := classifySignalAt(line, idx, token, expectedNonce)
 			switch cause {
@@ -758,22 +684,21 @@ func tokenLeads(line string, idx int) bool {
 	return prefix == "" || strings.HasSuffix(prefix, "\\n")
 }
 
-// classifySignalAt decides whether the token occurrence at idx in line verifies
-// the single-line "<token> <nonce> <base64-payload>" grammar against
-// expectedNonce and, when it does not, why (issue #3670). The decoder is
-// strict, never best-effort; a verified body is never empty (issue #3668).
+// classifySignalAt decides whether the token occurrence at idx verifies the
+// "<token> <nonce> <base64-payload>" grammar and, when not, why. The decoder
+// is strict, and a verified body is never empty.
 func classifySignalAt(line string, idx int, token, expectedNonce string) (body string, cause rejectCause, payloadLen int) {
 	// leadingFields never yields an empty field, so an empty expectedNonce can
 	// never match: no separate LineHasNonce gate is needed here.
 	nonce, rawPayload, ok := leadingFields(line[idx+len(token):])
 	if !ok {
-		// A one-field doc example (issue #2089): not a signal attempt at all.
+		// A one-field doc example: not a signal attempt at all.
 		return "", causeNone, 0
 	}
 	leads := tokenLeads(line, idx)
 	if nonce != expectedNonce {
 		// Without this run's nonce there is no freshness proof, so prose naming
-		// the token must not warn (issue #2089); only a leading-token line, the
+		// the token must not warn; only a leading-token line, the
 		// Box's own output shape, is worth warning about.
 		if leads {
 			return "", causeNonceMismatch, 0
@@ -782,11 +707,9 @@ func classifySignalAt(line string, idx int, token, expectedNonce string) (body s
 	}
 	payload := base64AlphabetPrefix(rawPayload)
 	if payload == "" {
-		// An echoed `printf 'SPINDRIFT_COMMENT <nonce> %s\n'`, a `grep -o`
-		// diagnostic, and the prompt's own "<base64-encoded title...>"
+		// An echoed printf, a `grep -o` diagnostic, and the prompt's own
 		// placeholder all sit mid-line with an empty base64 run; counting them
-		// would warn on every run. A leading-token line stays warn-worthy
-		// (issue #3668).
+		// would warn on every run. A leading-token line stays warn-worthy.
 		if leads {
 			return "", causeMalformed, 0
 		}
@@ -795,17 +718,16 @@ func classifySignalAt(line string, idx int, token, expectedNonce string) (body s
 	decoded, err := base64.StdEncoding.Strict().DecodeString(payload)
 	if err != nil {
 		// A non-empty run that fails to decode is a tool_result the Box's Bash
-		// output cap truncated mid-payload (issue #3670); it counts wherever
+		// output cap truncated mid-payload; it counts wherever
 		// the token sits.
 		return "", causeMalformed, len(payload)
 	}
 	return string(decoded), causeNone, 0
 }
 
-// leadingFields returns the first two whitespace-delimited fields of s
-// (strings.Fields semantics), ok false when fewer than two exist. Unlike
-// strings.Fields it stops after two, so each token occurrence costs only its
-// own two fields, not the rest of the line.
+// leadingFields returns the first two whitespace-delimited fields of s. Unlike
+// strings.Fields it stops after two, so each token occurrence does not pay
+// for the rest of the line.
 func leadingFields(s string) (first, second string, ok bool) {
 	next := func(s string) (field, rest string) {
 		s = strings.TrimLeftFunc(s, unicode.IsSpace)
@@ -819,11 +741,9 @@ func leadingFields(s string) (first, second string, ok bool) {
 	return first, second, second != ""
 }
 
-// LineHasNonce reports whether line carries expected as a standalone token
-// (issue #1937): the check that separates a control-signal line produced by
-// this run's own Box from one an untrusted issue/comment author echoed
-// verbatim, since the author writes their text before the per-run nonce is
-// minted. An empty expected never matches.
+// LineHasNonce reports whether line carries expected as a standalone token,
+// which separates this run's own signal line from one an untrusted author
+// echoed before the per-run nonce was minted. An empty expected never matches.
 func LineHasNonce(line, expected string) bool {
 	if expected == "" {
 		return false
@@ -844,9 +764,8 @@ func tokenIndex(line, token string) int {
 }
 
 // tokenIndexFrom returns the index of token's first standalone-word occurrence
-// beginning at or after from, or -1. A literal `\n` (JSON's escape of a real
-// newline) before the token counts as a left boundary; otherwise the escape's
-// 'n' would read as part of a longer identifier.
+// at or after from, or -1. A literal `\n` before the token counts as a left
+// boundary; otherwise the escape's 'n' would read as part of an identifier.
 func tokenIndexFrom(line, token string, from int) int {
 	for start := from; ; {
 		i := strings.Index(line[start:], token)
@@ -906,12 +825,9 @@ func tailField(line, key string) string {
 	return ""
 }
 
-// noteField is tailField("note") with a trailing " nonce=<value>" stripped off
-// (issue #1939): the grammar puts nonce after note's greedy tail, and
-// settle.postNoteComment posts the note publicly on status=blocked and on a
-// ready that landed the approved commit, where a leaked nonce lets a comment
-// author replay it against a later retry, which reuses one nonce. Only a
-// space-free <value> counts as the field.
+// noteField is tailField("note") with a trailing " nonce=<value>" stripped:
+// the note is posted publicly, where a leaked nonce lets a comment author
+// replay it against a later retry, which reuses one nonce.
 func noteField(line string) string {
 	v := tailField(line, "note")
 	const marker = " nonce="

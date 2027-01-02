@@ -10,9 +10,8 @@ import (
 const StatusMappingCheckName = "status-mapping"
 
 // StatusMappingChecks builds the row that fails (Required) when
-// JIRA_STATUS_MAPPING names a status the project's workflow does not have: in
-// either lifecycle mode the transition to it can never happen. A tracker
-// without the capability gets no row.
+// JIRA_STATUS_MAPPING names a status the project's workflow does not have. A
+// tracker without the capability gets no row.
 func StatusMappingChecks(caps forge.Capabilities) []Check {
 	checker := caps.StatusMappingChecker
 	if checker == nil {

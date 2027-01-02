@@ -2,10 +2,9 @@ package settle
 
 import "fmt"
 
-// gateTerminalReason builds the prefixed reason string for a gateTerminal
-// outcome. A CheckState error wins over the deadline case because it fires
-// first in the poll loop. deadline is MergePollTimeout, which is stored in
-// seconds, so the "s" suffix must move with any change to that field's unit.
+// gateTerminalReason builds the reason string for a gateTerminal outcome. A
+// CheckState error wins over the deadline case. deadline is MergePollTimeout,
+// in seconds, so the "s" suffix must move with any change to that unit.
 func gateTerminalReason(stateErr error, deadline int) string {
 	if stateErr != nil {
 		return fmt.Sprintf("ci-check-error: %v", stateErr)
@@ -14,9 +13,8 @@ func gateTerminalReason(stateErr error, deadline int) string {
 }
 
 // gateTerminalReasonRegistration names the deadline case where the
-// requireRegistration guard (issue #1652, bounded by registrationWindowPolls
-// per issue #2475) never cleared, so a caller can tell it apart from an
-// ordinary ran-out-the-clock timeout. deadline is in seconds.
+// requireRegistration guard never cleared, apart from an ordinary
+// ran-out-the-clock timeout. deadline is in seconds.
 func gateTerminalReasonRegistration(deadline int) string {
 	return fmt.Sprintf("ci-timeout: registration guard never cleared after %ds", deadline)
 }
@@ -32,7 +30,7 @@ const (
 	// gateRedRetry is a genuine CI failure (FAILURE or ERROR); the caller
 	// decides whether to dispatch a fix box.
 	gateRedRetry
-	// gateGreen is confirmed green CI. The caller (selfHeal) swaps
+	// gateGreen is confirmed green CI. The caller (selfHealGate) swaps
 	// agent-complete once the landing path settles.
 	gateGreen
 	// gateConflict is a PR with no checks that confirmed conflicts with its

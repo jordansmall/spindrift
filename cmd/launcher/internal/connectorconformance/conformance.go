@@ -1,17 +1,6 @@
 // Package connectorconformance runs the core contracts a Connector's
-// capabilities register, whatever the Connector is named: the tracker read
-// contract for "tracker", the whole tracker contract when it also registers
-// "tracker.transition" and "tracker.editLabels", the branch contract for
-// "forge.branches", the Code Forge contract for a push-only forge and the PR
-// Forge contract for "forge.prs". Whatever else it declares, every tracker or
-// forge capability it registers must answer each method it serves, as the
-// DeclaredCapabilities subtest calls them. A Connector supplies its wasm, its
-// declared Route table and any scripted answers its dialect needs.
-//
-// The backend it runs against is scripted and forgejo-shaped: REST under
-// /api/v1 (a Target.API of the backend URL plus /api/v1), with the repository
-// at /repos/o/r. A Connector that speaks another dialect scripts the
-// responses it needs (connectortest.Scripted) or does not run here.
+// capabilities register, whatever the Connector is named. The scripted backend
+// is forgejo-shaped; another dialect scripts its own answers.
 package connectorconformance
 
 import (
@@ -86,10 +75,9 @@ func capabilities(t *testing.T, c connectortest.Connector) []string {
 	return conn.Capabilities
 }
 
-// Run runs one subtest per contract c's capabilities register. The subtest
-// names are the contract names a failure reports. A Connector registering none
-// fails: a pass would attest nothing. A Connector both push-only and
-// PR-capable fails before any forge subtest, as Compose refuses it.
+// Run runs one subtest per contract c's capabilities register. A Connector
+// registering none fails, since a pass would attest nothing, and one both
+// push-only and PR-capable fails as Compose refuses it.
 func Run(t *testing.T, c connectortest.Connector) {
 	t.Helper()
 	caps := capabilities(t, c)

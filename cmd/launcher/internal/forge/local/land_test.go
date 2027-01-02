@@ -21,9 +21,8 @@ func parentCount(t *testing.T, repoPath, ref string) int {
 }
 
 // TestLocalCodeForge_Merge_ProducesNoMergeCommit asserts landing a single
-// seam under CODE_FORGE=local advances the Integration branch by rebase and
-// fast-forward, never a merge commit (issue #1889, ADR 0033): the branch's
-// new tip has exactly one parent.
+// seam advances the Integration branch by rebase and fast-forward, never a
+// merge commit (ADR 0033): the branch's new tip has exactly one parent.
 func TestLocalCodeForge_Merge_ProducesNoMergeCommit(t *testing.T) {
 	setGitIdentityEnv(t)
 
@@ -58,9 +57,8 @@ func TestLocalCodeForge_TwoSeamChain_LandsLinearWithNoMergeCommits(t *testing.T)
 	cf := NewLocalCodeForge(repo.Bare, IntegrationBranch(parent), parent, "Test Bot", "bot@example.com")
 	br := cf.(forge.BundleRelay)
 
-	// Seam 2's bundle is built off the pre-seam-1 integration tip, mirroring a
-	// dependent seam whose Box ran against an earlier tip than the one it lands
-	// onto. Seeding it before seam 1 lands is what makes seam 2's Merge replay
+	// Seam 2's bundle is built off the pre-seam-1 integration tip, like a
+	// dependent seam whose Box ran against an earlier tip, so its Merge replays
 	// onto the advanced tip rather than fast-forward as a no-op.
 	outbox2 := t.TempDir()
 	branch2 := "agent/issue-1699"

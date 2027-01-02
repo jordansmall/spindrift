@@ -1,8 +1,6 @@
 // Package connectorforgetest is a scripted forgejo-shaped backend, a loaded
-// fixture forge Connector and a real bare git repo behind one
-// forgetest.CodeForgeHarness (push-only) or forgetest.PRForgeHarness (PR
-// capable), so the composed Connector forge is driven through the same seams
-// production uses: the Route table, the audit log and core's own git plumbing.
+// fixture forge Connector and a real bare git repo behind one forgetest harness,
+// so the composed Connector forge is driven through the seams production uses.
 package connectorforgetest
 
 import (

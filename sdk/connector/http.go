@@ -15,33 +15,23 @@ var ErrNoHost = errors.New("connector: no host to serve http_request outside was
 type Response struct {
 	Status int
 	Body   []byte
-	// Header is what a FakeHost answer serves to ResponseHeader, before the
-	// Route's allowlist withholds the rest. HTTPRequest never sets it: a
-	// Connector reads a header with ResponseHeader. A repeated header is one
-	// value joined with ", ", as the real host serves it.
+	// Header is what a FakeHost answer serves to ResponseHeader; HTTPRequest
+	// never sets it. A repeated header is one value joined with ", ".
 	Header map[string]string
 }
 
 // respBuf is the one buffer the host writes responses into. The SDK collects
-// garbage only between connector_calls, so a fresh MaxHTTPResponse buffer per
-// request would pile up within one call (up to 128 requests) and exhaust the
-// host's memory cap. Reuse is safe because a guest runs one call at a time and
-// the host call does not yield; Body is copied out so a caller holding an
-// earlier Response is never overwritten.
+// garbage only between connector_calls, so a fresh buffer per request would
+// exhaust the host's memory cap within one call. Body is copied out of it.
 var respBuf []byte
 
 // hostCall is the http_request Host call, swapped by tests. It writes the
 // answer into resp and returns the host's status<<32 | n.
 var hostCall = hostHTTPRequest
 
-// HTTPRequest sends req through the host's http_request Host call, available
-// to a network Connector only. An error means the request did not complete (the
-// transport failed, the credential could not be resolved, or the body could not
-// be read) and is the Connector's to handle; its text is a fixed reason, the
-// detail staying in the host's audit log. A URL over MaxHTTPURL is refused here
-// as a Permanent *Error, never sent. Any other request the host refuses, or a
-// response over MaxHTTPResponse, does not return: the host aborts the call and
-// closes the Connector.
+// HTTPRequest sends req through the host's http_request Host call. An error's
+// text is a fixed reason. A request the host refuses, or a response over
+// MaxHTTPResponse, does not return: the host closes the Connector.
 func HTTPRequest(req Request) (Response, error) {
 	if len(req.URL) > MaxHTTPURL {
 		return Response{}, Errorf(Permanent, "connector: url is %d bytes, over the %d-byte limit", len(req.URL), MaxHTTPURL)
@@ -78,12 +68,9 @@ const headerBufStart = 1024
 // 1 when the header is present and n the value's full length.
 var headerCall = hostResponseHeader
 
-// ResponseHeader returns the named header of the response to this Connector's
-// most recent HTTPRequest, joining repeated values with ", ". The name is
-// case-insensitive. ok is false when the header is absent, when that request
-// did not complete, and outside a host that serves the call; an empty value is
-// present. Set-Cookie is never served. The call is imported only by a Connector
-// that uses it, so one built against an older host fails to link, not to call.
+// ResponseHeader returns the named header of the response to the most recent
+// HTTPRequest, joining repeated values with ", ". ok is false when the header
+// is absent or that request did not complete. Set-Cookie is never served.
 func ResponseHeader(name string) (value string, ok bool) {
 	buf := make([]byte, headerBufStart)
 	for range 2 {

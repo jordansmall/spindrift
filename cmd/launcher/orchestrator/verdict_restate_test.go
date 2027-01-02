@@ -18,9 +18,8 @@ func reviewTextCall(text string) string {
 }
 
 // runVerdictRestate drives implement, review, restates..., land through the
-// split review flow with a fake driver-exec whose call n prints calls[n]
-// (call 1 is the implement pass), returning stdout, the call count, and the
-// first restate pass's prompt-file content.
+// split review flow with a fake driver-exec whose call n prints calls[n] (call
+// 1 is the implement pass). restatePrompt is the first restate's prompt file.
 func runVerdictRestate(t *testing.T, retries int, calls map[int]string) (stdout string, nCalls int, restatePrompt string) {
 	t.Helper()
 	stdout, nCalls, prompts := runVerdictRestatePrompts(t, retries, calls)

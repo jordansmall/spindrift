@@ -373,10 +373,9 @@ func TestWidening(t *testing.T) {
 	}
 }
 
-// TestWidening_Corpus runs the case file shared with the corpusParity check
-// connector-backend-rows-widening-cases in nix/checks/connector-backend-rows.nix,
-// so Row.Widening and the Nix covers agree on every row. A nil result and an
-// empty want count as equal.
+// TestWidening_Corpus shares its case file with the Nix check
+// connector-backend-rows-widening-cases, so Row.Widening and the Nix covers
+// agree.
 func TestWidening_Corpus(t *testing.T) {
 	data, err := os.ReadFile("testdata/widening-cases.json")
 	if err != nil {
@@ -576,8 +575,8 @@ func TestDecodeRefusesABaseHostWithNoBaseEnvNamingTheBackend(t *testing.T) {
 	}
 }
 
-// The shadow and primary fields are gone from the row; a stale document that
-// still carries one is refused rather than silently changing routing.
+// A document carrying the retired shadow or primary field is refused rather
+// than silently changing routing.
 func TestDecodeRefusesTheRetiredShadowAndPrimaryFields(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{`"shadow":true`, `"shadowEvery":20`, `"primary":true`} {

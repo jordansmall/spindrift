@@ -44,9 +44,8 @@ func TestNewPlan_Discovered_Edges_SelectsDrainMode(t *testing.T) {
 	}
 }
 
-// #524 reroutes selective-list dispatch off the old multi-wave loop onto the
-// same at-most-one-wave drain shape as the queue path, regardless of MaxJobs
-// (ADR 0019).
+// Selective-list dispatch takes the same at-most-one-wave drain shape as the
+// queue path, regardless of MaxJobs (ADR 0019).
 func TestNewPlan_Selective_NoEdges_SelectsDrainMode(t *testing.T) {
 	cfg := Config{}
 	in := Input{
@@ -104,8 +103,7 @@ func TestNewPlan_MaxJobs_SelectsDrainMode(t *testing.T) {
 	}
 }
 
-// Plan.Origin is the explicit replacement for the old issueNumber != ""
-// sentinel, so every Origin value has to survive NewPlan unchanged.
+// Every Origin value has to survive NewPlan unchanged.
 func TestNewPlan_OriginPropagates(t *testing.T) {
 	for _, origin := range []Origin{OriginDiscovered, OriginClaimed, OriginSelective} {
 		in := Input{Origin: origin, Batch: Batch{Issues: []Issue{{Number: "1"}}}}
@@ -119,7 +117,7 @@ func TestNewPlan_OriginPropagates(t *testing.T) {
 	}
 }
 
-// drainMaxJobs (#1103) reads Plan.Failed to hold an issue whose own
+// drainMaxJobs reads Plan.Failed to hold an issue whose own
 // NewReadiness/DepsOf call errored, rather than treating the missing Edges
 // entry as a confirmed zero-blocker issue.
 func TestNewPlan_FailedPropagates(t *testing.T) {

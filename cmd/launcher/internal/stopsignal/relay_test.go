@@ -9,7 +9,7 @@ import (
 )
 
 // A lone signal, of either kind, closes stop and leaves abort open: it
-// drains, it does not abort (#3521).
+// drains, it does not abort.
 func TestRelaySignals_SingleSignalClosesStopOnly(t *testing.T) {
 	for _, sigVal := range []os.Signal{syscall.SIGTERM, syscall.SIGINT} {
 		t.Run(sigVal.String(), func(t *testing.T) {
@@ -35,8 +35,7 @@ func TestRelaySignals_SingleSignalClosesStopOnly(t *testing.T) {
 }
 
 // The kind of signal never matters, only first versus second: every
-// combination of TERM/INT closes stop on the first and abort on the second
-// (#3521).
+// combination of TERM/INT closes stop on the first and abort on the second.
 func TestRelaySignals_SecondSignalOfEitherKindClosesAbort(t *testing.T) {
 	combos := []struct {
 		name          string
@@ -79,7 +78,7 @@ func TestRelaySignals_SecondSignalOfEitherKindClosesAbort(t *testing.T) {
 
 // Third and later signals are no-ops: Relay's goroutine returns right after
 // closing abort, so nothing is left reading sig and a second close on
-// either channel (which would panic) can never happen (#3521).
+// either channel (which would panic) can never happen.
 func TestRelaySignals_ThirdAndLaterSignalsAreNoOps(t *testing.T) {
 	sig := make(chan os.Signal, 4)
 	stop, abort, cleanup := Relay(sig)
@@ -104,7 +103,7 @@ func TestRelaySignals_ThirdAndLaterSignalsAreNoOps(t *testing.T) {
 }
 
 // cleanup must actually silence the relay: a value sent on sig after cleanup
-// is never consumed, so neither channel closes (#3640).
+// is never consumed, so neither channel closes.
 func TestRelaySignals_CleanupSilencesRelayWithoutClosingEitherChannel(t *testing.T) {
 	base := runtime.NumGoroutine()
 	sig := make(chan os.Signal, 2)

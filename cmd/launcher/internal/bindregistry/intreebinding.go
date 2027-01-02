@@ -18,20 +18,15 @@ import (
 // write and sweepOrphanedTempFiles's glob so the two cannot drift.
 const intreebindingTempFilePattern = ".intreebinding-*"
 
-// InTreeBindings returns every Strategy of all whose registry pin lives in a
-// tracked config file rather than an env var (ADR 0044), in Strategies order:
-// npm's .npmrc, yarn berry's .yarnrc.yml (issue #2856), pnpm's
-// pnpm-workspace.yaml (issue #2855), and nuget's nuget.config spellings.
-// A row naming only DiscoveryConfigPaths is admitted too; BoundInTreeRows picks
-// the spellings it binds. An EveryConfigPath row is left out: discovery reads
-// every spelling, so binding one would leave the rest on the upstream.
+// InTreeBindings returns the Strategies pinned by a tracked config file, not an
+// env var (ADR 0044). EveryConfigPath rows are left out: binding one spelling
+// would leave the rest on the upstream.
 func InTreeBindings(all []ecosystem.Strategy) []ecosystem.Strategy {
 	var rows []ecosystem.Strategy
 	for _, row := range all {
-		// A RepoAwareHomeConfig rewrite (cargo, issue #3201) does not compose
-		// with an in-tree one: once one swaps the index host away, the other
-		// has nothing to key off. Cargo keeps InTreeConfigPath only for
-		// host-side discovery.
+		// A RepoAwareHomeConfig rewrite (cargo) does not compose with an in-tree
+		// one: once one swaps the index host away, the other has nothing to key
+		// off. Cargo keeps InTreeConfigPath only for host-side discovery.
 		if len(row.ConfigPaths()) > 0 && row.RepoAwareHomeConfig == nil && !row.EveryConfigPath {
 			rows = append(rows, row)
 		}
@@ -45,16 +40,9 @@ func discoversInTreeConfig(row ecosystem.Strategy) bool {
 	return row.InTreeConfigPath == "" && len(row.DiscoveryConfigPaths) > 0
 }
 
-// BoundInTreeRows returns the rows Apply rewrites for row, each with
-// InTreeConfigPath naming one file. A row with a fixed InTreeConfigPath is
-// returned as is; one with DiscoveryConfigPaths binds at the repo root the
-// first spelling that is a regular file under exactly that name, or the first
-// spelling when none is, so a not-found message still names a path. A
-// NestedConfigs row also binds one config per subdirectory (the per-directory
-// first spelling, see Strategy.NestedConfigPaths), from git-tracked regular
-// blobs only: an untracked file is never bound, and a symlink or submodule
-// could point outside the repo. A nested binding without a root file omits the
-// root placeholder, whose not-found message would contradict it.
+// BoundInTreeRows returns one row per config Apply rewrites for row. With no
+// config at the root or nested, it binds the first spelling so a not-found
+// message names a path. Nested configs are git-tracked regular blobs only.
 func BoundInTreeRows(repoDir string, row ecosystem.Strategy) ([]ecosystem.Strategy, error) {
 	if !discoversInTreeConfig(row) {
 		return []ecosystem.Strategy{row}, nil
@@ -90,10 +78,8 @@ func BoundInTreeRows(repoDir string, row ecosystem.Strategy) ([]ecosystem.Strate
 }
 
 // TrackedRegularFiles lists the index's regular-file paths under dir, relative
-// to dir, dropping symlinks (mode 120000) and submodules (160000; ls-files does
-// not recurse into one, so a submodule's own files never appear). A dir outside
-// any work tree lists nothing; any other git failure, a corrupt or locked index
-// included, is an error so a broken repo never reads as "nothing tracked".
+// to dir. Outside a work tree it lists nothing; any other git failure is an
+// error, so a broken repo never reads as "nothing tracked".
 func TrackedRegularFiles(dir string) ([]string, error) {
 	if err := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree").Run(); err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
@@ -149,9 +135,7 @@ func isTracked(repoDir, relPath string) (bool, error) {
 }
 
 // ApplyOutcome classifies why ApplyInTreeBinding did or did not rewrite
-// configPath. A registry proxy manifest (ADR 0045) with no route upstream
-// host and an unreachable manifest endpoint (issue #3082) suppress the rewrite
-// earlier, in box, so they have no value here.
+// configPath.
 type ApplyOutcome int
 
 const (
@@ -166,17 +150,15 @@ const (
 	// --skip-worktree` was never attempted; git would reject it anyway.
 	ApplyUntracked
 	// ApplySkipWorktreeSet: the bit was already set, so content was never
-	// re-checked. Distinct from ApplyNoopContent because a crash between
-	// tagging and rewriting (issue #2932) leaves the bit set over unrewritten
-	// content.
+	// re-checked; a crash between tagging and rewriting leaves it set over
+	// unrewritten content.
 	ApplySkipWorktreeSet
 	// ApplyNoopContent: the bit was clear and the content already doesn't
 	// mention upstreamHost, so there is nothing to rewrite or converge.
 	ApplyNoopContent
-	// ApplyApplied: the content rewrite plus skip-worktree tag, or (the
-	// defensive converge case) just the tag over dirty content that already
-	// lacks upstreamHost. The converge case cannot tell that content apart
-	// from an unrelated dirty edit; see ApplyInTreeBinding (issue #3024 gap 2).
+	// ApplyApplied: the content rewrite plus skip-worktree tag, or just the tag
+	// over dirty content that already lacks upstreamHost, which cannot be told
+	// apart from an unrelated dirty edit.
 	ApplyApplied
 )
 
@@ -201,16 +183,15 @@ func (a ApplyOutcome) String() string {
 
 // HostRewrite is one route's upstream-host-to-local-Forwarder-URL pair.
 // ApplyInTreeBinding applies every entry in a single content pass, so a config
-// naming several routes' hosts gets all of them rewritten (issue #3142).
+// naming several routes' hosts gets all of them rewritten.
 type HostRewrite struct {
 	UpstreamHost string
 	LocalURL     string
 }
 
-// FoldHost is the key in-tree binding compares upstream hosts on. Hostnames
-// compare case-insensitively (RFC 4343 folds ASCII only). It keeps any port,
-// unlike registryvocab.HostKey: "registry.example.com" and
-// "registry.example.com:8443" are distinct rewrites here.
+// FoldHost is the key in-tree binding compares upstream hosts on, folding
+// ASCII case. Unlike registryvocab.HostKey it keeps any port:
+// "registry.example.com" and "registry.example.com:8443" are distinct rewrites.
 func FoldHost(host string) string {
 	return asciiLower(host)
 }
@@ -228,10 +209,8 @@ func asciiLower(s string) string {
 }
 
 // indexHostFold returns the first index >= from where needle occurs in folded
-// and ends at a host boundary (EOF or a URL/quote/whitespace/YAML-flow
-// terminator), or -1. ':' is deliberately not a terminator: a portless route
-// must not match "host:8081", nor "host.mirror.net" (issue #5311). folded and
-// needle must already be asciiLower'd.
+// and ends at a host boundary, or -1. ':' is deliberately not a terminator: a
+// portless route must not match "host:8081". Both inputs must be asciiLower'd.
 func indexHostFold(folded, needle string, from int) int {
 	for from <= len(folded) {
 		i := strings.Index(folded[from:], needle)
@@ -253,9 +232,8 @@ func indexHostFold(folded, needle string, from int) int {
 }
 
 // replaceAllFold is strings.ReplaceAll with ASCII case-insensitive matching,
-// accepting only matches that end at a host boundary (see indexHostFold).
-// Bytes outside a match stay untouched. Relies on asciiLower preserving length
-// so folded indexes align with s; old must be non-empty.
+// accepting only matches that end at a host boundary. It relies on asciiLower
+// preserving length so folded indexes align with s; old must be non-empty.
 func replaceAllFold(s, old, repl string) string {
 	foldedS, foldedOld := asciiLower(s), asciiLower(old)
 	var out strings.Builder
@@ -273,18 +251,16 @@ func replaceAllFold(s, old, repl string) string {
 	return out.String()
 }
 
-// ApplyInTreeBinding rewrites row's in-tree config file, when it exists and is
-// git-tracked, so references to any rewrites' UpstreamHost point at that
-// entry's LocalURL. Such tracked config would otherwise beat an env override,
-// or says what one cannot (a per-scope .npmrc registry, .yarnrc.yml's
-// npmScopes, pnpm-workspace.yaml's registries; ADR 0044).
+// ApplyInTreeBinding points row's git-tracked in-tree config at each rewrite's
+// LocalURL. Tracked config beats an env override, or says what one cannot, such
+// as a per-scope .npmrc registry (ADR 0044).
 func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostRewrite) (ApplyOutcome, error) {
 	if row.InTreeConfigPath == "" {
 		return 0, fmt.Errorf("bindregistry: ApplyInTreeBinding called with %s row that has no bound config path; resolve it with BoundInTreeRows first", row.Name)
 	}
 	// Contract guards: box already drops hostless and shared-host
-	// routes (issue #3142). Errors, not outcomes, so a violation never reads
-	// as "config not found" (issue #3082).
+	// routes. Errors, not outcomes, so a violation never reads
+	// as "config not found".
 	if len(rewrites) == 0 {
 		return 0, fmt.Errorf("bindregistry: ApplyInTreeBinding called with no rewrites for %s", row.InTreeConfigPath)
 	}
@@ -310,10 +286,9 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 	// in-flight temp file.
 	sweepOrphanedTempFiles(filepath.Dir(configPath))
 
-	// configPath may be a symlink (git mode 120000); following it makes a
-	// dangling link ENOENT, and IsRegular no-ops on a directory, fifo, or
-	// device, whose read hangs or OOMs (issue #2933). Hard-erroring on a
-	// symlink, as #2932 first did, aborted every Strategy in the call.
+	// configPath may be a symlink; following it makes a dangling link ENOENT, and
+	// IsRegular no-ops on a directory, fifo, or device, whose read hangs or OOMs.
+	// A hard error here would abort every Strategy in the call.
 	info, statErr := os.Stat(configPath)
 	if statErr != nil {
 		if os.IsNotExist(statErr) {
@@ -340,9 +315,8 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 		return 0, err
 	}
 	// A set bit means a prior Apply completed. A crash between tag and rewrite
-	// leaves it set over unrewritten content, which every later Apply skips (issue
-	// #2932, #3024 gap 1); the caller closes that window: box reverts on any
-	// nonzero exit, and each dispatch clones fresh.
+	// leaves it set over unrewritten content, which every later Apply skips; box
+	// closes that window by reverting on any nonzero exit and cloning fresh.
 	if skipSet {
 		return ApplySkipWorktreeSet, nil
 	}
@@ -352,10 +326,9 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 		return 0, err
 	}
 
-	// Match only scheme-qualified forms: a bare-host match would tag a
-	// `.npmrc` whose only mention is a protocol-relative `//host/:_authToken=`
-	// line and log a rewrite with no content change. Every rewrite's host is
-	// checked, not just the first (#3142).
+	// Match only scheme-qualified forms: a bare-host match would tag a `.npmrc`
+	// whose only mention is a protocol-relative `//host/:_authToken=` line and
+	// log a rewrite with no content change.
 	contentStr := string(content)
 	foldedContent := asciiLower(contentStr)
 	anyHostPresent := false
@@ -367,10 +340,9 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 		}
 	}
 	if !anyHostPresent {
-		// Bit clear, no host left: nothing needed rewriting, or something
-		// other than Apply dirtied the file; converge by tagging. An unrelated
-		// dirty edit reads identically and reports ApplyApplied, accepted
-		// because telling them apart needs an API change (issue #3024 gap 2).
+		// Bit clear, no host left: nothing needed rewriting, or something other
+		// than Apply dirtied the file; converge by tagging. An unrelated dirty edit
+		// reads identically and reports ApplyApplied, an accepted risk.
 		dirty, dirtyErr := workingTreeDirty(repoDir, row.InTreeConfigPath)
 		if dirtyErr != nil {
 			return 0, dirtyErr
@@ -393,7 +365,7 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 	})
 
 	// Either scheme may appear, including "sparse+https://HOST/...". Matching
-	// is literal apart from ASCII case folding (issue #3706).
+	// is literal apart from ASCII case folding.
 	rewritten := contentStr
 	for _, rw := range ordered {
 		rewritten = replaceAllFold(rewritten, "https://"+rw.UpstreamHost, rw.LocalURL)
@@ -415,8 +387,8 @@ func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostR
 	}
 
 	// Tag before writing: a path git refuses to tag (exit 128, unmerged) then
-	// fails before the proxy URL lands in a file Revert cannot clean up
-	// (issue #2932). The tag also hides the rewrite from `git status`.
+	// fails before the proxy URL lands in a file Revert cannot clean up.
+	// The tag also hides the rewrite from `git status`.
 	if err := exec.Command("git", "-C", repoDir, "update-index", "--skip-worktree", "--", row.InTreeConfigPath).Run(); err != nil {
 		return 0, err
 	}
@@ -478,9 +450,8 @@ func workingTreeDirty(repoDir, relPath string) (bool, error) {
 }
 
 // sweepOrphanedTempFiles removes leftover intreebindingTempFilePattern files
-// from configDir (issue #3027): a hard kill between os.CreateTemp and
-// os.Rename runs no Go cleanup, and the untracked orphan would be folded into
-// the next `git add -A`.
+// from configDir: a hard kill between CreateTemp and Rename runs no cleanup,
+// and the untracked orphan would be folded into the next `git add -A`.
 func sweepOrphanedTempFiles(configDir string) {
 	// Unconditional, not crash-detecting: retries can strand several orphans,
 	// and a directory with none stays a silent no-op. Glob only fails on
@@ -494,11 +465,9 @@ func sweepOrphanedTempFiles(configDir string) {
 	}
 }
 
-// RevertInTreeBinding undoes ApplyInTreeBinding's rewrite with no sentinel of
-// its own: appliedness comes from the skip-worktree bit and working-tree
-// content, never from cross-call state (issue #2932 AC1/AC2). Every no-op case
-// (missing, untracked, already reverted, never applied) reports reverted=false
-// with a nil error, indistinguishably.
+// RevertInTreeBinding undoes ApplyInTreeBinding's rewrite. Appliedness comes
+// from the skip-worktree bit and working-tree content, never cross-call state;
+// a no-op reports reverted=false with a nil error.
 func RevertInTreeBinding(repoDir string, row ecosystem.Strategy) (reverted bool, err error) {
 	configPath := filepath.Join(repoDir, row.InTreeConfigPath)
 
@@ -553,13 +522,9 @@ func RevertInTreeBinding(repoDir string, row ecosystem.Strategy) (reverted bool,
 	return true, nil
 }
 
-// RevertInTreeBindings reverts every Strategy in rows, continuing past a
-// per-Strategy error, and reports whether any failed. Each outcome is narrated
-// to w; a failure line is prefixed "registry binding:", like the apply path's.
-// A DiscoveryConfigPaths row is reverted at each spelling whose
-// skip-worktree bit is set, not a re-resolved one: the bit marks the bound
-// spelling even if the agent since created an earlier one. An unmarked
-// spelling is left alone, its dirty content being the agent's.
+// RevertInTreeBindings reverts every row, continuing past a per-Strategy error.
+// A DiscoveryConfigPaths row reverts at each spelling whose skip-worktree bit
+// is set, not a re-resolved one: the agent may since have created another.
 func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, w io.Writer) (failed bool) {
 	for _, row := range rows {
 		targets, err := revertTargets(workDir, row)
@@ -583,11 +548,8 @@ func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, w io.Writer
 	return failed
 }
 
-// revertTargets returns the rows to revert for row: row itself when it names a
-// fixed InTreeConfigPath, else one row per path carrying the skip-worktree bit
-// whose name is one of DiscoveryConfigPaths (any depth for NestedConfigs, the
-// root otherwise). Every spelling counts, not only the per-directory first, as
-// an agent may have created another mid-run.
+// revertTargets returns row itself for a fixed InTreeConfigPath, else one row
+// per DiscoveryConfigPaths spelling carrying the skip-worktree bit.
 func revertTargets(workDir string, row ecosystem.Strategy) ([]ecosystem.Strategy, error) {
 	if !discoversInTreeConfig(row) {
 		return []ecosystem.Strategy{row}, nil

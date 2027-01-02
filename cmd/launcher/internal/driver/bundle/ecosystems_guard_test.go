@@ -25,11 +25,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// The registered order is the lockfile first-hit precedence and the env-export
-// file's line order, so a reshuffle in ecosystems.go must fail here. The
-// expectation is built from the Strategies' own names rather than string
-// literals because TestEcosystemNamesStayInTheirOwnPackage bars ecosystem-name
-// literals from every importer of internal/ecosystem, this package included.
+// The order is the lockfile first-hit precedence and the env-export file's
+// line order. Built from the Strategies' own names because
+// TestEcosystemNamesStayInTheirOwnPackage bars ecosystem-name literals here.
 func TestRegisteredEcosystemOrderIsPinned(t *testing.T) {
 	t.Parallel()
 	want := []string{
@@ -102,11 +100,9 @@ func isStrategyValue(expr ast.Expr, funcs map[string]bool, qualifier string) boo
 	return false
 }
 
-// declaredStrategies returns every package-level Strategy var in dir's non-test
-// files, referenced by importPath. It parses rather than imports, so a Strategy
-// declared but never reachable from the Bundle is still seen. qualifier is how
-// dir's files name the Strategy type: "" for the core package itself,
-// "ecosystem" for an ecosystem package that imports it.
+// declaredStrategies returns dir's package-level Strategy vars. It parses
+// rather than imports, so a Strategy unreachable from the Bundle is still
+// seen. qualifier is "" for the core package, "ecosystem" for its importers.
 func declaredStrategies(t *testing.T, dir, importPath, qualifier string) []strategyRef {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -180,10 +176,8 @@ func importedPaths(file *ast.File) map[string]string {
 	return m
 }
 
-// readRegisterArgs returns every argument of the file's one Register call on
-// the package at ecosystemImport, in order, each resolved to the package that
-// declares it. An argument that is not a package-qualified identifier is an
-// error rather than a silently dropped entry.
+// readRegisterArgs returns the arguments of the file's one Register call, in
+// order. A non-package-qualified argument is an error, not a dropped entry.
 func readRegisterArgs(filePath, ecosystemImport string) ([]strategyRef, error) {
 	file, err := parser.ParseFile(token.NewFileSet(), filePath, nil, 0)
 	if err != nil {
@@ -315,11 +309,8 @@ func TestEveryDeclaredStrategyIsRegisteredByTheBundle(t *testing.T) {
 	}
 }
 
-// registrydiscover.Extract, and registrypathset through it, silently skips a
-// Strategy whose ConfigPaths and ConfigParser disagree, so this is the
-// only tripwire.
-// Looping Registered() covers every future ecosystem package, since
-// TestEveryDeclaredStrategyIsRegisteredByTheBundle keeps the list complete.
+// registrydiscover.Extract silently skips a Strategy whose ConfigPaths and
+// ConfigParser disagree, so this is the only tripwire.
 func TestEveryRegisteredStrategyPairsConfigPathsWithParser(t *testing.T) {
 	t.Parallel()
 	registered := ecosystem.Registered()
@@ -359,7 +350,7 @@ func TestEveryRegisteredStrategyNamesATrustedRuntime(t *testing.T) {
 }
 
 // InTreeRewrite is generic, but only nuget needs an edit host substitution
-// cannot express (issue #5963); a second setter must be a deliberate change
+// cannot express; a second setter must be a deliberate change
 // here, not a silent one.
 func TestOnlyNuGetSetsInTreeRewrite(t *testing.T) {
 	t.Parallel()
@@ -370,10 +361,8 @@ func TestOnlyNuGetSetsInTreeRewrite(t *testing.T) {
 	}
 }
 
-// NestedConfigs is generic, but only nuget (issue #7682) and gradle (a build
-// script per subproject) read their config in a subdirectory; every other
-// ecosystem stays root-only, and the axis has no meaning without
-// DiscoveryConfigPaths.
+// Only nuget and gradle (a build script per subproject) read config in a
+// subdirectory, and the axis has no meaning without DiscoveryConfigPaths.
 func TestOnlyNuGetAndGradleSetNestedConfigs(t *testing.T) {
 	t.Parallel()
 	for _, s := range ecosystem.Registered() {

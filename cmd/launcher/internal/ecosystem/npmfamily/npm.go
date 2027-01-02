@@ -43,10 +43,9 @@ var Npm = ecosystem.Strategy{
 	}},
 }
 
-// parseNpmRegistryConfig scans a .npmrc for "registry=" and
-// "@scope:registry=" lines. Each value is decoded as npm's ini does (quote
-// strip, inline-comment cut) before use, so a line-based scan matches npm's own
-// parsing more closely than a general-purpose ini library would.
+// parseNpmRegistryConfig scans a .npmrc for "registry=" and "@scope:registry="
+// lines, decoding each value as npm's ini does (quote strip, inline-comment
+// cut), which a general-purpose ini library would match less closely.
 func parseNpmRegistryConfig(content string) ([]ecosystem.Declaration, bool, error) {
 	indexByURL := make(map[string]int)
 	var out []ecosystem.Declaration
@@ -86,11 +85,10 @@ func parseNpmRegistryConfig(content string) ([]ecosystem.Declaration, bool, erro
 // matched is a scope's ("@acme:registry") rather than the default registry.
 func isScopedNpmFamilyKey(key string) bool { return key != "registry" }
 
-// addNpmFamilyDeclaration appends d unless its URL is already declared. A
-// repeat declaration unscoped upgrades the earlier scoped one: the binding
-// skips scoped declarations, so a URL that is also the default registry must
-// not stay scoped just because a scoped line came first. registrypathset
-// applies the same rule per host+path; change one, change both.
+// addNpmFamilyDeclaration appends d unless its URL is already declared. An
+// unscoped repeat upgrades the earlier scoped one: the binding skips scoped
+// declarations, so a URL that is also the default registry must not stay
+// scoped. registrypathset applies the same rule per host+path; change both.
 func addNpmFamilyDeclaration(out []ecosystem.Declaration, indexByURL map[string]int, d ecosystem.Declaration) []ecosystem.Declaration {
 	if i, seen := indexByURL[d.UpstreamBaseURL]; seen {
 		if !d.Scoped {
@@ -104,10 +102,8 @@ func addNpmFamilyDeclaration(out []ecosystem.Declaration, indexByURL map[string]
 
 // npmFamilyBinding points one npm-family tool at the Forwarder through envVar,
 // binding the prefix of the route holding the one unscoped path tagged tag.
-// Unlike BindHomes' routes[0] rule (#3142), route order does not matter: scope
-// identifies the unscoped registry (#5720). Each Strategy computes its own var
-// (#3259), since tagged paths differ across npm, pnpm and yarn. This binds
-// packument requests; streamNpmPackument (#3401) re-points tarball URLs.
+// Unlike BindHomes' routes[0] rule, route order does not matter: scope
+// identifies the unscoped registry. streamNpmPackument re-points tarball URLs.
 func npmFamilyBinding(port int, routes []registrymanifest.Route, envVar, tag string) ([]ecosystem.EnvExport, []string) {
 	var matches []npmFamilyMatch
 	for _, m := range boundTaggedPaths(routes, tag) {
@@ -118,10 +114,9 @@ func npmFamilyBinding(port int, routes []registrymanifest.Route, envVar, tag str
 
 	switch len(matches) {
 	case 0:
-		// Nothing unscoped and tagged for this ecosystem, so nothing to bind (AC3).
-		// A registry declared only in another Strategy's config lands here
-		// (a pnpm registry in .npmrc is tagged "npm"); the in-tree
-		// rewrite still covers that traffic.
+		// Nothing unscoped and tagged for this ecosystem. A registry declared
+		// only in another Strategy's config lands here (a pnpm registry in
+		// .npmrc is tagged "npm"); the in-tree rewrite still covers it.
 		return nil, nil
 	case 1:
 		// registrypathset renders a whole-host declaration as "/"

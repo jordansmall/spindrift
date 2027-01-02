@@ -380,12 +380,9 @@ func statsWarnText(s string) string {
 	return driverkit.SpaceLine(s)
 }
 
-// statsKeyText makes an untrusted record-derived key (role, agent, model, a
-// Box-authored subagent_type) safe to print in text output: it prints as
-// recorded unless empty, edged by a space, or Go quoting would escape
-// something, then Go-quoted; --json keeps the raw value. The bare form is
-// non-empty with no '"' and the quoted form starts with one, so distinct keys
-// never print as the same string.
+// statsKeyText makes an untrusted record-derived key safe to print in text
+// output, Go-quoting it only when needed. A bare form holds no '"' and a
+// quoted one starts with it, so distinct keys never print as the same string.
 func statsKeyText(s string) string {
 	q := strconv.Quote(s)
 	if s != "" && s[0] != ' ' && s[len(s)-1] != ' ' && q[1:len(q)-1] == s {

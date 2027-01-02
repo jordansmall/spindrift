@@ -1,8 +1,6 @@
-# Eval-level pins for lib/fragment-pairs.nix (issue #3219). The registry check
-# below pins `pairsOf` rather than re-running `validate`: lib/fragments.nix ends
-# in `assert (import ./fragment-pairs.nix).validate rows`, so a registry that
-# fails validation throws at import and never reaches an assertMsg here, which
-# would make a `validate`-shaped check vacuous.
+# Eval-level pins for lib/fragment-pairs.nix. The registry check pins `pairsOf`,
+# not `validate`: lib/fragments.nix asserts `validate rows` at import, so a
+# failing registry throws before reaching here and such a check is vacuous.
 { pkgs, ... }:
 let
   fragmentPairs = import ../../lib/fragment-pairs.nix;

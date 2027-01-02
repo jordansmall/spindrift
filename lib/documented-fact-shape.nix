@@ -1,9 +1,7 @@
-# documentedFactRow in nix/regen-artifacts.nix runs every row through checkRow,
-# and nix/checks/regen-clean.nix drives its reject cases through that same
-# function, so the marker-shape contract and its tests cannot drift (issue #2948).
-# nix/regen.nix matches awk records, which carry no trailing newline, against
-# the markers; documentedFactRow in nix/regen-artifacts.nix strips beginMarker's
-# newline, so a wrong shape below truncates the doc to EOF.
+# The marker-shape contract, shared by documentedFactRow
+# (nix/regen-artifacts.nix) and nix/checks/regen-clean.nix's reject cases.
+# nix/regen.nix matches awk records, which carry no trailing newline, so a wrong
+# shape truncates the doc to EOF.
 let
   hasSuffix =
     suffix: s:

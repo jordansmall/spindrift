@@ -58,8 +58,8 @@ func plainHostname(h string) bool {
 
 // PortFloorSysctl is the setting an Intercept Binding Box lowers to
 // InterceptPortFloor inside its own network namespace, so an unprivileged
-// process there can bind 443 with no capability added back. Every Runner
-// renders this one pair, so they cannot drift.
+// process there can bind 443 with no added capability. Runners all render this
+// pair, so they cannot drift.
 const (
 	PortFloorSysctl    = "net.ipv4.ip_unprivileged_port_start"
 	InterceptPortFloor = 443

@@ -1,9 +1,6 @@
 // Package connectorsandboxtest is the in-process Connector engine a test binary
-// installs as the Connector sandbox, so its tests load Connectors without
-// starting a runner.
-//
-// Test binaries only: a production binary must never import it, as it is the
-// in-process load the Launcher refuses to do.
+// installs as the Connector sandbox. A production binary must never import it:
+// it is the in-process load the Launcher refuses to do.
 package connectorsandboxtest
 
 import (

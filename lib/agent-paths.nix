@@ -1,16 +1,13 @@
 # The single source for the baked /agent/* path literals: lib/image.nix's
-# agentFiles copy destinations and lib/mkHarness.nix's agentPathsPreamble both
-# read it, so a rename here moves both and nix/checks/image.nix can assert they
-# never diverge (issue #2531).
+# agentFiles and lib/mkHarness.nix's agentPathsPreamble both read it, and
+# nix/checks/image.nix asserts they never diverge.
 {
   # A SPINDRIFT_PROMPT_DIR mount shadows this path and only this path
   # (cmd/launcher/internal/runner/mount.go, lib/mkHarness.nix).
   PROMPTS_DIR = "/agent/prompts";
-  # The canonical SPINDRIFT_OUTCOME contract (issue #419), a sibling of
-  # PROMPTS_DIR so a SPINDRIFT_PROMPT_DIR mount never hides it (issue #420).
-  # box reads the marker off this file's own first line
-  # (promptassembly's injectSharedBlockSegments), so it cannot drift from the
-  # block's heading (issue #2354).
+  # The canonical SPINDRIFT_OUTCOME contract, a sibling of PROMPTS_DIR so a
+  # SPINDRIFT_PROMPT_DIR mount never hides it. box reads the marker off this
+  # file's own first line, so it cannot drift from the block's heading.
   OUTCOME_CONTRACT_FILE = "/agent/outcome-contract.md";
   # The COMMS and CHECK/COMMIT blocks fix-prompt.md shares with
   # issue-prompt.md (issue #455), baked and injected like the outcome contract

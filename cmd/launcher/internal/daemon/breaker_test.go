@@ -60,11 +60,9 @@ func TestBreakerCrossesExactlyOnce(t *testing.T) {
 	}
 }
 
-// A handoff carrying threshold or more failures (a successor with a lowered
-// threshold) must still trip once on the next failure, not never. The oldest
-// carried time is already out of the window, so threshold+2 carried leaves more
-// than threshold in window, and keeping the oldest threshold-1 instead of the
-// newest would leave the in-window count short of threshold.
+// A handoff carrying threshold or more failures (a lowered threshold) must
+// still trip once on the next failure. The oldest carried time is out of the
+// window, so keeping the oldest rather than the newest falls short.
 func TestBreakerRestoreAtOrOverThresholdStillCrossesOnce(t *testing.T) {
 	for _, threshold := range []int{3, 1} { // 1: keep == 0, every carried time is dropped
 		for _, carried := range []int{threshold, threshold + 1, threshold + 2} {
@@ -105,14 +103,9 @@ func TestBreakerAgedOutFailuresDoNotCount(t *testing.T) {
 	}
 }
 
-// TestBreakerDefaults_TripReachableAtOneSlot pins the reachability the
-// breaker exists for at the smallest supported pool: at MAX_PARALLEL=1 a
-// systemic fault's failures are one slot's own retries, spaced
-// DAEMON_FAILURE_BACKOFF apart, so DAEMON_BREAKER_THRESHOLD of them must
-// still fit inside DAEMON_BREAKER_WINDOW. Values that push that span past
-// the window leave a 1-slot daemon burning its only slot until morning with
-// no breaker_trip ever emitted. The shipped defaults come from
-// lib/env-schema.nix, via shippedKnobDefaults (shippeddefaults_gen_test.go).
+// TestBreakerDefaults_TripReachableAtOneSlot: at MAX_PARALLEL=1 a systemic
+// fault's failures are one slot's retries, DAEMON_FAILURE_BACKOFF apart, so
+// DAEMON_BREAKER_THRESHOLD of them must fit inside DAEMON_BREAKER_WINDOW.
 func TestBreakerDefaults_TripReachableAtOneSlot(t *testing.T) {
 	threshold, err := strconv.Atoi(shippedKnobDefaults["DAEMON_BREAKER_THRESHOLD"])
 	if err != nil {

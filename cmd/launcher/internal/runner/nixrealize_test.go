@@ -20,10 +20,9 @@ func TestNixRealizer_Start_ChildInOwnProcessGroup(t *testing.T) {
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "pid")
 	script := filepath.Join(dir, "fake-nix")
-	// This script is hand-rolled rather than the shared
-	// runnertest.NewFakeCLI, which never records the child's own pid. The
-	// sleep keeps the child alive until Getpgid runs below: aarch64-darwin CI
-	// reaps an exited child first, turning the lookup into "no such process".
+	// Hand-rolled rather than runnertest.NewFakeCLI, which never records the
+	// child's own pid. The sleep keeps the child alive until Getpgid runs below:
+	// aarch64-darwin CI reaps an exited child first and the lookup fails.
 	scriptContent := "#!/bin/sh\necho $$ > " + pidFile + "\nsleep 1\n"
 	if err := os.WriteFile(script, []byte(scriptContent), 0o755); err != nil {
 		t.Fatal(err)

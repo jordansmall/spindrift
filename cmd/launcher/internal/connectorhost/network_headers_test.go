@@ -122,8 +122,6 @@ func TestNetworkSendsOnlyAllowedRequestHeaders(t *testing.T) {
 	})
 }
 
-// The allowed set is per Route: a header declared on one route is refused on
-// another to the same host.
 func TestNetworkRefusesAHeaderDeclaredOnAnotherRoute(t *testing.T) {
 	b := newBackend(t, func(http.ResponseWriter, *http.Request) {})
 	var audit bytes.Buffer

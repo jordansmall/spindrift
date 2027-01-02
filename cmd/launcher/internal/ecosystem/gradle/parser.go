@@ -12,10 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// publicMavenHosts are the public repositories a build names by URL; a
-// declaration for one is Public and not counted as a named registry. They
-// duplicate hostprofile rows, which this package may not import (ADR 0071); a
-// test keeps the two in step.
+// publicMavenHosts are the public repositories a build names by URL, declared
+// Public rather than counted as named registries. They duplicate hostprofile
+// rows this package may not import (ADR 0071); a test keeps the two in step.
 var publicMavenHosts = []string{
 	"repo.maven.apache.org",
 	"repo1.maven.org",
@@ -31,17 +30,10 @@ const (
 	kwSetURL     = "setUrl"
 )
 
-// parseBuildScript is Gradle's ConfigParser for settings.gradle(.kts) and
-// build.gradle(.kts). It is a small scanner, not a Groovy or Kotlin grammar:
-// inside every `maven { ... }` block it reads the `url`/`setUrl` statements, and
-// for Kotlin's `maven("...")` / `maven(url = ...)` shorthand the argument,
-// accepting a string literal, optionally wrapped in `uri(...)` or parentheses. A
-// `publishing { ... }` block is skipped whole: its repositories are upload
-// targets that resolution never fetches and the read-only proxy cannot serve.
-// Any other expression (a variable, a property, interpolation, concatenation)
-// becomes an Unreadable Declaration rather than a guessed URL, as does a
-// literal that is not a routable http(s) URL. It never errors:
-// a malformed script must not abort the whole discovery scan.
+// parseBuildScript is Gradle's ConfigParser: a small scanner, not a Groovy or
+// Kotlin grammar, reading the url of each `maven { ... }` block and
+// `maven(...)` shorthand. A `publishing { ... }` block is skipped whole: its
+// repositories are upload targets the read-only proxy cannot serve.
 func parseBuildScript(content string) ([]ecosystem.Declaration, bool, error) {
 	src := stripComments(content)
 	var out []ecosystem.Declaration
@@ -125,10 +117,9 @@ func isLoopback(host string) bool {
 	return err == nil && addr.IsLoopback()
 }
 
-// unroutable reports a literal that names no routable registry (non-http(s),
-// relative, userinfo, unparseable) the way an unreadable expression is. The
-// discovery report prints it, so callers pass a URL with credentials and query
-// masked.
+// unroutable reports a literal naming no routable registry the way an
+// unreadable expression is. The discovery report prints it, so callers pass a
+// URL with credentials and query masked.
 func unroutable(lit string) ecosystem.Declaration {
 	return ecosystem.Declaration{Unreadable: strconv.Quote(lit)}
 }
@@ -146,10 +137,9 @@ func shorthandArg(arg string) string {
 }
 
 // literalURL returns the string literal an expression denotes, looking through
-// one `uri(...)` or bare `(...)` wrapper. A Groovy single-quoted string never interpolates, so
-// it is a literal even containing `$`; a double-quoted one is a literal only
-// without `$`. Backslash escapes and triple quotes are left unread rather than
-// decoded.
+// one `uri(...)` or bare `(...)` wrapper. A Groovy single-quoted string never
+// interpolates, so it is a literal even containing `$`; a double-quoted one
+// only without `$`. Backslash escapes and triple quotes are left unread.
 func literalURL(expr string) (string, bool) {
 	expr = strings.TrimSpace(expr)
 	inner, ok := strings.CutPrefix(expr, "uri(")

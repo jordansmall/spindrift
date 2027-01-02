@@ -43,10 +43,9 @@ func TestRewriteCargoDL_MatchingHost(t *testing.T) {
 	}
 }
 
-// Rewriting a foreign-host dl would turn the proxy into an open relay for
-// whatever host a dl happens to name. The outcome must be the dedicated
-// RewriteSkippedForeignHost, not RewriteNone: this is the one skip case the
-// caller logs, and the edit carries the untouched dl for that log line.
+// Rewriting a foreign-host dl would make the proxy an open relay. The outcome
+// is the dedicated RewriteSkippedForeignHost, not RewriteNone: it is the one
+// skip the caller logs, and the edit carries the untouched dl for that line.
 func TestRewriteCargoDL_DifferentHostLeftAlone(t *testing.T) {
 	body := []byte(`{"dl":"https://cdn.example.com/api/v1/crates"}`)
 	rc := cargoRewriteContext
@@ -94,10 +93,9 @@ func TestRewriteCargoDL_HostMatchNormalization(t *testing.T) {
 	}
 }
 
-// RewriteNone means nothing recognizable to rewrite at all, unlike the
-// deliberate RewriteSkippedForeignHost above. The trailing-content case is the
-// subtle one: a json.Decoder decodes just the first object and would silently
-// drop the trailing bytes on re-serialization.
+// RewriteNone means nothing recognizable to rewrite. The trailing-content
+// case is the subtle one: a json.Decoder decodes just the first object and
+// would silently drop the trailing bytes on re-serialization.
 func TestRewriteCargoDL_NotRewritten(t *testing.T) {
 	cases := []struct {
 		name string
@@ -146,10 +144,9 @@ func TestRewriteCargoDL_PreservesOtherFields(t *testing.T) {
 	}
 }
 
-// This test pins issue #3257. A route's upstream is always a bare origin
-// (registryproxy.New rejects any other kind), so the route-relative remainder
-// is the dl's full absolute path on the upstream host, the same shape a
-// Subtree's Path uses.
+// A route's upstream is always a bare origin (registryproxy.New rejects any
+// other kind), so the route-relative remainder is the dl's full absolute path
+// on the upstream host, the same shape a Subtree's Path uses.
 func TestRewriteCargoDL_LearnedPath(t *testing.T) {
 	tests := []struct {
 		name string
@@ -188,9 +185,8 @@ func TestRewriteCargoDL_LearnedPath(t *testing.T) {
 }
 
 // Cargo substitutes {crate}, {version}, {prefix}, {lowerprefix} and
-// {sha256-checksum} in dl before fetching, so the rewritten dl must keep them
-// as literal braces and the learned path must stop before the first one: the
-// substituted download paths are what the route has to admit.
+// {sha256-checksum} in dl before fetching, so the rewritten dl keeps them as
+// literal braces and the learned path stops before the first one.
 func TestRewriteCargoDL_Markers(t *testing.T) {
 	tests := []struct {
 		name        string

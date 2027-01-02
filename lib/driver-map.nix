@@ -1,8 +1,7 @@
 # Pure resolver and Driver-valued knob set for the multi-Driver consumer flake
-# (ADR 0064, issue #5052). Plain builtins only so it imports standalone, like
-# lib/renderers.nix. The Driver-valued set is derived from the `driverValued`
-# markers on lib/env-schema.nix and lib/structural-options-doc.nix rows, so
-# the marking is written once and every consumer of it reads this file.
+# (ADR 0064), plain builtins so it imports standalone. The set derives from the
+# `driverValued` markers on lib/env-schema.nix and
+# lib/structural-options-doc.nix rows.
 let
   schema = import ./env-schema.nix;
   structuralDoc = import ./structural-options-doc.nix;

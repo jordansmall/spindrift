@@ -1,7 +1,6 @@
 // Package repopath names, by absolute path, the on-disk test fixtures more
-// than one package reads, so tests need not count "../" for their depth. It
-// must stay stdlib-only (pinned by its test) because packages that testutil
-// cannot serve without an import cycle import it too.
+// than one package reads. It must stay stdlib-only (pinned by its test):
+// packages testutil cannot serve without an import cycle import it.
 package repopath
 
 import (
@@ -28,8 +27,7 @@ func findModuleDir(start string) (string, error) {
 }
 
 // moduleDir walks up from the working directory rather than using
-// runtime.Caller, whose paths are module-relative under -trimpath. It panics
-// rather than take a testing.TB so package-level vars can call it. The first
+// runtime.Caller, whose paths are module-relative under -trimpath. The first
 // call's cwd is cached, so call repopath before any chdir.
 var moduleDir = sync.OnceValue(func() string {
 	wd, err := os.Getwd()
@@ -66,8 +64,7 @@ func PromptAssemblyGoldenDir() string {
 
 // MergedPromptsDir is PromptsDir with every connectors/<name>/fragments tree
 // overlaid onto its fragments/ in a fresh temp dir, the layout the Box image
-// bakes (issue #6857). The Go assembler reads one root, so a prompt that
-// renders a Connector-shipped fragment needs this rather than PromptsDir.
+// bakes. A prompt rendering a Connector-shipped fragment needs it.
 func MergedPromptsDir(tb testing.TB) string {
 	tb.Helper()
 	dst := tb.TempDir()

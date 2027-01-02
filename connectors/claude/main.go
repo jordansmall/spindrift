@@ -1,6 +1,5 @@
-// Command claude is the claude Driver's host half as a Connector (ADR 0073),
-// the only claude Driver (issue #6799). The corpus under testdata and its
-// tests pin it.
+// Command claude is the claude Driver's host half as a Connector (ADR 0073).
+// The corpus under testdata and its tests pin it.
 package main
 
 import "spindrift.dev/sdk/driver"
@@ -20,8 +19,7 @@ func init() {
 			KindOrder:   []string{"read", "edit", "grep", "search", "bash", "subagent"},
 			KindPlurals: map[string]string{"search": "searches", "bash": "bashes"},
 			// The live heartbeat groups by family, not exact model id: it is a
-			// coarse in-flight signal, so one row per family stays readable
-			// (issue #2110).
+			// coarse in-flight signal, so one row per family stays readable.
 			Family: ModelFamily,
 		},
 		DefaultTopLevelRole: driver.ImplementorRole,

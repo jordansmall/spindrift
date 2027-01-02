@@ -9,12 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/registrymanifest"
 )
 
-// WarnStaleLockfiles is the settle-time lockfile scan (issue #3199): it warns
-// on w about any git-tracked lockfile in workDir still naming the run's
-// Forwarder URL, a stale pin that would otherwise ship silently in the PR. It
-// parses REGISTRY_PROXY_MANIFEST directly rather than resolving the Forwarder
-// readiness gate, which can spawn a Forwarder. An absent manifest is silent; every failure only
-// warns.
+// WarnStaleLockfiles warns on w about any git-tracked lockfile in workDir still
+// naming the run's Forwarder URL. It parses REGISTRY_PROXY_MANIFEST directly
+// because resolving the readiness gate can spawn a Forwarder.
 func WarnStaleLockfiles(w io.Writer, workDir string, rows []ecosystem.Strategy, getenv func(string) string) {
 	if _, err := registrymanifest.Parse(getenv(registrymanifest.EnvVar)); err != nil {
 		if errors.Is(err, registrymanifest.ErrAbsent) {

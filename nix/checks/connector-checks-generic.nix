@@ -1,7 +1,5 @@
 # core.lib.connectorChecks runs tracker and forge conformance for a Connector
-# of any name: the test-only fixture Connectors in
-# nix/fixtures/connector-conformance.nix are named after no core backend row,
-# and each builds its `connector-<name>-conformance`.
+# of any name: the fixture Connectors are named after no core backend row.
 {
   pkgs,
   nixpkgs,

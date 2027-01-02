@@ -13,11 +13,9 @@ import (
 // the primary rate limit.
 const countInterval = 60 * time.Second
 
-// trackerProbe is one authenticated read of the repository's issues, the surface the
-// tracker needs: a bad credential answers 401 and a missing repository 404. A
-// non-2xx is reported as its status, not an error, so core decides what an
-// auth failure means; a rate limit comes back as an error, so core does not
-// take its 403 for an auth failure.
+// trackerProbe is one authenticated read of the repository's issues. A non-2xx
+// is reported as its status, not an error, so core decides what an auth failure
+// means; a rate limit is an error, so core does not take its 403 for one.
 func trackerProbe(t tracker.Target) (int, error) {
 	resp, err := send("GET", t.API, repoPath(t)+"?state=open&per_page=1", nil, nil)
 	if resp.Status == 0 || rateLimited(err) {
@@ -42,10 +40,9 @@ type countEntry struct {
 // empties it, so the next poll just does a full read.
 var countCache = map[string]countEntry{}
 
-// countQuery selects page 1 of the open issues q names, newest-updated first.
-// The update sort is load-bearing: relabelling an old issue bumps its
-// updated_at and so changes page 1, whereas a created-order page 1 would not
-// and a 304 would hide the newly labelled issue.
+// countQuery selects page 1 newest-updated first. The sort is load-bearing:
+// relabelling an old issue bumps updated_at and so changes page 1, where a
+// created-order page 1 would answer 304 and hide the newly labelled issue.
 func countQuery(q tracker.Query) (string, error) {
 	s := "?state=open&sort=updated&direction=desc&per_page=" + strconv.Itoa(pageSize)
 	f, err := labelsFilter(q.Label, q.Route)
@@ -55,14 +52,10 @@ func countQuery(q tracker.Query) (string, error) {
 	return s + f, nil
 }
 
-// count sizes the open issues q names, pull requests excluded. Page 1 is
-// conditional on the cached ETag unless fresh, and a 304 returns the cached
-// count. Deeper pages are read unconditionally while full (PRs share the
-// endpoint), up to limit issues (when limit > 0) and countMaxPages pages; the
-// result is clamped to limit. Page 1's ETag does not cover the deeper pages,
-// so a cached count can lag them. It keeps its own loop rather than
-// connector.Pages: Pages fails past its bound, where count settles for an
-// under-count, and only page 1 is conditional.
+// count sizes the open issues q names, pull requests excluded. A 304 on page 1
+// returns the cached count, whose ETag does not cover the deeper pages, so it
+// can lag them. It keeps its own loop: connector.Pages fails past its bound,
+// where count settles for an under-count.
 func count(t tracker.Target, q tracker.Query, limit int, fresh bool) (int, error) {
 	query, err := countQuery(q)
 	if err != nil {

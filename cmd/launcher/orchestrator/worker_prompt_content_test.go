@@ -3,7 +3,7 @@ package main
 import "testing"
 
 // TestWorkerPromptOperativeContract guards worker-prompt.md's operative rules
-// against silent content drift (issues #3225, #3419, #3420), one clause per
+// against silent content drift, one clause per
 // case so a later cut cannot quietly take a rule with it.
 func TestWorkerPromptOperativeContract(t *testing.T) {
 	assertPromptClauses(t, "worker-prompt.md", []promptClause{

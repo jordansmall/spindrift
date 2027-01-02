@@ -11,7 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/promptassembly"
 )
 
-// claudeShape is the claude Driver's argv shape from issue #262 slice 4.
+// claudeShape is the claude Driver's argv shape.
 // --model is always present, even empty; --agents and --effort drop out
 // when empty.
 var claudeShape = promptassembly.ArgvShape{
@@ -24,7 +24,7 @@ var claudeShape = promptassembly.ArgvShape{
 	Order:          []string{"prompt", "model", "agents", "session", "driverFlags", "effort"},
 }
 
-// opencodeShape is the opencode Driver's argv shape from issue #262 slice 4.
+// opencodeShape is the opencode Driver's argv shape.
 // driverFlags leads because opencode's own `run` subcommand arrives that way,
 // and the prompt is one trailing positional argument.
 var opencodeShape = promptassembly.ArgvShape{
@@ -83,8 +83,7 @@ func TestBuildDriverArgsWithAgents(t *testing.T) {
 	}
 }
 
-// An empty agents file must drop --agents, as the shell pipeline
-// buildDriverArgs replaced did.
+// An empty agents file must drop --agents.
 func TestBuildDriverArgsEmptyAgentsFileOmitsFlag(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
@@ -111,7 +110,7 @@ func TestBuildDriverArgsEmptyAgentsFileOmitsFlag(t *testing.T) {
 	}
 }
 
-// Opencode never takes -p and never takes --agents (issue #262 slice 4).
+// Opencode never takes -p and never takes --agents.
 func TestBuildDriverArgsOpencodeShapeIsRunLeadingPromptTrailing(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
@@ -296,7 +295,7 @@ func TestBuildDriverArgsClaudeEffortWithSessionAndFlags(t *testing.T) {
 }
 
 // driverFlags holds a space-separated string that must become separate argv
-// elements, matching the shell's prior `read -ra`.
+// elements.
 func TestBuildDriverArgsFlagsAreWordSplit(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
@@ -374,8 +373,7 @@ func TestBuildDriverArgsSessionFileEmptyOrMalformed(t *testing.T) {
 }
 
 // Without this check an unrecognised slot name in shape.order, for example
-// from a mis-set DRIVER_ARGV_ORDER, drops out of argv silently (issue #2534
-// follow-up).
+// from a mis-set DRIVER_ARGV_ORDER, drops out of argv silently.
 func TestBuildDriverArgsUnknownSlotErrors(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
@@ -395,7 +393,7 @@ func TestBuildDriverArgsUnknownSlotErrors(t *testing.T) {
 }
 
 // Without this check a typo'd promptStyle falls through to the positional
-// branch and builds the wrong argv shape (issue #2534 follow-up).
+// branch and builds the wrong argv shape.
 func TestBuildDriverArgsInvalidPromptStyleErrors(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")

@@ -9,10 +9,9 @@ import (
 )
 
 // DefaultMaxReviewRounds and DefaultMaxSlices are the orchestrator's shipped
-// --max-review-rounds / --max-slices caps (issue #2460). assemble-prompt's own
-// flags default to these values so a zero Handoff.Caps cannot silently turn
-// both caps off (issue #2975). orchestrator/caps_test.go asserts the same
-// constants in TestValidateCapsAcceptsShippedDefaults, so the two cannot drift.
+// caps. assemble-prompt's own flags default to them so a zero Handoff.Caps
+// cannot silently turn both caps off; orchestrator/caps_test.go asserts the
+// same constants.
 const (
 	DefaultMaxReviewRounds = 3
 	DefaultMaxSlices       = 9
@@ -21,7 +20,7 @@ const (
 	DefaultMarkerFormatRetries = 2
 )
 
-// LoadHandoffFile reads path and JSON-decodes it into a Handoff (issue #2975).
+// LoadHandoffFile reads path and JSON-decodes it into a Handoff.
 func LoadHandoffFile(path string) (Handoff, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -37,9 +36,8 @@ func LoadHandoffFile(path string) (Handoff, error) {
 }
 
 // ParseNonnegBudgetTokens parses s as a non-negative budget cap; ok is false
-// when a negative or malformed value degraded to 0 (disabled) rather than
-// erroring (issue #2694): the -max-budget-tokens flag parses through it, and a
-// failed fs.Parse would kill the box process (issue #2975).
+// when a negative or malformed value degraded to 0 (disabled). It never errors:
+// a failed fs.Parse of -max-budget-tokens would kill the box process.
 func ParseNonnegBudgetTokens(s string) (n int, ok bool) {
 	if v, err := strconv.Atoi(s); err == nil && v >= 0 {
 		return v, true
@@ -47,10 +45,9 @@ func ParseNonnegBudgetTokens(s string) (n int, ok bool) {
 	return 0, false
 }
 
-// ParseNonnegBudgetUSD is ParseNonnegBudgetTokens' -max-budget-usd counterpart,
-// and the host's inputdoc NonnegFloat parses MAX_BUDGET_USD through it too. It
-// rejects infinities explicitly: ParseFloat returns +Inf for "inf" with a nil
-// error, and json.Marshal of the handoff then fails on it (issue #6029).
+// ParseNonnegBudgetUSD is ParseNonnegBudgetTokens' -max-budget-usd counterpart.
+// It rejects infinities explicitly: ParseFloat returns +Inf for "inf" with a
+// nil error, and json.Marshal of the handoff then fails on it.
 func ParseNonnegBudgetUSD(s string) (n float64, ok bool) {
 	if v, err := strconv.ParseFloat(s, 64); err == nil && v >= 0 && !math.IsInf(v, 0) {
 		return v, true

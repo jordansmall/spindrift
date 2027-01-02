@@ -22,13 +22,9 @@ import (
 // ProtocolVersion is the Connector protocol core speaks.
 const ProtocolVersion = "0.4.2"
 
-// Limits on every call into a Connector. The bases are wide multiples of what
-// a Go reactor needs in the interpreter, because Nix CI runs under load. A
-// connector_call adds an allowance per request byte (limitsFor): a correct
-// Connector's cost grows with its input, while a hostile one is still bounded
-// by what the host chose to send. The time budget also stops during an
-// http_request and grows with the response bytes delivered (budget), capped
-// by maxHTTPRequests, maxHTTPTime and maxResponseCredit.
+// Limits on every call into a Connector. The bases are wide multiples of what a
+// Go reactor needs, because Nix CI runs under load; limitsFor adds an allowance
+// per request byte, so a hostile Connector stays bounded by what the host sent.
 const (
 	callBudget = 5 * time.Second
 	// initBudget covers _initialize, which boots Go's runtime inside the
@@ -38,19 +34,13 @@ const (
 	// maxOutput bounds one result, a call response or the handshake; it is checked
 	// before the bytes are read.
 	maxOutput = 8 << 20
-	// maxRequest bounds one connector_call request, refused before the guest sees
-	// it. It covers a 4 MiB logscan line, the most the launcher reads: valid JSON
-	// at most doubles in encoding (HTML escaping is off, so only " and \ grow),
-	// though control bytes and invalid UTF-8 grow up to 6x. It caps every scaled
-	// limit: at maxRequest a call gets at most 5 s + 8 min, 192 MiB of memory and
-	// 56 MiB of output, plus response credit for bytes the host delivered.
+	// maxRequest bounds one connector_call request and caps every scaled limit. It
+	// covers a 4 MiB logscan line, the most the launcher reads, which JSON encoding
+	// at most doubles.
 	maxRequest = 8 << 20
 	// The allowances per request byte, sized from the fixture Driver's decode under
-	// the interpreter: time is linear in request bytes at 4 to 11 s per MiB, peak
-	// guest memory is at most ~9 bytes per request byte, and a response is about
-	// as long as its request but at most 6 times it, since the JSON escape \u00XX
-	// stands for one request byte. The time and memory allowances keep 5x and 2x
-	// headroom.
+	// the interpreter with 5x (time) and 2x (memory) headroom. A response is at most
+	// 6 times its request: the JSON escape \u00XX stands for one request byte.
 	budgetPerMiB         = 60 * time.Second
 	memoryPerRequestByte = 16
 	outputPerRequestByte = 6
@@ -67,11 +57,9 @@ const (
 	// maxTableEntries bounds the tables' declared minimums together, since wazero
 	// allocates them in full at instantiation. A Go reactor declares ~6000 entries.
 	maxTableEntries = 1 << 16
-	// maxFrameSlots bounds one function's frame: its parameters, declared locals
-	// and the most operands its stack holds. The interpreter keeps all three on
-	// one growing stack, up to its 2000-frame call stack, so 2000 frames of this
-	// many 8-byte slots stay near memoryCapBytes even after the slice doubles.
-	// The fixture Go reactors need at most 27 slots in a frame.
+	// maxFrameSlots bounds one function's frame: parameters, locals and operand
+	// stack. The interpreter stacks up to 2000 frames, so this many 8-byte
+	// slots stays near memoryCapBytes. The fixture Go reactors need at most 27.
 	maxFrameSlots = 1 << 11
 	// maxModuleLocals bounds every function's declared locals together, since
 	// wazero sizes them all at compile time. The fixture Go reactors declare
@@ -121,43 +109,25 @@ var currentMinor = func() int {
 	return minor
 }()
 
-// brokenAxes are the axes whose methods the current minor changed
-// incompatibly: 0.4 dropped forge.remote, made forge.probe required and
-// reshaped driver.sessionFlags, so a previous-minor Connector on any of them
-// would load and then fail its first call. Reconsider the list on the next
-// minor bump.
+// brokenAxes are the axes whose methods the current minor changed incompatibly,
+// so a previous-minor Connector on one would load and then fail its first call.
+// Reconsider the list on the next minor bump.
 var brokenAxes = []connectorprotocol.Axis{connectorprotocol.AxisForge, connectorprotocol.AxisDriver}
 
 var (
 	// ErrProtocolUnsupported marks a Connector whose protocol version is outside
 	// the window core accepts; the concrete error is a *ProtocolError.
 	ErrProtocolUnsupported = errors.New("connector protocol unsupported")
-	// ErrHandshake marks a module that failed to load or to complete the
-	// handshake. It wraps the specific cause, which still matches its own
-	// sentinel (ErrBudget, ErrTrap, ErrMemoryCap, ErrDeclaredSize, ErrExport,
-	// ErrOutputTooLarge, ErrMalformedOutput, ErrHTTPRequestLimit, the sentinel of
-	// a Host call that failed closed (see ErrCall), or context.DeadlineExceeded);
-	// invalid wasm or an unlinkable import matches only this.
+	// ErrHandshake marks a module that failed to load or to complete the handshake.
+	// It wraps the specific cause, which still matches its own sentinel; invalid
+	// wasm or an unlinkable import matches only this.
 	ErrHandshake = errors.New("connector handshake failed")
-	// ErrCall marks a failed connector_call. It wraps the specific cause, which
-	// still matches its own sentinel: ErrBudget, ErrTrap, ErrMemoryCap,
-	// ErrOutputTooLarge, ErrMalformedOutput (including a Host call's pointers
-	// outside module memory), ErrExport, ErrUnusable, ErrHTTPRequestLimit, the
-	// caller's context error, or for a network Connector ErrRouteRefused,
-	// ErrResponseTooLarge or ErrAudit (a Host call failed closed; not also
-	// ErrTrap). Every such guest failure but ErrExport closes the Connector.
-	// A Connector-reported error, or a result failing the Driver's host-side
-	// validation (an unknown pattern reason, a ResolveExit answer breaking the
-	// invariant), matches only ErrCall and leaves the Connector usable (a
-	// *CallError carrying its Class); so does ErrRequestTooLarge, which never
-	// reaches the guest.
+	// ErrCall marks a failed connector_call and wraps its cause. Every guest
+	// failure but ErrExport closes the Connector; a *CallError and
+	// ErrRequestTooLarge match only ErrCall and leave it usable.
 	ErrCall = errors.New("connector call failed")
-	// ErrExport marks an export that is missing or lacks the signature the ABI
-	// gives it: connector_handshake takes nothing and returns an i64,
-	// connector_alloc takes an i32 and returns an i32, connector_call takes two
-	// i32 and returns an i64. It also marks a start section: the ABI initialises
-	// through _initialize, under a budget, so a start function, which would run
-	// unbudgeted at instantiation, is refused.
+	// ErrExport marks an export that is missing or lacks its ABI signature, and a
+	// start section, which would run unbudgeted at instantiation.
 	ErrExport = errors.New("connector export missing or of the wrong signature")
 	// ErrBudget marks a call that ran past its wall-clock budget. wazero has no
 	// instruction budget, so wall-clock time is the only bound on a looping guest.
@@ -172,11 +142,9 @@ var (
 	// ErrMemoryCap marks a module that tried to grow its memory past the cap, or
 	// declared a memory minimum above it.
 	ErrMemoryCap = errors.New("connector exceeded its memory cap")
-	// ErrDeclaredSize marks a module that declares tables, vectors, or function
-	// frames (parameters, locals and operand-stack height) beyond the host's caps,
-	// or a vector count beyond the bytes left in its section; it is refused before
-	// it compiles. Other structural problems the size scan finds, such as a section
-	// length past the binary or a malformed LEB128, match only ErrHandshake.
+	// ErrDeclaredSize marks a module that declares tables, vectors or function
+	// frames beyond the host's caps; it is refused before it compiles. Any other
+	// structural problem the size scan finds matches only ErrHandshake.
 	ErrDeclaredSize = errors.New("connector declares tables, frames or vectors beyond the host's caps")
 	// ErrOutputTooLarge marks a result whose length is over the output cap.
 	ErrOutputTooLarge = errors.New("connector output too large")
@@ -184,11 +152,9 @@ var (
 	// before the guest sees it, so the Connector stays usable; a Driver degrades
 	// the refused call (a decode line becomes KindUnparsed).
 	ErrRequestTooLarge = errors.New("connector request too large")
-	// ErrMalformedOutput marks output the host cannot take at face value: a
-	// result or buffer pointing outside module memory, a result that is not valid
-	// UTF-8 JSON, a response that is not a {result, error} envelope, or a result
-	// that does not decode into the caller's value. The handshake result must also
-	// carry its required fields.
+	// ErrMalformedOutput marks output the host cannot take at face value: a pointer
+	// outside module memory, invalid UTF-8 JSON, a response that is not a
+	// {result, error} envelope, or a result that does not decode.
 	ErrMalformedOutput = errors.New("connector output malformed")
 	// ErrUnusable marks a Connector that already failed a call or was closed:
 	// its module is gone, so every further call is refused.
@@ -283,9 +249,8 @@ type Connector struct {
 }
 
 // Err returns the call failure that made the Connector unusable, nil while it
-// is usable or after only Close. It serves callers with no error return (a
-// Decoder degrades a failed call to an unparsed event) and a cache replacing a
-// killed Connector. It does not wait for an in-flight call.
+// is usable or after only Close. It serves callers with no error return and
+// does not wait for an in-flight call.
 func (c *Connector) Err() error {
 	if p := c.err.Load(); p != nil {
 		return *p
@@ -305,8 +270,7 @@ func (c *Connector) Close(ctx context.Context) error {
 }
 
 // Abort kills the module without taking mu, so it ends a call another goroutine
-// is inside; Close cannot, since exchange holds mu throughout. The call
-// then fails and marks the Connector dead as any other failure. engine is set
+// is inside; Close cannot, since exchange holds mu throughout. engine is set
 // once, in loadWith, so reading it here without mu is safe.
 func (c *Connector) Abort() { c.engine.abort() }
 
@@ -327,15 +291,9 @@ func encodeRequest(method string, params any) ([]byte, error) {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
-// Call sends one request through connector_call and decodes the response's
-// result into result, which may be nil to ignore it. A failure wraps ErrCall
-// (see there). A failure or a Connector-reported error also carries the
-// host-side reason of the call's last http_request if it was admitted but
-// could not be sent.
-//
-// A failed exchange or response leaves the module in an unknown state, so the
-// Connector is closed and every later call returns ErrUnusable; a
-// Connector-reported error is an answer and does not.
+// Call sends one request through connector_call and decodes the result into
+// result, which may be nil. A failed exchange leaves the module in an unknown
+// state, so it closes the Connector; a Connector-reported error does not.
 func (c *Connector) Call(ctx context.Context, method string, params, result any) error {
 	req, err := encodeRequest(method, params)
 	if err != nil {
@@ -452,28 +410,16 @@ type handshake struct {
 	Capabilities    []string `json:"capabilities"`
 }
 
-// Load compiles wasm, runs its _initialize and handshake, and refuses a
-// protocol version outside core's window.
-//
-// The sandbox grants nothing: wazero's ModuleConfig defaults to no filesystem,
-// environment, arguments or stdio, fake clocks and deterministic randomness,
-// and WASI is the only host module (bar an escapeprobe build's test-only
-// spindrift_escape), so any other import fails to link. A Driver Connector
-// gets no Host calls (ADR 0073 rule 2); only LoadNetwork grants
-// spindrift.http_request. Memory and table minimums and frame slots are
-// capped, reference types, SIMD and multi-value are off (so table.grow does
-// not compile), and every call, _initialize included, runs under a wall-clock
-// budget. A call's budget and memory and output caps grow with its request
-// (limitsFor).
+// Load compiles wasm, runs its _initialize and handshake, and refuses a protocol
+// version outside core's window. The sandbox grants nothing: WASI is the only
+// host module and a Driver Connector gets no Host calls (ADR 0073 rule 2).
 func Load(ctx context.Context, wasm []byte) (*Connector, error) {
 	return loadWith(ctx, wasm, interpretedEngine(), nil)
 }
 
-// LoadNetwork is Load for a network Connector (ADR 0073): it also links the one
-// Host call spindrift.http_request, served by n, which must name the Connector,
-// carry a valid Route table and have an Audit log. A config that does not is
-// refused before the module compiles, with ErrRouteTable for the routes. The
-// interpreter runs it as in Load.
+// LoadNetwork is Load for a network Connector (ADR 0073): it also links the Host
+// call spindrift.http_request, served by n. An n without a Connector name, a
+// valid Route table or an Audit log is refused before the module compiles.
 func LoadNetwork(ctx context.Context, wasm []byte, n Network) (*Connector, error) {
 	if err := checkGrant(n); err != nil {
 		return nil, err
@@ -492,11 +438,9 @@ func checkGrant(n Network) error {
 	return ValidateRoutes(n.Routes)
 }
 
-// LoadCompiled is Load under wazero's compiler where the platform has one,
-// trading a slower load for much cheaper guest calls. It is for test binaries
-// that push many lines through one Connector; the launcher uses Load (ADR 0073,
-// amendment for #6798). A non-empty cacheDir shares the compiled module on
-// disk across processes.
+// LoadCompiled is Load under wazero's compiler where the platform has one: a
+// slower load for much cheaper guest calls. It is for test binaries (ADR 0073).
+// A non-empty cacheDir shares the compiled module across processes.
 func LoadCompiled(ctx context.Context, wasm []byte, cacheDir string) (*Connector, error) {
 	return loadWith(ctx, wasm, compiledEngine(cacheDir), nil)
 }

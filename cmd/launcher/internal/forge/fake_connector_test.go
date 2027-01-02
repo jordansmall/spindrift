@@ -116,9 +116,8 @@ func guardTargets() []guardTarget {
 }
 
 // guardArg synthesizes a plausible argument: "1" is what the seeded Fake knows,
-// so most reads succeed, though only crossing is asserted. String parameters
-// are distinct, so a delete whose base equals its branch is not refused before
-// it crosses.
+// so most reads succeed. String parameters are distinct, so a delete whose base
+// equals its branch is not refused before it crosses.
 func guardArg(t reflect.Type, i int) reflect.Value {
 	if t.Kind() == reflect.String {
 		return reflect.ValueOf(strconv.Itoa(i + 1)).Convert(t)
@@ -134,11 +133,8 @@ func seededFake(labels ...DispatchLabels) *Fake {
 }
 
 // TestFakeCallsCrossTheConnector is the bypass guard: every exported method of
-// the Fake that is not a scripting, native-write, or config method is a read or
-// a write, and must cross the Connector at least once, sent on a declared
-// Route; a write under its own HTTP method. A new read that answers
-// natively fails here without anyone listing it, and so does a write that
-// answers natively or crosses on the wrong method.
+// the Fake that is not a scripting, native-write, or config method must cross
+// the Connector on a declared Route, a write under its own HTTP method.
 func TestFakeCallsCrossTheConnector(t *testing.T) {
 	routes := map[string]bool{}
 	for _, r := range fakeRoutes {

@@ -59,8 +59,8 @@ func withoutYarnWhitelist(exports []ecosystem.EnvExport) []ecosystem.EnvExport {
 	return out
 }
 
-// Each Strategy binds its BindingEnvVar and nothing else, from its own tagged path
-// (issue #3259): the other two ecosystems' paths never reach it.
+// Each Strategy binds its BindingEnvVar and nothing else, from its own tagged path:
+// the other two ecosystems' paths never reach it.
 func TestNpmFamilyRows_BindOnlyOwnVarFromOwnTaggedPath(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {
@@ -91,8 +91,7 @@ func TestNpmFamilyRows_DifferentPortDifferentURL(t *testing.T) {
 	}
 }
 
-// The route prefix, not just the port, must land in the rendered URL
-// (issue #3142).
+// The route prefix, not just the port, must land in the rendered URL.
 func TestNpmFamilyRows_DifferentPrefixDifferentURL(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {
@@ -107,8 +106,8 @@ func TestNpmFamilyRows_DifferentPrefixDifferentURL(t *testing.T) {
 	}
 }
 
-// A route tagging only one ecosystem leaves the other two Strategies with no export
-// at all (AC3's fallback).
+// A route tagging only one ecosystem leaves the other two Strategies with no
+// export at all.
 func TestNpmFamilyRows_SingleTaggedPath(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {
@@ -135,10 +134,9 @@ func TestNpmFamilyRows_SingleTaggedPath(t *testing.T) {
 	}
 }
 
-// Whole-host regression (issue #3259): a "/" tagged path,
-// registrypathset's whole-host marker, must render as the bare-root URL with
-// exactly one trailing slash. A double slash can 404 on a strict registry.
-// Mirrors the cargo package's ""-means-"no path" convention.
+// A "/" tagged path, registrypathset's whole-host marker, must render as the
+// bare-root URL with exactly one trailing slash: a double slash can 404 on a
+// strict registry.
 func TestNpmFamilyRows_WholeHostTaggedPath(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {
@@ -155,8 +153,8 @@ func TestNpmFamilyRows_WholeHostTaggedPath(t *testing.T) {
 	}
 }
 
-// AC3's fallback: absence of declaration is absence of binding, not an
-// error, so a missing tagged path warns about nothing.
+// Absence of declaration is absence of binding, not an error, so a missing
+// tagged path warns about nothing.
 func TestNpmFamilyRows_ZeroTaggedPaths(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {
@@ -202,7 +200,7 @@ func TestNpmFamilyRows_AmbiguousTaggedPaths(t *testing.T) {
 }
 
 // A scoped "@scope:registry=" path is not the default registry, so a route
-// holding only scoped paths binds nothing and warns about nothing (#5720).
+// holding only scoped paths binds nothing and warns about nothing.
 func TestNpmFamilyRows_ScopedOnlyPathBindsNothing(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {
@@ -236,7 +234,7 @@ func TestNpmFamilyRows_ScopedPathDoesNotMakeUnscopedAmbiguous(t *testing.T) {
 }
 
 // The unscoped registry binds under its own route's prefix even when an
-// earlier route (routes[0]) holds only a scoped path (#5813).
+// earlier route (routes[0]) holds only a scoped path.
 func TestNpmFamilyRows_UnscopedOnLaterRouteBindsThatRoutePrefix(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {

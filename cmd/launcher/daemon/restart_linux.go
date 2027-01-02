@@ -9,10 +9,9 @@ import (
 	"unsafe"
 )
 
-// inPlaceRestartSupported gates --restart-in-place. The exec path drives the
-// stop signals through raw rt_sigaction and Pipe2, which only exist here;
-// restart_other.go refuses the flag everywhere else.
-// A var so a test can exercise the refusal path.
+// inPlaceRestartSupported gates --restart-in-place: the exec path needs raw
+// rt_sigaction and Pipe2, which only exist on Linux. A var so a test can
+// exercise the refusal path.
 var inPlaceRestartSupported = true
 
 const (

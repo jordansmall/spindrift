@@ -34,7 +34,6 @@ func RegisterBranches(b Branches) {
 	}
 }
 
-// branchHandlers builds the capability list and method table for b.
 func branchHandlers(b Branches) ([]string, map[string]method) {
 	switch {
 	case b.BranchExists == nil:

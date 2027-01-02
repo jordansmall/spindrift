@@ -37,12 +37,9 @@ import (
 // Nix seam check proves the Intercept cells ran rather than skipped.
 const requireNetnsEnv = "SPINDRIFT_REQUIRE_NETNS"
 
-// The Forwarder under Intercept Binding listens on port 443, below the
-// unprivileged floor of a test runner (this Box and the Nix build sandbox
-// alike). The cells therefore run box in its own user and network namespace,
-// where the child is granted CAP_NET_BIND_SERVICE: it stands in for the
-// Runner's netns, in which the real Box binds 443. The proxy itself stays on
-// the host side of a unix socket, which crosses network namespaces.
+// Intercept Binding's Forwarder listens on 443, below a test runner's port
+// floor, so the cells run box in its own user and network namespace with
+// CAP_NET_BIND_SERVICE. The proxy stays host-side on a unix socket.
 const (
 	seamNetnsHelper    = "seam-netns"
 	seamGetHelper      = "seam-https-get"
@@ -70,10 +67,9 @@ func init() {
 	}
 }
 
-// seamNetnsMain is `seam-netns lo|- argv...`: with lo it brings the fresh
-// namespace's loopback up (it starts down), then execs argv. With
-// seamBridgeSockEnv set it first starts a socat relaying the namespace's
-// 127.0.0.1:seamBridgePort byte for byte to that unix socket.
+// seamNetnsMain is `seam-netns lo|- argv...`: lo brings the fresh namespace's
+// loopback up before the exec, and seamBridgeSockEnv starts a socat relaying
+// 127.0.0.1:seamBridgePort to that unix socket.
 func seamNetnsMain(args []string) int {
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "seam-netns: want lo|- and a command")
@@ -97,10 +93,9 @@ func seamNetnsMain(args []string) int {
 	return 1
 }
 
-// seamStartBridge starts the socat that outlives the exec that follows and
-// waits for it to listen. It gets no stdio, so it never holds box's pipes
-// open, and Pdeathsig reaps it with the box: the signal binds to the thread
-// that forked, the init goroutine's main thread, which syscall.Exec keeps.
+// seamStartBridge starts the socat that outlives the exec. It gets no stdio, so
+// it never holds box's pipes open, and Pdeathsig reaps it with the box: the
+// signal binds to the forking thread, which syscall.Exec keeps.
 func seamStartBridge(sock string) error {
 	bridge := exec.Command("socat", "TCP-LISTEN:"+seamBridgePort+",bind=127.0.0.1,reuseaddr,fork", "UNIX-CONNECT:"+sock)
 	bridge.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
@@ -135,15 +130,9 @@ func seamLoopbackUp() error {
 	return nil
 }
 
-// seamGetMain is the Agent's package client: `seam-https-get host path` GETs
-// https://host/path, always dialling 127.0.0.1:443 as the Runner's name
-// steering would resolve it, so the request meets the Forwarder on 443. This
-// seam does not prove the route host resolves there; the Runner contract does.
-// It sets no RootCAs: trust comes from the SSL_CERT_FILE the Runtime trust
-// table exports, which Go reads when it first builds the system pool, so the
-// cell proves the Table's SSL_CERT_FILE export (which the OpenSSL and Go rows
-// share) rather than a client-side workaround. It prints the
-// status line then the body.
+// seamGetMain is the Agent's package client: it GETs https://host/path dialling
+// 127.0.0.1:443, as the Runner's name steering would. It sets no RootCAs, so
+// the cell proves the Runtime trust table's SSL_CERT_FILE export.
 func seamGetMain(args []string) int {
 	if len(args) != 2 {
 		fmt.Fprintln(os.Stderr, "seam-https-get: want host and path")
@@ -168,9 +157,8 @@ func seamGetMain(args []string) int {
 }
 
 // seamNetnsAttr clones box into a user and network namespace mapping only the
-// current uid and gid to themselves, so the Box sees its usual owner. With
-// bind set the child may bind 443; without it the bind is refused, as in a Box
-// whose port floor stands.
+// current uid and gid, so the Box sees its usual owner. Without bind the 443
+// bind is refused, as in a Box whose port floor stands.
 func seamNetnsAttr(bind bool) *syscall.SysProcAttr {
 	attr := &syscall.SysProcAttr{
 		Cloneflags:  syscall.CLONE_NEWUSER | syscall.CLONE_NEWNET,
@@ -228,10 +216,8 @@ func seamNetnsCmd(t *testing.T, bind bool) func(*seamtest.Cmd) {
 }
 
 // seamInterceptRoute arms an Intercept route for seamInterceptHost over
-// workDir. It serves the real registryproxy TLS entry, behind a real Box CA, on
-// the unix socket the manifest names, forwarding to the returned upstream. The
-// committed package manager configs name the route host, as they would in a
-// Target repo.
+// workDir: the real registryproxy TLS entry behind a real Box CA, forwarding to
+// the returned upstream.
 func seamInterceptRoute(t *testing.T, workDir string) (env map[string]string, up *seamUpstream) {
 	t.Helper()
 	return seamInterceptRouteWith(t, workDir, map[string]string{
@@ -255,9 +241,8 @@ func seamInterceptRouteWith(t *testing.T, workDir string, files map[string]strin
 }
 
 // seamInterceptRouteOver is seamInterceptRouteWith with the transport chosen:
-// over tcp the proxy listens on a loopback TCP port behind seamTCPSecret, the
-// manifest names tcp://127.0.0.1:seamBridgePort, and the env carries the secret
-// and the bridge socket seam-netns relays that port to (see seamBridgeSockEnv).
+// over tcp the proxy listens on loopback behind seamTCPSecret and seam-netns
+// bridges seamBridgePort to it.
 func seamInterceptRouteOver(t *testing.T, workDir string, files map[string]string, handler http.HandlerFunc, tcp bool) (env map[string]string, up *seamUpstream) {
 	t.Helper()
 	up = &seamUpstream{}
@@ -514,12 +499,9 @@ func newSeamNpmTarball(t *testing.T, name, version string) seamNpmTarball {
 		integrity: "sha512-" + base64.StdEncoding.EncodeToString(s512[:])}
 }
 
-// seamNodeDNSPreload writes a Node --require preload that resolves
-// seamInterceptHost to 127.0.0.1 and passes every other name through. It is
-// this seam's stand-in for the Runner's guest /etc/hosts entry (bwrap.go
-// interceptHosts), as seamGetMain's fixed dial is for the Go client: a real
-// yarn or npm dials by name, and there is no Runner here to steer it. A cell
-// passes it on the package manager's own command line, never through box's env.
+// seamNodeDNSPreload writes a Node --require preload resolving
+// seamInterceptHost to 127.0.0.1: the stand-in for the Runner's guest
+// /etc/hosts entry. It rides the package manager's command line, not box's env.
 func seamNodeDNSPreload(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "steer-registry.js")
@@ -588,11 +570,9 @@ func seamRequestIndex(seen []string, path string) int {
 	return -1
 }
 
-// assertSeamPMInstall holds the checks both real-package-manager cells share:
-// box and the install exited 0, every upstream request carried the injected
-// credential and none leaked into the Agent, no lockfile filter ran, and the
-// install left every committed file in lockfiles (and the tree) unchanged. It
-// returns the package manager's output and what the upstream saw.
+// assertSeamPMInstall holds the checks the real-package-manager cells share:
+// every upstream request carried the injected credential, none leaked to the
+// Agent, no lockfile filter ran, and the committed files are unchanged.
 func assertSeamPMInstall(t *testing.T, r seamRun, repo string, at func(string) string, up *seamUpstream, lockfiles ...string) (out string, seen []string) {
 	t.Helper()
 	r.res.WantExit(t, 0)
@@ -629,11 +609,8 @@ func assertSeamPMInstall(t *testing.T, r seamRun, repo string, at func(string) s
 }
 
 // TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder runs a real
-// yarn 1.x as the Agent: `yarn install --frozen-lockfile` from a committed
-// yarn.lock whose resolved URLs are the registry's real absolute URLs. Nothing
-// is re-pointed and no lockfile filter exists, and no response body is ever
-// repointed (Intercept rows only observe), so the install must succeed on the Forwarder alone.
-// (seamInterceptRouteWith gives registryproxy.NewIntercept no rows, so nothing observes either.)
+// yarn 1.x `install --frozen-lockfile` from a yarn.lock with the registry's
+// real absolute URLs: nothing is re-pointed, filtered or rewritten.
 func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T) {
 	t.Parallel()
 	yarn := os.Getenv(yarnClassicBinEnv)
@@ -690,13 +667,8 @@ func TestBoxSeamInterceptRealYarnClassicInstallsThroughTheForwarder(t *testing.T
 }
 
 // TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder runs a real
-// yarn berry as the Agent: `yarn install` with the registry's real https URL in
-// the committed .yarnrc.yml. Config Binding must re-point berry at a loopback
-// http Forwarder and whitelist it (YN0081 otherwise); under Intercept Binding
-// the URL is https on the route host, so nothing is re-pointed or whitelisted
-// and the install must succeed on the Forwarder alone. The install is not
-// immutable, so yarn.lock is git-ignored: the committed .yarnrc.yml and
-// package.json are what the cell holds unchanged.
+// yarn berry install with the registry's real https URL in .yarnrc.yml. The
+// install is not immutable, so yarn.lock is git-ignored.
 func TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder(t *testing.T) {
 	t.Parallel()
 	yarn := os.Getenv(yarnBerryBinEnv)
@@ -767,13 +739,9 @@ func TestBoxSeamInterceptRealYarnBerryInstallsThroughTheForwarder(t *testing.T) 
 	}
 }
 
-// TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder runs a real npm as
-// the Agent: `npm ci` from a committed package-lock.json whose resolved URLs
-// are the registry's real absolute URLs. One dependency is pinned by a resolved
-// URL; the other has no resolved, so npm fetches its packument and follows the
-// absolute dist.tarball the upstream serves. Nothing is re-pointed and no
-// lockfile filter exists, and no response body is ever repointed (Intercept rows
-// only observe; seamInterceptRouteWith gives registryproxy.NewIntercept none).
+// TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder runs a real
+// `npm ci`. One dependency is pinned by a resolved absolute URL; the other has
+// none, so npm follows the absolute dist.tarball in its packument.
 func TestBoxSeamInterceptRealNpmCiInstallsThroughTheForwarder(t *testing.T) {
 	t.Parallel()
 	npm := os.Getenv(npmBinEnv)
@@ -862,10 +830,8 @@ func seamTCPRoute(t *testing.T, workDir string) (env map[string]string, up *seam
 }
 
 // TestBoxSeamInterceptBindingServesTheAgentOverTCP is the Forwarder cell over
-// the TCP transport: the real raw-relay Forwarder (driver-exec) writes the
-// secret preamble to a real ListenAndServeTCPTLS proxy and relays the Agent's
-// TLS untouched, so the path-set, credential injection and 403 hold as over a
-// unix socket, and the secret rides the Forwarder's env, never its argv.
+// TCP: the real raw-relay Forwarder relays the Agent's TLS untouched to a real
+// proxy, and the secret rides the Forwarder's env, never its argv.
 func TestBoxSeamInterceptBindingServesTheAgentOverTCP(t *testing.T) {
 	t.Parallel()
 	repo := seamRepo(t)
@@ -928,10 +894,8 @@ func TestBoxSeamInterceptBindingTCPWrongSecretReachesNothing(t *testing.T) {
 }
 
 // assertSeamJVMTruststoreHoldsBoxCA checks the JVM row of the Runtime trust
-// table: the Agent's JAVA_TOOL_OPTIONS names a truststore file generated from
-// the bundle, which holds the Box CA root. No JDK is in the closure, so this
-// reads the file rather than completing a handshake; runtimetrust's unit tests
-// pin the JKS format.
+// table. No JDK is in the closure, so it reads the truststore file rather than
+// completing a handshake.
 func assertSeamJVMTruststoreHoldsBoxCA(t *testing.T, opts, bundle string) {
 	t.Helper()
 	const flag = "-Djavax.net.ssl.trustStore="

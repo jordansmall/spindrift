@@ -128,10 +128,9 @@ func rowEnvAt(host string) (getenv func(string) string, ok bool, err error) {
 	}, true, nil
 }
 
-// With a compiled github Connector (the wasm and routes env nix/checks/go.nix
-// sets) every GitHub read goes through the baked row against defaultAPI;
-// without one defaultAPI is nil and the GitHub-reading tests skip. ghStubDir
-// holds a gh that records its calls and fails.
+// With a compiled github Connector (the env nix/checks/go.nix sets) every
+// GitHub read goes through the baked row; without one defaultAPI is nil and
+// those tests skip. ghStubDir holds a gh that records its calls and fails.
 var (
 	defaultAPI *githubAPI
 	// bakedRows is the row runMain decoded from the build's baked env.

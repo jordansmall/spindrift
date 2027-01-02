@@ -127,9 +127,9 @@ in
       "pi Driver must link the package's bundled subagent extension into the agent directory (issue #5483)";
     pkgs.runCommand "drivers-pi-attributes-pinned" { } "touch $out";
 
-  # Issue #5483: each role renders as a Markdown agent file the subagent
-  # extension discovers. Pins the frontmatter keys and the effort suffix; the
-  # why is in lib/drivers/pi.nix's agentFilesTemplate.
+  # Each role renders as a Markdown agent file the subagent extension discovers.
+  # Pins the frontmatter keys and the effort suffix; the why is in
+  # lib/drivers/pi.nix's agentFilesTemplate.
   drivers-pi-agent-files-render =
     let
       rendered = entry.agentFilesTemplate {
@@ -227,7 +227,7 @@ in
       "renderPreamble must bake pi's DRIVER_SKILLS_DIR, got: ${preamble}";
     pkgs.runCommand "drivers-pi-skills-dir" { } "touch $out";
 
-  # Issue #5481: the mount must stay the sessions subdir (see lib/drivers/pi.nix).
+  # The mount must stay the sessions subdir (see lib/drivers/pi.nix).
   drivers-pi-session-cache-dir =
     assert assertMsg ((entry.sessionCacheDirRelative or "") == ".pi/agent/sessions")
       "pi Driver's sessionCacheDirRelative must be pi's sessions subdir, got: ${
@@ -266,7 +266,7 @@ in
       "renderPreamble must bake pi's DRIVER_ENV_FILES, got: ${preamble}";
     pkgs.runCommand "drivers-pi-env-files" { } "touch $out";
 
-  # Preflight reads the OAuth allow-list from this datum (issue #5484).
+  # Preflight reads the OAuth allow-list from this datum.
   drivers-pi-auth-content =
     assert assertMsg
       (
@@ -328,9 +328,9 @@ in
       "renderPreamble must export PI_TELEMETRY=0, got: ${preamble}";
     pkgs.runCommand "drivers-pi-render-preamble-argv" { } "touch $out";
 
-  # Issue #5483: provisioning follows the roster under pi as under the other
-  # Drivers. piFullRosterHarness has Provider-namespaced models for every role, so the
-  # bare-worker gate (issue #5331) drops nothing.
+  # Provisioning follows the roster under pi as under the other Drivers.
+  # piFullRosterHarness has Provider-namespaced models for every role, so the
+  # bare-worker gate drops nothing.
   drivers-pi-provisions-full-roster =
     let
       inherit (piFullRosterHarness.internals) roster driverEntry;
@@ -353,7 +353,7 @@ in
     assert assertMsg (builtins.all (
       n: builtins.elem ".pi/agent/agents/${n}.md" agentFiles
     ) roles) "pi agentFiles must hold an agent file per role: ${builtins.toJSON agentFiles}";
-    # Issue #6182: the worker's Skill grant maps to no pi tool, so its line is unchanged.
+    # The worker's Skill grant maps to no pi tool, so its line is unchanged.
     assert assertMsg (hasInfix "tools: \"read, bash, edit, write, find, ls, grep\"\n" workerFile)
       "pi worker must keep its tools line, got: ${workerFile}";
     pkgs.runCommand "drivers-pi-provisions-full-roster" { } ''
@@ -366,7 +366,7 @@ in
       touch $out
     '';
 
-  # Issue #5483: evaluation rejects an unknown effort level (rationale in
+  # Evaluation rejects an unknown effort level (rationale in
   # lib/drivers/pi.nix). A bad reviewEffort is the reject fixture; it differs
   # from the passing one by that single value.
   drivers-pi-rejects-unknown-effort-level =
@@ -403,8 +403,8 @@ in
     ) "an opted-out filer must stay dropped under pi, got roster: ${builtins.toJSON names}";
     pkgs.runCommand "drivers-pi-opt-out-role-drops-its-effort" { } "touch $out";
 
-  # Issue #5368: pi's per-agent files are unaffected by `spawns`; enforcement
-  # lives in the separate spindrift-spawns.json policy file (issue #5809).
+  # pi's per-agent files are unaffected by `spawns`; enforcement lives in the
+  # separate spindrift-spawns.json policy file.
   drivers-pi-agent-files-ignore-spawns =
     let
       render =
@@ -418,10 +418,9 @@ in
     ) "pi agentFilesTemplate must render identical agent files when an entry carries spawns";
     pkgs.runCommand "drivers-pi-agent-files-ignore-spawns" { } "touch $out";
 
-  # Issue #5809: the hook bridge reads this file to gate which agents a
-  # roster entry's subagent tool may spawn; an entry absent from it is
-  # unrestricted, and the file is always written so the bridge can fail closed
-  # when it is missing.
+  # The hook bridge reads this file to gate which agents a roster entry's
+  # subagent tool may spawn; an entry absent from it is unrestricted, and the
+  # file is always written so the bridge can fail closed when it is missing.
   drivers-pi-spawns-policy =
     let
       policyPath = ".pi/agent/spindrift-spawns.json";
@@ -449,10 +448,8 @@ in
     ) "pi spawns policy must keep an empty spawns list (spawn nothing), not drop it as unrestricted";
     pkgs.runCommand "drivers-pi-spawns-policy" { } "touch $out";
 
-  # Issue #5809: the bridge enforces the rendered policy at run time. The
-  # policy is the real one for a reviewer that may spawn review-axis and a scout
-  # that may spawn nothing; the bridge is staged with its SPAWNS_FILE pointed at
-  # it, as opencode-guards.nix does for HOOKS_DIR.
+  # The bridge enforces the rendered policy at run time: a reviewer that may
+  # spawn review-axis, a scout that may spawn nothing.
   drivers-pi-hook-bridge-spawns-test =
     let
       withSpawns =
@@ -496,10 +493,9 @@ in
         touch $out
       '';
 
-  # Issue #6384: the bridge blocks, then ends the process on, a tool call the
-  # model repeats identically. Its HOOKS_DIR holds one stub per generated hook
-  # that rewrites every bash call to a unique command, as a per-call wrapper
-  # could, so the bash case proves the repeat is keyed before the rewrite.
+  # The bridge blocks, then ends the process on, an identically repeated tool
+  # call. The stub hooks rewrite every bash call to a unique command, so the
+  # bash case proves the repeat is keyed before the rewrite.
   drivers-pi-hook-bridge-loop-test =
     let
       uniqueRewrite = pkgs.writeShellScript "unique-rewrite" ''
@@ -528,10 +524,9 @@ in
         touch $out
       '';
 
-  # A spawns target absent from the roster must fail eval, as under opencode;
-  # an entry that cannot call subagent has no spawn to check. pi hands a
-  # subagent its identity only through a non-empty body, so spawns on an entry
-  # with a blank description could never be enforced.
+  # A spawns target absent from the roster must fail eval. Spawns on an entry
+  # with a blank description could never be enforced: pi hands a subagent its
+  # identity only through a non-empty body.
   drivers-pi-spawns-policy-throws =
     let
       renders =
@@ -573,8 +568,8 @@ in
     ) "pi must throw when an entry declares spawns but has no description";
     pkgs.runCommand "drivers-pi-spawns-policy-throws" { } "touch $out";
 
-  # Issue #5811: a model already ending in a known `:<level>` keeps that
-  # suffix and the role's effort is dropped, so no `:low:high` doubling.
+  # A model already ending in a known `:<level>` keeps that suffix and the
+  # role's effort is dropped, so no `:low:high` doubling.
   drivers-pi-effort-suffixed-model-wins =
     let
       render =
@@ -618,8 +613,8 @@ in
     ) "a suffixed reviewModel must render once through mkHarness, got: ${reviewer}";
     pkgs.runCommand "drivers-pi-effort-suffixed-model-wins" { } "touch $out";
 
-  # Issue #5625: Go reads the levels from the generated Descriptor, so the pi
-  # row's own list must reach descriptor_gen.go's pi Descriptor.
+  # Go reads the levels from the generated Descriptor, so the pi row's own list
+  # must reach descriptor_gen.go's pi Descriptor.
   drivers-pi-effort-on-model-levels-reach-descriptor =
     let
       rendered = renderers.renderDriverDescriptorsGo driverRegistry.descriptorRows;

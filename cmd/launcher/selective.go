@@ -15,12 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/waves"
 )
 
-// selectiveListDispatch dispatches a hand-picked list of issues, bypassing the
-// ready-for-agent label filter as an operator override. Dependency edges still
-// hold: in-list blockers are ordered ahead, and unmet external blockers evict
-// dependents. caps is safe to reuse because cf is fixed for the whole call
-// (issue #2946). Without an interactive stdin, unlabeled or off-route issues
-// need forceYes.
+// selectiveListDispatch bypasses the ready-for-agent label filter as an
+// operator override. Dependency edges still hold: in-list blockers are ordered
+// ahead, and unmet external blockers evict dependents.
 func selectiveListDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.Settler, terminated *terminate.Registry, nums []string, forceYes, interactive bool, stdin io.Reader, stdout io.Writer) error {
 	// Installed once, ahead of the first fetch, as run does (#3522), so a
 	// signal that already fired wins over every pre-wave early return below.
@@ -70,7 +67,6 @@ func selectiveListDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, 
 	return waves.Dispatch(cfg, &waves.Session{Terminated: terminated}, it, cf, pwd, f, s, in, claimer)
 }
 
-// selectiveFetch is the result of fetchSelectiveIssues.
 type selectiveFetch struct {
 	issues                        []issue
 	unlabeled, repeated, offRoute []string
@@ -89,14 +85,9 @@ func (f selectiveFetch) warn(w io.Writer, route string) {
 	}
 }
 
-// fetchSelectiveIssues returns the fetched issues plus the numbers of those
-// missing the ready-for-agent label and, when ISSUE_ROUTE is set, of those
-// outside it. A number the tracker resolves to an issue already fetched is
-// dropped, first occurrence winning, since a repeat would claim and run that
-// issue twice; the dropped numbers come back as repeated so callers can say so.
-// With no route set no route check is made at all, so a tracker without a
-// RouteMatcher is untouched; with one set, a tracker lacking it is an error
-// rather than a silent pass.
+// fetchSelectiveIssues drops and reports a number resolving to an issue already
+// fetched: a repeat would claim and run it twice. With ISSUE_ROUTE set, a
+// tracker lacking a RouteMatcher is an error, not a silent pass.
 func fetchSelectiveIssues(c config, it forge.IssueTracker, caps forge.Capabilities, nums []string) (selectiveFetch, error) {
 	var out selectiveFetch
 	var matcher forge.RouteMatcher
@@ -138,10 +129,9 @@ var (
 	errExplicitNotConfirmed  = errors.New("aborted: unlabeled or off-route issue(s) not confirmed")
 )
 
-// confirmExplicit prompts once for every issue dispatched by explicit override,
-// counting one that is both unlabeled and off-route once, and returns nil when
-// confirmed. Without a terminal and without forceYes it errors without
-// reading stdin, so a piped "y" never confirms and an open pipe never blocks.
+// confirmExplicit prompts once for every issue dispatched by explicit override.
+// Without a terminal and without forceYes it errors without reading stdin, so a
+// piped "y" never confirms and an open pipe never blocks.
 func confirmExplicit(unlabeled, offRoute []string, forceYes, interactive bool, stdin io.Reader, stdout io.Writer) error {
 	notConfirmed := errExplicitNotConfirmed
 	if len(offRoute) == 0 {

@@ -46,8 +46,7 @@ func TestResolveExit(t *testing.T) {
 	}
 }
 
-// ResolveExit skips a line whose bytes before the newline reach 4 MiB, with or
-// without a terminating newline, though the host lets such a line through.
+// The cap counts the bytes before the newline, terminated or not.
 func TestResolveExit_SkipsOversizedLines(t *testing.T) {
 	errLineOf := func(n int) string {
 		const head, tail = `{"type":"error","error":"`, `"}`

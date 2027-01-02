@@ -12,9 +12,8 @@ import (
 )
 
 // Internal seam: the draft-PR rows use one-line bodies, so only a direct parse
-// shows multi-paragraph bodies survive.
-// The title/body split consumes only the first "\n" and the blank line right
-// after it, so newlines further into the body must survive untouched.
+// shows multi-paragraph bodies survive. The split consumes only the first
+// "\n" and the blank line right after it.
 func TestInternalSeam_ParsePRIntentPreservesInternalNewlinesInBody(t *testing.T) {
 	body := "First paragraph of the summary.\n\nSecond paragraph with more detail.\n- a bullet\n- another bullet"
 	result := dispatch.Result{
@@ -33,11 +32,9 @@ func TestInternalSeam_ParsePRIntentPreservesInternalNewlinesInBody(t *testing.T)
 	}
 }
 
-// Pins the full read-only github "ready" hand-off (issue #1919): the Box
-// prints a branch name as landing= and a SPINDRIFT_PR_INTENT block instead of
-// running `gh pr create`, so settle relays the branch, opens the draft PR
-// itself from the parsed title/body, then watches CI and merges on green. The
-// Box makes no host write at all.
+// The full read-only github "ready" hand-off: the Box prints a branch name as
+// landing= and a SPINDRIFT_PR_INTENT block, so settle relays the branch, opens
+// the draft PR itself, then watches CI and merges on green.
 func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges(t *testing.T) {
 	const issNum = "1919"
 	const prURL = "https://github.com/owner/repo/pull/1919"
@@ -121,11 +118,9 @@ func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges_ClosesAlr
 	}
 }
 
-// Pins the backend.ClosesRef gate (issues #2341, #7058): with ISSUE_TRACKER=local
-// and CODE_FORGE=github, a valid real combination, the local tracker is not the
-// forge's issue namespace, so settle must not append a "Closes #<num>". The local
-// adapter closes issues through its own axis (ADR 0029), not GitHub's
-// auto-close-on-merge convention.
+// The backend.ClosesRef gate: with ISSUE_TRACKER=local and CODE_FORGE=github
+// the local tracker is not the forge's issue namespace, so settle must not
+// append a "Closes #<num>" (ADR 0029).
 func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges_LocalTrackerNotInjected(t *testing.T) {
 	const issNum = "1919"
 	const prURL = "https://github.com/owner/repo/pull/1919"
@@ -162,10 +157,9 @@ func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges_LocalTrac
 	}
 }
 
-// Issue #2447 made RelayBundle always run whether or not a PR-intent line is
-// present, so a missing PR-intent line plus a failed relay parks the issue: the
-// bundle is preserved in the outbox, so it is agent-failed (issue #4651), never
-// agent-complete (#2036), and the comment names `spindrift recover`.
+// A missing PR-intent line plus a failed relay parks the issue: the bundle is
+// preserved in the outbox, so it is agent-failed, never agent-complete, and
+// the comment names `spindrift recover`.
 func TestSettle_GithubReadOnly_MissingPRIntentAndRelayFailureParksFailed(t *testing.T) {
 	const issNum = "1919"
 	branch := "agent/issue-1919"
@@ -201,11 +195,9 @@ func TestSettle_GithubReadOnly_MissingPRIntentAndRelayFailureParksFailed(t *test
 	assertOutboxParked(t, fc, issNum)
 }
 
-// The issue #2447 fallback: a status=ready Box with no usable PR-intent line
-// but a successful relay still gets its branch handed off. settle reconstructs
-// a title/body from the branch's own commits (forge.BundleCommitSubjects)
-// instead of blocking a hand-off with nothing actually wrong with it, then
-// merges exactly as the PR-intent-found path does.
+// A status=ready Box with no usable PR-intent line but a successful relay
+// still gets its branch handed off: settle reconstructs a title/body from the
+// branch's own commits, then merges as the PR-intent-found path does.
 func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits(t *testing.T) {
 	const issNum = "1919"
 	const prURL = "https://github.com/owner/repo/pull/1919"
@@ -298,11 +290,9 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_CallsCommi
 	}
 }
 
-// A box-authored commit subject shaped like a GitHub closing keyword for some
-// other issue must not survive verbatim into the bulleted commit list, since
-// GitHub's PR-body scanner would auto-close that unrelated issue on merge
-// (issue #2447 follow-up). The one real "Closes #<num>" for the issue actually
-// being landed must still be present and untouched.
+// A Box-authored commit subject shaped like a closing keyword for another
+// issue must not survive verbatim into the bulleted commit list, or the merge
+// would auto-close that issue. The one real "Closes #<num>" stays untouched.
 func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_DefusesInjectedClosingKeyword(t *testing.T) {
 	const issNum = "1919"
 	const otherNum = "999"
@@ -345,10 +335,9 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_DefusesInj
 	}
 }
 
-// AC5 of issue #2447: an operator reading only the GitHub issue, not the
-// launcher's stdout log, must still be able to tell a reconstructed hand-off
-// from a normal one, so hostMediateDraftPR posts a comment on the issue itself
-// alongside the PR body's own "Reconstructed host-side" note.
+// An operator reading only the issue, not the launcher's stdout, must still
+// tell a reconstructed hand-off from a normal one, so hostMediateDraftPR
+// comments on the issue itself.
 func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_PostsIssueComment(t *testing.T) {
 	const issNum = "1919"
 	const prURL = "https://github.com/owner/repo/pull/1919"
@@ -386,10 +375,9 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_PostsIssue
 	}
 }
 
-// When reconstruction succeeds but the CreateDraftPR that follows fails, the
-// bundle is already relayed, so settle parks the issue agent-failed for
-// `spindrift recover` (issue #5144). The reconstructed text never reached a
-// PR, so the reconstructed-hand-off comment must not fire.
+// When reconstruction succeeds but CreateDraftPR fails, the bundle is already
+// relayed, so settle parks the issue agent-failed for `spindrift recover`. The
+// reconstructed text never reached a PR, so its comment must not fire.
 func TestSettle_GithubReadOnly_MissingPRIntentReconstructsButCreateDraftPRFailsParksNoReconstructedComment(t *testing.T) {
 	const issNum = "1919"
 	branch := "agent/issue-1919"
@@ -428,11 +416,9 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsButCreateDraftPRFailsP
 	}
 }
 
-// When CreateDraftPR adopts a pre-existing PR (issue #2407's retry path, so
-// created=false) instead of creating a fresh one, the reconstructed title/body
-// never reached that PR, so neither the stdout log nor an issue comment may
-// claim the hand-off was reconstructed (issue #2447 follow-up). The call still
-// carries the reconstructed text and the hand-off still merges normally.
+// When CreateDraftPR adopts a pre-existing PR (created=false), the
+// reconstructed title/body never reached that PR, so neither the stdout log
+// nor an issue comment may claim the hand-off was reconstructed.
 func TestSettle_GithubReadOnly_MissingPRIntentReconstructsButAdoptsExistingPR_NoReconstructedComment(t *testing.T) {
 	const issNum = "1919"
 	const prURL = "https://github.com/owner/repo/pull/1919"
@@ -684,10 +670,9 @@ type readOnlyForgeWithoutCommitSubjects struct {
 	forge.DraftPRCreator
 }
 
-// A reachable gap: nothing guarantees that an implementor of BundleRelay and
-// DraftPRCreator also implements the newer, independently optional
-// forge.BundleCommitSubjects. The hand-off must block, and CommitSubjects must
-// never be called, because the type assertion fails first.
+// Nothing guarantees that an implementor of BundleRelay and DraftPRCreator
+// also implements the optional forge.BundleCommitSubjects. The hand-off must
+// block, and CommitSubjects must never be called.
 func TestSettle_GithubReadOnly_CodeForgeLacksCommitSubjectsBlocksNotFails(t *testing.T) {
 	const issNum = "1919"
 	branch := "agent/issue-1919"
@@ -783,10 +768,9 @@ func TestSettle_GithubReadOnly_RelayFailureParksFailedBeforeCreatingPR(t *testin
 	assertOutboxParked(t, fc, issNum)
 }
 
-// Issue #1949's fix for a confirmed live exploit: a prompt-injected read-only
-// Box can print landing=main, or any other ref, on its outcome line. settle
-// must never trust that as the relay destination or the draft-PR head. Both
-// come from the canonical agent branch (forge.AgentBranchName) for the issue.
+// A prompt-injected read-only Box can print landing=main, or any other ref,
+// on its outcome line. settle must never trust that as the relay destination
+// or the draft-PR head: both come from forge.AgentBranchName.
 func TestSettle_GithubReadOnly_HostileLandingIgnored_UsesAgentBranch(t *testing.T) {
 	const issNum = "1919"
 	const hostileLanding = "main"
@@ -822,10 +806,9 @@ func TestSettle_GithubReadOnly_HostileLandingIgnored_UsesAgentBranch(t *testing.
 	}
 }
 
-// The "merged" analogue of #1949's fix (issue #1955): a prompt-injected Box
-// can print landing=main on a status=merged outcome line too, so verifyMerged
-// must resolve the PR to check from the Code Forge's own canonical
-// agent branch, exactly like the "ready" arm above.
+// A prompt-injected Box can print landing=main on a status=merged outcome
+// line too, so verifyMerged must resolve the PR from the canonical agent
+// branch, like the "ready" arm above.
 func TestSettle_GithubReadOnly_MergedStatus_HostileLandingIgnored_UsesAgentBranch(t *testing.T) {
 	const issNum = "1955"
 	const hostileLanding = "main"

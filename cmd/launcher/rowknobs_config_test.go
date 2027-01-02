@@ -8,11 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 )
 
-// The launcher's config carries no field specific to one row (ADR 0068
-// decision 3): row-owned knobs travel in Knobs.RowKnobs, keyed by env name, and the
-// row packages read them through their generated ReadKnobs. The row-owned set
-// is the RowKnobs keys loadSchemaConfig fills, so a knob a row gains later is
-// checked without editing this test.
+// The launcher's config carries no field specific to one row (ADR 0068 decision
+// 3). The row-owned set is the RowKnobs keys loadSchemaConfig fills, so a knob
+// a row gains later is checked without editing this test.
 func TestSchemaConfigHasNoRowKnobFields(t *testing.T) {
 	rowOwned := loadSchemaConfig().RowKnobs
 	if len(rowOwned) == 0 {

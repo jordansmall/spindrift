@@ -79,9 +79,8 @@ func netnsProbeReason() string {
 }
 
 // netnsUnusable returns "" when the namespace has an IPv4 default route via an
-// UP non-loopback interface that itself has an IPv4 address, else the short
-// reason it does not. routes is /proc/net/route's text. IPv6-only fails on
-// purpose: the launcher's --dns-forward is IPv4.
+// UP non-loopback interface with an IPv4 address, else the reason. routes is
+// /proc/net/route's text. IPv6-only fails on purpose: --dns-forward is IPv4.
 func netnsUnusable(ifaces []netnsIface, routes string) string {
 	up := map[string]bool{} // UP non-loopback interface name -> has an IPv4 address
 	anyV4 := false

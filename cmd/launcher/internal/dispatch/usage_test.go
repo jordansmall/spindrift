@@ -117,7 +117,7 @@ func TestUsageReport_MissingResultEvent_ReportsUnavailable(t *testing.T) {
 	}
 }
 
-// Issue #2001: selfHealGate's budget gate needs the run's total spend, so the
+// SelfHealGate's budget gate needs the run's total spend, so the
 // sum covers every fix-pass log on disk, not just the initial pass.
 func TestCumulativeUsage_SumsAcrossInitialAndFixPasses(t *testing.T) {
 	dir := tempLogDir(t)
@@ -145,10 +145,9 @@ func TestCumulativeUsage_SumsAcrossInitialAndFixPasses(t *testing.T) {
 	}
 }
 
-// Issue #2574: the orchestrator invokes the driver repeatedly within one Box
-// run, so a single pass log holds several result events. A last-wins bug
-// reports only the second session (5.00 cost, 9000 input tokens); the correct
-// sum is 5.10 and 9100.
+// The orchestrator invokes the driver repeatedly within one Box run, so a
+// single pass log holds several result events; a last-wins bug would report
+// only the second session.
 func TestCumulativeUsage_SumsMultipleSessionsWithinOnePassLog(t *testing.T) {
 	dir := tempLogDir(t)
 	f, err := NewFactory(Config{}, dir, runner.NewFake(), fakeDriver{}, RealClock())
@@ -171,7 +170,7 @@ func TestCumulativeUsage_SumsMultipleSessionsWithinOnePassLog(t *testing.T) {
 	}
 }
 
-// Issue #2001: a crashed or still-running fix pass has no result event, and it
+// A crashed or still-running fix pass has no result event, and it
 // must contribute zero rather than abort the whole sum.
 func TestCumulativeUsage_PassWithNoResultEventContributesNothing(t *testing.T) {
 	dir := tempLogDir(t)
@@ -196,7 +195,7 @@ func TestCumulativeUsage_PassWithNoResultEventContributesNothing(t *testing.T) {
 	}
 }
 
-// Issues #561 and #2575: rotateStaleLog moves a hold/backoff-retried attempt
+// RotateStaleLog moves a hold/backoff-retried attempt
 // aside to logPath().1, and the budget gate must still see that spend when the
 // overrun happened entirely inside the abandoned attempt.
 func TestCumulativeUsage_ChargesRotatedAsideRetryAttempt(t *testing.T) {
@@ -227,7 +226,7 @@ func TestCumulativeUsage_ChargesRotatedAsideRetryAttempt(t *testing.T) {
 	}
 }
 
-// Issue #3895: CumulativeUsage sums turns and durations too, not just tokens and
+// CumulativeUsage sums turns and durations too, not just tokens and
 // cost, since the butler writes it into the ledger whole.
 func TestCumulativeUsage_SumsDurationAndTurnsAcrossAttempts(t *testing.T) {
 	dir := tempLogDir(t)
@@ -256,7 +255,7 @@ func TestCumulativeUsage_SumsDurationAndTurnsAcrossAttempts(t *testing.T) {
 	}
 }
 
-// Issue #2575: the rendered comment is the counterpart of CumulativeUsage's
+// The rendered comment is the counterpart of CumulativeUsage's
 // multi-pass sum, so its Turns, API time and token figures must cover every
 // fix-pass log too.
 func TestUsageReport_SumsAcrossFixPasses(t *testing.T) {
@@ -286,7 +285,7 @@ func TestUsageReport_SumsAcrossFixPasses(t *testing.T) {
 	}
 }
 
-// Issues #561 and #2575: the rendered comment body must charge the attempt
+// The rendered comment body must charge the attempt
 // rotated aside to logPath().1 as well, mirroring
 // TestCumulativeUsage_ChargesRotatedAsideRetryAttempt.
 func TestUsageReport_ChargesRotatedAsideRetryAttempt(t *testing.T) {
@@ -312,7 +311,7 @@ func TestUsageReport_ChargesRotatedAsideRetryAttempt(t *testing.T) {
 	}
 }
 
-// Issue #2575: a fix-pass log that never ran must not drag the whole report
+// A fix-pass log that never ran must not drag the whole report
 // back to "unavailable" as long as one log was found.
 func TestUsageReport_MissingFixPassDegrades(t *testing.T) {
 	dir := tempLogDir(t)
@@ -340,7 +339,7 @@ func TestUsageReport_MissingFixPassDegrades(t *testing.T) {
 	}
 }
 
-// Issue #2575: Wall time is the span from the earliest timestamped event in
+// Wall time is the span from the earliest timestamped event in
 // pass 1 to the latest in pass 2, not a sum of the two passes' own duration_ms
 // values and not one pass's value alone.
 func TestUsageReport_WallTimeSpansAcrossPasses(t *testing.T) {
@@ -433,7 +432,7 @@ func TestUsageReport_FullFormatLocksExactMarkdown(t *testing.T) {
 	}
 }
 
-// Issue #2575: one model appearing in two passes' logs merges into a single
+// One model appearing in two passes' logs merges into a single
 // row summing both, never two rows.
 func TestUsageReport_MergesPerModelTokensAcrossPasses(t *testing.T) {
 	dir := tempLogDir(t)
@@ -466,7 +465,7 @@ func TestUsageReport_MergesPerModelTokensAcrossPasses(t *testing.T) {
 	}
 }
 
-// Issue #2575: the merged table keeps first-appearance order across logs. A
+// The merged table keeps first-appearance order across logs. A
 // family-rank sort once replaced it and mis-ordered opencode model ids, so see
 // TestUsageReport_MergedModelOrderSurvivesFamilySubstringCollision.
 func TestUsageReport_MergedModelOrderIsFirstAppearance(t *testing.T) {
@@ -504,11 +503,9 @@ func TestUsageReport_MergedModelOrderIsFirstAppearance(t *testing.T) {
 	}
 }
 
-// Issue #2575 pins the bug a prior family-rank sort introduced: an
-// opencode-style id such as "claude-sonnet-4" carries the same family
-// substrings a claude-driver id does, so a rank table keyed on them reordered
-// it silently. The two fixture ids below have ranks that disagree with
-// appearance order, which is the case that sort got wrong.
+// An opencode-style id such as "claude-sonnet-4" carries the same family
+// substrings a claude-driver id does, so a prior family-rank sort reordered
+// it silently. The fixture ids' ranks disagree with appearance order.
 func TestUsageReport_MergedModelOrderSurvivesFamilySubstringCollision(t *testing.T) {
 	found := []usage.Report{
 		{
@@ -534,7 +531,7 @@ func TestUsageReport_MergedModelOrderSurvivesFamilySubstringCollision(t *testing
 	}
 }
 
-// Issue #2575: with HasEventSpan false everywhere, the fallback is the largest
+// With HasEventSpan false everywhere, the fallback is the largest
 // single report's own Totals.DurationMs, not zero and not a sum.
 func TestSpanDurationMs_NoUsableSpanFallsBackToLongestReportDuration(t *testing.T) {
 	found := []usage.Report{

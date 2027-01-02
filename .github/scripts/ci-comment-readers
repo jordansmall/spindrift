@@ -1,8 +1,7 @@
 # Go and Nix files whose text a check outside CI's docs lane reads, comments
-# included (issue #5158). ci-changes.sh never lets a comment edit to one of
-# these take the docs lane. One bash glob per line; `*` crosses `/`. The
-# ci-comment-readers-cover-checks guard in nix/checks/default.nix fails when a
-# module whose Check row has no docsLane names a .go/.nix file not matched here.
+# included: ci-changes.sh never lets a comment edit to one take the docs lane.
+# One bash glob per line; `*` crosses `/`. Guarded by
+# ci-comment-readers-cover-checks in nix/checks/default.nix.
 .github/scripts/ci-go-tokens.go
 cmd/launcher/doctor.go
 cmd/launcher/driver-exec/assembleprompt_cmd.go

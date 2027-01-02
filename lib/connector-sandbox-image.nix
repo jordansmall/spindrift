@@ -1,8 +1,7 @@
-# The Connector sandbox image (issue #7014): connector-host alone, so a
-# Connector runs in a container holding nothing it could use beyond the one
-# static binary. It declares no `config.Env` on purpose: the Box image's Env
-# (PATH, HOME, CA bundle, ...) would hand a sandboxed Connector ambient
-# configuration it never needs: the module and every Host call cross stdio.
+# The Connector sandbox image: connector-host alone, so a Connector runs in a
+# container holding nothing beyond the one static binary. It declares no
+# `config.Env` on purpose: the Box image's Env would hand a sandboxed Connector
+# ambient configuration it never needs.
 {
   pkgs,
   # The Linux build of connector-host (lib/harness-core.nix), not the host's.

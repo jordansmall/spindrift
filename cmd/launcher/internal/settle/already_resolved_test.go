@@ -14,13 +14,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Issue #4016 (ADR 0039): an already-resolved claim with commits must not
-// close the issue. This pins the in-box demotion route: the harness's
-// backstop found commits on the branch and rewrote the outcome to a synthetic
-// status=blocked, while the driver's last self-report still says
-// already-resolved.
-// With no outbox relay, settle must post the note itself (the agent never got
-// the chance to comment) and never close.
+// ADR 0039: an already-resolved claim with commits must not close the issue.
+// The harness's backstop rewrote the outcome to a synthetic status=blocked;
+// with no outbox relay, settle posts the note itself.
 func TestSettle_SyntheticBlockedDemotedFromAlreadyResolved_PostsCommentFailsNotCloses(t *testing.T) {
 	const issNum = "4016"
 	const note = "agent reported already-resolved but 2 commits exist on agent/issue-4016; treating as blocked"
@@ -72,11 +68,9 @@ func TestSettle_SyntheticBlockedDemotedFromAlreadyResolved_PostsCommentFailsNotC
 	}
 }
 
-// Host-side counterpart to the in-box demotion above: the driver's own
-// genuine outcome line says already-resolved (no SYNTHETIC backstop
-// involved), but the harness left a seam bundle in the outbox — evidence
-// only the host can see. Read-only, so the blocked arm's relay also fires
-// and must preserve the bundle rather than let it strand.
+// Host-side counterpart to the in-box demotion above: the outcome line says
+// already-resolved but the harness left a seam bundle in the outbox. Read-only,
+// so the blocked arm's relay also fires and must preserve the bundle.
 func TestSettle_GenuineAlreadyResolvedWithBundlePresent_DemotesRelaysNotCloses(t *testing.T) {
 	const issNum = "4016"
 
@@ -176,11 +170,9 @@ func TestSettle_AlreadyResolvedOutboxConfiguredNoBundle_StillClosesAsComplete(t 
 	}
 }
 
-// Issue #4015: a status=already-resolved outcome means the Box scouted the
-// issue and found the work already done (e.g. landed on main by another PR),
-// so it stopped before making any commits. This is a successful, non-crash
-// stop, so it must transition to Complete (agent-complete) and close the
-// issue as completed, never fall through to agent-failed.
+// A status=already-resolved outcome means the Box found the work already done
+// and stopped before making any commits: a successful stop, so it goes
+// Complete and closes the issue, never agent-failed.
 func TestSettle_AlreadyResolvedOutcome_PostsCommentTransitionsAndCloses(t *testing.T) {
 	const issNum = "42"
 	const note = "Already fixed by commit abc1234 on main."
@@ -327,9 +319,8 @@ func TestSettle_AlreadyResolvedOutcome_SettledRecordStateComplete(t *testing.T) 
 }
 
 // orderTrackingTracker logs Comment, TransitionState and CloseMergedIssue
-// calls into one shared slice in call order: forge.Fake keeps a slice per
-// method, so it cannot show the already-resolved arm's comment, then label
-// swap, then close.
+// calls into one shared slice in call order, which forge.Fake's per-method
+// slices cannot show.
 type orderTrackingTracker struct {
 	forge.IssueTracker
 	closer forge.MergeCloser
@@ -406,10 +397,9 @@ func TestSettle_AlreadyResolvedOutcome_ForgejoShapeCloses(t *testing.T) {
 		t.Errorf("CloseMergedIssueCalls = %v, want [%s]", fc.CloseMergedIssueCalls, issNum)
 	}
 
-	// gate.go's already-resolved arm posts the closing comment, then swaps
-	// the label (transitionState), then closes, then posts the separate
-	// usage-report comment — so the first three entries, not the whole
-	// log, are the ones under test here.
+	// The already-resolved arm posts the closing comment, swaps the label,
+	// closes, then posts the separate usage-report comment, so only the
+	// first three entries are under test.
 	want := []string{"comment", "transition", "close"}
 	if len(order) < len(want) {
 		t.Fatalf("call order = %v, want a %v prefix", order, want)
@@ -422,10 +412,9 @@ func TestSettle_AlreadyResolvedOutcome_ForgejoShapeCloses(t *testing.T) {
 	}
 }
 
-// Issue #4017: a local-shaped tracker (IssueCloser, no MergeCloser) closes an
-// already-resolved issue through closeResolvedIssue's IssueCloser fallback —
-// the one exception to ADR 0029's reconcile-only local closed: axis, since
-// already-resolved has no merged PR for reconcile to key off.
+// A local-shaped tracker (IssueCloser, no MergeCloser) closes an
+// already-resolved issue through closeResolvedIssue's IssueCloser fallback,
+// the one exception to ADR 0029's reconcile-only local closed: axis.
 func TestSettle_AlreadyResolvedOutcome_LocalShapeCloses(t *testing.T) {
 	const issNum = "42"
 	const note = "Already fixed by commit abc1234 on main."
@@ -465,10 +454,9 @@ func TestSettle_AlreadyResolvedOutcome_LocalShapeCloses(t *testing.T) {
 	}
 }
 
-// Issue #4017: closeResolvedIssue's IssueCloser fallback returns an error
-// (e.g. the tracker rejects a double close). Settle must not panic and must
-// still land on Complete — a close failure is best-effort, logged to
-// stderr, matching closeIssue's own error handling.
+// closeResolvedIssue's IssueCloser fallback returns an error (e.g. a double
+// close). Settle must still land on Complete: a close failure is
+// best-effort, logged to stderr.
 func TestSettle_AlreadyResolvedOutcome_IssueCloserErrorStillCompletes(t *testing.T) {
 	const issNum = "42"
 	const note = "Already fixed by commit abc1234 on main."
@@ -582,10 +570,9 @@ func TestSettle_AlreadyResolvedOutcome_BothClosersPrefersMergeCloser(t *testing.
 	}
 }
 
-// Issue #3939's run shape: a read-only github worker finds the fix already
-// on main, makes zero commits, and prints status=already-resolved. With no
-// draft PR ever created, the host still reaches agent-complete with the issue
-// closed, neither stranded in agent-in-progress nor agent-failed.
+// A read-only github worker finds the fix already on main, makes zero
+// commits, and prints status=already-resolved. With no draft PR ever created,
+// the host still reaches agent-complete with the issue closed.
 func TestSettle_GithubReadOnly_AlreadyResolvedZeroCommits_ClosesAsComplete(t *testing.T) {
 	const issNum = "3939"
 	const note = "Verified the reported bug is already fixed by commit deadbee on main; no changes needed."

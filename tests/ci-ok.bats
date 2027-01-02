@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Issue #5155: ci-ok.sh is the single required status check, so a wrong pass
+# ci-ok.sh is the single required status check, so a wrong pass
 # merges red or unchecked code.
 
 setup() {

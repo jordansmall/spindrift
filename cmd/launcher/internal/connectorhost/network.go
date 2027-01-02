@@ -31,10 +31,9 @@ import (
 // hostile or buggy upstream cannot make the host buffer without bound.
 const maxHTTPResponse = 4 << 20
 
-// httpRequestTimeout bounds one http_request end to end: the send, a followed
-// redirect hop, and the body read. The call budget pauses while the host
-// serves a request, so this is all that stops a stalled upstream; it is
-// generous enough for a slow GitHub.
+// httpRequestTimeout bounds one http_request end to end. The call budget pauses
+// while the host serves a request, so this is all that stops a stalled
+// upstream.
 const httpRequestTimeout = 60 * time.Second
 
 // maxHTTPURL caps a guest's request URL before it is parsed or routed, so an
@@ -59,9 +58,8 @@ var (
 	// would admit every path on the host, the blanket root ADR 0047 bans.
 	ErrRouteWildcardRoot = errors.New(`a leading "*" segment would blanket-authorize the whole host`)
 	// ErrRouteRefused marks an http_request the host refused without sending: no
-	// route admits its method, host and path, or the request is malformed or
-	// would carry the credential somewhere a route cannot vouch for (plaintext,
-	// userinfo, a non-canonical or escaped path).
+	// route admits it, it is malformed, or it would carry the credential somewhere
+	// a route cannot vouch for.
 	ErrRouteRefused = errors.New("connector http request refused")
 	// ErrHTTPSend marks an admitted request that did not complete: the
 	// credential could not be resolved, or the transport failed before or while
@@ -150,37 +148,9 @@ func checkDeclaredDocuments(method string, docs map[string]string) error {
 }
 
 // Route admits one slice of a network Connector's traffic: an exact uppercase
-// Method, an exact host[:port] (case-insensitive, the port significant), and a
-// Path (a subtree root unless Exact) in registryvocab.PathSet form, where a
-// `*` segment matches exactly one request segment (`/jobs/*/logs`). A route
-// does not restrict the query string: any query is forwarded to an admitted
-// path, and the audit log records it.
-//
-// Exact narrows a route to its path alone, nothing beneath it; `*` still
-// matches one segment inside it. String shows it, so a Route-table diff does
-// too.
-//
-// FollowRedirect lets a GET route follow one redirect hop to a host the table
-// cannot name (a pre-signed blob URL). The hop is sent uncredentialed, audited
-// with its target host, asks for the body's tail with a Range suffix, and gets
-// half the request's remaining time (failing non-fatally past it); String
-// shows the opt-in, so a Route-table diff does too. A body over the response
-// cap keeps its tail rather than failing the call, which would be fatal to the
-// Connector: the tail of a blob such as a job log is the useful part.
-//
-// RequestHeaders and ResponseHeaders declare the headers a guest may send and
-// read beyond the fixed sets (connectorprotocol.FixedRequestHeaders, FixedResponseHeaders);
-// anything else is refused on the way out and absent on the way back. String
-// shows them, so a Route-table diff does too. validate rejects a name that
-// could carry the credential or the host's identity (neverRequestHeader,
-// neverResponseHeader), one that is not a valid header token, and one declared
-// twice.
-//
-// Documents names the GraphQL query texts a POST route's body may carry, each
-// under a name the audit reports; the match is on text, with variables free.
-// String shows the names, so a Route-table diff does too. validate rejects an
-// empty set, a name outside [A-Za-z][A-Za-z0-9_]*, an empty text, two names
-// sharing a text, and any method but POST.
+// Method, an exact host[:port], and a Path in registryvocab.PathSet form, a
+// subtree root unless Exact. The query string is unrestricted. The other fields
+// are opt-ins (docs/reference.md, Connector protocol), each shown by String.
 type Route struct {
 	Method          string            `json:"method"`
 	Host            string            `json:"host"`
@@ -191,11 +161,9 @@ type Route struct {
 	ResponseHeaders []string          `json:"responseHeaders,omitempty"`
 	Documents       map[string]string `json:"documents,omitempty"`
 
-	// NamedByKnob marks a host an Operator knob supplied ({base}), which may
-	// resolve anywhere; every other host is a literal the Connector declared
-	// and must resolve to a public address (checkedDial). The zero value is
-	// the checked one, and the tag keeps a Connector's own table from setting
-	// it.
+	// NamedByKnob marks a host an Operator knob supplied, which may resolve
+	// anywhere; every other host must resolve to a public address (checkedDial).
+	// The tag keeps a Connector's own table from setting it.
 	NamedByKnob bool `json:"-"`
 }
 
@@ -311,14 +279,8 @@ const (
 )
 
 // AuditEntry is one line of the network audit log: what a Connector asked for
-// and what the host did with it. Route is empty when none matched; Status is 0
-// when the request got no response, else the server's status even if the call
-// then failed. Size counts the body bytes read: for an oversized response
-// (DecisionFailed) that is the cap, min(response buffer, maxHTTPResponse), plus
-// one, though none reach the guest. A FollowRedirect route's oversized body is
-// DecisionSent with Size its full length; Reason notes only the tail was kept.
-// A request has one entry; any failed call of a network Connector whose failure
-// no Host call already audited gets a further DecisionFailed one.
+// and what the host did with it. A request has one entry; a failed call whose
+// failure no Host call already audited gets a further DecisionFailed one.
 type AuditEntry struct {
 	Connector string   `json:"connector"`
 	Route     string   `json:"route"`
@@ -341,24 +303,19 @@ type AuditEntry struct {
 	// the hop's answer, which would otherwise hide it.
 	RedirectStatus int `json:"redirect_status,omitempty"`
 	// Headers names, sorted and canonical, every header the host set on the
-	// request (the guest's plus the credential); never a value. It omits what
-	// the transport adds (User-Agent, Accept-Encoding, Content-Length) and the
-	// redirect hop's Range. Empty when nothing was sent.
+	// request, the credential's included; never a value. It omits what the
+	// transport adds and the redirect hop's Range.
 	Headers []string `json:"headers,omitempty"`
-	// BodySHA256 is the hex SHA-256 of the request body the guest supplied,
-	// recorded for every request that decoded, sent or refused, so a refusal
-	// can be matched to the exact bytes. Empty whenever no body was decoded:
-	// a malformed request, and the lines from networkCalls.refuse,
-	// recordFailure and AuditRefusal, which are written without a decoded
-	// request.
+	// BodySHA256 is the hex SHA-256 of the request body the guest supplied, so a
+	// refusal can be matched to the exact bytes. Empty whenever no body was
+	// decoded: a malformed request, or a line written without a request.
 	BodySHA256 string `json:"body_sha256,omitempty"`
 	// Document names the declared GraphQL document the body matched, on a
 	// route that declares Documents.
 	Document string `json:"document,omitempty"`
-	// AddressCheck says how a literal Route host's address was checked: one of
-	// the AddressCheck* values, empty for a host an Operator knob named unless
-	// a proxy carries its request. It describes the last dial, so a followed
-	// redirect hop's outcome replaces the first request's.
+	// AddressCheck says how a literal Route host's address was checked, one of the
+	// AddressCheck* values. It describes the last dial, so a followed redirect
+	// hop's outcome replaces the first request's.
 	AddressCheck string `json:"address_check,omitempty"`
 }
 
@@ -383,17 +340,9 @@ type rateLimitSignal struct {
 	reset time.Time
 }
 
-// rateLimit classifies a 403 or 429 response from GitHub's documented
-// rate-limit signals: x-ratelimit-remaining of 0 is the primary limit, a
-// retry-after header or a "secondary rate limit" body is the secondary one. It
-// is read host-side from the whole header; the github Connector applies the
-// same rules guest-side when it classes an error, so the two must agree. A 429
-// with neither is still secondary (it means too many requests on any server); a
-// plain 403 is not a limit, so Status alone tells it apart.
-//
-// The reset is Retry-After (delta-seconds or an HTTP date), else, when that is
-// absent or unusable, the epoch-seconds X-RateLimit-Reset once
-// X-RateLimit-Remaining is 0, clamped to now plus maxRateLimitWait.
+// rateLimit classifies a 403 or 429 by GitHub's documented rate-limit signals.
+// The github Connector applies the same rules guest-side, so the two must
+// agree. A 429 with no signal is still secondary; a plain 403 is not a limit.
 func rateLimit(status int, h http.Header, body []byte, now time.Time) rateLimitSignal {
 	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
 		return rateLimitSignal{}
@@ -474,11 +423,9 @@ func (n *Network) record(e AuditEntry) error {
 	return n.Audit.Record(e)
 }
 
-// AuditRefusal audits core refusing the Connector's answer to method, as
-// opposed to an http_request, and returns refusal. A failed audit write, or a
-// Connector without a network grant (so no audit log), also matches ErrAudit:
-// an unaudited refusal must not pass for an audited one. refusal's text is
-// written to the audit log, so keep secrets out of it.
+// AuditRefusal audits core refusing the Connector's answer to method and
+// returns refusal, matching ErrAudit if unaudited: an unaudited refusal must
+// not pass for an audited one. refusal's text is logged, so keep secrets out.
 func (c *Connector) AuditRefusal(method string, refusal error) error {
 	if c.network == nil {
 		return errors.Join(refusal, fmt.Errorf("%w: connector has no audit log", ErrAudit))
@@ -497,10 +444,9 @@ type Network struct {
 	Name string
 	// Routes is the only traffic the Connector may send; see ValidateRoutes.
 	Routes []Route
-	// Authorize attaches the credential to an admitted request, after the
-	// guest's headers are copied so it wins over any the guest set. Its error
-	// must name what failed (an unset variable, say) and never the credential:
-	// it reaches Call's error and the audit entry.
+	// Authorize attaches the credential to an admitted request, after the guest's
+	// headers so it wins over any the guest set. Its error must never name the
+	// credential: it reaches Call's error and the audit entry.
 	Authorize func(*http.Request) error
 	// Client is the transport. A redirect is never followed except the one hop
 	// of a FollowRedirect route; CheckRedirect is set on a copy, so the
@@ -511,10 +457,9 @@ type Network struct {
 	// literal host. A production binary that sets either fails to load (checkSeams).
 	PublicForTest func(netip.Addr) bool
 	LookupForTest func(ctx context.Context, host string) ([]netip.Addr, error)
-	// checked builds, once and on first use, Client's transport swapped for one
-	// that dials only public addresses. A func, so a copy of the Network shares
-	// the one transport. useChecked sets this and checkedBuilt together and must
-	// run before a Network sends; literalClient and closeIdle dereference both.
+	// checked builds, once, Client's transport swapped for one that dials only
+	// public addresses. A func, so a copy of the Network shares the one transport.
+	// useChecked must run before a Network sends.
 	checked func() *http.Client
 	// checkedBuilt is set once checked has built, so closeIdle skips cloning a
 	// transport no request used. Shared by pointer for the same reason.
@@ -698,10 +643,9 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResu
 	timeoutCause := fmt.Errorf("no response within %s", timeout)
 	ctx, cancelTimeout := context.WithTimeoutCause(ctx, timeout, timeoutCause)
 	defer cancelTimeout()
-	// sendFailed names the clock that ended the request, the timeout above or
-	// the budget's http_request time cap, when one did; context.DeadlineExceeded
-	// alone would not say which ran out. A context ended with no cause of its
-	// own, and any pre-send failure, passes through unchanged.
+	// sendFailed names the clock that ended the request, the timeout above or the
+	// budget's http_request time cap; context.DeadlineExceeded alone would not say
+	// which ran out.
 	sendFailed := func(what string, cause error) error {
 		if c := context.Cause(ctx); ctx.Err() != nil && c != ctx.Err() {
 			cause = c
@@ -761,10 +705,9 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResu
 			if loc.Scheme != "https" || loc.User != nil || loc.Host == "" {
 				return httpResult{status: status}, refuse("redirect from %s%s: only https locations without userinfo are followed", u.Host, u.Path)
 			}
-			// A fresh request: the guest's headers and the credential must not
-			// leave the admitted host. The hop's share covers its body read; the
-			// caller's deadline expiring instead would kill the Connector rather
-			// than fail with a plain ErrHTTPSend.
+			// A fresh request: the guest's headers and the credential must not leave the
+			// admitted host. The hop gets its own deadline because the caller's expiring
+			// would kill the Connector rather than fail with a plain ErrHTTPSend.
 			hopCtx := ctx
 			if dl, ok := ctx.Deadline(); ok {
 				var cancel context.CancelFunc
@@ -785,10 +728,9 @@ func (n *Network) do(ctx context.Context, raw []byte, maxBody int) (res httpResu
 			if herr != nil {
 				return httpResult{status: status}, hopFailed(herr)
 			}
-			// A server honouring the suffix range sends only the tail; one that
-			// ignores it sends the whole body, which readTail trims. A suffix
-			// range on a zero-length blob can draw a 416 from Azure-style hosts;
-			// harmless, as an empty log yields no excerpt either way.
+			// A server ignoring the suffix range sends the whole body, which readTail
+			// trims. A zero-length blob can draw a 416 from Azure-style hosts; harmless, as
+			// an empty log yields no excerpt either way.
 			hop.Header.Set("Range", fmt.Sprintf("bytes=-%d", maxBody))
 			// The hop is always address-checked, even from a knob-named route: a
 			// server the Operator trusts must not redirect into the private
@@ -863,9 +805,8 @@ func answerKey(name string, req *http.Request, bodySHA256 string) string {
 }
 
 // send sends req through the caller's client, or the address-checked one where
-// the check applies (see literalClient), never following a redirect, and
-// records the address_check outcome on entry, overwriting an earlier hop's: the
-// field describes the last dial. The check's refusal is a *notPublicError in err.
+// the check applies, never following a redirect. It overwrites an earlier hop's
+// address_check on entry: the field describes the last dial.
 func (n *Network) send(req *http.Request, knobNamed bool, entry *AuditEntry) (*http.Response, error) {
 	client := http.Client{}
 	if n.Client != nil {
@@ -900,10 +841,8 @@ func (r Route) readable(h http.Header) http.Header {
 }
 
 // routeAdmits is registryvocab.PathSet's subtree test for one Route path, plus
-// the `*` segment: it matches exactly one non-empty request segment, and
-// whatever follows the pattern stays a subtree, so `/jobs/*/logs` admits
-// `/jobs/7/logs` and below but not `/jobs/7`. An exact route admits the
-// pattern's own path and nothing beneath it. Twin: sdk/connector/fakehost.go.
+// the `*` segment, which matches exactly one non-empty request segment. An exact
+// route admits nothing beneath its path. Twin: sdk/connector/fakehost.go.
 func routeAdmits(pattern, requestPath string, exact bool) bool {
 	pat := strings.Split(strings.TrimPrefix(pattern, "/"), "/")
 	if !slices.Contains(pat, "*") {

@@ -49,10 +49,9 @@
       # derivation the OCI image bakes in. Defaults to "" so a non-nixInBox
       # Consumer renders the key present-but-empty.
       nixConfigPath ? "",
-      # The bwrap ephemeral-overlay-store knob (ADR 0042, issue #2665). No `?`
-      # default: it is a Consumer knob independent of nixInBox and always
-      # renders its true value; runner/bwrap/bwrap.go ANDs it with
-      # NixConfigFile.
+      # The bwrap ephemeral-overlay-store knob (ADR 0042). No `?` default: it is
+      # independent of nixInBox and always renders its true value;
+      # runner/bwrap/bwrap.go ANDs it with NixConfigFile.
       nixStoreWritable,
       # The drv counterpart of nixConfigPath above (issue #2672), defaulting
       # to "" for the same nixInBox-off reason.

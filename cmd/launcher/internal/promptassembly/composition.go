@@ -16,10 +16,9 @@ type SourceBytes struct {
 }
 
 // CarriedText is a pass-specific block a later stage appends to the assembled
-// prompt at pass time, such as the orchestrator's run-state handoff. Assemble
-// never sees it, so a caller that wants it counted hands it to Compose. It is
-// appended, never prepended (issue #3445): prompt caching matches on a prefix,
-// so the assembled prompt has to stay a byte-identical leading block.
+// prompt, such as the orchestrator's run-state handoff. It is appended, never
+// prepended: prompt caching matches on a prefix, so the assembled prompt must
+// stay a byte-identical leading block.
 type CarriedText struct {
 	Pass string // pass kind it is carried into; empty means every pass
 	Name string
@@ -143,9 +142,8 @@ func Passes(e Env, reg Registry) ([]string, error) {
 }
 
 // Compose reports the assembled prompt's composition for every pass kind the
-// cell described by e and reg renders, without dispatching a Box. It renders
-// through assemblePromptBodies, the same helper Assemble uses, so the report
-// cannot drift from what Assemble produces.
+// cell renders, without dispatching a Box. It renders through
+// assemblePromptBodies, as Assemble does, so the report cannot drift.
 func Compose(e Env, reg Registry, carried []CarriedText) (Composition, error) {
 	defs, err := defsFor(e, reg, false)
 	if err != nil {
@@ -244,10 +242,9 @@ func DiffPasses(a, b PassComposition) PassDiff {
 	return diff
 }
 
-// TemplateHashes returns, per pass the cell renders (the names Passes
-// reports), the lowercase hex SHA-256 of that pass's prompt with every
-// per-Dispatch var masked. Two Dispatches of the same harness setup hash
-// equal; a template, fragment, or gate change moves the hash.
+// TemplateHashes returns, per pass the cell renders, the lowercase hex SHA-256
+// of that pass's prompt with every per-Dispatch var masked: two Dispatches of
+// the same harness setup hash equal.
 func TemplateHashes(e Env, reg Registry) (map[string]string, error) {
 	defs, err := defsFor(e, reg, true)
 	if err != nil {

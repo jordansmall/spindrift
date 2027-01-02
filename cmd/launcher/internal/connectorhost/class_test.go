@@ -54,7 +54,6 @@ func TestCallErrorTextIsCappedAndSanitised(t *testing.T) {
 	}
 }
 
-// A guest string a Driver-call error embeds is capped too.
 func TestPatternsErrorCapsGuestStrings(t *testing.T) {
 	_, err := patterns([]wirePattern{{Substr: strings.Repeat("x", 1<<16), Reason: "\x1b[31m" + strings.Repeat("y", 1<<16)}})
 	if !errors.Is(err, ErrCall) {

@@ -21,10 +21,8 @@ const (
 	// maxPages bounds every paging loop; a longer list fails rather than truncates.
 	maxPages = 50
 
-	// dedupPropertyKey is the issue entity property holding a filed finding's
-	// dedup marker, and researchPropertyKey the comment property marking a
-	// research verdict; both keep a marker out of text Jira's wiki markup
-	// would render.
+	// The dedup and research markers live in entity properties, out of text
+	// Jira's wiki markup would render.
 	dedupPropertyKey    = "spindrift.dedup"
 	researchPropertyKey = "spindrift-research"
 
@@ -53,11 +51,9 @@ func get(t tracker.Target, path string, out any) error {
 	return do(t, "GET", path, nil, out)
 }
 
-// do sends method to t.API+path, with body as JSON when non-nil, and decodes a
-// 2xx JSON response into out, when there is one. A non-2xx answer keeps
-// SendJSON's class and gains Jira's own reason, which SendJSON cannot read.
-// A 2xx answer that fails to decode returns its Response beside the error, so
-// the status is checked, not just err.
+// do is SendJSON to t.API+path. A non-2xx answer gains Jira's own reason,
+// which SendJSON cannot read; a 2xx that fails to decode comes back beside
+// its error, so the status is checked, not just err.
 func do(t tracker.Target, method, path string, body, out any) error {
 	resp, err := connector.SendJSON(connector.Request{Method: method, URL: t.API + path}, body, out)
 	if err != nil && resp.Status != 0 && (resp.Status < 200 || resp.Status > 299) {
@@ -179,10 +175,8 @@ func rfc3339(jiraTime string) string {
 	return at.Format(time.RFC3339Nano)
 }
 
-// jql is the open-issue query for the selectors: an issue matching the status
-// OR the label, never a resolved one even if it still carries a stale
-// dispatch label. Both selectors empty lists every open issue; a route covers
-// only the open issues in it, and a route kind Jira cannot honour is an error.
+// jql is the open-issue query: an issue matching the status OR the label,
+// never a resolved one even if it still carries a stale dispatch label.
 func jql(project string, q tracker.Query) (string, error) {
 	s, err := openJQL(project, q)
 	if err != nil {
@@ -261,12 +255,8 @@ func matchesRoute(t tracker.Target, number string, route []tracker.Selector) (bo
 	return len(found) > 0, nil
 }
 
-// labeledPage returns one page of issues in state carrying label, newest
-// first, and the cursor for the next ("" at the end). A closed one carries its
-// close date and not-planned reason, which core's dedup scan reads: a finding
-// closed as not planned must not be refiled. One call is one HTTP request, so
-// the cursor is Jira's own (cloud nextPageToken, server startAt) and no row is
-// lost to truncating a page that continues; core walks the pages.
+// labeledPage returns one page, newest first. One call is one HTTP request,
+// so the cursor is Jira's own (cloud nextPageToken, server startAt).
 func labeledPage(t tracker.Target, label string, route []tracker.Selector, state, cursor string, limit int) ([]tracker.Issue, string, error) {
 	if limit < 1 {
 		return nil, "", fmt.Errorf("list labeled issues: limit %d < 1", limit)
@@ -318,11 +308,9 @@ func cloudPage(t tracker.Target, jql string, limit int, token string) ([]rawIssu
 	return p.Issues, p.NextPageToken, nil
 }
 
-// serverPage fetches one /search page at the cursor "<startAt>:<firstKey>"
-// (firstKey is the previous page's first issue, "" on the first page); its next
-// is the offset after the rows received plus this page's first key, or "" once
-// total is reached. Carrying the key lets a stateless call catch a server that
-// ignores startAt and replays a page, as searchServer does.
+// serverPage fetches one /search page at the cursor "<startAt>:<firstKey>".
+// Carrying the previous page's first key lets a stateless call catch a server
+// that ignores startAt and replays a page.
 func serverPage(t tracker.Target, jql string, limit int, cursor string) ([]rawIssue, string, error) {
 	startAt, prevFirstKey := 0, ""
 	if cursor != "" {
@@ -350,11 +338,8 @@ func serverPage(t tracker.Target, jql string, limit int, cursor string) ([]rawIs
 }
 
 // listFields omits description: a Dispatchable read lists up to
-// forge.DispatchablePoolLimit rows in one call under the host's
-// per-call output cap, and core never reads a listed Jira body
-// (BodyGrammarNativeDepsOnly; the dedup marker rides the spindrift.dedup
-// property). The labeled read is cursor-walked and its contract populates
-// Body, so labeledFields keeps it.
+// forge.DispatchablePoolLimit rows under the host's per-call output cap, and
+// core never reads a listed Jira body. The labeled read's contract needs it.
 const (
 	listFields    = "summary,status,labels,resolution,resolutiondate"
 	labeledFields = listFields + ",description"
@@ -383,7 +368,6 @@ func serverQuery(jql, fields string, limit, startAt int) url.Values {
 	}
 }
 
-// search runs jql through the target's dialect and maps up to limit rows.
 func search(t tracker.Target, jql string, limit int) ([]tracker.Issue, error) {
 	var raw []rawIssue
 	var err error
@@ -405,11 +389,9 @@ func search(t tracker.Target, jql string, limit int) ([]tracker.Issue, error) {
 	return out, nil
 }
 
-// searchCloud walks /search/jql by nextPageToken. Cloud removed v2 /search
-// (410); the v2 variant is used, and its fields must be named or only the id
-// comes back.
-// Cloud may not honour maxResults, so the walk never counts rows to find the
-// end, and it fails on a repeated token rather than spin.
+// searchCloud walks /search/jql; its fields must be named or only the id comes
+// back. Cloud may not honour maxResults, so the walk never counts rows to find
+// the end, and it fails on a repeated token rather than spin.
 func searchCloud(t tracker.Target, jql string, limit int) ([]rawIssue, error) {
 	var all []rawIssue
 	const path = "/rest/api/2/search/jql"
@@ -464,10 +446,9 @@ func searchServer(t tracker.Target, jql string, limit int) ([]rawIssue, error) {
 	return all, nil
 }
 
-// pages is connector.Pages with endpoint named on its page-limit failure. The
+// pages is connector.Pages with endpoint named on its page-limit failure: the
 // +1 lets the walk ask for one page past limit, so this error fires instead of
-// Pages' generic one. A fetch error already carries its context, so it passes
-// through unprefixed.
+// Pages' generic one.
 func pages[C any](endpoint string, limit int, first C, fetch func(cursor C) (C, bool, error)) error {
 	n := 0
 	return connector.Pages(limit+1, first, func(cursor C) (C, bool, error) {

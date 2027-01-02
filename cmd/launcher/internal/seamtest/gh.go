@@ -50,11 +50,9 @@ type GhComment struct {
 	Body      string `json:"body"`
 }
 
-// GhPR is one pull request. State defaults to OPEN and flips to MERGED once
-// a `pr merge` of its URL (not --auto) is recorded. Checks is the head
-// commit's statusCheckRollup state (SUCCESS, FAILURE, PENDING, or empty for
-// none); Mergeable is the GraphQL mergeable value. Contexts is the raw JSON
-// array of check nodes the failure-detail query returns (empty means none).
+// GhPR is one pull request. State defaults to OPEN and flips to MERGED once a
+// `pr merge` of its URL (not --auto) is recorded. Checks is the head commit's
+// statusCheckRollup state and Contexts the raw JSON array of its check nodes.
 type GhPR struct {
 	Number      int    `json:"number"`
 	URL         string `json:"url"`
@@ -72,10 +70,8 @@ type GhPR struct {
 
 // GhReply scripts the answer to the invocations it matches.
 type GhReply struct {
-	// Args match when each element appears in the invocation's argv, in
-	// order but not necessarily adjacent, so a reply can name
-	// {"issue", "view", "7", "number,title,body,state,labels"} and ignore
-	// the --repo flag between them.
+	// Args match when each element appears in the invocation's argv, in order but
+	// not necessarily adjacent, so a reply can ignore flags between them.
 	Args   []string `json:"args"`
 	Stdout string   `json:"stdout"`
 	Exit   int      `json:"exit"`

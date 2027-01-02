@@ -14,10 +14,9 @@ import (
 	"spindrift.dev/launcher/internal/ledger/ledgertest"
 )
 
-// setGitIdentityEnv gives ambient git commands a commit identity, matching
-// internal/forge/local's convention: production code (commitIdentityEnv)
-// always sets identity explicitly on the commits it makes, but plumbing
-// commands like `git init` still consult the ambient environment.
+// setGitIdentityEnv gives ambient git commands a commit identity: plumbing
+// like `git init` consults the environment even though production commits
+// set identity explicitly.
 func setGitIdentityEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("GIT_AUTHOR_NAME", "Test Bot")
@@ -113,9 +112,8 @@ func TestLocalChain(t *testing.T) {
 	}
 }
 
-// TestInvalidChoreName asserts that a chore name that turns into a git
-// revision expression when appended to RefPrefix (e.g. "x~1") is rejected
-// by Read, History, and Append rather than silently resolving to some other
+// TestInvalidChoreName asserts that a chore name that reads as a git revision
+// expression (e.g. "x~1") is rejected rather than resolving to another
 // Chore's ancestor commit.
 func TestInvalidChoreName(t *testing.T) {
 	setGitIdentityEnv(t)
@@ -174,9 +172,8 @@ func TestAppendUpdateRefFailureNotLostRace(t *testing.T) {
 }
 
 // TestDispositionsSurviveClaimAndTakeover asserts the alerts scope source's
-// dispositions (ADR 0083) round-trip through the git Ledger and ride every
-// Claim, including a takeover of a crashed claim, so a later sweep still
-// sees what an earlier one decided.
+// dispositions (ADR 0083) ride every Claim, including a takeover of a crashed
+// claim.
 func TestDispositionsSurviveClaimAndTakeover(t *testing.T) {
 	setGitIdentityEnv(t)
 	b := ledger.Local{Repo: ledgertest.NewRepo(t)}

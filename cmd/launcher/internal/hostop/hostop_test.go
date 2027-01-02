@@ -9,8 +9,7 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// The goldens were captured from the pre-move claude encoder and pin the wire
-// format across the move (issue #5179).
+// The goldens pin the wire format a Driver's Pass-log reader decodes.
 func TestEncodeSpindriftOpWireFormat(t *testing.T) {
 	ts := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	tests := []struct {

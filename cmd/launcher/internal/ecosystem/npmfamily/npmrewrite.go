@@ -9,10 +9,9 @@ import (
 )
 
 // npmPackumentMatches accepts the packument path (one segment under base) and
-// rejects anything deeper, most importantly a tarball path
-// (".../-/name-1.0.0.tgz"), which must reach the Forwarder unrewritten. A
-// scoped name arrives already percent-decoded, so "%40scope%2fname" on the
-// wire is "/@scope/name" here: two segments, not one literal "%40".
+// rejects anything deeper, above all a tarball path (".../-/name-1.0.0.tgz"),
+// which must reach the Forwarder unrewritten. A scoped name arrives
+// percent-decoded, so "%40scope%2fname" is "/@scope/name" here: two segments.
 func npmPackumentMatches(routeRelativePath, base string) bool {
 	// JoinBase rather than a bare prefix check on base: base == "/" is
 	// JoinBase's "no base segment" sentinel, and that handling stays in one
@@ -54,11 +53,8 @@ func isPackageNameSegment(segment string) bool {
 const npmTarballDepth = 4
 
 // streamNpmPackument repoints every versions.*.dist.tarball string at the
-// Forwarder as it tokenizes and passes every other byte through verbatim.
-// Pacote fetches the packument's embedded absolute URL verbatim instead of
-// deriving it from the registry env-var binding, so without this the download
-// leaves the proxy (issue #3401). The window, abandonment and edit-ordering
-// contract is ecosystemkit.StreamRepointJSON's.
+// Forwarder: pacote fetches that embedded absolute URL verbatim rather than
+// deriving it from the registry binding, so the download would leave the proxy.
 func streamNpmPackument(dst io.Writer, src io.Reader, rc registryvocab.RewriteContext, onEdit func(registryvocab.RewriteEdit)) error {
 	return ecosystemkit.StreamRepointJSON(dst, src, rc, onEdit, isNpmTarballPath)
 }

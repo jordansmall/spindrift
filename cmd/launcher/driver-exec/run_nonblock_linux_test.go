@@ -34,9 +34,8 @@ func TestHelperNonblockStderrDriver(t *testing.T) {
 }
 
 // The bwrap runner gives the Box one pipe as both fd 1 and fd 2, so a Driver
-// that sets O_NONBLOCK on its inherited stderr flips driver-exec's stdout to
-// non-blocking under Go's feet; a write into a full pipe then fails with EAGAIN
-// instead of waiting (issue #6848).
+// setting O_NONBLOCK on stderr makes driver-exec's stdout writes into a full
+// pipe fail with EAGAIN instead of waiting.
 func TestRunSurvivesDriverSettingNonblockOnSharedStderr(t *testing.T) {
 	var fds [2]int
 	if err := syscall.Pipe2(fds[:], syscall.O_CLOEXEC); err != nil {

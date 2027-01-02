@@ -1,7 +1,7 @@
 "use strict";
 
-// Runs dashboard/web/static/dispatch.js unmodified against a minimal fake DOM.
-// Node built-ins only (ADR 0060): no npm, no jsdom.
+// Runs dashboard/web/static/dispatch.js unmodified against a minimal fake DOM,
+// with Node built-ins only (ADR 0060).
 
 const test = require("node:test");
 const assert = require("node:assert");

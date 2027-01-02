@@ -15,14 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/seamtest"
 )
 
-// TestMain scripts registryProxyTransportFn for the whole package: its
-// production default binds a unix listener and execs c.runtime, and doctor
-// tests must start no container (issue #3114). Tests of the row itself
-// override it with withRegistryProxyTransportFake.
-//
-// It scripts installStopSignal too (#3520, #3521): the production default
-// registers a real signal.Notify(SIGTERM) that stopCleanup deliberately never
-// undoes, leaving the test binary deaf to SIGTERM for the rest of the run.
+// TestMain scripts registryProxyTransportFn because doctor tests must start no
+// container, and installStopSignal because production's signal.Notify(SIGTERM)
+// is never undone and would leave the test binary deaf to it.
 func TestMain(m *testing.M) {
 	registryProxyTransportFn = func(config) (registrymanifest.Endpoint, error) {
 		return registrymanifest.NewUnixEndpoint(""), nil

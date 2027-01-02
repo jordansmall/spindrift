@@ -182,10 +182,9 @@ type OrphanHarness interface {
 	Fresh(t *testing.T) runner.Runner
 }
 
-// SandboxOrphan asserts a sandbox left running by a Launcher that died (its
-// stdin never closed, its in-memory handle gone) is found by name through a
-// fresh Runner's ListRunning and stopped by its Kill: what the orphan sweep
-// relies on.
+// SandboxOrphan asserts a sandbox left running by a dead Launcher (stdin never
+// closed, in-memory handle gone) is found by name through a fresh Runner's
+// ListRunning and stopped by its Kill, which the orphan sweep relies on.
 func SandboxOrphan(t *testing.T, h OrphanHarness) {
 	name := runner.ConnectorSandboxPrefix + "orphan"
 	sb, err := h.Sandbox(t, name).StartConnectorSandbox(name)

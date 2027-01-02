@@ -1,15 +1,6 @@
 // Package exitcode is the exit-code contract between a launcher child and the
-// Daemon that drives it, plus doctor's separate one, one table row per code.
-// The tables are distinct types because their integers overlap (doctor's 4 is
-// "required labels missing", a child's is "image-stale"). It is a leaf
-// package; the Daemon maps each exit onto its own richer types.
-//
-// A table is a package-level var declared as a slice or array (of values or
-// pointers) of a struct with a Code field. cmd/launcher's
-// exitcode_agreement_test.go finds tables by that shape and fails on one not
-// documented in docs/reference.md, so a map, a named slice type, a
-// differently named code field, or a table built by a function call escapes
-// the check.
+// Daemon, plus doctor's separate one. exitcode_agreement_test.go checks against
+// docs/reference.md only package-level slices or arrays of structs with a Code.
 package exitcode
 
 // Action is the daemon loop's next move after interpreting a child's exit
@@ -73,10 +64,9 @@ type DispatchRow struct {
 	Action  Action
 	Halt    Halt // NoHalt unless Action is HaltPool
 
-	// StopGated means Action and Halt hold only while the Daemon's stop
-	// signal is closed. With it open the exit is an unclassified failure —
-	// Backoff with NoHalt — because the same code then means someone else
-	// signalled that child, not the operator (#3626).
+	// StopGated means Action and Halt hold only while the Daemon's stop signal
+	// is closed. With it open the same code means someone else signalled that
+	// child, so the exit is an unclassified failure.
 	StopGated bool
 }
 
@@ -181,9 +171,8 @@ func LookupDoctor(code int) (DoctorRow, bool) {
 	return DoctorTable[code], true
 }
 
-// RuntimeCheck is a `doctor --runtime-only` process's exit code: whether the
-// runner rows passed, and nothing else (issue #8539). It is no DoctorTable row
-// because the Daemon's preflight reads that table.
+// RuntimeCheck is a `doctor --runtime-only` process's exit code. It is no
+// DoctorTable row because the Daemon's preflight reads that table.
 type RuntimeCheck int
 
 const (

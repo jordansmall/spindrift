@@ -9,10 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/connectorhost"
 )
 
-// A Connector is untrusted, so each way its call exports can lie about memory,
-// size or signature, or misbehave while running, must fail the call with its
-// own named error rather than read or write out of bounds or hang the host.
-// Every failure but a bad export closes the Connector.
+// A Connector is untrusted, so each way its call exports can lie or misbehave
+// must fail the call with its own named error rather than read out of bounds or
+// hang the host. Every failure but a bad export closes the Connector.
 func TestCallGuardsAgainstHostileGuest(t *testing.T) {
 	const resp = `{"result":5}`
 	respPtr := int64(respOff<<32 | len(resp))

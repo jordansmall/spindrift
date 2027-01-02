@@ -1,11 +1,6 @@
-# Issue #7041: runs the "consecutive clean runs" Connector-record recipe in
+# Runs the "consecutive clean runs" Connector-record recipe in
 # docs/reference.md, extracted as written, over small fixture log sets, so doc
 # and check cannot drift.
-#
-# The recipe needs an audit file with at least one decision entry (the sandbox
-# totals line is not one), no refusal, and an empty or absent `.log`; a live
-# file-name pid is in flight and skipped, not dirty. `finished=1` (CI-fetched
-# logs, all ended) counts a live pid by content instead.
 { pkgs, ... }:
 {
   connector-record-run-recipes =

@@ -44,10 +44,9 @@ func WriteFile(t *testing.T, path, contents string) {
 // yields a different SHA even within one clock second.
 var relaySeedCount atomic.Int64
 
-// SeedRelayBundle clones bare, creates branch one commit ahead of base
-// carrying a marker file, and writes a git bundle of base..branch to
-// outboxDir/seambundle.FileName -- standing in for the Box's code-out.
-// Returns branch's HEAD sha.
+// SeedRelayBundle clones bare, creates branch one commit ahead of base, and
+// writes a bundle of base..branch to outboxDir/seambundle.FileName, standing in
+// for the Box's code-out. It returns branch's HEAD sha.
 func SeedRelayBundle(t *testing.T, bare, base, outboxDir, branch string) string {
 	t.Helper()
 	work := t.TempDir()

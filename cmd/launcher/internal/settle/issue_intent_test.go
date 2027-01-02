@@ -40,10 +40,9 @@ func filedURLs(filed []filedIntent) []string {
 	return urls
 }
 
-// A Class outside signalwire.ValidClass's shape skips the whole intent
-// ("invalid_class", issue #3992) rather than being silently cleared while the
-// intent files anyway (issue #3880). It is Box-supplied text interpolated
-// unescaped into host-authored strings, so both carriers reject it.
+// A Class outside signalwire.ValidClass's shape skips the whole intent rather
+// than being silently cleared: it is Box-supplied text interpolated unescaped
+// into host-authored strings.
 func TestParseIssueIntent_ClassMustBeALowercaseSlug(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -92,16 +91,12 @@ func TestParseIssueIntent_ClassMustBeALowercaseSlug(t *testing.T) {
 	}
 }
 
-// TestParseIssueIntent_ConcurrenceIsBoundedAndBacktickNeutralized: Concurrence
-// is Box-supplied prose too, interpolated into the same host-authored
-// promotion note as Class, so it gets the same treatment: capped length and
-// no backticks that could open/close a markdown code span in that note.
+// Concurrence is Box-supplied prose interpolated into the same host-authored
+// promotion note as Class, so it is capped and carries no backticks.
 func TestParseIssueIntent_ConcurrenceIsBoundedAndBacktickNeutralized(t *testing.T) {
-	// family (a ZWJ emoji sequence) and eCombining (base rune plus
-	// combining mark) are each one multi-rune grapheme cluster. Placed
-	// straddling the maxConcurrenceLen boundary, a rune-boundary cut would
-	// split them; the "past limit" cases pin that no part of a cluster
-	// past the limit leaks.
+	// family (a ZWJ emoji sequence) and eCombining (base rune plus combining
+	// mark) are each one multi-rune grapheme cluster, placed straddling the
+	// maxConcurrenceLen boundary where a rune-boundary cut would split them.
 	const family = "👩‍👩‍👧‍👦"
 	const eCombining = "é"
 
@@ -152,10 +147,9 @@ func TestParseIssueIntent_ConcurrenceIsBoundedAndBacktickNeutralized(t *testing.
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			// Called directly: some cases flood past Validate's 64KB
-			// MaxBodyBytes bound (issue #3992) on purpose to pin
-			// sanitizeConcurrence's own fail-closed behavior, and would never
-			// reach it through parseIssueIntent.
+			// Called directly: some cases flood past Validate's MaxBodyBytes bound
+			// on purpose and would never reach sanitizeConcurrence through
+			// parseIssueIntent.
 			if got := sanitizeConcurrence(tc.concurrence); got != tc.want {
 				t.Errorf("sanitizeConcurrence(%q) = %q, want %q", tc.name, got, tc.want)
 			}
@@ -206,9 +200,7 @@ func captureStdout(t *testing.T, fn func()) string {
 }
 
 // lineContaining returns the single line of captured output containing
-// substr, failing the test if none or more than one line matches -- so an
-// assertion can pin a claim (e.g. a key and a reference) to the one line
-// that's supposed to carry it, not the whole capture.
+// substr, failing the test if none or more than one line matches.
 func lineContaining(t *testing.T, output, substr string) string {
 	t.Helper()
 	var matches []string
@@ -223,11 +215,9 @@ func lineContaining(t *testing.T, output, substr string) string {
 	return matches[0]
 }
 
-// Pins the 1-to-many host-mediated issue-filing relay (issue #2018): every
-// decoded SPINDRIFT_ISSUE_INTENT payload is filed through the tracker's
+// Every decoded SPINDRIFT_ISSUE_INTENT payload is filed through the tracker's
 // HostPostedIssueFiler with the caller-supplied provenance label, never the
-// payload's own "labels" field (issue #1949's do-not-trust-the-agent-target
-// invariant, extended from destination repo to labels).
+// payload's own "labels" field.
 func TestFileIssueIntents_FilesEachIntentWithHostDerivedLabels(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/99"
@@ -296,9 +286,8 @@ func TestFileIssueIntents_MalformedPayloadSkipped(t *testing.T) {
 }
 
 // A tracker that doesn't implement forge.HostPostedIssueFiler degrades each
-// relayed finding to a Failed entry with its body kept, and warns once naming
-// the tracker and the missing capability, rather than dropping the finding
-// silently (issue #6343). Filing still never errors the settle.
+// relayed finding to a Failed entry with its body kept, and warns once, rather
+// than dropping the finding silently. Filing still never errors the settle.
 func TestFileIssueIntents_TrackerWithoutHostPostedIssueFilerDegrades(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 
@@ -333,10 +322,9 @@ func TestFileIssueIntents_TrackerWithoutHostPostedIssueFilerDegrades(t *testing.
 	}
 }
 
-// Exercises the relay (issue #2018) against a real *local.LocalTracker rather
-// than the fake: fileIssueIntentsDetailed type-asserts its it parameter, and
-// a real adapter is the only way to prove that assertion reaches a tracker
-// that writes to disk.
+// A real *local.LocalTracker, not the fake: fileIssueIntentsDetailed
+// type-asserts its tracker, and only a real adapter proves that assertion
+// reaches one that writes to disk.
 func TestFileIssueIntents_RealLocalTracker_FilesIssueOnDisk(t *testing.T) {
 	dir := t.TempDir()
 	lt := local.NewLocalTracker(dir, testDispatchLabels)
@@ -397,10 +385,7 @@ func TestFileIssueIntents_RealLocalTracker_FilesIssueOnDisk(t *testing.T) {
 }
 
 // The provenance label comes from the caller, not from a label baked into
-// the routine. "some-other-caller-label" is a deliberate placeholder, not
-// ADR 0041's real "agent-research-finding". ResearchSettle.Settle passes its
-// own label through this seam, so fileIssueIntentsDetailed is a package-level
-// function, not a *Settle method.
+// the routine. "some-other-caller-label" is a deliberate placeholder.
 func TestFileIssueIntents_ArbitraryProvenanceLabel(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/55"
@@ -427,7 +412,7 @@ func TestFileIssueIntents_ArbitraryProvenanceLabel(t *testing.T) {
 
 // The full Settle entry point, not just the fileIssueIntentsDetailed helper the
 // tests above call directly, drives the filing relay on the "ready" outcome
-// path. Issue #2019 wired #2018's dormant fileIssueIntents into Settle.Settle.
+// path (issue #2019).
 func TestSettle_FilesIssueIntents_OnReadyOutcome(t *testing.T) {
 	const issNum = "2019"
 	const prURL = "https://github.com/owner/repo/pull/2019"
@@ -577,9 +562,8 @@ func TestFileIssueIntentsDetailed_ReturnsSuccessAndFailureEntries(t *testing.T) 
 }
 
 // An unusable-URL error means the tracker did file the issue, so its dedup
-// keys are indexed like a success: a second same-keyed intent in the run is
-// skipped, not filed again. The first is Unusable, not Failed: it exists on
-// the tracker, so a human must not be invited to refile it.
+// keys are indexed like a success and a second same-keyed intent is skipped.
+// The first is Unusable, not Failed, so nobody is invited to refile it.
 func TestFileIssueIntentsDetailed_UnusableFiledURLIndexesKeysAndRefusesRefiling(t *testing.T) {
 	result := dispatch.Result{
 		IssueIntentsFound: true,
@@ -625,10 +609,8 @@ func TestFileIssueIntentsDetailedFunc_UnusableFilingCallsOnFiledWithZeroRef(t *t
 	}
 }
 
-// A non-empty bodyBacklink is appended to the posted issue's body, for example
-// a research-settle caller (issue #2590) attributing a filed issue back to the
-// research run that found it. The Body reported on failure stays the intent's
-// own original body.
+// A non-empty bodyBacklink is appended to the posted issue's body. The Body
+// reported on failure stays the intent's own original body.
 func TestFileIssueIntentsDetailed_AppendsBacklinkToPostedBody(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/99"
@@ -674,10 +656,8 @@ func TestFileIssueIntentsDetailed_EmptyBacklinkLeavesBodyUnchanged(t *testing.T)
 	}
 }
 
-// Mirrors TestFileIssueIntents_MalformedPayloadSkipped on the detailed return
-// value: a malformed or blank-title payload never had a title to file or
-// degrade with, so it produces no filedIntent entry at all, not even a Failed
-// one.
+// A malformed or blank-title payload never had a title to file or degrade
+// with, so it produces no filedIntent entry at all, not even a Failed one.
 func TestFileIssueIntentsDetailed_MalformedPayloadSkipped(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/99"
@@ -698,10 +678,8 @@ func TestFileIssueIntentsDetailed_MalformedPayloadSkipped(t *testing.T) {
 	}
 }
 
-// A payload's optional "type" field, when it names one of the closed set of
-// recognized finding types (issue #2594 / ADR 0041), is ensure-created and
-// applied alongside the caller's provenanceLabel: provenance first, type
-// second.
+// A payload's optional "type" field, when it names a recognized finding type
+// (ADR 0041), is ensure-created and applied after the provenance label.
 func TestFileIssueIntentsDetailed_RecognizedTypeAppliesMappedLabel(t *testing.T) {
 	for _, typ := range []string{"bug", "enhancement", "chore"} {
 		t.Run(typ, func(t *testing.T) {
@@ -823,9 +801,8 @@ func TestFileIssueIntentsDetailed_UnknownTypeFilesUntyped(t *testing.T) {
 }
 
 // A Box smuggling a real dispatch label such as "ready-for-agent" through the
-// "type" field never gets that label applied: the closed map (issue #2594's
-// host-side type to label mapping) never echoes an arbitrary caller-supplied
-// token back as a label, only its own three mapped tokens.
+// "type" field never gets it applied: the closed map never echoes a
+// caller-supplied token back as a label.
 func TestFileIssueIntentsDetailed_UnrecognizedTypeCannotSmuggleADispatchLabel(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/99"
@@ -1056,10 +1033,8 @@ func TestSettle_IssueIntentFilingFailure_DoesNotBlockOutcome(t *testing.T) {
 	}
 }
 
-// The work path (Settle.Settle via gate.go, not a direct
-// fileIssueIntentsDetailed call) prints the filed= tally line even when the
-// run carried no issue intents at all (issue #3608): "reached filing, filed
-// nothing" must still show up in the transcript.
+// The work path prints the filed= tally line even when the run carried no
+// issue intents: "reached filing, filed nothing" must show in the transcript.
 func TestSettle_ReportsFiledTally_NoIntents(t *testing.T) {
 	const issNum = "3608"
 	const prURL = "https://github.com/owner/repo/pull/3608"
@@ -1116,10 +1091,8 @@ func TestSettle_ReportsFiledTally_AllOK(t *testing.T) {
 	}
 }
 
-// The work path (Settle.Settle via gate.go) posts a standalone "## Skipped
-// (deduplicated)" comment when a finding dedups against the open backlog:
-// the work path has no filed-issues comment to append it to, so a dedup skip
-// needs its own post to be visible anywhere but stdout (issue #3811).
+// The work path has no filed-issues comment to append a dedup skip to, so it
+// posts a standalone "## Skipped (deduplicated)" comment.
 func TestSettle_WorkPath_AllDedupedPostsSkippedComment(t *testing.T) {
 	const issNum = "3811"
 	const prURL = "https://github.com/owner/repo/pull/3811"
@@ -1319,9 +1292,8 @@ func TestReportFiled_MixedTally(t *testing.T) {
 }
 
 // Two intents that share a dedup term but differ in title and body prose are
-// the same finding site described two ways (issue #3609): the first files,
-// the second is skipped rather than filed as a near-duplicate, the tally
-// counts both, and the skip line names what it matched.
+// the same finding site described two ways: the first files, the second is
+// skipped, and the skip line names what it matched.
 func TestFileIssueIntentsDetailed_Dedup_SameSiteDifferentProseWithinRun(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -1382,10 +1354,8 @@ func TestFileIssueIntentsDetailed_Dedup_SkipCarriesDupRef(t *testing.T) {
 	}
 }
 
-// One intent can be covered by both kinds of reference at once: a backlog
-// issue holds one of its sites and a peer this run filed holds the other. The
-// skip's DupRef then names both, and the rendered skipped section carries
-// them through (issue #3831).
+// One intent can be covered by a backlog issue holding one of its sites and a
+// peer this run filed holding the other. The skip's DupRef names both.
 func TestFileIssueIntentsDetailed_Dedup_MixedKindDupRef(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
@@ -1434,10 +1404,9 @@ func TestFileIssueIntentsDetailed_Dedup_MixedKindDupRef(t *testing.T) {
 	}
 }
 
-// Two dedup keys naming overlapping line ranges in the same file
-// ("...bundlerelay.go:80-83" and "...bundlerelay.go:80") are the same site
-// spelled at different granularity: the second must skip against the first,
-// within one run (issue #4108).
+// Two dedup keys naming overlapping line ranges in the same file are the same
+// site spelled at different granularity: the second skips against the first,
+// within one run.
 func TestFileIssueIntentsDetailed_Dedup_LineOverlapWithinRun(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -1473,11 +1442,9 @@ func TestFileIssueIntentsDetailed_Dedup_LineOverlapWithinRun(t *testing.T) {
 	}
 }
 
-// applyRunLineOverlap must be transitive within one run: an aliased key
-// joins runKeys too, so a third key that only overlaps the alias -- not the
-// original run key -- still chains onto the same ref instead of filing a
-// second time (issue #4108). In this order "...x.go:83" overlaps only the
-// "...x.go:80-83" alias, never the filed "...x.go:80".
+// applyRunLineOverlap is transitive within one run: a third key that overlaps
+// only the alias, not the original run key, still chains onto the same ref.
+// In this order "...x.go:83" overlaps only the "...x.go:80-83" alias.
 func TestFileIssueIntentsDetailed_Dedup_LineOverlapChainsAcrossRun(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -1591,10 +1558,9 @@ func TestFileIssueIntentsDetailed_Dedup_SameLinesDifferentFilesBothFile(t *testi
 	}
 }
 
-// The in-run line-overlap backstop must never reach into the backlog: two
-// findings a few lines apart in a long-lived file still both file, even
-// though the backlog issue's marker names a line range overlapping the new
-// intent's (issue #4108) -- only a within-run repeat is aliased.
+// The in-run line-overlap backstop never reaches into the backlog: two
+// findings a few lines apart in a long-lived file both file, even though the
+// backlog issue's marker names an overlapping line range.
 func TestFileIssueIntentsDetailed_Dedup_LineOverlapExcludesBacklog(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
@@ -1626,9 +1592,7 @@ func TestFileIssueIntentsDetailed_Dedup_LineOverlapExcludesBacklog(t *testing.T)
 }
 
 // An open backlog issue carrying the dedup marker for a term is an exact
-// retry of an already-filed finding, even under completely different prose
-// (issue #3609): the intent is skipped and the skip line names the matched
-// issue.
+// retry of an already-filed finding, even under completely different prose.
 func TestFileIssueIntentsDetailed_Dedup_ExactRetryMatchesBacklogMarker(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
@@ -1662,11 +1626,8 @@ func TestFileIssueIntentsDetailed_Dedup_ExactRetryMatchesBacklogMarker(t *testin
 	}
 }
 
-// Two genuinely distinct findings that happen to share a formulaic title
-// (e.g. a conventional-commit prefix) but carry different -- or no -- dedup
-// terms both file: the title is not a dedup key (issue #3609), so prose
-// alone never merges unrelated findings, whether the match would be against
-// the open backlog or, as here, within one run.
+// Two distinct findings that share a formulaic title but carry different, or
+// no, dedup terms both file: the title is not a dedup key.
 func TestFileIssueIntentsDetailed_Dedup_SharedTitleDifferentTermsBothFile(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
@@ -1725,10 +1686,9 @@ func TestFileIssueIntentsDetailed_Dedup_DistinctFindingsBothFile(t *testing.T) {
 	}
 }
 
-// A two-site intent must still file when only one of its sites is already
-// tracked -- the other site would otherwise never be tracked at all (issue
-// #3808). The filed body's marker carries both terms, since the finding
-// itself is still the full two-site one.
+// A two-site intent still files when only one of its sites is already
+// tracked, or the other site would never be tracked at all. The filed body's
+// marker carries both terms.
 func TestFileIssueIntentsDetailed_Dedup_PartialOverlapStillFiles(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{
@@ -1769,9 +1729,8 @@ func TestFileIssueIntentsDetailed_Dedup_PartialOverlapStillFiles(t *testing.T) {
 }
 
 // A docs-drift finding keys both a code site and a doc site. Reusing the
-// canonical heading-anchor doc term beside the same code term is fully
-// covered by the open issue and skipped; a differently named doc term is
-// only a partial overlap and still files.
+// canonical doc term beside the same code term is fully covered and skipped;
+// a differently named doc term is only a partial overlap and still files.
 func TestFileIssueIntentsDetailed_Dedup_DocSiteNamedDifferentlyAcrossSweeps(t *testing.T) {
 	const codeSite = "connectors/pi/streamfilter.go:newStreamFilter"
 	const docSite = "docs/reference.md:the-pi-driver"
@@ -1977,9 +1936,8 @@ func TestFileIssueIntentsDetailed_Dedup_FullOverlapBySingleIssueSkips(t *testing
 }
 
 // A finding whose site is already tracked by a CLOSED finding issue is
-// skipped exactly like an open match, naming the closed issue as the DupRef
-// -- a closed finding was already filed once and must never be refiled just
-// because it was since closed (issue #3873).
+// skipped exactly like an open match: a closed finding must never be refiled
+// just because it was since closed.
 func TestFileIssueIntentsDetailed_Dedup_ClosedFullOverlapSkips(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -2144,10 +2102,9 @@ func TestFileIssueIntentsDetailed_Dedup_FiledBodyCarriesMarkerAndRoundTrips(t *t
 	}
 }
 
-// An intent whose only dedup term is unusable (a Filer comma-joining two
-// sites into one entry) files under an empty marker, and the run warns
-// naming the dropped term, so the next run's re-file has an explanation in
-// the transcript (issue #3609).
+// An intent whose only dedup term is unusable files under an empty marker,
+// and the run warns naming the dropped term, so the next run's re-file has an
+// explanation in the transcript.
 func TestFileIssueIntentsDetailed_Dedup_DroppedTermWarns(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -2179,9 +2136,7 @@ func TestFileIssueIntentsDetailed_Dedup_DroppedTermWarns(t *testing.T) {
 }
 
 // An intent with one good term and one unusable term keeps the good term as
-// a dedup key (the marker still carries it) and still warns about the
-// dropped one -- a partial degradation is still a degradation worth
-// surfacing.
+// a dedup key and still warns about the dropped one.
 func TestFileIssueIntentsDetailed_Dedup_PartialDroppedTermKeepsGoodKeyAndWarns(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -2225,10 +2180,9 @@ func TestFileIssueIntentsDetailed_Dedup_NonFindingIssueNeverSuppresses(t *testin
 	})
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
 
-	// The new intent's own dedup term matches issue #9's marker term
-	// exactly -- if isFindingIssue's label check were ever bypassed, this
-	// would be suppressed as a duplicate. Filing anyway proves the label
-	// check, not an empty key set, is what let it through.
+	// The new intent's dedup term matches issue #9's marker term exactly,
+	// so filing anyway proves the label check, not an empty key set, is
+	// what let it through.
 	result := dispatch.Result{
 		IssueIntentsFound: true,
 		IssueIntents: []string{
@@ -2250,10 +2204,8 @@ func TestFileIssueIntentsDetailed_Dedup_NonFindingIssueNeverSuppresses(t *testin
 }
 
 // combinedBacklogListerFilerStub composes a scriptable LabeledBacklogLister
-// with a HostPostedIssueFiler-capable forge.Fake, so a test drives
-// fileIssueIntentsDetailed through backlogDedupIndex: err fails both the
-// closed and open lookups, and issues scripts a per-state result for the
-// closed-match tests (issue #3873).
+// with a HostPostedIssueFiler-capable forge.Fake: err fails both the closed
+// and open lookups, and issues scripts a per-state result.
 type combinedBacklogListerFilerStub struct {
 	forge.IssueTracker
 	forge.HostPostedIssueFiler
@@ -2343,10 +2295,9 @@ func TestFileIssueIntentsDetailed_Dedup_NoTermsSkipsBacklogList(t *testing.T) {
 	}
 }
 
-// The backlog index is built at most once even across several key-carrying
-// intents -- laziness must not turn the hoist into a per-intent round trip.
-// Two ListIssuesWithLabels calls (closed, then open) is that one build, not
-// two (issue #3873).
+// The backlog index is built at most once across several key-carrying
+// intents. Two ListIssuesWithLabels calls (closed, then open) is that one
+// build.
 func TestFileIssueIntentsDetailed_Dedup_BacklogListBuiltOnce(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -2375,10 +2326,8 @@ func TestFileIssueIntentsDetailed_Dedup_BacklogListBuiltOnce(t *testing.T) {
 	}
 }
 
-// An intent that carries no usable dedup key at all warns on stderr in the
-// same style as its dropped-term sibling, so "filed without dedup" is
-// observable host-side rather than only a prompt-compliance claim (issue
-// #3609).
+// An intent that carries no usable dedup key warns on stderr, so "filed
+// without dedup" is observable host-side.
 func TestFileIssueIntentsDetailed_Dedup_NoTermsWarns(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -2406,10 +2355,9 @@ func TestFileIssueIntentsDetailed_Dedup_NoTermsWarns(t *testing.T) {
 	}
 }
 
-// A finding whose body quotes a marker line in prose, filed by an intent
-// with no usable dedup term of its own, indexes under zero keys: the
-// launcher appends its own (empty) marker last, so last-wins parsing reads
-// the launcher's, never the quote's (issue #3609).
+// A finding whose body quotes a marker line in prose indexes under zero keys:
+// the launcher appends its own (empty) marker last, so last-wins parsing
+// never reads the quote's.
 func TestFileIssueIntentsDetailed_Dedup_QuotedMarkerNeverIndexed(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/900"
@@ -2472,8 +2420,7 @@ func TestSettle_FilesIssueIntents_UsesConfiguredFindingLabel(t *testing.T) {
 }
 
 // An issue filed through the Filer relay carries the instance's Issue route
-// label next to the provenance label, so it stays inside that instance's
-// slice of the Tracker scope (ADR 0075). With no route the labels are
+// label next to the provenance label (ADR 0075). With no route the labels are
 // unchanged.
 func TestFileIssueIntents_StampsRouteLabel(t *testing.T) {
 	result := dispatch.Result{

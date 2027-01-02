@@ -1,10 +1,7 @@
-# The driver axis's methods, in the order docs/reference.md's "Connector
-# protocol" table lists them. Params and results follow
-# cmd/launcher/internal/connectorhost/driver.go (what core sends and decodes) and
-# sdk/driver (what a guest serves). Retry: a driver call goes straight through
-# Connector.Call, which never retries; `safe` records only whether repeating a
-# call is harmless. The handle methods allocate or free guest state, so they are
-# not.
+# The driver axis's methods, ordered as in docs/reference.md's "Connector
+# protocol" table. Connector.Call never retries, so `safe` records only whether
+# a repeat is harmless; the handle methods allocate or free guest state, so they
+# are not.
 { t }:
 let
   stateless = {

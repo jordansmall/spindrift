@@ -41,10 +41,8 @@ func stampBoxOutput(n int) []byte {
 		eventLine(driverkit.Event{Kind: driverkit.KindResult, NumTurns: 1}))
 }
 
-// TestDispatchStamp_EveryPassLogCarriesOneRecordID drives a real Factory
-// through a retried attempt, a fix pass and a conflict resolve and reads the
-// logs back through the ingester: all four are one stamped Record whose ID
-// matches the record_id every box report carried.
+// A retried attempt, a fix pass and a conflict resolve are one stamped Record
+// whose ID matches the record_id every box report carried.
 func TestDispatchStamp_EveryPassLogCarriesOneRecordID(t *testing.T) {
 
 	readRecords := testutil.InstallPipeReporter(t)
@@ -168,9 +166,8 @@ func afterStamp(t *testing.T, log []byte) string {
 	return rest
 }
 
-// TestDispatchStamp_AdoptedFixContinuesPriorRecord pins that a Dispatch which
-// never Ran (recover adopting an open PR) continues the Record stamped at the
-// head of the primary log, so its fix and conflict logs and a later
+// A Dispatch that never Ran (recover adopting an open PR) continues the Record
+// stamped at the head of the primary log, so its later logs and
 // dispatch_settled op land on that Record, not a fresh one.
 func TestDispatchStamp_AdoptedFixContinuesPriorRecord(t *testing.T) {
 
@@ -225,10 +222,9 @@ func TestDispatchStamp_FixWithoutPrimaryLogMintsFresh(t *testing.T) {
 	}
 }
 
-// TestEnsureRecordID_WarnsOnUnreadablePrimaryLog: a primary log that exists but
-// cannot be read may belong to a Record the fix pass is about to split, so
-// minting fresh must not be silent. A missing or unstamped log is the
-// ordinary orphan case and stays quiet.
+// A primary log that exists but cannot be read may belong to a Record the fix
+// pass is about to split, so minting fresh must not be silent. A missing or
+// unstamped log is the ordinary orphan case and stays quiet.
 func TestEnsureRecordID_WarnsOnUnreadablePrimaryLog(t *testing.T) {
 	cfg := retryConfig(1, 0, 0)
 	cfg.Kind = "work"

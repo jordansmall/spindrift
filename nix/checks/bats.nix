@@ -11,12 +11,11 @@ let
   agentHooks = import ../../lib/agent-hooks.nix pkgs;
   inherit (fixtures) batsHarness multiDriverBatsHarness;
 
-  # Issue #2648 slice 1. `batsShards` is threaded in via `common`
-  # (nix/checks/default.nix) rather than imported here, so its directory scan
-  # and @test count run once per eval, not once per consumer.
+  # `batsShards` is threaded in via `common` rather than imported here, so its
+  # directory scan and @test count run once per eval, not once per consumer.
   inherit (batsShards) shardFiles shardNames;
 
-  # The bats-shard-N derivations (issue #2648) export the rendered
+  # The bats-shard-N derivations export the rendered
   # lib/fragments.nix JSON that entrypoint.sh hands box, the same bytes
   # nix/checks/promptassembly.nix reads.
   promptassemblyRegistryJsonFile = pkgs.writeText "fragments-registry.json" (
@@ -27,15 +26,14 @@ let
     builtins.toJSON (import ../../lib/prompt-contract.nix).validateMarkers
   );
 
-  # Issue #2464. entrypoint.sh hands it to box's
-  # `--forbidden-markers-registry` flag, which installs the read-only guards on
-  # every run, so each suite that exports
-  # PROMPT_CONTRACT_REGISTRY_FILE needs this sibling var too.
+  # entrypoint.sh hands it to box's `--forbidden-markers-registry` flag on every
+  # run, so each suite that exports PROMPT_CONTRACT_REGISTRY_FILE needs this
+  # sibling var too.
   forbiddenMarkersRegistryJsonFile = pkgs.writeText "forbidden-markers-registry.json" (
     builtins.toJSON (import ../../lib/prompt-contract.nix).forbiddenMarkers
   );
 
-  # Tools every bats suite shells out to (issue #2751); shared by batsEnv.
+  # Tools every bats suite shells out to; shared by batsEnv.
   batsNativeBuildInputs = [
     pkgs.bats
     pkgs.bash
@@ -46,7 +44,7 @@ let
     pkgs.util-linux
     pkgs.gnused
     pkgs.jq
-    # ci-changes.sh's comment-only parsers (issue #5158).
+    # ci-changes.sh's comment-only parsers.
     pkgs.go
     pkgs.nix
   ];
@@ -54,51 +52,40 @@ let
   batsEnv = {
     nativeBuildInputs = batsNativeBuildInputs;
     ENTRYPOINT = ../../agent/entrypoint.sh;
-    # The PreToolUse hook baked into the image at
-    # /home/agent/.claude/hooks/reject-background-bash.sh (issue #1609),
-    # tested against its own source since it needs nothing from the Box.
+    # Tested against its own source: the hook needs nothing from the Box.
     REJECT_BACKGROUND_BASH_SCRIPT = ../../agent/reject-background-bash.sh;
-    # Baked at /home/agent/.claude/hooks/credential-deny.sh (issue #1909),
-    # same reasoning.
     CREDENTIAL_DENY_HOOK_SCRIPT = ../../agent/credential-deny.sh;
-    # Baked at /home/agent/.claude/hooks/env-credential-scrub.sh
-    # (issue #1927). The scrub and tee hooks source credential-vars-parse from
-    # beside themselves (issue #5373), so they run from the baked hooks dir,
-    # not a lone store path.
+    # The scrub and tee hooks source credential-vars-parse from beside
+    # themselves, so they run from the baked hooks dir, not a lone store path.
     ENV_CREDENTIAL_SCRUB_HOOK_SCRIPT = "${agentHooks}/env-credential-scrub.sh";
-    # Baked at /home/agent/.claude/hooks/bash-output-{tee,summary}.sh
-    # (issue #1988); the tee hook runs from the baked dir like the scrub hook.
     BASH_OUTPUT_TEE_SCRIPT = "${agentHooks}/bash-output-tee.sh";
     BASH_OUTPUT_SUMMARY_SCRIPT = ../../agent/bash-output-summary.sh;
-    # tests/gh-token-refresher.bats (issue #3940) extracts mint_token
+    # tests/gh-token-refresher.bats extracts mint_token
     # straight out of the composite action's `run:` block, so it tracks the
     # real body rather than a hand-copied stand-in.
     GH_TOKEN_REFRESHER_ACTION_YML = ../../.github/actions/gh-token-refresher/action.yml;
-    # tests/agent-dispatch-blocked-step.bats (issue #5257) runs the Forgejo
+    # tests/agent-dispatch-blocked-step.bats runs the Forgejo
     # dispatch workflow's "Detect a blocked marker" step body.
     FORGEJO_AGENT_DISPATCH_YML = ../../.forgejo/workflows/agent-dispatch.yml;
-    # CI's change classifier and required-check verdict (issue #5155). The
-    # classifier reads its Go helper and reader list beside it (issue #5158).
+    # CI's change classifier and required-check verdict. The
+    # classifier reads its Go helper and reader list beside it.
     CI_CHANGES_SH = "${../../.github/scripts}/ci-changes.sh";
     CI_OK_SH = ../../.github/scripts/ci-ok.sh;
-    # Issue #7523: the image/main check partitioner.
     CI_PARTITION_SH = ../../.github/scripts/ci-partition-checks.sh;
-    # Issue #7724: the named image check group.
     CI_IMAGE_SET_SH = ../../.github/scripts/ci-image-set.sh;
-    # Issue #8130: the release PR body rewrite and manifest check driver.
     RELEASE_PR_SH = ../../.github/scripts/release-body/release-pr.sh;
-    # Eval-cost table renderer and marginal-cost probe runner (issue #5860),
-    # and the eval-profile top-N renderer (issue #5861).
+    # Eval-cost table renderer and marginal-cost probe runner,
+    # and the eval-profile top-N renderer.
     EVAL_STATS_RENDER_SH = ../../.github/scripts/eval-stats-render.sh;
     EVAL_PROBE_SH = ../../.github/scripts/eval-probe.sh;
     EVAL_PROFILE_TOP_SH = ../../.github/scripts/eval-profile-top.sh;
-    # tests/gate.bats (issue #5862) runs the parallel-eval gate script against
+    # tests/gate.bats runs the parallel-eval gate script against
     # stubbed nix-eval-jobs/nix.
     GATE_SH = ../../nix/gate.sh;
-    # tests/connector-dev.bats (issue #6769) runs the Connector dev wrapper
+    # tests/connector-dev.bats runs the Connector dev wrapper
     # against a stubbed nix.
     CONNECTOR_DEV_SH = ../../nix/connector-dev.sh;
-    # tests/new-connector.bats (issue #7421) runs the scaffold script on the
+    # tests/new-connector.bats runs the scaffold script on the
     # real templates and the core row names the app bakes in.
     NEW_CONNECTOR_SH = ../../nix/new-connector.sh;
     NEW_CONNECTOR_TEMPLATES = ../../templates;
@@ -107,10 +94,8 @@ let
       builtins.attrNames (import ../../lib/drivers/default.nix { inherit (pkgs) lib; }).entries
     );
     PROMPTS_DIR = ../../templates/default/prompts;
-    # The rendered contracts, driver/agent-paths preambles and Claude
-    # settings.json the bats harness reads (tests/entrypoint-shim.bats,
-    # tests/claude-guard-hooks.bats): the same bytes the Go seam tests read.
-    # helper.bash derives the per-file vars from this dir.
+    # The same rendered bytes the Go seam tests read; helper.bash derives the
+    # per-file vars from this dir.
     SPINDRIFT_SEAM_FIXTURES_DIR = fixtures.seamFixtures;
     # The rendered registries entrypoint.sh hands box (see
     # comment above promptassemblyRegistryJsonFile).
@@ -141,10 +126,8 @@ let
     export FAKES_DIR="$PWD/tests/fakes"
   '';
 
-  # The bash layers under bats, driven entirely through fakes, with no real
-  # container, network, or LLM. Sharded (issue #2648) so Nix builds the slices
-  # concurrently, each shard taking an explicit file list from
-  # batsShards.shardFiles.
+  # The bash layers under bats, driven entirely through fakes. Sharded so Nix
+  # builds the slices concurrently.
   batsShardChecks = pkgs.lib.listToAttrs (
     pkgs.lib.imap0 (
       idx: name:

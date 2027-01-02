@@ -122,9 +122,8 @@ func TestRecover_UnreviewedOpenPRWithoutSuccessReportAdopts(t *testing.T) {
 
 // With no PR to adopt, an unreviewed run is declined whether or not the
 // self-report is a success: push-only treats a bundle alone as evidence, which
-// an unreviewed run must not be (issues #5973, #5984). Strict does not turn the
-// decline into a silent skip: the caller decides that, since a stranded issue
-// must be parked for triage rather than released (issue #8462).
+// an unreviewed run must not be. Strict does not turn the decline into a silent
+// skip: a stranded issue must be parked for triage rather than released.
 func TestDecideRecover_UnreviewedWithoutPRDeclines(t *testing.T) {
 	cases := []struct {
 		name     string

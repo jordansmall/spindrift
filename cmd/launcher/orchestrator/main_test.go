@@ -68,19 +68,17 @@ exit 0
 	}
 }
 
-// TestMainRunReviewPassEnabledUsesReviewPassFormula pins the bug 698b5f3b
-// fixed: mainRun must pass reviewPassEnabled = (handoff.ReviewPromptFile != "")
-// to validateCaps, not its inverse. The (3, 5) cap pair warns only under the
-// review-pass 2N+3 formula, not the legacy N+2 one, and no other test here has
-// caps that trip it, so this one alone catches the wiring flipped to `== ""`.
+// TestMainRunReviewPassEnabledUsesReviewPassFormula pins that mainRun passes
+// reviewPassEnabled = (handoff.ReviewPromptFile != "") to validateCaps, not its
+// inverse. The (3, 5) cap pair warns only under the review-pass 2N+3 formula,
+// and no other test here has caps that trip it.
 func TestMainRunReviewPassEnabledUsesReviewPassFormula(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
 	// implementFixTransition has no "no verdict" fallback, so before an APPROVE
-	// only a non-ready outcome stops it (a premature ready continues into
-	// review, issue #5972). It must land in $DRIVER_LOG_PATH as a real
-	// stream-json line, or pass 1 falls through to review and a land pass that
-	// needs a real prompt.txt on disk.
+	// only a non-ready outcome stops it. It must land in $DRIVER_LOG_PATH as a
+	// real stream-json line, or pass 1 falls through to review and a land pass
+	// that needs a real prompt.txt on disk.
 	writeFakeDriverExec(t, dir, callLog, `printf '%s' '`+streamJSONFinalResult("SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=blocked note=stop nonce=abc")+`' | tee -a "$DRIVER_LOG_PATH"
 exit 0
 `)
@@ -133,12 +131,10 @@ exit 0
 	}
 }
 
-// TestMainRunThreadsAdvisoryReviewerFromHandoff pins the issue #3925 wiring:
-// handoff.AdvisoryReviewer must reach config.advisoryReviewer, so a legacy-loop
-// pass whose only "verdict" is an inline reviewer subagent's tool result stops
-// "no verdict" on pass 1 instead of reading it as a pass-level BLOCK and
-// looping again. The caps are an incoherent pair on purpose: the cap-pair
-// warning must stay silent, since the review-round cap can never fire here.
+// TestMainRunThreadsAdvisoryReviewerFromHandoff pins that
+// handoff.AdvisoryReviewer reaches config.advisoryReviewer. The caps are an
+// incoherent pair on purpose: the cap-pair warning must stay silent, since the
+// review-round cap can never fire here.
 func TestMainRunThreadsAdvisoryReviewerFromHandoff(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -181,11 +177,9 @@ exit 0
 	}
 }
 
-// TestMainRunToleratesNegativeBudgetCaps proves mainRun clamps a negative
-// budget cap to 0 and runs the Box to completion rather than aborting (issues
-// #2694, #2975). Caps arrive already typed from the handoff, so a malformed
-// value fails in LoadHandoffFile first, but a negative one is valid JSON and
-// must clamp to disabled with one stderr line naming the value it clamped.
+// TestMainRunToleratesNegativeBudgetCaps: a malformed cap fails in
+// LoadHandoffFile first, but a negative one is valid JSON and must clamp to
+// disabled, with one stderr line naming the value, rather than abort the run.
 func TestMainRunToleratesNegativeBudgetCaps(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -214,11 +208,10 @@ exit 0
 	}
 }
 
-// TestMainRunDrivesFullReviewSequenceFromHandoffFixture drives the same 5-pass
-// sequence as TestRunWithReviewPassSequenceOnBlockThenApprove (run_test.go) but
-// through mainRun's own flag parsing and handoff loading, so it also covers the
-// handoff-to-config half of the chain (issue #2975). Assertions stay lighter
-// than that reference test's per-pass flag checks on purpose.
+// TestMainRunDrivesFullReviewSequenceFromHandoffFixture drives the 5-pass
+// sequence of TestRunWithReviewPassSequenceOnBlockThenApprove (run_test.go)
+// through mainRun's own flag parsing and handoff loading. Its assertions stay
+// lighter than that test's per-pass flag checks on purpose.
 func TestMainRunDrivesFullReviewSequenceFromHandoffFixture(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -295,9 +288,8 @@ func TestMainRunDrivesFullReviewSequenceFromHandoffFixture(t *testing.T) {
 
 // TestMainRunThreadsMaxBudgetTokensFromHandoffIntoTheReviewLoop is
 // TestRunWithReviewPassTerminatesOnMaxBudgetTokensCap (run_test.go) driven
-// through mainRun's own handoff loading instead of a hand-built config literal,
-// so it is the one test covering the handoff-to-config-to-Caps chain rather
-// than only the config-to-Caps half.
+// through mainRun's own handoff loading, so it alone covers the
+// handoff-to-config half of the chain.
 func TestMainRunThreadsMaxBudgetTokensFromHandoffIntoTheReviewLoop(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")

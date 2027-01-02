@@ -25,11 +25,8 @@ func printVersion(w io.Writer) {
 	fmt.Fprintf(w, "spindrift %s (rev %s)\n", version, revision)
 }
 
-// doctorFlagArgs parses doctor's own args: --verbose or -v requests the full
-// report (issue #3777); --butler also validates the butler config, folding a
-// failure into doctor's config-invalid exit (issue #3920). doctor takes no
-// positionals, so any other token is a usage error; ok is false exactly when
-// badArg holds it.
+// doctorFlagArgs parses doctor's own args. doctor takes no positionals, so any
+// unrecognised token is a usage error; ok is false exactly when badArg holds it.
 func doctorFlagArgs(args []string) (opts doctorOptions, badArg string, ok bool) {
 	for _, a := range args {
 		switch {
@@ -66,9 +63,8 @@ func parseDoctorFlags(args []string, stderr io.Writer) (doctorOptions, bool) {
 	return opts, ok
 }
 
-// issueArgs is parseIssuePositionals's result. A struct rather than four
-// return values because three of them are same-typed bools, which Go cannot
-// catch swapped at a call site (issue #3060).
+// issueArgs is parseIssuePositionals's result: a struct because Go cannot catch
+// same-typed bool returns swapped at a call site.
 type issueArgs struct {
 	noBuild       bool
 	yes           bool
@@ -77,10 +73,8 @@ type issueArgs struct {
 }
 
 // parseIssuePositionals strips the dispatch-only booleans shared by every
-// issue-taking verb (issue #3054): --no-build, --yes (aliased by --force), and
-// --self-contained (issue #2202). It filters nothing else: callers use
-// remaining as the issue-ID list (issue #3055), and recover accepts opaque IDs
-// such as Jira keys and local-forge slugs that any filter would drop.
+// issue-taking verb. It filters nothing else: recover accepts opaque IDs such
+// as Jira keys and local-forge slugs that any filter would drop.
 func parseIssuePositionals(args []string) issueArgs {
 	var parsed issueArgs
 	for _, a := range args {
@@ -126,10 +120,9 @@ func parseRecoverArgs(args []string) (parsed issueArgs, includeStranded bool, er
 	return parsed, includeStranded, nil
 }
 
-// extractInputFlag pulls "--input <path>", the Launcher input document's
-// store path, out of args (ADR 0020). It is not a schema knob, so it never reaches
-// inputdoc.Resolve's flag tier. An invocation with no document leaves args alone.
-// On error remaining holds the tokens read so far, which failArgs relies on.
+// extractInputFlag pulls "--input <path>", the Launcher input document's store
+// path, out of args (ADR 0020). On error remaining holds the tokens read so
+// far, which failArgs relies on.
 func extractInputFlag(args []string) (path string, remaining []string, err error) {
 	for i := 0; i < len(args); i++ {
 		if args[i] != "--input" {
@@ -145,29 +138,25 @@ func extractInputFlag(args []string) (path string, remaining []string, err error
 	return path, remaining, nil
 }
 
-// isStdinTTY is a package var so tests can override it without a real TTY
-// (issue #1971).
+// isStdinTTY is a package var so tests can override it without a real TTY.
 var isStdinTTY = func() bool {
 	return term.IsTerminal(os.Stdin.Fd())
 }
 
-// isStderrTTY is a package var so tests can override it without a real TTY
-// (issue #1971).
+// isStderrTTY is a package var so tests can override it without a real TTY.
 var isStderrTTY = func() bool {
 	return term.IsTerminal(os.Stderr.Fd())
 }
 
 // isInteractiveTTY is a package var so tests can override either branch
-// without a real TTY (issue #1971).
+// without a real TTY.
 var isInteractiveTTY = func() bool {
 	return isStdinTTY() && isStderrTTY()
 }
 
 // secretCmdRunner runs a core secret knob's fetch command through the shell and
-// returns its raw stdout, captured as the secret and never printed. A package
-// var so tests can substitute a fake. A Connector row's `_CMD` does not come
-// here: it runs through the runtime connectorsetup.New builds (Options.Run,
-// Options.Interactive).
+// returns its raw stdout, never printed. A package var so tests can substitute
+// a fake. A Connector row's `_CMD` runs through connectorsetup's runtime instead.
 var secretCmdRunner = func(cmd string) (string, error) {
 	return secretcmd.Run(cmd, isInteractiveTTY())
 }
@@ -179,9 +168,8 @@ func resolveSecretCmd(env, cmd string) (string, error) {
 }
 
 // validateChoice checks a resolved value against the inputdoc.SchemaFlags row's
-// declared choices (issue #2520 slice 2); a value in RemovedChoices fails with
-// its migration message. A missing row or a row with no
-// choices is a no-op.
+// declared choices; a value in RemovedChoices fails with its migration
+// message. A missing row or a row with no choices is a no-op.
 func validateChoice(env, value string) error {
 	for _, e := range inputdoc.SchemaFlags {
 		if e.Env != env {
@@ -209,10 +197,9 @@ type subcommandEntry struct {
 	doc   string
 }
 
-// verbIndex returns the index of the verb in args — the first token that
-// isn't itself a "--"-prefixed flag — or -1 if args has no verb.
-// Dispatch-only booleans like --no-build pass through ahead of the verb, so
-// the verb is not always args[0].
+// verbIndex returns the index of the verb in args, the first token that is not
+// a "--" flag, or -1. Dispatch-only booleans like --no-build may precede the
+// verb, so it is not always args[0].
 func verbIndex(args []string) int {
 	for i, tok := range args {
 		if !strings.HasPrefix(tok, "--") {
@@ -224,9 +211,7 @@ func verbIndex(args []string) int {
 
 // splitVerb separates the verb from the rest of args. rest holds the post-verb
 // args first, then the leading pass-through flags: handlers such as registry
-// read their own first positional, so the verb's args must lead (a handler's
-// "unrecognized argument" error then names a bad post-verb token first). verb
-// is "" and rest nil when args has no verb.
+// read their own first positional, so the verb's args must lead.
 func splitVerb(args []string) (verb string, rest []string) {
 	i := verbIndex(args)
 	if i < 0 {
@@ -247,12 +232,9 @@ func verbSoFar(remaining []string) string {
 	return ""
 }
 
-// cliFlag is one row of the non-schema flag table generated from
-// lib/cli-flags.nix. verbs restricts the flag to follow one of those verbs (nil
-// = any); arg means it consumes the next token as its value; short is the -x
-// form; doc is its help line. intercepted rows are acted on by mainRun before
-// parseFlags (which rejects them), so any parser-side consumer of cliFlags must
-// skip them as lookupCliFlag does; help lists them all, like the man page.
+// cliFlag is one row of lib/cli-flags.nix's non-schema flag table; nil verbs
+// means any verb. mainRun acts on intercepted rows before parseFlags, which
+// rejects them, so a parser-side consumer must skip them as lookupCliFlag does.
 type cliFlag struct {
 	flag, arg, short, doc string
 	verbs                 []string
@@ -287,11 +269,9 @@ type flagScan struct {
 	secretCmdTemplate     string
 }
 
-// scanFlags splits args into verb arguments, schema-flag tokens and the
-// secret --*-file/--*-cmd values, without acting on any of them. It touches
-// nothing outside its return value (no environment, files, commands or package
-// state), so preDispatchVerb can ask which verb an invocation names. A failed
-// scan still carries the remaining tokens read before the error.
+// scanFlags has no side effects, so preDispatchVerb can ask which verb an
+// invocation names. A failed scan still carries the remaining tokens read
+// before the error.
 func scanFlags(args []string) (flagScan, error) {
 	byFileFlag := make(map[string]*inputdoc.SecretKnob, len(inputdoc.SecretKnobs))
 	byCmdFlag := make(map[string]*inputdoc.SecretKnob, len(inputdoc.SecretKnobs))
@@ -327,8 +307,7 @@ func scanFlags(args []string) (flagScan, error) {
 		}
 		// Non-schema flags (lib/cli-flags.nix). A flag with a verb is that
 		// verb's own subcommand flag and must follow it on the command line;
-		// anywhere else it falls through to the unknown-flag error below
-		// (issues #3777, #3920, #3795).
+		// anywhere else it falls through to the unknown-flag error below.
 		if f := lookupCliFlag(arg, sc.remaining); f != nil {
 			i++
 			if f.flag == "secret-cmd" {
@@ -396,14 +375,9 @@ func runtimeOnlyDoctor(args []string) bool {
 	return verb == "doctor" && slices.Contains(rest, runtimeOnlyDoctorFlag)
 }
 
-// parseFlags splits args into the verb arguments and the schema-flag tokens.
-// Schema flags never reach the environment: they are returned in order for
-// inputdoc.Resolve, which ranks them over the document and schema default
-// (ADR 0020). Only tokens classified here reach Resolve, so a verb flag's
-// value or anything after "--" is never mistaken for a knob (#6707). Secret
-// --*-file/--*-cmd flags are the exception and land in the environment, where
-// secrets are read by design. An unrecognised --flag is an error; non-flag
-// args and everything after "--" pass through in remaining.
+// parseFlags returns the schema-flag tokens in order for inputdoc.Resolve
+// rather than writing them to the environment (ADR 0020). Secret
+// --*-file/--*-cmd flags are the exception: they land in the environment.
 func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 	sc, err := scanFlags(args)
 	// Always overwrites the global (empty with no --secret-cmd or on a failed
@@ -470,9 +444,7 @@ func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 }
 
 // globalSecretCmdTemplate is the --secret-cmd/SECRET_CMD fallback captured by
-// parseFlags and consumed by applySecretCmdFallback. A package var, not a
-// parseFlags return value, so the fallback can run later in main() without
-// changing parseFlags' signature.
+// parseFlags and consumed later by applySecretCmdFallback.
 var globalSecretCmdTemplate string
 
 // secretKnobCmds maps a core secret knob's env name to the _CMD command that
@@ -484,17 +456,9 @@ func isCoreSecretKnob(env string) bool {
 	return slices.ContainsFunc(inputdoc.SecretKnobs, func(k inputdoc.SecretKnob) bool { return k.Env == env })
 }
 
-// connectorInput is what the launcher input says about hosting Connectors, for
-// connectorsetup.New to choose the credential source of each backend row and
-// start the sandbox. A schema knob such as GH_TOKEN_REFRESH_FILE is read from
-// the flag or document only; the environment applies to the non-schema keys
-// alone, as backendRowSetting reads them.
+// connectorInput is what the launcher input says about hosting Connectors.
 // Applied is isCoreSecretKnob because parseFlags already ran each core secret's
-// `_CMD`, so running it again would resolve the credential twice. The launcher
-// tolerates an unset credential (Options.RequireCredential stays false):
-// doctor must run without one, and validate and the launch gates refuse it per
-// verb. A vanished working directory fails here, even for a verb that loads no
-// Connector.
+// `_CMD`. An unset credential is tolerated: doctor must run without one.
 func connectorInput() (connectorsetup.Input, error) {
 	pwd, err := os.Getwd()
 	if err != nil {
@@ -519,11 +483,9 @@ func connectorInput() (connectorsetup.Input, error) {
 	}, nil
 }
 
-// applySecretCmdFallback resolves globalSecretCmdTemplate, substituting
-// {name} with the kebab-case env name, for every secret knob this run needs
-// that still has no value. mainRun must call it after inputdoc.Resolve, not
-// from parseFlags: secretRequiredThisRun reads the knobs through resolvedKnob
-// (launcherInput), which is unresolved while parseFlags runs (ADR 0020).
+// applySecretCmdFallback fills every required secret knob still unset from
+// globalSecretCmdTemplate. mainRun must call it after inputdoc.Resolve (ADR
+// 0020): secretRequiredThisRun reads through the then-resolved resolvedKnob.
 func applySecretCmdFallback() error {
 	if globalSecretCmdTemplate == "" {
 		return nil
@@ -570,9 +532,8 @@ func applySecretCmdFallback() error {
 }
 
 // activeCredentialRules is the active Driver's credential rules and every
-// visible model tier. DRIVER and the tiers go through resolveDriver/
-// resolvedKnob so a document- or flake-only value is seen (ADR 0020). An
-// unrecognised Driver has no rules; main emits the warning.
+// visible model tier, read through the resolved knobs so a document- or
+// flake-only value is seen (ADR 0020).
 func activeCredentialRules() ([]driver.CredentialRule, []string) {
 	name, _ := resolveDriver()
 	rules, _ := launcherDriverRows.Hosted(nil).CredentialRules(name)
@@ -599,14 +560,9 @@ func credentialRuleFor(rules []driver.CredentialRule, env string) (driver.Creden
 	return driver.CredentialRule{}, false
 }
 
-// secretRequiredThisRun gates whether applySecretCmdFallback tries the global
-// template for env, so it never forces a vault lookup for an unused secret.
-// rules are the active Driver's credential rules; a rule's variables are tried
-// whenever none has a value, even if no visible tier applies the rule (an
-// image-baked tier can select github-copilot invisibly);
-// applySecretCmdFallback tolerates that miss.
-// CODE_FORGE and ISSUE_TRACKER go through resolvedKnob so a flake-only value
-// is seen (ADR 0020).
+// secretRequiredThisRun keeps applySecretCmdFallback from forcing a vault
+// lookup for an unused secret. A rule's variables are tried even if no visible
+// tier applies the rule: an image-baked tier can select github-copilot unseen.
 func secretRequiredThisRun(env string, rules []driver.CredentialRule) bool {
 	// Any one of a rule's variables satisfies validate(), so try the template
 	// only when none already has a value. The driver warning is main's to emit.

@@ -316,9 +316,8 @@ func (h *routedHostMediationHarness) Tracker() forge.IssueTracker { return h.tr 
 
 // UnseedableCodeForge is the production forge under a row whose gitRemote is a
 // closed host, outside the insteadOf rewrite to the local repository, so its
-// seed fails at the fetch. Its credential is the row's token. GH_HOST and the
-// decoded rows follow the remote for the rest of the test: the seed is the last
-// scenario this harness runs.
+// seed fails at the fetch. GH_HOST and the decoded rows follow the remote for
+// the rest of the test: the seed is the last scenario this harness runs.
 func (h *routedHostMediationHarness) UnseedableCodeForge() (forge.CodeForge, string) {
 	h.t.Helper()
 	srv := httptest.NewTLSServer(http.NotFoundHandler())
@@ -530,11 +529,9 @@ func TestConnectorRow_RebasePRHeadAuthenticatesAtTheCloneURL(t *testing.T) {
 	gitexectest.RequireAuthOnlyUnder(t, git.Requests(), "/"+connectorRepo+".git/")
 }
 
-// requireLedgerPushReadsRotatedToken pushes a Ledger entry through a routed
-// row's Ledger site over rt, calls rotate to move the row's credential to
-// "rotated-token", and pushes again: git must present the original token on
-// the first push and the rotated one on the second, though the site was built
-// once before either.
+// requireLedgerPushReadsRotatedToken pushes a Ledger entry, rotates the row's
+// credential, and pushes again: git must present the original token first and
+// the rotated one second, though the site was built once before either.
 func requireLedgerPushReadsRotatedToken(t *testing.T, rt *connectorruntime.Runtime, rotate func()) {
 	t.Helper()
 	const chore, rotated = "chore-rotated", "rotated-token"

@@ -4,12 +4,9 @@ import "strings"
 
 const commentsHeading = "## Comments"
 
-// commentsSectionStart returns the byte index of the first line that is the
-// "## Comments" heading after trimming whitespace, or -1. Line-anchored (not a
-// substring match) so "### Comments" or a prose mention does not count;
-// AppendComment and Description share it so detection and split cannot drift.
-// Code fences are not tracked, so a bare "## Comments" line inside one in the
-// description also counts and ends the description there.
+// commentsSectionStart returns the byte index of the "## Comments" heading line,
+// or -1. It is line-anchored so "### Comments" or a prose mention does not
+// count. Code fences are not tracked: a bare heading line inside one counts.
 func commentsSectionStart(body string) int {
 	for off := 0; off < len(body); {
 		line, _, _ := strings.Cut(body[off:], "\n")
@@ -32,9 +29,8 @@ func Description(body string) string {
 }
 
 // AppendComment adds comment under a trailing "## Comments" section of body,
-// creating the section if it is missing. A multi-line comment goes in verbatim
-// after a "---" separator rather than as a "- " bullet, so block-level Markdown
-// such as ATX headings and GFM tables still renders.
+// creating it if missing. A multi-line comment goes in verbatim after a "---"
+// separator, not as a bullet, so block-level Markdown still renders.
 func AppendComment(body, comment string) string {
 	trimmed := strings.TrimRight(body, "\n")
 	if commentsSectionStart(trimmed) < 0 {

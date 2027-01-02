@@ -1,7 +1,6 @@
-# The prompt fragment files the jira Connector contributes to the tracker axis
-# (issue #6857): `dir` is laid out `<folder>/<fragment>` like
-# templates/default/prompts/fragments, `shipped` declares which folders carry
-# each file (lib/fragment-paths.nix's Connector contribution shape).
+# The prompt fragment files the jira Connector contributes to the tracker axis:
+# `dir` is laid out `<folder>/<fragment>`, and `shipped` declares which folders
+# carry each file (lib/fragment-paths.nix).
 {
   name = "jira";
   dir = ./fragments;

@@ -15,8 +15,7 @@ import (
 
 // HostMediationHarness lets RunHostMediationContract drive the four
 // host-mediated write seams (bundle relay, draft-PR creation, host-posted
-// comment, host-posted issue filing) against an adapter's own scripted or real
-// backend, without knowing which adapter it is (ADR 0034).
+// comment and issue filing) against any adapter's backend (ADR 0034).
 type HostMediationHarness interface {
 	BundleRelayHarness
 	HostPostedCommentHarness
@@ -27,9 +26,8 @@ type HostMediationHarness interface {
 	SeedDraftPRHead(failing bool) (head string)
 
 	// SeedExistingOpenPR pre-seeds an open PR (draft or not) for a head ref, so
-	// CreateDraftPR(head) hits the backend's already-exists/409 refusal and
-	// must adopt the PR instead (issue #2407 slices 1-3). Returns that head and
-	// the URL CreateDraftPR must return.
+	// CreateDraftPR(head) hits the already-exists refusal and must adopt the
+	// PR. Returns that head and the URL CreateDraftPR must return.
 	SeedExistingOpenPR() (head, wantURL string)
 }
 
@@ -71,9 +69,8 @@ type HostPostedCommentHarness interface {
 }
 
 // IssueFilerHarness is implemented by harnesses whose Tracker() also satisfies
-// forge.HostPostedIssueFiler. RunHostMediationContract type-asserts for it and
-// no-ops the issue-filing scenario when it is absent; RunIssueFilerContract
-// runs it standalone.
+// forge.HostPostedIssueFiler. RunHostMediationContract skips the issue-filing
+// scenario without it; RunIssueFilerContract runs it standalone.
 type IssueFilerHarness interface {
 	// IssueFilerTracker returns an IssueTracker that also implements
 	// forge.HostPostedIssueFiler.
@@ -88,9 +85,8 @@ type IssueFilerHarness interface {
 }
 
 // MirrorSeedHarness is implemented by harnesses whose CodeForge() also
-// satisfies forge.MirrorSeeder (github, forgejo, the Connector forge).
-// RunHostMediationContract type-asserts for it and skips the mirror scenarios
-// when it is absent.
+// satisfies forge.MirrorSeeder; RunHostMediationContract skips the mirror
+// scenarios without it.
 type MirrorSeedHarness interface {
 	// MirrorBase is the backing repo's default branch.
 	MirrorBase() string
@@ -109,10 +105,8 @@ type MirrorSeedHarness interface {
 }
 
 // RunHostMediationContract runs the shared host-mediation conformance suite
-// against h. Every adapter capable of BOX_FORGE_AND_ISSUE_ACCESS=read-only
-// calls it from its own test file. Each success scenario runs before its
-// seam's fault case because scripted faults such as RelayBundleErr are sticky:
-// once armed they fail every later call on that seam.
+// against h. Each success scenario runs before its seam's fault case because
+// scripted faults such as RelayBundleErr are sticky.
 func RunHostMediationContract(t *testing.T, h HostMediationHarness) {
 	t.Run("BundleRelayLandsRef", func(t *testing.T) { testBundleRelayLandsRef(t, h) })
 	t.Run("BundleRelayThenDraftPRCreate", func(t *testing.T) { testBundleRelayThenDraftPRCreate(t, h) })
@@ -150,10 +144,7 @@ func RunHostPostedCommentContract(t *testing.T, ch HostPostedCommentHarness) {
 }
 
 // RunIssueFilerContract runs only the host-posted issue-filing scenarios, for
-// a tracker-only adapter (Jira) that has no bundle relay or draft-PR seam to
-// drive RunHostMediationContract with. A hosted tracker must return the filed
-// issue's https URL and the id it ends in (a number, or a key such as a Jira
-// key); the local tracker its local:<slug> URL and no id.
+// a tracker-only adapter (Jira) with no bundle relay or draft-PR seam.
 func RunIssueFilerContract(t *testing.T, ih IssueFilerHarness) {
 	t.Run("HostPostedIssueFiling", func(t *testing.T) { testHostPostedIssueFiling(t, ih) })
 	t.Run("HostPostedIssueFilingFails", func(t *testing.T) { testHostPostedIssueFilingFails(t, ih) })
@@ -211,11 +202,9 @@ func testBundleRelayLandsRef(t *testing.T, h BundleRelayHarness) {
 	}
 }
 
-// testBundleRelayThenDraftPRCreate chains RelayBundle and CreateDraftPR
-// against the same just-relayed ref, the sequence settle.Mediation.Open
-// drives (issue #2501). SeedDraftPRHead(false)'s head is discarded on purpose:
-// it only arms the Fake's fresh-create response, which is otherwise an empty
-// URL.
+// testBundleRelayThenDraftPRCreate chains RelayBundle and CreateDraftPR on the
+// same ref, as settle.Mediation.Open does. SeedDraftPRHead(false)'s head is
+// discarded on purpose: it only arms the Fake's fresh-create response.
 func testBundleRelayThenDraftPRCreate(t *testing.T, h HostMediationHarness) {
 	br := mustBundleRelay(t, h)
 	dpc := mustDraftPRCreator(t, h)
@@ -301,9 +290,8 @@ func testDraftPRCreationFails(t *testing.T, h HostMediationHarness) {
 }
 
 // testDraftPRCreationAdoptsExisting verifies a retried create for a branch
-// that already has a PR settles idempotently rather than failing on the
-// already-exists refusal (issue #2407 slices 1-3), with created=false (issue
-// #2447).
+// that already has a PR settles idempotently, with created=false, rather than
+// failing on the already-exists refusal.
 func testDraftPRCreationAdoptsExisting(t *testing.T, h HostMediationHarness) {
 	dpc := mustDraftPRCreator(t, h)
 	head, wantURL := h.SeedExistingOpenPR()
@@ -351,10 +339,9 @@ func testHostPostedCommentFails(t *testing.T, h HostPostedCommentHarness) {
 	}
 }
 
-// testHostPostedIssueFiling covers the fourth host-mediated write channel
-// (issue #2018, ADR 0034). The returned reference must name the filed issue: a
-// hosted tracker returns an https URL and the id that URL ends in, the local
-// tracker a host-less "local:<slug>" URL and no id.
+// testHostPostedIssueFiling covers host-posted issue filing (ADR 0034). The
+// returned reference must name the filed issue: a hosted tracker returns an
+// https URL and the id it ends in, the local tracker "local:<slug>" and no id.
 func testHostPostedIssueFiling(t *testing.T, ih IssueFilerHarness) {
 	f := mustHostPostedIssueFiler(t, ih)
 	title, body, labels := ih.SeedIssueFilerTarget(false)
@@ -410,10 +397,9 @@ func testHostPostedIssueFilingFails(t *testing.T, ih IssueFilerHarness) {
 	}
 }
 
-// testMirrorSeedCloneRelayLands is the read-only code-in/code-out round trip
-// with the Box given no forge credential: the host seeds a bare mirror, the
-// Box clones it credential-free and commits on a new branch, and the bundle
-// it writes lands through the host's relay.
+// testMirrorSeedCloneRelayLands is the code-in/code-out round trip with the Box
+// given no forge credential: the host seeds a bare mirror, the Box clones it
+// and commits on a new branch, and its bundle lands through the host's relay.
 func testMirrorSeedCloneRelayLands(t *testing.T, h HostMediationHarness, mh MirrorSeedHarness) {
 	ms, ok := forge.AsCodeForge[forge.MirrorSeeder](h.CodeForge())
 	if !ok {

@@ -11,9 +11,7 @@ import (
 )
 
 // Classify returns the classification of the first of rows whose lockfile name
-// matches a file under workDir, or "" if none match. Reordering rows changes
-// the result: the registered order encodes cargo, npm-family, go, gradle
-// precedence (#2930).
+// matches a file under workDir, or "". The order of rows is the precedence.
 func Classify(workDir string, rows []ecosystem.Strategy) string {
 	for _, row := range rows {
 		for _, name := range row.LockfileNames {

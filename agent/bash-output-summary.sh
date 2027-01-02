@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PostToolUse hook (issue #1988): once the log that bash-output-tee.sh wrote
-# grows past the inline bound, replace the Bash tool result with the exit code,
-# the log path, and the last few KB. Build and test errors sit near the end,
-# unlike Claude Code's own start-only overflow preview; the log stays on disk.
+# PostToolUse hook: once the log that bash-output-tee.sh wrote grows past the
+# inline bound, replace the Bash tool result with the exit code, the log path,
+# and the last few KB, since build and test errors sit near the end.
 set -euo pipefail
 
 input="$(cat)"
@@ -13,11 +12,9 @@ fi
 
 command="$(jq -r '.tool_input.command // empty' 2>/dev/null <<<"$input" || true)"
 
-# Each hook runs as its own process with no shared memory, so this one recovers
-# the log path from the `} 2>&1 | tee -- "<path>"` line bash-output-tee.sh wrote.
-# Match that whole prefix and take the last one: the user's own command sits
-# inside the wrapper unmodified, so a command that itself pipes through
-# `tee -- "..."` would otherwise collide with our marker.
+# Hooks share no memory, so the log path comes from the wrapper line
+# bash-output-tee.sh wrote. The last match wins: the user's own command sits
+# inside the wrapper and may itself pipe through `tee -- "..."`.
 log_file="$(grep -oE '^\} 2>&1 \| tee -- "[^"]+"' <<<"$command" | tail -n1 | sed -E 's/^.*tee -- "//; s/"$//' || true)"
 
 if [ -z "$log_file" ] || [ ! -f "$log_file" ]; then

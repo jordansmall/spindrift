@@ -14,9 +14,8 @@ import (
 )
 
 // terminateCases are the rows where a Reclaim lands while Settle stands in the
-// PR landing: one row per stop point, each of which must abandon without
-// committing tracker state or posting a comment, since the stop already
-// released the issue (ADR 0024, issue #3523).
+// PR landing, one per stop point: each must abandon without a tracker write or
+// comment, since the stop already released the issue (ADR 0024).
 func terminateCases() []prCase {
 	flip := []string{"MarkReady:" + testPR}
 	reds := []forge.RollupState{red, red, red, red}
@@ -298,8 +297,7 @@ func terminateCases() []prCase {
 		{
 			// The ready arm's merge commits before verifyMerged runs, so the settle
 			// keeps its merged verdict; a stop in a verify read must still surface
-			// errAbandoned, leaving the issue open and unannotated instead of
-			// closing it, demoting it, or posting a usage comment.
+			// errAbandoned, leaving the issue open and unannotated.
 			name:         "a stop during a ready landing's PR-state verify-read backoff abandons the read",
 			wantStatuses: []Status{detailOnly, StatusMergeUnverifiedReadRetry},
 			setup:        verifyReadStop(func(fc *forge.Fake) { fc.PRStateErr = errors.New("api down") }),

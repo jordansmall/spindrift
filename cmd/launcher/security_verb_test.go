@@ -115,7 +115,6 @@ func TestCmdButler_SecuritySweepsTheDependencySource(t *testing.T) {
 	sweepDependencySource(t, "dependency")
 }
 
-// A bare `spindrift security` (no --source) sweeps the one due enabled source.
 func TestCmdButler_BareSecuritySweepsTheDueSource(t *testing.T) {
 	sweepDependencySource(t, "")
 }
@@ -145,10 +144,9 @@ func TestCmdButler_SecuritySweepsTheCodeSource(t *testing.T) {
 	}, `{"title":"fix sql injection","body":"db/query.go:12","type":"bug","class":"code-fix","cites":["7"],"dedupTerms":["db/query.go:12"]}`)
 }
 
-// sweepSecuritySource runs the security verb with SECURITY_SOURCES=enabled and
-// source as the --source value over one scripted alert, asserting the Box's
-// payload is filed as one finding linking the alert, and the claim lands in
-// the source's own security namespace.
+// sweepSecuritySource runs the security verb over one scripted alert, asserting
+// the Box's payload is filed as one finding linking the alert and the claim
+// lands in the source's own security namespace.
 func sweepSecuritySource(t *testing.T, enabled, source string, alert forge.SecurityAlert, payload string) {
 	t.Helper()
 	setKnob(t, "FILER_MODEL", "test-model")
@@ -185,10 +183,9 @@ func sweepSecuritySource(t *testing.T, enabled, source string, alert forge.Secur
 	}
 }
 
-// A Security source the token cannot read is refused by name with the
-// Connector's own text, which says which permission to grant, and the run exits
-// QueueEmpty, not Failed, so the Daemon waits instead of backing off toward its
-// breaker. It writes nothing under refs/spindrift/, so no Ledger is claimed.
+// An unreadable source is refused by name with the Connector's own text, and
+// the run exits QueueEmpty, not Failed, so the Daemon waits instead of backing
+// off toward its breaker. Nothing is written under refs/spindrift/.
 func TestCmdButler_SecurityRefusesASourceTheTokenCannotRead(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	repo := ledgertest.NewRepo(t)
@@ -282,10 +279,9 @@ func TestSecurityVerb_WordingNamesTheSecurityKind(t *testing.T) {
 	}
 }
 
-// securityPromotionRun sweeps the dependency source through the verb with the
-// Security kind's own promotion knobs and returns the labels the one finding
-// was filed with. Every host gate but the budget clears: dependency-bump is
-// allow-listed, the finding names one manifest, and it carries a concurrence.
+// securityPromotionRun returns the labels the one finding was filed with. Every
+// host gate but the budget clears: dependency-bump is allow-listed, the finding
+// names one manifest, and it carries a concurrence.
 func securityPromotionRun(t *testing.T, perDay int, butlerPerDay int) []string {
 	t.Helper()
 	setKnob(t, "FILER_MODEL", "test-model")

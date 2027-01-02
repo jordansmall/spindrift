@@ -18,10 +18,9 @@ import (
 )
 
 // connectorWriteHarness is the Connector harness for the write contract. It
-// forwards only what the contract drives and leaves out forgetest.StateSeeder,
-// so the contract moves state through TransitionState; the native writes
-// behind connectortracker.New still fail every call, so a write that reaches
-// them fails the run.
+// leaves out forgetest.StateSeeder, so the contract moves state through
+// TransitionState; the native writes behind connectortracker.New fail every
+// call, so a write that reaches them fails the run.
 type connectorWriteHarness struct{ h *connectorHarness }
 
 func (w connectorWriteHarness) Tracker() forge.IssueTracker  { return w.h.tr }
@@ -93,8 +92,7 @@ func (h *connectorHarness) countAdmitted(t *testing.T, admitted map[string]int) 
 
 // The lifecycle writes (claim, transition, label fallback, verdict, label list)
 // run through the compiled jira Connector against the contract, in each
-// lifecycle: every decision is core's, the Connector only performs the
-// primitive it is asked for.
+// lifecycle.
 func TestConnector_TrackerContract(t *testing.T) {
 	if os.Getenv(connectorWasmEnv) == "" {
 		t.Skipf("%s unset: no compiled jira Connector to test", connectorWasmEnv)

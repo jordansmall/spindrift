@@ -163,7 +163,6 @@ func statsNormalize(out string, roots map[string]string) string {
 	return out
 }
 
-// statsGolden compares got with the named golden under testdata/golden.
 func statsGolden(t *testing.T, name, got string) {
 	t.Helper()
 	// runStats changes directory, so resolve the golden directory from the

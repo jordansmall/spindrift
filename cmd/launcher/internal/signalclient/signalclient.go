@@ -1,7 +1,6 @@
-// Package signalclient is the Box-side client of the Signal socket (ADR 0052,
-// issue #3724): endpoint resolution, the unix/TCP transport, and the reply
-// decoding driver-exec and the box binary share. It imports only signalwire
-// and the standard library, so it stays cheap to link into a Box binary.
+// Package signalclient is the Box-side client of the Signal socket (ADR 0052).
+// It imports only signalwire and the standard library, so it stays cheap to
+// link into a Box binary.
 package signalclient
 
 import (
@@ -41,9 +40,7 @@ const (
 	// rather than a slow signal.
 	Timeout = 30 * time.Second
 
-	// maxReplyBytes bounds the reply read. Every reply is a receipt, a reject,
-	// a status summary or a capped issue snapshot (which fits even after
-	// worst-case JSON escaping). A longer reply is an error: cutting it
+	// maxReplyBytes bounds the reply read. A longer reply is an error: cutting it
 	// silently would hand a decoder half a document.
 	maxReplyBytes = 1 << 20
 )
@@ -112,10 +109,8 @@ func Do(client *http.Client, req *http.Request, secret string) (int, []byte, err
 	return resp.StatusCode, reply, nil
 }
 
-// DecodeReject reads the handler's Reject payload: every reply the socket
-// itself produces, the TCP gate's 401 included, has this {status, reason}
-// shape. The fallback covers a reply from something else (a proxy, a
-// misrouted endpoint).
+// DecodeReject reads the handler's Reject payload. The fallback covers a reply
+// from something other than the socket (a proxy, a misrouted endpoint).
 func DecodeReject(code int, reply []byte) signalwire.Reject {
 	var rej signalwire.Reject
 	if err := json.Unmarshal(reply, &rej); err == nil && rej.Reason != "" {
@@ -128,11 +123,9 @@ func DecodeReject(code int, reply []byte) signalwire.Reject {
 	return signalwire.Reject{Status: fmt.Sprintf("http_%d", code), Reason: reason}
 }
 
-// FetchStatus is the transport shared by driver-exec's "status" verb and by
-// markergate's socket-carrier PR-intent presence check (issue #3726): GET
-// base+"/status" and decode the reply. A non-2xx reply comes back as a
-// *signalwire.Reject rather than an error, so the CLI and Status can each
-// render it their own way.
+// FetchStatus GETs base+"/status" and decodes the reply. A non-2xx reply comes
+// back as a *signalwire.Reject rather than an error, so each caller renders it
+// its own way.
 func FetchStatus(client *http.Client, base, secret string) (signalwire.Status, *signalwire.Reject, error) {
 	req, err := http.NewRequest(http.MethodGet, base+"/status", nil)
 	if err != nil {
@@ -153,10 +146,8 @@ func FetchStatus(client *http.Client, base, secret string) (signalwire.Status, *
 	return st, nil, nil
 }
 
-// Status is markergate.NudgeConfig.SignalStatus / ResolveConfig.SignalStatus
-// (issue #3726): it resolves the socket target from the environment itself, so
-// a caller supplies nothing but this function, never a client or secret. ADR
-// 0007 / issue #2511 keeps the decision in markergate and the transport here.
+// Status is markergate's SignalStatus hook: it resolves the socket target from
+// the environment itself, so a caller supplies no client or secret.
 func Status() (signalwire.Status, error) {
 	client, base, secret, err := Target()
 	if err != nil {
@@ -196,10 +187,9 @@ func FetchIssue(client *http.Client, base, secret, ref string) (signalwire.Issue
 	return snap, nil, nil
 }
 
-// FetchIssueSearch is FetchIssue for the issue-search verb: GET
-// base+"/issue-search" with text and state always sent and label only when
-// set. The free text goes through url.Values because it can carry '&', '#'
-// and tracker qualifiers like repo:x/y, which must stay one value.
+// FetchIssueSearch is FetchIssue for the issue-search verb. The free text goes
+// through url.Values because it can carry '&', '#' and tracker qualifiers,
+// which must stay one value.
 func FetchIssueSearch(client *http.Client, base, secret, text, state, label string) (signalwire.IssueSearchReply, *signalwire.Reject, error) {
 	q := url.Values{"text": {text}, "state": {state}}
 	if label != "" {

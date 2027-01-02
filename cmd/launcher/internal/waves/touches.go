@@ -9,10 +9,8 @@ import (
 )
 
 // prTouchesOf returns the changed files of num's open PR, which cover edits the
-// issue never declared in ## Touches. Only a Code Forge with a PRForge has a PR
-// to inspect; anywhere else, or when num has no open PR, it returns nil. A
-// failed fetch returns the error too, and the caller falls back to the declared
-// touches alone.
+// issue never declared in ## Touches; nil without a PRForge or an open PR. On
+// a failed fetch the caller falls back to the declared touches alone.
 func prTouchesOf(cf forge.CodeForge, branchPrefix, num string) ([]string, error) {
 	files, err := forge.ResolveOpenPRFiles(cf, forge.AgentBranchName(branchPrefix, num))
 	if err != nil {
@@ -57,11 +55,9 @@ type OverlapSnapshot struct {
 }
 
 // NewOverlapSnapshot fetches the snapshot. A gate setting other than "defer"
-// yields a never-overlapping snapshot. So does IgnoreBlockers: an advise-only
-// run lands no code, and a research claim has no release step, so a deferral
-// would strand the issue. A failed InProgress listing also never overlaps, but
-// carries its error on each verdict. The returned error is non-nil only for the
-// first forge.ErrRateLimit met in any read; the snapshot is built regardless.
+// never overlaps. Nor does IgnoreBlockers: an advise-only run lands no code,
+// and a research claim has no release step, so a deferral would strand the
+// issue. A failed InProgress listing carries its error on each verdict.
 func NewOverlapSnapshot(cfg Config, it forge.IssueTracker, cf forge.CodeForge) (OverlapSnapshot, error) {
 	if cfg.OverlapGate != "defer" || cfg.IgnoreBlockers {
 		return OverlapSnapshot{off: true}, nil
@@ -99,8 +95,7 @@ func NewOverlapSnapshot(cfg Config, it forge.IssueTracker, cf forge.CodeForge) (
 
 // Check returns the first InProgress issue whose touch-set intersects
 // candidate num's. A candidate with no declared touches, or whose fetch fails,
-// never collides: the gate is advisory and fails open. The error is non-nil
-// only when the candidate's fetch met forge.ErrRateLimit.
+// never collides: the gate is advisory and fails open.
 func (s OverlapSnapshot) Check(num string) (OverlapVerdict, error) {
 	if s.off {
 		return OverlapVerdict{}, nil
@@ -115,10 +110,9 @@ func (s OverlapSnapshot) Check(num string) (OverlapVerdict, error) {
 	return v, err
 }
 
-// waveOverlapCheck binds the overlap check to one snapshot (see
-// NewOverlapSnapshot), printing its notes once. The per-candidate check stays
-// silent, since it runs once per candidate per wave/drain tick. Dispatch fails
-// open, so it ignores the snapshot's rate-limit errors.
+// waveOverlapCheck binds the overlap check to one snapshot, printing its notes
+// once; the per-candidate check stays silent. Dispatch fails open, so it
+// ignores the snapshot's rate-limit errors.
 func waveOverlapCheck(cfg Config, it forge.IssueTracker, cf forge.CodeForge) func(num string) (string, bool) {
 	notes, check := overlapCheck(cfg, it, cf, &firstRateLimit{})
 	for _, n := range notes {

@@ -12,10 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/passmachine"
 )
 
-// TestPiReviewerVerdict pins that a pi reviewer reply, rendered through the pi
-// Driver's RenderTranscript as the reviewer role, reaches passmachine.Scan as
-// APPROVE. It runs a reasoning model with --thinking high so the captured
-// stream shows a non-off thinking level.
+// TestPiReviewerVerdict pins that a pi reviewer reply reaches passmachine.Scan
+// as APPROVE through the pi Driver's RenderTranscript. The reasoning model and
+// --thinking high make the captured stream show a non-off thinking level.
 func TestPiReviewerVerdict(t *testing.T) {
 	t.Parallel()
 	s := newStub(t, reasoningTextReply("Checking the diff for blocking defects.",

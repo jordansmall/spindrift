@@ -1,7 +1,6 @@
-# ISSUE_ROUTE (ADR 0075): an Issue route is kind=value pairs, one flake
-# attrset or the env string's comma-joined form. The one Nix-side parser and
-# renderer; cmd/launcher/internal/forge.ParseRoute is the Go mirror, so a
-# string that fails here would fail there.
+# ISSUE_ROUTE (ADR 0075): an Issue route is kind=value pairs, one flake attrset
+# or the env string's comma-joined form. cmd/launcher/internal/forge.ParseRoute
+# is the Go mirror, so a string that fails here would fail there.
 { lib }:
 let
   parsePair =

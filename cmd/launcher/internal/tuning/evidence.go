@@ -39,10 +39,8 @@ type Row struct {
 }
 
 // Rows returns every aggregate table row in a rendered digest keyed by anchor.
-// It reads only the host-rendered Summary, Roles and Splits tables, each opened
-// by the exact tableHeader, and stops at the first other "## " heading: the
-// Outliers rows carry Record IDs, not aggregates, and the Evidence text is
-// Box-written and can echo a forged heading, header or row.
+// It stops at the first heading past the host-rendered tables: the Evidence
+// text is Box-written and can echo a forged heading, header or row.
 func Rows(digest string) map[string]Row {
 	rows := map[string]Row{}
 	header, sep, _ := strings.Cut(strings.TrimSuffix(tableHeader, "\n"), "\n")
@@ -84,8 +82,7 @@ func Rows(digest string) map[string]Row {
 
 // Evidence renders the "## Evidence" section for a finding: the cited rows,
 // in cite order and deduplicated, copied from the stored snapshot rather than
-// the model's transcription. Cites absent from rows, such as record: and
-// evidence: anchors, are skipped; it returns "" when no cite is a row.
+// the model's transcription. Cites that are not rows are skipped.
 func Evidence(rows map[string]Row, cites []string) string {
 	var lines strings.Builder
 	seen := map[string]bool{}
@@ -105,13 +102,9 @@ func Evidence(rows map[string]Row, cites []string) string {
 		tableHeader + lines.String()
 }
 
-// Anchors returns every anchor a rendered digest offers a finding to cite: the
-// aggregate rows, the Prior findings "finding:<n>" rows, the Outliers
-// "record:<id>" rows, and the Evidence "evidence:<id>:<n>:<kind>" items. Only
-// host-written lines count. Evidence text is Box-written inside a
-// promptfence.Block fence, so lines from a fence opener to its identical
-// closer are skipped, and a forged heading, row or evidence line inside one
-// neither adds an anchor nor changes section.
+// Anchors returns every anchor a rendered digest offers a finding to cite.
+// Lines inside a promptfence.Block fence are Box-written and skipped, so a
+// forged heading or row there neither adds an anchor nor changes section.
 func Anchors(digest string) map[string]bool {
 	anchors := map[string]bool{}
 	for a := range Rows(digest) {

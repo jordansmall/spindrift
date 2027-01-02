@@ -17,11 +17,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// sampleParams is the params of one call to method against the scripted
-// backend, which has the issue or PR number and its branch agent/issue-<number>.
-// api is the backend's base URL; the forge target omits the tracker's dialect.
-// A method the table lacks is a protocol addition the conformance suite has
-// not learned, which TestSampleParamsCoverTheProtocol fails.
+// sampleParams is the params of one call to method against the scripted backend.
+// A method the table lacks is a protocol addition the suite has not learned,
+// which TestSampleParamsCoverTheProtocol fails.
 func sampleParams(method, api, number string) (any, bool) {
 	forgeTarget := map[string]any{"api": api, "repo": connectortest.Repo}
 	trackerTarget := map[string]any{"api": api, "repo": connectortest.Repo, "dialect": ""}
@@ -129,10 +127,9 @@ func hasDeclared(caps []string) bool {
 	return slices.ContainsFunc(caps, func(c string) bool { _, ok := declaredAxis(c); return ok })
 }
 
-// loaded is a Connector loaded against a scripted backend, the base URL it
-// serves and how to seed an issue or PR there. Each call gets a freshly seeded
-// number, so a write one method makes (a merge, a draft) cannot leave the next
-// one's PR unmergeable.
+// loaded is a Connector loaded against a scripted backend. Each call gets a
+// freshly seeded number, so a write one method makes (a merge, a draft) cannot
+// leave the next one's PR unmergeable.
 type loaded struct {
 	conn *connectorhost.Connector
 	api  string
@@ -140,15 +137,10 @@ type loaded struct {
 	n    int
 }
 
-// declaredCapabilities calls, for every tracker or forge capability c declares,
-// each required method that capability serves against the scripted backend and fails
-// unless the Connector answers it for real. An answer is a result that matches
-// the protocol schema, or a Connector-reported error of a class other than
-// permanent. The scripted backend is not seeded for every sample, so a
-// not-found or transient answer still proves the method is served, and core's
-// contracts cover the success paths. Permanent is what the SDK answers for an
-// unknown method and for bad params, so it, and a failed exchange, are not
-// answers.
+// declaredCapabilities fails unless c answers each required method of every
+// capability it declares. Any error class but permanent counts as an answer: the
+// backend is not seeded for every sample, and permanent is what the SDK answers
+// for an unknown method.
 func declaredCapabilities(t *testing.T, c connectortest.Connector, caps []string) {
 	t.Helper()
 	schema, err := schematest.Load()

@@ -5,9 +5,8 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
     spindrift.url = "github:jordansmall/spindrift?dir=core";
-    # Unlike the batteries flake, core carries no Connector: this Consumer
-    # takes only the github row. A forgejo Consumer adds the forgejo Connector
-    # subflake the same way (`?dir=connectors/forgejo`) and registers its
+    # Core carries no Connector: this Consumer takes only the github row. Add
+    # another (`?dir=connectors/forgejo`) the same way and register its
     # `connectorData`.
     spindrift-github = {
       url = "github:jordansmall/spindrift?dir=connectors/github";
@@ -39,9 +38,8 @@
           devShells.default = pkgs.mkShell { packages = [ config.packages.spindrift ]; };
 
           # Unset options under `perSystem.spindrift` keep spindrift's own
-          # defaults, including its built-in prompt. Secrets are runtime env
-          # (copy harness.env.example to harness.env); forge.repoSlug and the
-          # other run defaults are documented in docs/flake-options.md.
+          # defaults (docs/flake-options.md). Secrets are runtime env: copy
+          # harness.env.example to harness.env.
           spindrift = {
             # `p` is the image's Linux nixpkgs, not your host's.
             infra.image.packages = p: [ p.go ];

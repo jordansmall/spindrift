@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
-# Issue #5257: the Forgejo "Detect a blocked marker" step writes blockers to
-# $GITHUB_OUTPUT as a heredoc. The launcher writes blocked.txt with no trailing
-# newline, so the closing `EOF` must not be glued onto the last blocker, or
-# act/forgejo-runner rejects the delimiter and drops every output. The step
-# body is extracted from the workflow so the test tracks the real text.
+# The Forgejo "Detect a blocked marker" step writes blockers to $GITHUB_OUTPUT
+# as a heredoc. blocked.txt has no trailing newline, so the closing `EOF` must
+# not be glued onto the last blocker, or the runner drops every output.
 
 bats_require_minimum_version 1.5.0
 
@@ -30,10 +28,9 @@ run_step() {
   (cd "$work" && GITHUB_OUTPUT="$out" bash -e "$step_src")
 }
 
-# Parse $out the way act does: `name<<DELIM` opens a multiline value that
-# only a line exactly equal to DELIM closes. A missing delimiter, or a line
-# outside a heredoc that is neither form, rejects the whole file, so no output
-# survives it -- not even ones written before it. An absent key returns 1.
+# Parses $out the way act does: `name<<DELIM` opens a multiline value that
+# only a line exactly equal to DELIM closes, and any malformed line rejects
+# the whole file. An absent key returns 1.
 parse_output() {
   local want="$1" line delim="" name="" value="" found="" have=""
   while IFS= read -r line || [ -n "$line" ]; do

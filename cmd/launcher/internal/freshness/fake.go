@@ -39,11 +39,9 @@ func (f *Fake) Eval(pwd, rev, attr string) (string, error) {
 	return f.OutPath, nil
 }
 
-// RealizerFake is an in-memory Realizer for unit tests, with no nix round-trip.
-// Start records the call before returning, matching the real Realizer, so a
-// test can read CallsCopy right after RealizeTip returns without waiting.
-// Only Calls is mutex-guarded; set every other field before calling Start and
-// do not mutate it afterward, since a prior wait closure may still be running.
+// RealizerFake is an in-memory Realizer for unit tests. Start records the call
+// before returning, so a test can read CallsCopy right after RealizeTip
+// returns. Only Calls is mutex-guarded: set every other field before Start.
 type RealizerFake struct {
 	mu sync.Mutex
 
@@ -64,10 +62,8 @@ type RealizerFake struct {
 	// returns, so a test can prove a caller doesn't wait for the realize.
 	Block chan struct{}
 
-	// Done receives a value after every completed wait call, once Block has
-	// been read. The capacity of 8 covers a test with several RealizeTip
-	// calls; past 8 undrained completions the sending goroutine blocks and
-	// leaks.
+	// Done receives a value after every completed wait call. Past its capacity
+	// of 8 undrained completions the sending goroutine blocks and leaks.
 	Done chan struct{}
 }
 

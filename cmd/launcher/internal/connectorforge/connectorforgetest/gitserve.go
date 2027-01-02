@@ -16,9 +16,8 @@ type options struct {
 }
 
 // WithGitOverHTTPS serves the bare repo's git from the backend's own TLS server
-// at the exact clone URL, gated on the harness Credential, and sets no insteadOf
-// rewrite. Core's git then has to authenticate the way it does against a real
-// forge, so a credential scoped to any URL but the one git uses fails.
+// at the exact clone URL, gated on the harness Credential, so a credential
+// scoped to any URL but the one git uses fails.
 func WithGitOverHTTPS() Option { return func(o *options) { o.gitOverHTTPS = true } }
 
 // WithWebBasePath serves the forge's web, clone and PR URLs under path (for
@@ -29,8 +28,6 @@ func WithWebBasePath(path string) Option {
 }
 
 // WithToken makes the harness's one credential token's value, read at each use
-// as production does: the Connector bearer is read at each request and core's
-// git credential at each git call. The backend and the git server then accept
-// only the value token held when the harness was built, until Backend.SetToken
-// changes it. Pair it with WithGitOverHTTPS to gate git too.
+// as production does. The backend accepts only the value held when the harness
+// was built, until Backend.SetToken; pair with WithGitOverHTTPS to gate git too.
 func WithToken(token credsource.Source) Option { return func(o *options) { o.token = token } }

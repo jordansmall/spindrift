@@ -28,14 +28,11 @@ type LinkedIssue struct {
 }
 
 // LinkedIssueLister resolves an issue's whole link chain host-side, so a Box
-// need not re-derive it from raw body text one hop at a time. Adapters are
-// discovered by type assertion. Only the local file-backed adapter implements
+// need not re-derive it one hop at a time. Only the local adapter implements
 // it: a remote tracker has no "## Blocked by" section or parent: field to walk.
 type LinkedIssueLister interface {
-	// LinkedIssues returns issue num's transitive link chain, breadth first:
-	// each linked issue appears once, at the shallowest depth it is reachable
-	// from num, and a cycle back to an already-visited issue terminates that
-	// branch. A per-reference resolution failure degrades to an entry with Err
-	// set; only a failure to read num itself is returned as an error.
+	// LinkedIssues returns issue num's transitive link chain, breadth first, each
+	// issue once at its shallowest depth. A reference that fails to resolve is
+	// an entry with Err set; only a failure to read num itself is an error.
 	LinkedIssues(num string) ([]LinkedIssue, error)
 }

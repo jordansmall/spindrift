@@ -1,27 +1,15 @@
-# A Connector's conformance suite, built from core so its own subflake can run
-# it (`nix flake check` in connectors/<name>); root `checks` carry none bar
-# the test-only fixtures' (nix/checks/connector-checks-any-name.nix and
-# nix/checks/connector-checks-generic.nix), and CI's `connector` lane runs it
-# via `nix run .#connector-dev -- <name> flake check`. It covers the
-# Connector's Go fmt, wasip1 vet and unit tests, plus core's
-# `go test ./internal/{driver,forge}/<name>/...` against the Connector's wasm
-# (a connectorHosted Driver, with no native package, runs the driverrows tests
-# alone). A Driver named after no core Driver has no such package or corpus
-# in core: the kit's RunConnector runs over the Connector's own
-# testdata/corpus instead. A backend Connector (one with `routes`) named after
-# no core backend row has no per-backend tests either; it runs the
-# connectorconformance kit against its wasm and declared Routes instead, for
-# whichever tracker and forge capabilities it registers.
+# A Connector's conformance suite, built from core so its own subflake runs it.
+# A Connector named after no core row has no core tests or corpus, so the
+# conformance kit runs over its own corpus or declared Routes.
 {
   nixpkgs,
   systems,
   name,
   # The Connector's own directory.
   src,
-  # The subflake's `entry.lib.connector { inherit core; }`. A backend
-  # Connector adds `routes`; on the generic path its optional `script` (a list
-  # of {method, path, status, body}) is answered ahead of the scripted
-  # backend's own model.
+  # The subflake's `entry.lib.connector { inherit core; }`. On the generic path
+  # a backend Connector's optional `script` (a list of {method, path, status,
+  # body}) is answered ahead of the scripted backend's own model.
   connector,
 }:
 let
@@ -36,10 +24,8 @@ let
       coreDriver = pkgs.lib.hasAttr name drivers.entries;
 
       # Both trees sit at src/sdk and src/connectors/<name>; mk points go.mod's
-      # SDK replace at ../../sdk, since a Connector outside connectors/ (the
-      # fixtures) replaces it with a different relative path.
-      # The Connector's own tests read testdata beside them (jira's goldens,
-      # claude's corpus and dogfood logs); a Connector without one has none.
+      # SDK replace at ../../sdk, since a Connector outside connectors/ replaces
+      # it with a different relative path. testdata is optional.
       connectorSrc = fs.toSource {
         root = src;
         fileset = fs.unions [

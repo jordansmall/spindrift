@@ -48,9 +48,7 @@ func TestClassify_Precedence(t *testing.T) {
 }
 
 // The self-referential symlink makes os.Stat fail with ELOOP rather than
-// ENOENT. Classify skips such an entry like any other non-match instead of
-// treating it as fatal, mirroring bash's `[ -f ]`, which is false on any
-// stat failure.
+// ENOENT; Classify must skip it like any other non-match.
 func TestClassify_SkipsUnstatableLockfile(t *testing.T) {
 	dir := t.TempDir()
 	writeEmpty(t, dir, "second.lock")

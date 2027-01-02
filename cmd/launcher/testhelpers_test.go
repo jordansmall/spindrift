@@ -31,10 +31,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// The lifecycle-label set mirrored from lib/env-schema.nix and pinned against
-// the agent workflows by nix/checks/dispatch-labels.nix (issue #460), shared
-// because forge.NewFake takes labels as an explicit constructor argument.
-// dispatchlabels_schema_test.go pins it to the env-schema defaults.
+// Mirrors lib/env-schema.nix's lifecycle-label defaults
+// (dispatchlabels_schema_test.go pins that; nix/checks/dispatch-labels.nix pins
+// the agent workflows). Shared because forge.NewFake takes labels explicitly.
 var testDispatchLabels = forge.DispatchLabels{
 	Dispatchable: "ready-for-agent",
 	InProgress:   "agent-in-progress",
@@ -71,10 +70,8 @@ func baseConfig() config {
 	}}
 }
 
-// Installs flags as the package-level inputdoc.SchemaFlags table for the
-// duration of t; everything reading the table sees the swap. A caller that
-// reassigns inputdoc.SchemaFlags again within t still restores to the
-// pre-call value once t finishes.
+// Installs flags as inputdoc.SchemaFlags for the duration of t. A caller that
+// reassigns the table again within t still gets the pre-call value restored.
 func withSchemaFlags(t *testing.T, flags []inputdoc.FlagEntry) {
 	t.Helper()
 	orig := inputdoc.SchemaFlags
@@ -115,16 +112,14 @@ func tempLogDir(t *testing.T) string {
 	return dir
 }
 
-// The zero-value Config is enough because these call sites only exercise the
-// shared parent-resolution wiring (issue #1810). Tests that do depend on
-// AccumulationRepoDir, BaseBranch, or git identity build their own
-// localloop.Config directly.
+// The zero-value Config is enough: these call sites only exercise the shared
+// parent-resolution wiring. Tests that depend on AccumulationRepoDir,
+// BaseBranch, or git identity build their own localloop.Config.
 func testWired(it forge.IssueTracker) *localloop.Wired {
 	return localloop.Wire(localloop.Config{}, it)
 }
 
-// Resolves Capabilities from it and cf the way newReadContext does, so a test
-// gets correct pr/landing behavior for whatever fake shape it passes. The
+// Resolves Capabilities from it and cf the way newReadContext does. The
 // concrete type lets a test hand the same Settle's Registry() to the entry
 // point under test, as bootstrap does.
 func testNewSettle(c config, it forge.IssueTracker, lw *localloop.Wired, cf forge.CodeForge) *settle.Settle {
@@ -183,9 +178,8 @@ func captureStdout(t *testing.T, fn func()) string {
 }
 
 // Uses the real claude Driver, whose ClassifyTransient degrades to
-// Terminal/TaskFailed on a log with no transient markers, matching
-// newDriver(c)'s production default. r may be nil for tests that never
-// exercise a Fix or Run call.
+// Terminal/TaskFailed on a log with no transient markers, as production does. r
+// may be nil for tests that never exercise a Fix or Run call.
 func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
 	return testFactoryOfKind(t, dir, r, dispatchkind.Work)
 }
@@ -353,8 +347,6 @@ func parseResolved(t *testing.T, argv []string) ([]string, error) {
 	return rest, nil
 }
 
-// mustNewCodeForge builds the CodeForge for c, failing the test on a
-// constructor error.
 func mustNewCodeForge(t *testing.T, c config, parent forge.SanitizedParent, it forge.IssueTracker) forge.CodeForge {
 	t.Helper()
 	if c.connectors == nil {
@@ -367,7 +359,6 @@ func mustNewCodeForge(t *testing.T, c config, parent forge.SanitizedParent, it f
 	return cf
 }
 
-// mustGitOutput runs gitOutput in dir and fails the test on error.
 func mustGitOutput(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	out, err := gitOutput(dir, args...)

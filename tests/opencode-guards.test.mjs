@@ -1,15 +1,6 @@
-// Behaviour test for agent/opencode-guards.js (issue #5346), run by
-// nix/checks/opencode-guards.nix under opencode's own runtime. Env in:
-// PLUGIN (wired to the staged hooks), PLUGIN_MISSING, PLUGIN_GARBAGE and
-// PLUGIN_SILENT (wired to a missing dir, to hooks that print non-JSON, and to
-// hooks that exit 0 printing nothing), PLUGIN_SILENT_TEE (the real hooks,
-// except a tee that exits 0 printing nothing), PLUGIN_SLOW_SUMMARY (a 1 s guard
-// bound over a summary hook that takes 2 s), CREDENTIAL_PATHS (the JSON of
-// lib/credential-paths.nix), PLUGIN_UNMAPPED (a hook row naming an unmapped
-// tool), HOOKS_DIR, BASH_TIMEOUT_CAP_ENV (the opencode registry's
-// bashTimeoutEnv name, which the timeout-cap cases set). The summary hook reads
-// BASH_OUTPUT_SUMMARY_TAIL_BYTES from this env; the test takes the bound from
-// there, never from a constant of its own.
+// Behaviour test for agent/opencode-guards.js, run by
+// nix/checks/opencode-guards.nix, which wires the PLUGIN* env vars. The output
+// bound comes from this env's BASH_OUTPUT_SUMMARY_TAIL_BYTES, never a constant.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -297,9 +288,8 @@ test("the after hook ignores other tools", async () => {
 });
 
 // A silent reject hook is "no opinion", but a silent scrub hook would leave
-// credentials intact, so only the latter must fail closed. The silent-tee
-// plugin isolates the tee: reject and scrub are real, so only its own check
-// can refuse the call.
+// credentials intact, so only the latter must fail closed. In the silent-tee
+// plugin reject and scrub are real, so only the tee's own check can refuse.
 for (const [label, env] of [
   ["missing", "PLUGIN_MISSING"],
   ["garbage", "PLUGIN_GARBAGE"],

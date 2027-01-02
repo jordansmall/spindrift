@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# Issue #6769: nix/connector-dev.sh drives the caller's nix from inside a
-# Connector subflake with `core` overridden to the checkout and no lock write.
-# `nix` is a PATH stub that records its cwd and argv (one arg per line); only
-# the script's own decisions (resolution, flag placement) are under test.
+# nix/connector-dev.sh drives the caller's nix from inside a Connector
+# subflake with `core` overridden to the checkout and no lock write. `nix` is
+# a recording PATH stub, so only the script's own decisions are under test.
 
 bats_require_minimum_version 1.5.0
 
@@ -130,11 +129,10 @@ assert_nix_call() {
   [ ! -e "$NIX_LOG" ]
 }
 
-# Issue #7421: a Connector template is no Connector itself (its name is a
-# placeholder), so connector-dev generates it under two names with new-connector
-# and runs the same nix args in each generated dir. new-connector is the real
-# script on a fixture template; nix is the recording stub, which fails in a dir
-# whose flake.nix holds $NIX_FAIL_NAME.
+# A Connector template is no Connector itself (its name is a placeholder), so
+# connector-dev generates it under two names and runs the same nix args in
+# each. new-connector is the real script on a fixture template; the nix stub
+# fails in a dir whose flake.nix holds $NIX_FAIL_NAME.
 template_setup() {
   export NEW_CONNECTOR_TEMPLATES="$ROOT/templates"
   export NEW_CONNECTOR_CORE_NAMES="github forgejo"
@@ -171,14 +169,11 @@ calls() {
     mapfile -t dirs < <(calls)
     [ "${#dirs[@]}" -eq 2 ]
     [ "${dirs[0]}" != "${dirs[1]}" ]
-    # Both calls carry the same args with the override injected.
     [ "$(grep -c '^--override-input$' "$NIX_LOG.calls")" -eq 2 ]
     [ "$(grep -c "^git+file://$ROOT?dir=core\$" "$NIX_LOG.calls")" -eq 2 ]
     [ "$(grep -c '^--no-write-lock-file$' "$NIX_LOG.calls")" -eq 2 ]
-    # The generated dirs are gone once connector-dev exits.
     [ ! -e "${dirs[0]}" ]
     [ ! -e "${dirs[1]}" ]
-    # The template itself is never the nix cwd.
     [ "${dirs[0]}" != "$ROOT/templates/connector-$kind" ]
   done
 }
