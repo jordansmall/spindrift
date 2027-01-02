@@ -23,6 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"spindrift.dev/launcher/internal/connectorprotocol"
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
@@ -75,36 +76,20 @@ var (
 	ErrAudit = errors.New("connector audit log write failed")
 )
 
-// fixedRequestHeaders is what a guest may send on any route: content
-// negotiation and caching. A route declares anything else in RequestHeaders.
-var fixedRequestHeaders = []string{
-	"Accept", "Accept-Language", "Cache-Control", "Content-Type",
-	"If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since",
-}
-
-// fixedResponseHeaders is what a guest may read on any route; a route declares
-// anything else in ResponseHeaders.
-var fixedResponseHeaders = []string{
-	"Content-Type", "Content-Length", "Content-Range", "Date", "ETag",
-	"Last-Modified", "Link", "Location", "Retry-After",
-}
-
 // neverRequestHeader reports a request header no route may declare: the host
 // owns the credential and the connection's identity, so a guest never sets
-// them. name is canonical. lib/connector-routes.nix mirrors it.
+// them. name is canonical.
 func neverRequestHeader(name string) bool {
-	switch name {
-	case "Authorization", "Cookie", "Host", "Forwarded", "Via", "X-Real-Ip":
-		return true
-	}
-	return strings.HasPrefix(name, "X-Forwarded-") || strings.HasPrefix(name, "Proxy-")
+	return slices.Contains(connectorprotocol.NeverRequestHeaders, name) ||
+		slices.ContainsFunc(connectorprotocol.NeverRequestHeaderPrefixes, func(p string) bool {
+			return strings.HasPrefix(name, p)
+		})
 }
 
 // neverResponseHeader reports a response header no route may declare: a
 // cookie is a credential the host keeps. name is canonical.
-// lib/connector-routes.nix mirrors it.
 func neverResponseHeader(name string) bool {
-	return name == "Set-Cookie" || name == "Set-Cookie2"
+	return slices.Contains(connectorprotocol.NeverResponseHeaders, name)
 }
 
 // validHeaderName reports whether s is an RFC 9110 token.
@@ -184,7 +169,7 @@ func checkDeclaredDocuments(method string, docs map[string]string) error {
 // Connector: the tail of a blob such as a job log is the useful part.
 //
 // RequestHeaders and ResponseHeaders declare the headers a guest may send and
-// read beyond the fixed sets (fixedRequestHeaders, fixedResponseHeaders);
+// read beyond the fixed sets (connectorprotocol.FixedRequestHeaders, FixedResponseHeaders);
 // anything else is refused on the way out and absent on the way back. String
 // shows them, so a Route-table diff does too. validate rejects a name that
 // could carry the credential or the host's identity (neverRequestHeader,
@@ -263,7 +248,7 @@ func declares(names []string, canonical string) bool {
 // sendable reports whether a guest may send the request header name (canonical)
 // on this route: the fixed set or a declared extra.
 func (r Route) sendable(name string) bool {
-	return slices.Contains(fixedRequestHeaders, name) || declares(r.RequestHeaders, name)
+	return slices.Contains(connectorprotocol.FixedRequestHeaders, name) || declares(r.RequestHeaders, name)
 }
 
 // ValidateRoutes checks every route, naming the first that fails; the error
@@ -905,7 +890,7 @@ func (n *Network) send(req *http.Request, knobNamed bool, entry *AuditEntry) (*h
 // whole header.
 func (r Route) readable(h http.Header) http.Header {
 	out := http.Header{}
-	for _, name := range slices.Concat(fixedResponseHeaders, r.ResponseHeaders) {
+	for _, name := range slices.Concat(connectorprotocol.FixedResponseHeaders, r.ResponseHeaders) {
 		c := http.CanonicalHeaderKey(name)
 		if v, ok := h[c]; ok {
 			out[c] = slices.Clone(v)

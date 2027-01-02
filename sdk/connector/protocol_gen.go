@@ -40,6 +40,18 @@ const (
 	MaxHTTPURL = 8192
 )
 
+// The header sets FakeHost applies, rendered from the same description as the
+// host's; names are canonical.
+var fixedRequestHeaders = []string{"Accept", "Accept-Language", "Cache-Control", "Content-Type", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since"}
+
+var fixedResponseHeaders = []string{"Content-Type", "Content-Length", "Content-Range", "Date", "ETag", "Last-Modified", "Link", "Location", "Retry-After"}
+
+var neverRequestHeaders = []string{"Authorization", "Cookie", "Host", "Forwarded", "Via", "X-Real-Ip"}
+
+var neverRequestHeaderPrefixes = []string{"X-Forwarded-", "Proxy-"}
+
+var neverResponseHeaders = []string{"Set-Cookie", "Set-Cookie2"}
+
 // capabilityMethods maps each tracker and forge capability to the methods a
 // Connector declaring it must serve, sorted; a method the protocol marks
 // optional is not listed.

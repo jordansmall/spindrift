@@ -461,6 +461,7 @@ let
           "capabilities"
           "errorClasses"
           "limits"
+          "headers"
           "events"
           "reasons"
           "hostLine"
@@ -540,6 +541,23 @@ let
         (if isBool e.progress then true else fail "event ${e.name}: progress must be a bool")
         (checkDoc "event ${e.name}" e.doc)
       ]) desc.events
+      ++ [
+        (checkFields "headers" desc.headers headerSetNames)
+      ]
+      ++ concatMap' (
+        n:
+        let
+          names = desc.headers.${n};
+        in
+        [
+          (
+            if isList names && names != [ ] && builtins.all (h: isString h && h != "") names then
+              true
+            else
+              fail "headers ${n}: must be a non-empty list of non-empty strings"
+          )
+        ]
+      ) (attrNames desc.headers)
       ++ concatMap' (
         n:
         let
@@ -571,6 +589,14 @@ let
       seq (noDups "Go identifiers" (map (i: i.ident) (identifiers desc))) desc
     );
 
+  headerSetNames = [
+    "fixedRequest"
+    "fixedResponse"
+    "neverRequest"
+    "neverRequestPrefixes"
+    "neverResponse"
+  ];
+
   # Every top-level Go name the generated file declares, so a collision between
   # (say) two capabilities that differ only in punctuation fails here, not in
   # the Go compiler.
@@ -600,6 +626,11 @@ let
       "WireFields"
       "WireEnums"
       "TransitionOutcomes"
+      "FixedRequestHeaders"
+      "FixedResponseHeaders"
+      "NeverRequestHeaders"
+      "NeverRequestHeaderPrefixes"
+      "NeverResponseHeaders"
     ]
     ++ ids "Cap" (allCapNames desc)
     ++ ids "Class" (map (c: c.name) desc.errorClasses)
@@ -614,6 +645,7 @@ let
 
   # --- Go -------------------------------------------------------------------
   goString = toJSON;
+  goList = items: "[]string{${concatStringsSep ", " items}}";
   goBool = b: if b then "true" else "false";
   constBlock = rows: "const (\n" + concat rows + ")\n\n";
   commented = ident: doc: "// ${ident}: ${doc}\n";
@@ -948,7 +980,6 @@ let
       allCaps = concatMap' (axis: map (c: c // { inherit axis; }) desc.capabilities.${axis}) axes;
       limitNames = attrNames desc.limits;
       checkNames = attrNames desc.resultChecks;
-      goList = items: "[]string{${concatStringsSep ", " items}}";
       shapes = wireShapes desc;
       enums = wireEnums desc;
       axisConst = axis: "Axis${goIdent axis}";
@@ -1018,6 +1049,21 @@ let
         commented (goIdent n) desc.limits.${n}.doc + "${goIdent n} = ${toString desc.limits.${n}.value}\n"
       ) limitNames
     )
+    + "// FixedRequestHeaders is what a guest may send on any route; a route declares\n"
+    + "// anything else in RequestHeaders. Names are canonical.\n"
+    + "var FixedRequestHeaders = ${goList (map goString desc.headers.fixedRequest)}\n\n"
+    + "// FixedResponseHeaders is what a guest may read on any route; a route declares\n"
+    + "// anything else in ResponseHeaders.\n"
+    + "var FixedResponseHeaders = ${goList (map goString desc.headers.fixedResponse)}\n\n"
+    + "// NeverRequestHeaders are request headers no route may declare: the host owns\n"
+    + "// the credential and the connection's identity.\n"
+    + "var NeverRequestHeaders = ${goList (map goString desc.headers.neverRequest)}\n\n"
+    + "// NeverRequestHeaderPrefixes extends NeverRequestHeaders to every header with one\n"
+    + "// of these prefixes.\n"
+    + "var NeverRequestHeaderPrefixes = ${goList (map goString desc.headers.neverRequestPrefixes)}\n\n"
+    + "// NeverResponseHeaders are response headers no route may declare: a cookie is a\n"
+    + "// credential the host keeps.\n"
+    + "var NeverResponseHeaders = ${goList (map goString desc.headers.neverResponse)}\n\n"
     + "// The canonical event kinds.\n"
     + constBlock (
       map (
@@ -1323,7 +1369,14 @@ let
             "capabilityMethods"
           ]
           ++ map (c: goIdent c.name) desc.errorClasses
-          ++ map goIdent limits;
+          ++ map goIdent limits
+          ++ [
+            "fixedRequestHeaders"
+            "fixedResponseHeaders"
+            "neverRequestHeaders"
+            "neverRequestHeaderPrefixes"
+            "neverResponseHeaders"
+          ];
           text =
             "// protocolVersion is the protocol version the SDK speaks. It is a var, not a\n"
             + "// const, so a test fixture can override it with\n"
@@ -1344,6 +1397,13 @@ let
                 commented (goIdent n) desc.limits.${n}.doc + "${goIdent n} = ${toString desc.limits.${n}.value}\n"
               ) limits
             )
+            + "// The header sets FakeHost applies, rendered from the same description as the\n"
+            + "// host's; names are canonical.\n"
+            + "var fixedRequestHeaders = ${goList (map goString desc.headers.fixedRequest)}\n\n"
+            + "var fixedResponseHeaders = ${goList (map goString desc.headers.fixedResponse)}\n\n"
+            + "var neverRequestHeaders = ${goList (map goString desc.headers.neverRequest)}\n\n"
+            + "var neverRequestHeaderPrefixes = ${goList (map goString desc.headers.neverRequestPrefixes)}\n\n"
+            + "var neverResponseHeaders = ${goList (map goString desc.headers.neverResponse)}\n\n"
             + capabilityMethodsText;
         };
         event = {
