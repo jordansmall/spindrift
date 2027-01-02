@@ -1919,27 +1919,31 @@ func TestResolveAgentPresenceSignals_FilerModelOverride_DocumentArtifactStillTru
 	}
 }
 
-// The WORKER_MODEL mirror of the FILER_MODEL case above: a document baked
-// with WORKER_MODEL="claude-sonnet-5" still reports workerProvisioned=true
-// when the live value is overridden away to empty, where the fallback
-// computation would say false and diverge from the baked --agents roster.
+// The WORKER_MODEL counterpart of the FILER_MODEL case above, run under the
+// opencode Driver so the fallback really diverges: a document baked with
+// WORKER_MODEL="anthropic/claude-sonnet-5" still reports
+// workerProvisioned=true when the live value is overridden to a bare
+// "claude-sonnet-5". On opencode the fallback computation would drop that bare
+// model and say false, diverging from the baked --agents roster.
 func TestResolveAgentPresenceSignals_WorkerModelOverride_DocumentArtifactStillTrusted(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{
 			"FILER_MODEL":  "",
-			"WORKER_MODEL": "claude-sonnet-5",
+			"WORKER_MODEL": "anthropic/claude-sonnet-5",
 		},
 		Artifacts: mustArtifacts(map[string]string{
 			"FILER_ENABLED":      "false",
 			"WORKER_PROVISIONED": "true",
 		}),
 	})
-	// WORKER_MODEL is overridden away from the document's baked value; the
-	// other two stay matched, isolating the divergence to WORKER_MODEL.
+	// WORKER_MODEL is overridden away from the document's baked value while
+	// FILER_MODEL stays matched, isolating the divergence to WORKER_MODEL. The
+	// opencode Driver is load-bearing: under the default Driver the bare
+	// override still resolves to true and the artifact goes unguarded.
 	setKnob(t, "FILER_MODEL", "")
-	setKnob(t, "WORKER_MODEL", "")
+	setKnob(t, "WORKER_MODEL", "claude-sonnet-5")
 
-	presence := resolveAgentPresenceSignals(driver.NewSet(), "")
+	presence := resolveAgentPresenceSignals(driver.NewSet(), "opencode")
 	if presence.filerEnabled {
 		t.Errorf("filerEnabled = true, want false (forwarded artifact)")
 	}
