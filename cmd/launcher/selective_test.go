@@ -508,9 +508,8 @@ func TestEvictUnmetBlockers_KeepsMergedBlocker(t *testing.T) {
 	}
 }
 
-// Regression test for #2130 over the real seed-branch wiring: under
-// CODE_FORGE=local, evictUnmetBlockers resolves the dependent's own seed scope
-// live via localloop.SeedScopeResolver, so an external blocker whose landing
+// Under CODE_FORGE=local, evictUnmetBlockers resolves the dependent's seed
+// scope live via localloop.SeedScopeResolver, so a blocker whose landing
 // reached the dependent's integration/<parent> seed branch satisfies the edge.
 func TestEvictUnmetBlockers_LocalForge_SameParentBlockerLandingReleases(t *testing.T) {
 	fc := forge.NewFake()
@@ -658,8 +657,7 @@ func writeLocalReadyIssue(t *testing.T, dir, slug, label string) {
 	}
 }
 
-// Issue #3055 AC1: under a real local.LocalTracker a non-numeric slug ID
-// resolves via LocalTracker.Issue and dispatches only that issue. A second
+// A non-numeric slug ID resolves via the real LocalTracker.Issue. A second
 // ready-for-agent issue in the dir stays untouched, proving the selective path
 // ran, not a full-queue drain.
 func TestSelectiveListDispatch_LocalTrackerSlugID_ResolvesOnlyThatIssue(t *testing.T) {

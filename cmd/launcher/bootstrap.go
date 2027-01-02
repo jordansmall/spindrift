@@ -66,17 +66,15 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 		return nil, err
 	}
 
-	// The two steps below must run before newGatedContext's gate walk: the seed
-	// has to hold the accumulation lock by the time a gate can fail.
-	// newGatedContext loads config again, and the two loads agree because
-	// loadConfig is a deterministic function of env vars and host git config.
+	// Both steps must run before newGatedContext's gate walk: the seed has to hold
+	// the accumulation lock by the time a gate can fail. newGatedContext's second
+	// loadConfig agrees because it is deterministic.
 	seedConfig := applyDispatchKind(loadConfig(connectors), kind)
 	seedConfig.selfContained = selfContained
 
-	// Duplicates newGatedContext's own validate below: the seed has a real git
-	// side effect, and an invalid REPO_SLUG under CODE_FORGE=local must fail as
-	// validate's error, not as a confusing git-push failure. Nothing in between
-	// mutates env or config, so the two calls agree.
+	// Duplicates newGatedContext's validate: the seed has a real git side effect,
+	// and an invalid REPO_SLUG under CODE_FORGE=local must fail here, not as a
+	// confusing git-push failure.
 	if err := validate(seedConfig); err != nil {
 		return nil, fmt.Errorf("%w: %w", errConfigInvalid, err)
 	}
@@ -90,10 +88,9 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	if err := migrateLegacyLogsInCheckout(pwd); err != nil {
 		return nil, err
 	}
-	// Ahead of the first Connector load, so an absent Box exits 8 with no
-	// tracker call. seedConfig already carries everything IsReady reads. The
-	// probe keeps its generation lock until the real runner is built, so a
-	// concurrent build cannot reclaim the checked snapshot in between.
+	// Ahead of the first Connector load, so an absent Box exits 8 with no tracker
+	// call. The probe keeps its generation lock until the real runner is built, so
+	// a concurrent build cannot reclaim the checked snapshot.
 	var probe runner.Runner
 	defer func() { closeRunner(probe) }()
 	if !ensureReady {
@@ -306,10 +303,9 @@ func newScratchMirrorDir(pwd string) (string, error) {
 	return filepath.Join(d, "repo.git"), nil
 }
 
-// seedMirrorHook is dispatch.Config.SeedMirror: it prepares the dir mounted
-// read-only at /repo before each Pass. A host-seeded backend re-seeds its
-// shared mirror without taking the Accumulation lock, which bootstrap's flock
-// holds all run.
+// seedMirrorHook prepares the dir mounted read-only at /repo before each Pass.
+// A host-seeded backend re-seeds without the Accumulation lock, which
+// bootstrap's flock holds all run.
 func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (string, func(), error) {
 	if hostSeedsMirror(c) {
 		row, _ := backendkit.ByName(c.CodeForge)

@@ -15,16 +15,14 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// tcpFallbackBlockedReason is the clause the Signal-socket and registry-proxy
-// gates share when they reject a TCP verdict under a NETWORK_MODE that denies
-// host loopback. A const so go vet still checks the composed formats. Its one
-// %s, the target's name, comes after the caller's own NETWORK_MODE=%s argument.
+// tcpFallbackBlockedReason is shared by the Signal-socket and registry-proxy
+// gates. A const so go vet still checks the composed formats; its one %s, the
+// target's name, comes after the caller's own NETWORK_MODE=%s argument.
 const tcpFallbackBlockedReason = "this runtime can only reach the %s over its TCP fallback, which this mode blocks"
 
 // startSignalSocket starts the Signal socket for this Dispatch (ADR 0052): a
-// unix verdict returns a socket mount, a TCP verdict a location plus the
-// secret in env. The returned close stops the listener but leaves
-// d.signalBuffer readable for settle.
+// unix verdict returns a socket mount, a TCP verdict a location plus the secret
+// in env. The returned close leaves d.signalBuffer readable for settle.
 func (d *Dispatch) startSignalSocket(transport registrymanifest.Endpoint, tcpAddHost bool, env map[string]string, logw io.Writer) (*runner.SocketMount, runner.SignalSocketLocation, func() error, error) {
 	// Backstop: a live probe under no-host-loopback already errors in runOnce,
 	// and the probe cache refuses to replay one. It fails
@@ -105,10 +103,8 @@ func (d *Dispatch) startSignalSocket(transport registrymanifest.Endpoint, tcpAdd
 }
 
 // signalSocketConfig derives this Dispatch's signalsocket.Config. Consumes
-// always lists every kind, never a narrower capability-derived set: both
-// carriers must produce the same Result, so a narrower set would make them
-// differ on which signals a run accepts. Only a Chore run overrides the
-// default issue-intent cap.
+// always lists every kind, never a capability-derived subset: both carriers
+// must accept the same signals to produce the same Result.
 func (d *Dispatch) signalSocketConfig() signalsocket.Config {
 	cfg := signalsocket.Config{
 		Consumes: []signalwire.Kind{signalwire.KindComment, signalwire.KindPRIntent, signalwire.KindIssueIntent, signalwire.KindThreadReply},

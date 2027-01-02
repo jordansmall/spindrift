@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/hostpaths"
 )
 
-// AppendSettled appends ds as a dispatch_settled op to the existing log at
-// logPath, best-effort, and is that op's only writer. The log is opened
-// without O_CREATE so no stub fakes a Record, and its stamp is not consulted:
-// it may name an earlier Dispatch's Record.
+// AppendSettled is the only writer of the dispatch_settled op, appended
+// best-effort to the existing log. The log is opened without O_CREATE so no
+// stub fakes a Record; its stamp may name an earlier Dispatch's Record.
 func AppendSettled(warn io.Writer, label, logPath string, ds hostop.DispatchSettled) bool {
 	switch {
 	case logPath == "":
@@ -31,9 +30,8 @@ func AppendSettled(warn io.Writer, label, logPath string, ds hostop.DispatchSett
 }
 
 // RecordSettled appends ds (see AppendSettled) and, only on success, ingests
-// the log's chain so the Dispatch's Record is in the store with no `stats` run.
-// The store's root is derived from logPath: a log outside a root's
-// .spindrift/logs has no store, so nothing is ingested.
+// the log's chain so the Record is in the store with no `stats` run. A log
+// outside a root's .spindrift/logs has no store, so nothing is ingested.
 func RecordSettled(warn io.Writer, label, logPath string, ds hostop.DispatchSettled, drivers *driver.Set) {
 	if !AppendSettled(warn, label, logPath, ds) {
 		return

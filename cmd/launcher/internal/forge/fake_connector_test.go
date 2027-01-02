@@ -116,9 +116,8 @@ func guardTargets() []guardTarget {
 }
 
 // guardArg synthesizes a plausible argument: "1" is what the seeded Fake knows,
-// so most reads succeed, though only crossing is asserted. String parameters
-// are distinct, so a delete whose base equals its branch is not refused before
-// it crosses.
+// so most reads succeed. String parameters are distinct, so a delete whose base
+// equals its branch is not refused before it crosses.
 func guardArg(t reflect.Type, i int) reflect.Value {
 	if t.Kind() == reflect.String {
 		return reflect.ValueOf(strconv.Itoa(i + 1)).Convert(t)

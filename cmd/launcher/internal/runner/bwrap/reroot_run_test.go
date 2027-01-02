@@ -53,10 +53,8 @@ func stubExec(t *testing.T, onLaunch func()) *[][]string {
 }
 
 // runAfterReclaimDropsRoots runs a Box whose generation's GC roots a concurrent
-// build's reclaim drops inside Run's lock-acquire window, the build-to-Run gap
-// of issue #5996. It returns the recorded nix out-link argv, the roots dir the
-// generation belongs under, whether that dir existed when bwrap launched, and
-// Run's error.
+// build's reclaim drops inside Run's lock-acquire window (the build-to-Run
+// gap). rootedAtLaunch is whether the roots dir existed when bwrap launched.
 func runAfterReclaimDropsRoots(t *testing.T, nixConfigFile string) (outLinks [][]string, genDir string, rootedAtLaunch bool, runErr error) {
 	t.Helper()
 	const gen = "gen-a"

@@ -10,10 +10,8 @@ const (
 	fixMarker   = "SYN-FIX-TEMPLATE"
 )
 
-// FIX_PASS picks the warm fix template over the cold issue template, and the
-// CI failure the launcher captured rides only the fix pass (issues #425,
-// #426). The fix template alone references the CI step var, as the real one
-// does.
+// FIX_PASS picks the warm fix template over the cold issue template, and the CI
+// failure the launcher captured rides only the fix pass.
 func TestAssembleFixPassRouting(t *testing.T) {
 	reg, env0 := syntheticRegistry(t,
 		[]FragmentRow{{Gate: "CI_FAILURE_SUMMARY", Fragment: "ci.md", Var: "CI_STEP", ExtraSubstVars: []string{"CI_FAILURE_SUMMARY"}}},
@@ -183,10 +181,9 @@ func TestAssembleRunNonceRendersOnlyOnReadOnlyLogCarrier(t *testing.T) {
 	}
 }
 
-// A warm fix pass gets the baked-skill steps through the shared-block
-// injection rather than its own copy: CAVEMAN_STEP inside the
-// COMMS block and the commit anchor inside the CHECK/COMMIT block (issue
-// #487) must substitute at render time, and render nothing when unbaked.
+// A warm fix pass gets the baked-skill steps through the shared-block injection
+// rather than its own copy, so they must substitute at render time, and render
+// nothing when unbaked.
 func TestAssembleFixPassInjectedBlocksCarryBakedSkillSteps(t *testing.T) {
 	reg, env0 := syntheticRegistry(t,
 		[]FragmentRow{

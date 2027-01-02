@@ -451,10 +451,9 @@ func TestShouldNudgePRIntent_LogCarrierNeverCallsSignalStatus(t *testing.T) {
 	}
 }
 
-// SignalCarrier == "socket" with Status.PRIntent != nil suppresses the
-// nudge, and it must ignore LogPath entirely: pointing LogPath at a file
-// that *does* carry a valid marker line proves the log is never consulted, a
-// socket-mode marker line in the log carries no data (retry.go's rule).
+// LogPath names a file that does carry a valid marker line, proving the log
+// is never consulted: a socket-mode marker line in the log carries no data
+// (retry.go's rule).
 func TestShouldNudgePRIntent_SocketCarrierPresentSuppressesNudge(t *testing.T) {
 	logPath := writeLog(t, outcome.PRIntentToken+" abc123 dGVzdA==\n")
 	got, err := ShouldNudgePRIntent(NudgeConfig{

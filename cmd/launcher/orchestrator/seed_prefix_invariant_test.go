@@ -12,11 +12,10 @@ import (
 	"spindrift.dev/launcher/internal/seedblock"
 )
 
-// assertOriginalIsCacheablePrefix pins the layout prompt caching needs, not
-// merely that the block's text appears somewhere. A cache hit is a byte-prefix
-// match, so the pass-specific block must be a suffix. If a seeder prepends it
-// again, every seeded pass rewrites the whole ~20K template instead of reading
-// it from cache. That is the regression issue #3445 closed off.
+// assertOriginalIsCacheablePrefix pins the layout prompt caching needs: a cache
+// hit is a byte-prefix match, so the pass-specific block must be a suffix. If a
+// seeder prepends it, every seeded pass rewrites the whole ~20K template
+// instead of reading it from cache.
 func assertOriginalIsCacheablePrefix(t *testing.T, original, seeded string) {
 	t.Helper()
 

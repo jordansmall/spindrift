@@ -16,9 +16,8 @@ import (
 )
 
 // startFakeBox runs a Box under genDir against a fake bwrap that records its
-// argv and sleeps, waits for that argv, and returns the adapter, the Run result
-// channel and the argv. The host DB sits at version host and the VACUUM writes
-// payload "v"+host.
+// argv and sleeps, and waits for that argv. The host DB sits at version host
+// and the VACUUM writes payload "v"+host.
 func startFakeBox(t *testing.T, genDir, name, host string) (*bwrapAdapter, chan error, []string) {
 	t.Helper()
 	return startFakeBoxWith(t, genDir, name, "v"+host, func() (string, error) { return host, nil })
@@ -105,10 +104,9 @@ func killFakeBox(t *testing.T, a *bwrapAdapter, done chan error, name string) {
 	}
 }
 
-// A warm generation whose only snapshot is a stale db-1 that another Box still
-// holds, while the host DB has moved to version 2: Run writes db-2, mounts it,
-// and holds db-2's lock for the Box's life, without touching the db-1 lower
-// that Box is reading (issue #6072).
+// The generation's only snapshot is a stale db-1 another Box still holds while
+// the host DB is at version 2: Run writes and mounts db-2 and holds its lock
+// for the Box's life, without touching the db-1 lower that Box is reading.
 func TestBwrapRun_MountsCurrentHostVersionSnapshotAndLeavesHeldStaleOneUntouched(t *testing.T) {
 	genDir := filepath.Join(t.TempDir(), "nix-var-snapshot", "gen")
 	staleDir := snapshotVersionDir(genDir, "1")

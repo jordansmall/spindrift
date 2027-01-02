@@ -1,7 +1,6 @@
-// Package registrypathset derives the set of URL subtrees a registry proxy may
-// forward to each upstream host from a dispatch snapshot's committed config
-// files, and nothing else: no ambient default, environment variable, or network
-// probe can add a path.
+// Package registrypathset derives the URL subtrees a registry proxy may forward
+// to each upstream host from a dispatch snapshot's committed config files
+// alone: no ambient default, environment variable, or network probe adds one.
 package registrypathset
 
 import (
@@ -74,10 +73,9 @@ func fromDeclarations(declared []ecosystem.Declaration) []HostPathSet {
 			continue
 		}
 
-		// A later declaration disagreeing on scheme or port joins this same host
-		// entry rather than splitting it: the path-set is enforced against the
-		// HostKey-normalized host a route matched on, so a second entry for one
-		// host would be unreachable.
+		// A later declaration disagreeing on scheme or port joins this host entry:
+		// enforcement keys on the HostKey-normalized host a route matched, so a
+		// second entry for one host would be unreachable.
 		i, ok := index[host]
 		if !ok {
 			out = append(out, HostPathSet{Host: host, Origin: u.Scheme + "://" + u.Host})

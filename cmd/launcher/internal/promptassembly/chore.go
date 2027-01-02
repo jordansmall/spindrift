@@ -14,9 +14,8 @@ var choreNameRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
 const ChoreNameRule = "must contain only letters, digits, '-', and '_', not starting with '-'"
 
 // ValidChoreName reports whether s matches choreNameRe: no path separator or
-// ".." can reach choreSection's filepath.Join (ADR 0056), and --chore can
-// never mistake it for a flag. internal/chore bounds
-// BUTLER_CHORE_CLASSES names with it too.
+// ".." can reach choreSection's filepath.Join (ADR 0056), and --chore can never
+// mistake it for a flag.
 func ValidChoreName(s string) bool {
 	return choreNameRe.MatchString(s)
 }

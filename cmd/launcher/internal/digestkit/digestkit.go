@@ -1,6 +1,5 @@
-// Package digestkit is the kit a Chore's package calls from its own tests: Run
-// replays a corpus through a Digest Strategy's renderer and checks the result
-// against the goldens beside each case (ADR 0070). It imports testing, so only
+// Package digestkit replays a corpus through a Digest Strategy's renderer and
+// checks the goldens beside each case (ADR 0070). It imports testing, so only
 // _test.go files should import it.
 package digestkit
 

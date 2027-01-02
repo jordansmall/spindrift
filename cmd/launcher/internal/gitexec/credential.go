@@ -100,8 +100,7 @@ const (
 
 // Apply makes cmd's git authenticate with c against repoURL, the exact URL git
 // talks to, so no other endpoint is offered the token. The secret travels only
-// in the environment. A `-c credential.helper` on cmd's argv is not reset, so
-// callers must not pair one.
+// in the environment. A `-c credential.helper` on argv is not reset.
 func (c Credential) Apply(cmd *exec.Cmd, repoURL string) *exec.Cmd {
 	c = c.resolved()
 	if u, err := url.Parse(repoURL); c == (Credential{}) || err != nil || (u.Scheme != "http" && u.Scheme != "https") {

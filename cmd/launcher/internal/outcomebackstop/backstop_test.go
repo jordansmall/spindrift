@@ -448,11 +448,9 @@ func TestRun_RecoveryAttempts(t *testing.T) {
 	}
 }
 
-// Reproduces the #2349 shape that motivated issue #2380: a driver finished a
-// clean, checked, pushed run but left a malformed self-report line, so the
-// backstop ran anyway. The backstop must resolve status=ready from its own git
-// evidence, a clean tree plus commits on base..branch plus a successful push,
-// never from the driver's garbled text, which it never reads.
+// A driver finished a clean, checked, pushed run but left a malformed
+// self-report line. The backstop must resolve status=ready from its own git
+// evidence, never from the driver's text.
 func TestRun_Issue2380_LandedAndPushedResolvesReady(t *testing.T) {
 	git := &fakeGit{responses: map[string]fakeResult{
 		"status":   {stdout: ""},

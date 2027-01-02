@@ -13,11 +13,10 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// trustBundleProbeArgs assembles the run args for a throwaway container that
-// binds probeFile at runner.TrustBundleTarget and prints the image's roots
-// followed by it. Built from runArgs like a real Box, so the hardening and
-// network match; only Intercept's flags are left off, since they say nothing
-// about the mount.
+// trustBundleProbeArgs builds the run args for a throwaway container that binds
+// probeFile at runner.TrustBundleTarget and prints the image's roots followed
+// by it. Built from runArgs like a real Box, so hardening and network match;
+// only Intercept's flags are left off, as they say nothing about the mount.
 func (a *ociAdapter) trustBundleProbeArgs(probeFile, containerName string) []string {
 	full := a.runArgs(runner.Box{Name: containerName}, probeFile)
 	args := append([]string{full[0], "--rm", "--entrypoint", "cat"}, probeArgsFromRunArgs(full)...)

@@ -7,10 +7,10 @@ import (
 	"spindrift.dev/launcher/internal/runstate"
 )
 
-// readLastVerdict returns the LastVerdict word from the run-state artifact,
-// "" on any failure so the backstop still emits. The unmarshal error is
-// ignored on purpose: runstate.ReadRunState drops a RunState whose sibling
-// field failed to parse, and with it a LastVerdict that decoded fine.
+// readLastVerdict returns "" on any failure so the backstop still emits. It
+// ignores the unmarshal error on purpose: runstate.ReadRunState drops a
+// RunState whose sibling field failed to parse, and with it a LastVerdict that
+// decoded fine.
 func readLastVerdict(path string) string {
 	if path == "" {
 		return ""

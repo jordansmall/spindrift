@@ -74,8 +74,7 @@ func computeBindings(port int, prefix string, routes []registrymanifest.Route, e
 	// The default GOTOOLCHAIN=auto switches toolchains, and Go forces a sumdb
 	// lookup for golang.org/toolchain even under GOSUMDB=off, so a repo naming
 	// a newer toolchain dies on what looks like tampering; pinning local
-	// yields Go's own "go.mod requires go >= X.Y.Z", with or without a GOPROXY
-	// export.
+	// yields Go's own "go.mod requires go >= X.Y.Z".
 	if env.GOTOOLCHAIN != "" && env.GOTOOLCHAIN != goToolchainLocal {
 		result.Warnings = append(result.Warnings, fmt.Sprintf(
 			"==> WARNING: overriding GOTOOLCHAIN=%s with GOTOOLCHAIN=%s — this Box only offers one baked Go toolchain through the Forwarder",
@@ -85,9 +84,8 @@ func computeBindings(port int, prefix string, routes []registrymanifest.Route, e
 	result.Exports = append(result.Exports, ecosystem.EnvExport{Name: "GOTOOLCHAIN", Value: goToolchainLocal})
 
 	// A repo-set GOPRIVATE defaults GONOPROXY to itself, bypassing GOPROXY,
-	// and Go reads "" as unset; "none" matches nothing (`go help private`).
-	// Without goProxyBound, "none" would push private paths to Go's public
-	// proxy.
+	// and Go reads "" as unset, so "none" (`go help private`). Unbound, "none"
+	// would push private paths to Go's public proxy.
 	if goProxyBound {
 		if env.GONOPROXY != "" || env.GOPRIVATE != "" {
 			result.Warnings = append(result.Warnings, "==> WARNING: overriding pre-existing GONOPROXY/GOPRIVATE with GONOPROXY=none — every module path, private or not, now routes through the Forwarder")

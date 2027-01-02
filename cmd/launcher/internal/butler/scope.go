@@ -127,10 +127,9 @@ func (treeSettle) filed(settle.Finding, forge.IssueRef) {}
 func (treeSettle) dedup() settle.DedupPolicy            { return settle.DedupPolicy{} }
 func (treeSettle) finish(*ledger.State)                 {}
 
-// recordsSource scopes a Chore to the Dispatch Records store (ADR 0062). Such
-// a Chore has no file slice: its input is the digest of the Records past the
-// cursor, and the next cursor is the latest Record ID it covered, carried in
-// Scope.NextCursor so settle's Done commit is unchanged.
+// recordsSource scopes a Chore to the Dispatch Records store (ADR 0062). The
+// next cursor, the latest Record ID covered, rides in Scope.NextCursor so
+// settle's Done commit is unchanged.
 type recordsSource struct {
 	policy Policy
 	tree   Tree

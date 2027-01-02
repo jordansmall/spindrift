@@ -326,10 +326,9 @@ func startParkedSiblingPool(t *testing.T, r *scriptedRunner, cfg Config) <-chan 
 	return done
 }
 
-// TestPoolHaltPoolExitPassesNoBatonBeforeHalt pins that a holder whose child
-// exits with a pool-halting code (5, 6) does not hand the baton to a parked
-// sibling before the halt lands. Exit 7 with Stop closed is not covered: the
-// closed Stop halts the woken sibling anyway.
+// TestPoolHaltPoolExitPassesNoBatonBeforeHalt: a holder whose child exits 5 or
+// 6 (pool-halting) hands no baton on before the halt lands. Exit 7 with Stop
+// closed is not covered: the closed Stop halts the woken sibling anyway.
 func TestPoolHaltPoolExitPassesNoBatonBeforeHalt(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -357,10 +356,9 @@ func TestPoolHaltPoolExitPassesNoBatonBeforeHalt(t *testing.T) {
 	}
 }
 
-// TestPoolBreakerTripPassesNoBatonBeforeHalt pins that a holder whose failure
-// trips the breaker does not hand the baton on before the trip lands. Any
-// later child is scripted exit 5, so a sibling that wrongly runs surfaces as
-// a host-tainted halt, not the breaker's.
+// TestPoolBreakerTripPassesNoBatonBeforeHalt scripts every later child as exit
+// 5, so a sibling that wrongly runs surfaces as a host-tainted halt, not the
+// breaker's.
 func TestPoolBreakerTripPassesNoBatonBeforeHalt(t *testing.T) {
 	const slots = 2
 	for _, tc := range []struct {
@@ -702,10 +700,9 @@ func TestPoolBatonColdStartInsideShutWindowGatesDiscoveryAtOpen(t *testing.T) {
 	}
 }
 
-// TestPoolBatonPassesOnPreChildFailure pins the backoffOrHalt release site for
-// a failure before any child starts (the holder's first ResolveTip). The
-// baton does not gate ResolveTip, so leadSlot is held in onResolve until
-// observed there; only then is siblingSlot launched.
+// TestPoolBatonPassesOnPreChildFailure covers a failure in the holder's first
+// ResolveTip. The baton does not gate ResolveTip, so leadSlot is held in
+// onResolve until observed there; only then is siblingSlot launched.
 func TestPoolBatonPassesOnPreChildFailure(t *testing.T) {
 	const slots = 2
 	wantErr := errors.New("boom")
@@ -1001,10 +998,9 @@ func TestPoolOneKindPoolBehavesAsBefore(t *testing.T) {
 	}
 }
 
-// TestPoolBatonEventStreamOrderingAndReasons pins that every baton_hold and
-// baton_pass names its slot and a reason, and a held slot's first child_start
-// lands after some baton_pass. Not necessarily the next one: a race winner
-// can log baton_hold after the pass that freed a different sibling.
+// TestPoolBatonEventStreamOrderingAndReasons requires a held slot's first
+// child_start after some baton_pass, not the next one: a race winner can log
+// baton_hold after the pass that freed a different sibling.
 func TestPoolBatonEventStreamOrderingAndReasons(t *testing.T) {
 	const slots = 3
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -1097,10 +1093,9 @@ func TestPoolBatonEventStreamOrderingAndReasons(t *testing.T) {
 	}
 }
 
-// TestReferenceDocBatonReasonsMatchConstants binds the baton_hold and
-// baton_pass rows of docs/reference.md's event table to pool.go's reason
-// constants, both ways. The docs side is narrowed to the two rows so a reason
-// quoted elsewhere cannot stand in for the row.
+// TestReferenceDocBatonReasonsMatchConstants binds docs/reference.md's
+// baton_hold and baton_pass rows to pool.go's reason constants, both ways. Only
+// those two rows are read, so a reason quoted elsewhere cannot stand in.
 func TestReferenceDocBatonReasonsMatchConstants(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "reference.md"))
 	if err != nil {

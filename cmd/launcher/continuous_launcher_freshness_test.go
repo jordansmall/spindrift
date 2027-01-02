@@ -12,10 +12,8 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// TestRunContinuousDispatch_LauncherStaleTriggersImageStale proves
-// runContinuousDispatch forwards the launcher dimension to freshness.Probe: the
-// image is fresh and the launcher stale, so only live launcher wiring can
-// produce exit code 4.
+// The image is fresh and the launcher stale, so only live launcher wiring to
+// freshness.Probe can produce exit 4.
 func TestRunContinuousDispatch_LauncherStaleTriggersImageStale(t *testing.T) {
 	const loadedImageHash = "11111111111111111111111111111111"    // 32 chars, the width Probe expects of a store hash
 	const loadedLauncherHash = "22222222222222222222222222222222" // 32 chars
@@ -172,10 +170,9 @@ func TestRunContinuousDispatch_GenuineFirstDiscoverErrorNeverReachesLaterStalene
 	if got := exitCodeFor(err); got != 1 {
 		t.Fatalf("exitCodeFor(err) = %d, want 1 -- a genuine first-discover error must surface as a raw error, not exit 3 or exit 4", got)
 	}
-	// freshEval.Calls counts Eval() calls, not fresh() calls. They match 1:1
-	// here only because baseConfig leaves flakeLauncherAttr and
-	// loadedLauncherHash empty, so Probe's single fresh() call makes the
-	// image-attr Eval and skips the launcher-attr one.
+	// freshEval.Calls counts Eval() calls, which match fresh() calls 1:1 only
+	// because baseConfig leaves the launcher attr and hash empty, so Probe skips
+	// the launcher-attr Eval.
 	if len(freshEval.Calls) != 1 {
 		t.Fatalf("freshEval.Calls = %d, want exactly 1 Eval call -- the bootstrap's single refill calls fresh() exactly once; a failed genuine discover aborts the run before any later refill has a chance to call fresh() again", len(freshEval.Calls))
 	}

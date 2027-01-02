@@ -1900,10 +1900,9 @@ func TestResolveAgentPresenceSignals_WorkerModelOverride_DocumentArtifactStillTr
 	}
 }
 
-// The fallback is driver-aware: opencode is a provider-namespaced Driver, so
-// lib/mkHarness.nix drops a worker model with no "/", which a driver-blind
-// fallback would report provisioned. FILER_ENABLED follows FILER_MODEL like
-// every other Driver.
+// opencode is a provider-namespaced Driver, so lib/mkHarness.nix drops a worker
+// model with no "/", which a driver-blind fallback would report provisioned.
+// FILER_ENABLED follows FILER_MODEL like every other Driver.
 func TestResolveAgentPresenceSignals_NoDocumentOpencodeDriverFallback(t *testing.T) {
 	cases := []struct {
 		name, workerModel string
@@ -3357,10 +3356,9 @@ func TestDispatchConfig_ForwardsKindAndSelfContained(t *testing.T) {
 	}
 }
 
-// A loaded document whose Settings match the resolved names but whose
-// Artifacts contradict the caps argument must not reach dispatchConfig's
-// Capabilities: dispatchConfig passes caps through unchanged (see its doc
-// comment).
+// Artifacts that contradict the caps argument must not reach dispatchConfig's
+// Capabilities, even when the document's Settings match the resolved names:
+// caps passes through unchanged.
 func TestDispatchConfig_DivergentDocumentArtifactsDoNotReachCapabilities(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"CODE_FORGE": "github", "ISSUE_TRACKER": "github"},
@@ -3551,10 +3549,10 @@ func TestDispatchConfig_SeedMirror_NilWhenSelfContained(t *testing.T) {
 	}
 }
 
-// Under CODE_FORGE=local, ResolveEnv resolves BASE_BRANCH to the issue's own
+// Under CODE_FORGE=local, ResolveEnv resolves BASE_BRANCH to the issue's
 // Integration branch once it exists (ADR 0033), so a dependent seam's Box
-// clones a branch holding its blocker's landed code. With no parent
-// frontmatter, the resolved parent is the issue's own number.
+// clones its blocker's landed code. Absent parent frontmatter, the issue is its
+// own parent.
 func TestDispatchConfig_Local_ResolveEnv_ForwardsIntegrationBranchAsBaseBranch(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "local"
@@ -3907,10 +3905,9 @@ func createIntegrationBranchForTest(t *testing.T, bare, fromBranch, newBranch st
 	return sha
 }
 
-// settleConfig sets Unclaimed true for the butler kind: a landed patch PR's
-// finding issue was never claimed, so no Dispatcher can run a fix pass and red
-// CI is terminal. The config goes through applyDispatchKind, so the configured
-// Complete label must survive the label-family swap.
+// Unclaimed is true for the butler kind: a landed patch PR's finding issue was
+// never claimed, so no Dispatcher can run a fix pass and red CI is terminal.
+// The configured Complete label must survive applyDispatchKind's label swap.
 func TestSettleConfig_ButlerKindForcesUnclaimed(t *testing.T) {
 	fc := forge.NewFake()
 
@@ -4315,9 +4312,8 @@ func TestRunDoctor_WiresDoctorReportChecksIntoOutput(t *testing.T) {
 	}
 }
 
-// A bwrap-runner config shows the bwrap family's three prerequisite rows. The
-// bwrap Strategy's probes are swapped through lookupRunnerStrategy so no real
-// bwrap or PATH lookup runs; the cgroup probe fails so its row renders
+// The bwrap Strategy's probes are swapped through lookupRunnerStrategy so no
+// real bwrap or PATH lookup runs; the cgroup probe fails so its row renders
 // predictably.
 func TestRunDoctor_WiresBwrapCapabilityChecksIntoOutput(t *testing.T) {
 	f := forge.NewFake()
@@ -5196,10 +5192,9 @@ func TestDoctor_TTY_Confirm_ResearchLabels(t *testing.T) {
 	}
 }
 
-// When an operator renames a work-tier label, doctor still resolves its color
-// and description by role, not by the default name, which would fall back to
-// gray. All four roles are covered, since a swapped field-to-role mapping
-// shows up only on renamed ones.
+// doctor resolves a renamed work-tier label's color and description by role,
+// not default name, which would fall back to gray. All four roles are covered:
+// a swapped field-to-role mapping shows only on renamed ones.
 func TestDoctor_TTY_Confirm_RenamedLifecycleLabel_UsesCorrectMeta(t *testing.T) {
 	tests := []struct {
 		role      string
@@ -5728,10 +5723,10 @@ func TestParseLegacySettingsSectionNamesContent_IgnoresNixComments(t *testing.T)
 	}
 }
 
-// deprecatedDocSpellings are the settings.<section>.<knob> shim spellings
-// findDeprecatedDocSpellings denylists in doc prose: a section-level marker
-// covering every knob under it, or one of two hybrid markers that never had a
-// valid settings.* form (legacySettingsExempt in lib/env-schema.nix).
+// deprecatedDocSpellings are the shim spellings denylisted in doc prose: a
+// section-level marker covering every knob under it, or one of two hybrid
+// markers with no valid settings.* form (legacySettingsExempt in
+// lib/env-schema.nix).
 var deprecatedDocSpellings = []string{
 	"settings.repository",
 	"settings.lifecycleLabels",
@@ -5746,10 +5741,9 @@ var deprecatedDocSpellings = []string{
 	"settings.issues.research.verdicts",
 }
 
-// The drift guard for deprecatedDocSpellings' section-level markers: the list
-// must hold exactly "settings.<section>" for every section name in
-// lib/legacy-settings-section.nix. The two hybrid markers are asserted
-// present, not derived.
+// The list must hold exactly "settings.<section>" for every section name in
+// lib/legacy-settings-section.nix. The two hybrid markers are asserted present,
+// not derived.
 func TestDeprecatedDocSpellings_SectionMarkersMatchLegacySettingsSection(t *testing.T) {
 	sectionNames := parseLegacySettingsSectionNames(t)
 
@@ -5785,10 +5779,9 @@ func TestDeprecatedDocSpellings_SectionMarkersMatchLegacySettingsSection(t *test
 	}
 }
 
-// flatShimGeneralizedMarkers holds every structural shim from
-// lib/structural-paths.nix that does not collide with a live bare doc usage.
-// canonicalPrefix is the dotted path that must precede a "<name> = " for it to
-// be canonical, and is empty where lib/structural-paths.nix renames the leaf.
+// flatShimGeneralizedMarkers holds every lib/structural-paths.nix shim that
+// does not collide with a live bare doc usage. canonicalPrefix is the dotted
+// path that makes a "<name> = " canonical, empty where the leaf is renamed.
 var flatShimGeneralizedMarkers = []struct {
 	name            string
 	canonicalPrefix string
@@ -5809,10 +5802,9 @@ var flatShimGeneralizedMarkers = []struct {
 // bare, so adding one back makes the check a false-positive generator.
 var flatShimDeliberateCollisions = []string{"packages", "roster", "nixpkgs", "driver"}
 
-// findDeprecatedDocSpellings scans content for any deprecatedDocSpellings
-// substring, plus any occurrence anywhere of a flatShimGeneralizedMarkers
-// name, told from its canonical dotted spelling by the preceding characters.
-// It reports one finding per marker.
+// findDeprecatedDocSpellings reports one finding per marker: any
+// deprecatedDocSpellings substring, plus any flatShimGeneralizedMarkers name
+// not preceded by its canonical dotted prefix.
 func findDeprecatedDocSpellings(content string) []string {
 	var found []string
 	for _, deprecated := range deprecatedDocSpellings {
@@ -5981,10 +5973,10 @@ func TestFindDeprecatedDocSpellings_DetectsReintroducedSpelling(t *testing.T) {
 	}
 }
 
-// packages, roster, nixpkgs and driver must never be added to
-// flatShimGeneralizedMarkers. The list's exact membership is pinned, since
-// shrinking it would leave the exclusion loop asserting nothing; each name
-// must also still appear bare in README.md or docs/.
+// packages, roster, nixpkgs and driver must never join
+// flatShimGeneralizedMarkers. Exact membership is pinned, since shrinking the
+// list would leave the exclusion loop asserting nothing; each name must still
+// appear bare in README.md or docs/.
 func TestFlatShimGeneralizedMarkers_ExcludesDeliberateCollisions(t *testing.T) {
 	wantCollisions := []string{"packages", "roster", "nixpkgs", "driver"}
 	gotCollisions := append([]string(nil), flatShimDeliberateCollisions...)
@@ -6205,10 +6197,9 @@ func TestParseStructuralPaths_ParsesRealFile(t *testing.T) {
 	}
 }
 
-// countStructuralPathShapes counts entry-header and segment lines by trimmed
-// line shape alone, never by the parser's regexes: the independent count is
-// what gives the cross-check its teeth. It assumes today's nixfmt layout, so
-// a reformat fails by design.
+// countStructuralPathShapes counts by trimmed line shape alone, never the
+// parser's regexes: the independent count gives the cross-check its teeth. It
+// assumes today's nixfmt layout, so a reformat fails by design.
 func countStructuralPathShapes(t *testing.T, content string) (entryCount, segmentCount int) {
 	t.Helper()
 
@@ -6225,10 +6216,9 @@ func countStructuralPathShapes(t *testing.T, content string) (entryCount, segmen
 	return entryCount, segmentCount
 }
 
-// The drift guard for flatShimGeneralizedMarkers' canonicalPrefix values: each
-// must be the lib/structural-paths.nix segments minus their leaf, dotted. A
-// prefix is derivable only when the flat name is the leaf; otherwise it must
-// be "".
+// Each canonicalPrefix must be the lib/structural-paths.nix segments minus
+// their leaf, dotted. A prefix is derivable only when the flat name is the
+// leaf; otherwise it must be "".
 func TestFlatShimGeneralizedMarkers_MatchesStructuralPaths(t *testing.T) {
 	structuralPaths := parseStructuralPaths(t)
 
@@ -6624,10 +6614,9 @@ func TestConfigArtifact_EmptyBoxArtifactFollowsRunnerFamily(t *testing.T) {
 	}
 }
 
-// A document's Driver rows reach the runtime before any verb runs, so a
-// Connector-backed Driver is resolvable by name. Only the `drivers` section of
-// the fixture document is taken, since its settings would drive a research
-// run.
+// A document's Driver rows reach the runtime before any verb runs. Only the
+// fixture document's `drivers` section is taken, since its settings would drive
+// a research run.
 func TestMainRun_InputDocument_AppliesDriverRows(t *testing.T) {
 	var built *connectorruntime.Runtime
 	prev := newConnectorRuntime

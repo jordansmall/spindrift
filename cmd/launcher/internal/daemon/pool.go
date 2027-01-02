@@ -251,10 +251,9 @@ const (
 	walkExhaustedReason = "no Awake window opening found within the walk horizon: re-checking then"
 )
 
-// slotFlight is what one occupied slot has in flight. issues is the deduped set
-// behind SlotStatus.Issues, in first-seen order. key is tracked separately: a
-// fix-pass box must still move flightClaim's answer, and a Chore-keyed box (ADR
-// 0056) never enters issues.
+// slotFlight is what one occupied slot has in flight. key is tracked apart from
+// issues: a fix-pass box must still move flightClaim's answer, and a
+// Chore-keyed box (ADR 0056) never enters issues.
 type slotFlight struct {
 	kind     Kind
 	revision string
@@ -351,8 +350,7 @@ func newPool(ctx context.Context, cfg Config, r Runner, em *Emitter, clk Clock) 
 
 // slotOrder returns the kinds a starting slot tries, most preferred first:
 // first-tier kinds so stranded finished work lands before a new Box starts,
-// idle-tier kinds last, and reserved ahead of normal only when preferReserved
-// (from Schedule.Decide).
+// idle-tier kinds last, and reserved ahead of normal only when preferReserved.
 func slotOrder(kinds []Kind, preferReserved bool) []Kind {
 	if len(kinds) < 2 {
 		return kinds
@@ -469,9 +467,8 @@ func (p *pool) resetKind(kind Kind) {
 }
 
 // noteWaitResult records kind's no-work result and evaluates the jam predicate
-// in one mutate, so the two are never read from different instants. "None
-// dispatchable" is a jam only when no sibling could unblock it
-// (siblingsEngaged). A stale not_due report is replaced by "due now".
+// in one mutate, so the two are never read from different instants. A stale
+// not_due report is replaced by "due now".
 func (p *pool) noteWaitResult(slot int, kind Kind, revision string, noneDispatchable bool, f slotFlight) {
 	now := p.clk.Now()
 	nextDue := f.nextDue
@@ -508,10 +505,9 @@ func (s *state) reportStale(kind Kind, revision string, continues int, nd NextDu
 	return s.continues[kind] != continues || (nd.OnTipMove && s.tip != "" && s.tip != revision)
 }
 
-// startChild marks slot running at revision and returns the kind it chose,
-// emitting child_start in the same mutate. The kind is re-decided here: with no
-// start, a probed provisional kind is refused (ok false), since a sibling's
-// exit 2 may have zeroed its count (ADR 0059); an exit-driven kind starts anyway.
+// startChild marks slot running and emits child_start in one mutate. The kind
+// is re-decided here: a probed provisional kind can be refused (ok false),
+// since a sibling's exit 2 may have zeroed its count (ADR 0059).
 func (p *pool) startChild(slot int, provisional Kind, revision string) (kind Kind, childLog string, ok bool) {
 	now := p.clk.Now()
 	p.mutate(func(s *state) []Event {
@@ -602,10 +598,9 @@ func childLogPath(start time.Time, slot int, kind Kind) string {
 // millisecond.
 const childLogTimeLayout = "20060102T150405.000Z"
 
-// finishChild moves slot back to idle and zeroes its flight. It runs straight
-// after Wait returns, before the result is interpreted: a slot still running
-// would count itself in siblingsEngaged, and a lone slot could never report a
-// jam.
+// finishChild moves slot back to idle straight after Wait returns, before the
+// result is interpreted: a slot still running would count itself in
+// siblingsEngaged, and a lone slot could never report a jam.
 func (p *pool) finishChild(slot int) {
 	p.mutate(func(s *state) []Event {
 		s.slots[slot] = slotState{phase: PhaseIdle}
@@ -641,10 +636,9 @@ type slotFacts struct {
 	running  bool
 }
 
-// fold applies one child-report record to f, returning the new flight, its
-// events, and the Schedule event to observe (nil for none). It is pure. A
-// record arriving when the slot is not running is a late one from a cleared
-// child, so every case but settled drops it.
+// fold applies one child-report record to f and returns the Schedule event to
+// observe, if any. It is pure. A record arriving when the slot is not running
+// is late, from a cleared child, so every case but settled drops it.
 func (f slotFlight) fold(rec Record, sf slotFacts) (slotFlight, []Event, schedEvent) {
 	if !sf.running && rec.Event != report.EventSettled {
 		return f, nil, nil
@@ -729,10 +723,9 @@ func (p *pool) flightReport(slot int) slotFlight {
 	return p.st.slots[slot].flight
 }
 
-// siblingsEngaged reports whether any other slot could release a claim the
-// none-dispatchable read found blocked: a sibling running a non-butler child.
-// Skipping the butler is safe only while it never exits 3, and so never
-// reports a jam itself.
+// siblingsEngaged reports whether a sibling is running a non-butler child, and
+// so could release a claim the none-dispatchable read found blocked. Skipping
+// the butler is safe only while it never exits 3.
 func (s *state) siblingsEngaged(slot int) bool {
 	for sl, ss := range s.slots {
 		if sl == slot {
@@ -762,10 +755,9 @@ func (p *pool) awaitWindow(ctx context.Context, slot int) {
 	}
 }
 
-// noteAwakeClose records the pool-wide move into a shut window and returns
-// awake_close only for the slot that flips awakeShut: one event per closing,
-// though every parking slot records its own phase. The event's Reason is the
-// first park's walk only; Status.Reason recomputes on every publish.
+// noteAwakeClose emits awake_close only for the slot that flips awakeShut: one
+// event per closing. Its Reason is the first park's walk only; Status.Reason
+// recomputes on every publish.
 func (p *pool) noteAwakeClose(slot int, wait time.Duration, exhausted bool) {
 	p.mutate(func(s *state) []Event {
 		first := !s.awakeShut
@@ -798,9 +790,8 @@ func (p *pool) noteAwakeOpen(slot int) {
 }
 
 // awaitBaton parks slot until it holds the discovery baton, returning at once
-// in a single-slot pool or when slot already holds it. baton_hold is emitted
-// only on a missed non-blocking receive, and the blocking select also watches
-// ctx, so a cancelled pool never deadlocks a held slot.
+// in a single-slot pool or when slot already holds it. The blocking select also
+// watches ctx, so a cancelled pool never deadlocks a held slot.
 func (p *pool) awaitBaton(ctx context.Context, slot int) {
 	if p.baton == nil {
 		return
@@ -838,10 +829,9 @@ func (p *pool) takeBaton(slot int) {
 	})
 }
 
-// passBaton hands the baton on. A no-op unless slot holds it, so it is safe at
+// passBaton hands the baton on; a no-op unless slot holds it, so it is safe at
 // every site a round can end. The send follows the baton_pass mutate, or a
-// woken awaitBaton could publish before the event that allowed it; it cannot
-// block, since only the holder sends.
+// woken awaitBaton could publish before the event that allowed it.
 func (p *pool) passBaton(slot int, reason batonReason) {
 	if p.baton == nil {
 		return
@@ -860,9 +850,8 @@ func (p *pool) passBaton(slot int, reason batonReason) {
 }
 
 // parkIfHandingOff holds slot while the in-place self-update waits for its
-// clean moment: no child may start, yet a returning slot could end the pool
-// with neither a halt nor a handoff. The baton is passed first so a sibling
-// parked on it is not stranded.
+// clean moment: a returning slot could end the pool with neither a halt nor a
+// handoff. The baton is passed first so a parked sibling is not stranded.
 func (p *pool) parkIfHandingOff(ctx context.Context, slot int) bool {
 	p.mu.Lock()
 	handingOff := p.st.self.handingOff()
@@ -903,10 +892,9 @@ func (p *pool) haltStopRequested(kind Kind) {
 	p.halt(Halt{Class: HaltOperatorStop, Detail: "stop requested", Kind: kind})
 }
 
-// haltIfStopping reports whether the slot should stop starting new work: a
-// sibling already halted, cfg.Stop closed, or ctx freshly cancelled.
+// haltIfStopping reports whether the slot should stop starting new work.
 // p.stopped() goes first because p.halt's own cancel() also cancels ctx, so
-// ctx.Err() alone cannot tell the two apart.
+// ctx.Err() alone cannot tell a sibling's halt from a caller's cancel.
 func (p *pool) haltIfStopping(ctx context.Context, kind Kind) bool {
 	if p.stopped() {
 		return true
@@ -956,10 +944,9 @@ func (p *pool) halt(h Halt) {
 	p.cancel()
 }
 
-// backoffOrHalt is what a slot calls on an unclassified failure: it counts it
-// in the pool-wide breaker and either trips the pool (true) or backs this slot
-// off alone, passing the baton first. A failure landing once the pool is
-// stopping is an ordinary shutdown and is never counted.
+// backoffOrHalt counts an unclassified failure in the pool-wide breaker and
+// trips the pool (true) or backs this slot off alone, passing the baton first.
+// A failure once the pool is stopping is never counted.
 func (p *pool) backoffOrHalt(ctx context.Context, slot int, kind Kind, revision, reason string, passReason batonReason) bool {
 	// A halt return passes no baton here: runSlot's deferred passBaton releases
 	// it after the halt, so the baton_pass reads as a stop.
@@ -1014,9 +1001,8 @@ func (p *pool) setPhase(slot int, phase Phase) {
 }
 
 // resolveFailure turns a ResolveTip error into the revision and reason
-// backoffOrHalt should record. A *SelfEvalError (the fetch succeeded) renders
-// through Halt.String() so the self-build grammar keeps one renderer; any other
-// error is a failed fetch, with no revision.
+// backoffOrHalt records. A *SelfEvalError renders through Halt.String() so the
+// self-build grammar keeps one renderer; any other is a failed fetch.
 func resolveFailure(tip Tip, err error) (revision, reason string) {
 	var se *SelfEvalError
 	if errors.As(err, &se) {
@@ -1025,8 +1011,7 @@ func resolveFailure(tip Tip, err error) (revision, reason string) {
 	return "", fmt.Sprintf("resolve-revision: %v", err)
 }
 
-// idleSleep is what a slot calls when Schedule.Decide finds nothing to start or
-// probe; it re-decides rather than taking the caller's park. With a jammed kind
+// idleSleep re-decides rather than taking the caller's park. With a jammed kind
 // or tip wait (park.TipPoll) it sleeps one IdleFloor slice and reports
 // wantResolve when time remained; otherwise it sleeps the whole wait.
 func (p *pool) idleSleep(ctx context.Context, slot int) (wantResolve bool) {
@@ -1058,10 +1043,9 @@ func (p *pool) idleSleep(ctx context.Context, slot int) (wantResolve bool) {
 	return wait > slice
 }
 
-// resolveTip is the one path to Runner.ResolveTip: it sets PhaseResolving and
-// reports a Moved tip via noteTipMoved, so no caller can receive a moved Tip
-// and forget to report it. The report fires whatever err is: the runner's
-// baseline has already advanced, so a move dropped here is never re-observed.
+// resolveTip is the one path to Runner.ResolveTip, so no caller can forget to
+// report a moved Tip. The report fires whatever err is: the runner's baseline
+// has already advanced, so a move dropped here is never re-observed.
 func (p *pool) resolveTip(ctx context.Context, slot int) (Tip, error) {
 	p.setPhase(slot, PhaseResolving)
 	tip, err := p.r.ResolveTip(ctx)
@@ -1088,10 +1072,9 @@ func (p *pool) resolveOpportunistic(ctx context.Context, slot int) (Tip, bool) {
 	return tip, true
 }
 
-// noteTipMoved records revision as an observed moved tip and lifts every jammed
-// kind's gate and every reported kind's on_tip_move wait. tip_moved is emitted
-// in the same mutate, and only for a non-empty lift, so it stays the jam signal
-// rather than firing on every base-branch advance.
+// noteTipMoved lifts every jammed kind's gate and every reported kind's
+// on_tip_move wait. tip_moved is emitted only for a non-empty lift, so it stays
+// the jam signal rather than firing on every base-branch advance.
 func (p *pool) noteTipMoved(slot int, revision string) {
 	now := p.clk.Now()
 	p.mutate(func(s *state) []Event {

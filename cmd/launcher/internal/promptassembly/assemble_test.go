@@ -119,11 +119,9 @@ func TestAssembleFragmentSelfSubstitutesSkillsFound(t *testing.T) {
 	}
 }
 
-// The bash-parity trim. bash captured the prompt through
-// $(...), which strips every trailing newline, and nothing downstream re-added
-// one. The template ends in a fragment-loop token whose assignment already
-// appends "\n\n", so an unstripped Result.Prompt would end in newlines, not
-// zero.
+// bash captured the prompt through $(...), which strips every trailing newline.
+// The template ends in a fragment-loop token whose assignment appends "\n\n",
+// so an unstripped Result.Prompt would end in newlines.
 func TestAssemblePromptHasNoTrailingNewline(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{{Fragment: "blank-tail.md", Var: "BLANK_TAIL"}},
@@ -393,10 +391,9 @@ func TestAssembleSharedBlockAlreadyPresentIsNoOp(t *testing.T) {
 	}
 }
 
-// A prompt-dir override lacking a shared block gets the
-// canonical one appended exactly once, and one already carrying it is left
-// alone. Without the outcome contract the agent never emits the outcome line
-// and the launcher never learns the PR.
+// A prompt-dir override lacking a shared block gets the canonical one appended
+// exactly once; one already carrying it is left alone. Without the outcome
+// contract the launcher never learns the PR.
 func TestAssembleOverrideSharedBlocks(t *testing.T) {
 	const reviewStub = "reviewer stub\n\nVERDICT: APPROVE or BLOCK\n"
 	const ownBlocks = "stub\n\n# COMMS\n\nown comms\n\n# CHECK\n\nown check\n\n# LAND THE CHANGE\n\nown outcome\n"
@@ -501,10 +498,10 @@ func TestAssembleMissingOutcomeContractFileFails(t *testing.T) {
 	}
 }
 
-// The research branch of the injection step only ever attempts research-verdict
-// injection, never comms/check/outcome, even with every contract-file field
-// populated. The fixture omits the "# POST THE VERDICT" marker the real
-// research-prompt.md already carries, so the injected block is observable.
+// The research branch only ever attempts research-verdict injection, even with
+// every contract-file field populated. The fixture omits the "# POST THE
+// VERDICT" marker the real research-prompt.md carries, so the injected block is
+// observable.
 func TestAssembleResearchCellOnlyInjectsResearchVerdict(t *testing.T) {
 	reg, env := syntheticRegistry(t, nil, map[string]string{
 		"research-prompt.md": "# TASK\n\nResearch issue #${ISSUE_NUMBER}.\n",
@@ -750,10 +747,9 @@ func TestAssembleDriverAgentFilesRewritesFilerBody(t *testing.T) {
 	}
 }
 
-// Issue #2706's second, independent render path: rewriteAgentFiles' on-disk
-// rewrite substitutes the same gated vars as renderAgentsJSON's path. The
-// preamble gates on SkillsFound and the caveman step on CavemanSkillBaked, and
-// a gated-off var must leave no ${...} token behind.
+// rewriteAgentFiles' on-disk rewrite substitutes the same gated vars as
+// renderAgentsJSON's path, and a gated-off var must leave no ${...} token
+// behind.
 func TestAssembleDriverAgentFilesGatedVarsFollowSkills(t *testing.T) {
 	// stage assembles with both gates on, or both off, and returns the dir
 	// holding the rewritten agent file and the Env used.
@@ -845,10 +841,9 @@ func TestAssembleDriverAgentFilesReviewerDrop(t *testing.T) {
 	}
 }
 
-// Precedence between the two reviewer-model extraction paths (Assemble's
-// inline read of the --agents JSON reviewer entry, then rewriteAgentFiles).
-// The file path runs second and overwrites unconditionally, so reviewer.md's
-// frontmatter model wins over whatever AgentsJSONTemplate already set.
+// The agent-file path runs second and overwrites unconditionally, so
+// reviewer.md's frontmatter model wins over whatever AgentsJSONTemplate already
+// set.
 func TestAssembleDriverAgentFilesReviewModelPrecedence(t *testing.T) {
 	reg, baseEnv := syntheticRegistry(t, nil, nil)
 
@@ -887,10 +882,9 @@ func TestAssembleDriverAgentFilesReviewModelPrecedence(t *testing.T) {
 	})
 }
 
-// Every Driver surfaces the roster reviewer's model and effort on
-// the Handoff. Claude reads them from the --agents JSON entry; opencode and pi
-// only have the baked reviewer.md frontmatter (`model:` / `reasoningEffort:`),
-// pi's model carrying its effort as a `:<level>` suffix that is kept verbatim.
+// Claude reads the reviewer's model and effort from the --agents JSON entry;
+// opencode and pi only have the baked reviewer.md frontmatter, pi's model
+// carrying its effort as a `:<level>` suffix that is kept verbatim.
 func TestAssembleReviewerModelAndEffortExtraction(t *testing.T) {
 	reg, baseEnv := syntheticRegistry(t, nil, nil)
 
@@ -965,11 +959,10 @@ func TestAssembleReviewerModelAndEffortExtraction(t *testing.T) {
 	}
 }
 
-// The dispatch-time review override channel. The overrides
-// bind last: over the AgentsJSONTemplate extraction, over the reviewer.md
-// rewrite, and even with the reviewer opted out of the roster. The
-// empty-override half of the contract is pinned by every other
-// reviewer-extraction test here, which all leave both fields at zero.
+// The dispatch-time overrides bind last: over the AgentsJSONTemplate
+// extraction, over the reviewer.md rewrite, and even with the reviewer opted
+// out of the roster. Every other reviewer-extraction test pins the
+// empty-override half.
 func TestAssembleReviewOverrides(t *testing.T) {
 	reg, baseEnv := syntheticRegistry(t, nil, nil)
 
@@ -1092,10 +1085,8 @@ func TestAssembleDriverAgentFilesSkipsMissingPromptFile(t *testing.T) {
 	}
 }
 
-// frontmatterOf's no-second-fence fallback. bash captured the frontmatter
-// through $(awk ...), which strips every trailing newline, so the fallback
-// must too. Returning them verbatim makes rewriteAgentFiles' join produce a
-// blank line the bash original never would have.
+// frontmatterOf's no-second-fence fallback must strip trailing newlines as
+// bash's $(awk ...) did, or rewriteAgentFiles' join produces a blank line.
 func TestAssembleDriverAgentFilesFrontmatterFallbackTrimsTrailingNewlines(t *testing.T) {
 	reg, env := agentFilesRegistry(t)
 	dir := t.TempDir()
@@ -1222,10 +1213,9 @@ func TestAssembleSegmentAttributionMatchesResult(t *testing.T) {
 	})
 }
 
-// butlerEnv is a fixture Env sitting in Assemble's covered ByChore cell
-// (ADR 0056, issue #3875): no ISSUE_NUMBER/ISSUE_TITLE at all, in place of
-// which CHORE_NAME/CHORE_HEAD/CHORE_DIFF_RANGE/CHORE_SLICE carry the Chore
-// key dispatch.go's buildBoxEnv forwards for a Factory.NewChore Dispatch.
+// butlerEnv is a fixture Env in Assemble's ByChore cell (ADR 0056): no
+// ISSUE_NUMBER/ISSUE_TITLE, with the CHORE_* vars carrying the Chore key
+// instead.
 func butlerEnv() Env {
 	env := coveredEnv()
 	env.DispatchKind = "butler"
@@ -1302,10 +1292,8 @@ func TestAssembleButlerKindRendersButlerPrompt(t *testing.T) {
 	}
 }
 
-// The patch rung's prompt instructions (ADR 0057, issue #4073) render only
-// when the host forwards a non-empty CHORE_PATCH_CLASSES: butlerEnv leaves
-// it unset, matching a Chore with the patch rung off, or today's patch room
-// spent.
+// The patch rung's instructions (ADR 0057) render only when the host forwards a
+// non-empty CHORE_PATCH_CLASSES; butlerEnv leaves it unset.
 func TestAssembleButlerPatchClassesGate(t *testing.T) {
 	reg, base := butlerStubRegistry(t,
 		[]FragmentRow{{Gate: "CHORE_PATCH_CLASSES", Fragment: "butler-patch.md", Var: "BUTLER_PATCH_STEP"}},
@@ -1405,8 +1393,7 @@ func TestAssembleButlerRendersTheChoreNamedByChoreName(t *testing.T) {
 }
 
 // The Security kind (ADR 0083) resolves ${CHORE_PROMPT} under its own unit
-// directory, so a Security source's prompt can never be mistaken for a tree
-// Chore: security/<source>.md renders, a same-named chores/<source>.md does
+// directory: security/<source>.md renders, a same-named chores/<source>.md does
 // not, and butler keeps reading chores/.
 func TestAssembleSecurityRendersTheSourcePromptFromItsOwnDir(t *testing.T) {
 	reg, env := butlerStubRegistry(t, nil, map[string]string{
@@ -1468,10 +1455,10 @@ func TestAssembleButlerRendersConsumerDeclaredChore(t *testing.T) {
 	}
 }
 
-// Issue #3875 (ADR 0056): with the Filer provisioned, the butler's own FILE
-// FINDINGS section renders under the shared FILER_FILE_RELAY gate. Which relay
-// step a kind carries is decided by the vars its template references, not by
-// the gate, so there is no kind split to assert here.
+// With the Filer provisioned, the butler's FILE FINDINGS section renders under
+// the shared FILER_FILE_RELAY gate (ADR 0056). Which relay step a kind carries
+// is decided by the vars its template references, so there is no kind split to
+// assert.
 func TestAssembleButlerFileFindingsRelay(t *testing.T) {
 	reg, base := butlerStubRegistry(t,
 		[]FragmentRow{
@@ -1511,10 +1498,9 @@ func TestAssembleButlerFileFindingsRelay(t *testing.T) {
 	})
 }
 
-// FILER_FILE_RELAY_RESEARCH and FILER_FILE_RELAY_BUTLER are exactly the
-// same shape of gate (AdviseOnly && FilerEnabled) split further on Settle,
-// so a research Env must never trip the butler gate and vice versa
-// (gates_tracker.go).
+// FILER_FILE_RELAY_RESEARCH and FILER_FILE_RELAY_BUTLER are the same gate shape
+// (AdviseOnly && FilerEnabled) split on Settle, so a research Env must never
+// trip the butler gate and vice versa.
 func TestGatesFilerFileRelayResearchAndButlerAreDisjoint(t *testing.T) {
 	research := coveredEnv()
 	research.DispatchKind = "research"
@@ -1538,11 +1524,10 @@ func TestGatesFilerFileRelayResearchAndButlerAreDisjoint(t *testing.T) {
 	}
 }
 
-// ADR 0056, issue #3880: the AdviseOnly butler never gets the code-owned
-// review pass, so its `reviewer` subagent is a promotion candidate's only
-// review. Dropping the key (work's behavior) would leave no finding reviewed;
-// rendering review-prompt.md (a branch-diff rubric) would have the reviewer
-// judge an issue, branch, and diff it never has.
+// The AdviseOnly butler never gets the code-owned review pass (ADR 0056), so
+// its `reviewer` subagent is a promotion candidate's only review. Dropping the
+// key would leave no finding reviewed; review-prompt.md would have it judge a
+// diff it never has.
 func TestAssembleButlerReviewerKeptAndRendersButlerReviewPrompt(t *testing.T) {
 	reg, base := butlerStubRegistry(t, nil, map[string]string{
 		"butler-review-prompt.md": "butler review stub\n",
@@ -1587,10 +1572,9 @@ func TestAssembleButlerReviewerKeptAndRendersButlerReviewPrompt(t *testing.T) {
 	})
 }
 
-// The reviewer's "Exact" rubric line (ADR 0057, issue #4073) only belongs
-// in the rendered prompt on a run that can actually hand the reviewer a
-// diff: CHORE_PATCH_CLASSES gates butler-review-patch.md exactly like it
-// gates butler-patch.md (assemble_test.go's butlerEnv leaves it blank).
+// The reviewer's "Exact" rubric line (ADR 0057) belongs only on a run that can
+// hand the reviewer a diff: CHORE_PATCH_CLASSES gates butler-review-patch.md
+// exactly as it gates butler-patch.md.
 func TestAssembleButlerReviewerPromptCarriesExactRubricOnlyWithPatchClasses(t *testing.T) {
 	reg, base := butlerStubRegistry(t,
 		[]FragmentRow{{Gate: "CHORE_PATCH_CLASSES", Fragment: "butler-review-patch.md", Var: "BUTLER_REVIEW_PATCH_STEP"}},
@@ -1819,10 +1803,9 @@ func TestAssembleRowsSharingVarWithExclusiveGates(t *testing.T) {
 	}
 }
 
-// An axis row reads fragments/<backend>/<fragment> for the active tracker or
-// forge, picked by the axis signal rather than the backend name; a folder
-// without the file renders empty rather than failing, a gate still applies,
-// and an unset backend takes the default.
+// An axis row reads fragments/<backend>/<fragment>, picked by the axis signal
+// rather than the backend name; a folder without the file renders empty rather
+// than failing, and an unset backend takes the default.
 func TestAssembleAxisRowResolvesBackendFolder(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
@@ -1900,10 +1883,9 @@ func TestAssembleAxisRowResolvesBackendFolder(t *testing.T) {
 	})
 }
 
-// The rewrite is generic over the roster: every baked file whose
-// name the prompt map carries is rewritten from its own prompt file, with no
-// per-name branch, so a custom Nth agent is rewritten like scout and worker.
-// The custom prompt names ISSUE_NUMBER, so this also proves substitution ran.
+// The rewrite has no per-name branch, so a custom Nth agent is rewritten like
+// scout and worker. The custom prompt names ISSUE_NUMBER, so this also proves
+// substitution ran.
 func TestAssembleDriverAgentFilesRewritesRosterGenerically(t *testing.T) {
 	reg, env := syntheticRegistry(t, nil, map[string]string{
 		"scout-prompt.md":   "scout stub\n",
@@ -1997,10 +1979,9 @@ func TestAssembleDriverAgentFilesUnsetDirLeavesFilesUntouched(t *testing.T) {
 	}
 }
 
-// Cross-Driver parity (issue #2153, AC3): the same roster yields the same
-// subagent prompt under either Driver. Claude's --agents JSON .scout.prompt
-// and opencode's rewritten scout.md body differ only by the single trailing
-// newline the file body carries.
+// The same roster yields the same subagent prompt under either Driver: Claude's
+// .scout.prompt and opencode's rewritten scout.md body differ only by the file
+// body's single trailing newline.
 func TestAssembleScoutPromptMatchesAcrossDrivers(t *testing.T) {
 	reg, claude := syntheticRegistry(t, nil, map[string]string{"scout-prompt.md": "scout stub for issue ${ISSUE_NUMBER}\n"})
 	const roster = `{"scout":"scout-prompt.md"}`

@@ -1,7 +1,6 @@
-// Package conformance is the kit a Driver's package calls from its own tests:
-// Run replays a corpus of recorded Pass logs against a driverkit.Strategy and
-// checks every observable output against the goldens beside each log, and
-// RunConnector does the same against the Driver's compiled Connector. It
+// Package conformance replays a corpus of recorded Pass logs against a
+// driverkit.Strategy (Run) or the Driver's compiled Connector (RunConnector)
+// and checks every observable output against the goldens beside each log. It
 // imports testing, so only _test.go files should import it.
 package conformance
 
@@ -348,10 +347,8 @@ func filterRun(
 }
 
 // checkStream replays the case's raw stdout through the Driver's stream
-// filter. A Driver that declares a filter compares the whole-input output with
-// stream.golden.txt; one that does not must forward the input unchanged. Every
-// chunking must reproduce the whole-input output; that comparison never
-// rewrites a golden.
+// filter; a Driver declaring none must forward the input unchanged. Every
+// chunking must reproduce the whole-input output, and never rewrites a golden.
 func checkStream(t testing.TB, r replay, dir string) {
 	t.Helper()
 	d, filtered, update := r.d, r.filtered, r.update

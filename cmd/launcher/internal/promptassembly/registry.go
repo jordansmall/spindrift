@@ -11,9 +11,8 @@ import (
 )
 
 // FragmentRow is the Go mirror of one row in lib/fragments.nix's conditional
-// fragment registry. The JSON tags copy the nix attrset's field
-// names literally so nix-rendered JSON decodes without renaming, which keeps
-// the two sides checkable for drift.
+// fragment registry. The JSON tags copy the nix field names literally, which
+// keeps the two sides checkable for drift.
 type FragmentRow struct {
 	// Gate is a key of Gates's map. Empty means ungated: the row's fragment
 	// renders unconditionally.
@@ -26,9 +25,8 @@ type FragmentRow struct {
 	// no such file renders an empty step, not an error, unless Shared is set.
 	Axis string `json:"axis,omitempty"`
 	// Shared (axis rows only) names a root-level fragment under
-	// prompts/fragments/ read when the axis folder has no file of its own:
-	// one body for every backend, naming the active one through
-	// ${FORGE_DISPLAY_NAME}. A backend folder's file still wins.
+	// prompts/fragments/ read when the axis folder has no file of its own: one
+	// body for every backend. A backend folder's file still wins.
 	Shared bool `json:"shared,omitempty"`
 	// Var is the variable the fragment text is assigned to. The assignment
 	// still happens when the gate is off, with empty text.
@@ -37,16 +35,13 @@ type FragmentRow struct {
 	// references beyond Var itself. Empty for most rows; lib/fragments.nix is
 	// the authority for which rows set it.
 	ExtraSubstVars []string `json:"extraSubstVars,omitempty"`
-	// SignalChannel names the markerChannels id ("comment", "pr-intent",
-	// "issue-intent") the fragment instructs, set only on the paired
-	// _LOG/_SOCKET rows. Unread by Go: mirrored so the drift
-	// check keeps comparing whole rows, and consumed by
-	// lib/prompt-contract.nix's buildTimeSignalFragmentViolations.
+	// SignalChannel names the markerChannels id the fragment instructs, set
+	// only on the paired _LOG/_SOCKET rows. Unread by Go: mirrored so the drift
+	// check keeps comparing whole rows; lib/prompt-contract.nix consumes it.
 	SignalChannel string `json:"signalChannel,omitempty"`
-	// InverseOf names the gate this row's Gate is the exact complement of;
-	// lib/fragment-pairs.nix validates only the pair's declared shape at eval
-	// time, not that Gates computes the two gates as complements. Go only
-	// decodes the column.
+	// InverseOf names the gate this row's Gate is the exact complement of.
+	// lib/fragment-pairs.nix validates only the pair's declared shape, not that
+	// Gates computes complements; Go only decodes the column.
 	InverseOf string `json:"inverseOf,omitempty"`
 	// Inline binds Var without the trailing blank line a step var carries, so
 	// a parent fragment can splice it mid-sentence. Unset for
@@ -83,10 +78,10 @@ func LoadRegistryFile(path string) (Registry, error) {
 	return reg, nil
 }
 
-// signalFolder maps an axis signal ("GH", "GITHUB", "LOCAL", "FORGEJO", "JIRA") to the
-// fragments/ folder holding that arm's files. "GH" is the forge/filer spelling
-// of the github arm, and an empty signal takes it too, as trackerGates does
-// for an empty itFiler, so a folder and its gate cannot disagree.
+// signalFolder maps an axis signal to the fragments/ folder holding that arm's
+// files. "GH" is the forge/filer spelling of the github arm, and an empty
+// signal takes it too, as trackerGates does, so a folder and its gate cannot
+// disagree.
 func signalFolder(signal string) string {
 	if signal == "GH" || signal == "" {
 		return "github"
@@ -95,9 +90,8 @@ func signalFolder(signal string) string {
 }
 
 // backendFolder is the fragments/ folder of the backend `name` whose axis
-// signal is `signal`. A third-party backend (a non-empty name no first-party
-// row owns) keeps its fragments in a folder named for the row (ADR 0073), not
-// its upper-cased signal, so folder and signal are derived apart.
+// signal is `signal`. A third-party backend keeps its fragments in a folder
+// named for the row (ADR 0073), not its upper-cased signal.
 func backendFolder(name, signal string) string {
 	if thirdParty(name) {
 		return name
@@ -106,18 +100,16 @@ func backendFolder(name, signal string) string {
 }
 
 // thirdParty reports whether name is a backend no first-party row owns. Only an
-// empty name means github, so any other unplaced name is third-party and the Box
-// places it from the name alone, ignoring the axis facts the host forwards
-// (github-shaped for an unknown name).
+// empty name means github; the Box places any other unplaced name from the name
+// alone, ignoring the github-shaped axis facts the host forwards.
 func thirdParty(name string) bool {
 	_, ok := backend.ByName(name)
 	return name != "" && !ok
 }
 
 // forgeSignal is Env's pre-resolved CODE_FORGE backend suffix, re-derived from
-// CodeForge for a host launcher older than #2533 that never sets ForgeBackend,
-// and for a third-party forge whose forwarded ForgeBackend is not its own (git
-// and local ride the "GH" arm).
+// CodeForge for an older host launcher that never sets ForgeBackend and for a
+// third-party forge whose forwarded ForgeBackend is not its own.
 func forgeSignal(e Env) string {
 	if e.ForgeBackend != "" && !thirdParty(e.CodeForge) {
 		return e.ForgeBackend
@@ -136,10 +128,9 @@ func trackerSignals(e Env) (read, filer string) {
 	return e.TrackerAxisRead, e.TrackerAxisFiler
 }
 
-// axisFolder is the fragments/ folder an axis row reads from: the folder of
-// the same signal the axis's gates test, not of the backend's name, so a
-// backend riding another's arm (a jira or local tracker's Filer on GH) reads
-// that arm's file. A plain row, with no axis, has no folder: "".
+// axisFolder is the fragments/ folder an axis row reads from: the folder of the
+// signal the axis's gates test, not of the backend's name, so a backend riding
+// another's arm reads that arm's file. A plain row has none.
 func (r FragmentRow) axisFolder(e Env) (string, error) {
 	switch r.Axis {
 	case "":

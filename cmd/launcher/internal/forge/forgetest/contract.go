@@ -1,7 +1,6 @@
 // Package forgetest is the executable contract for forge.IssueTracker: every
-// adapter (github, forgejo, jira, local, and the shared Fake) runs this one
-// suite against its own scripted-backend harness, so drift between the Fake
-// and a real adapter fails CI.
+// adapter and the shared Fake run this one suite against their own scripted
+// backend, so drift between the Fake and a real adapter fails CI.
 package forgetest
 
 import (
@@ -184,9 +183,8 @@ func runWorkCases(t *testing.T, h Harness) {
 }
 
 // RunTrackerVerdictContract runs the cases that land a verdict as a label over
-// the InProgress label, and the refusal of a transition to an unmapped state.
-// A tracker whose claim is a native status change runs these on a label-only
-// tracker (research's, ADR 0022).
+// the InProgress label. A tracker whose claim is a native status change runs
+// these on a label-only tracker (research's, ADR 0022).
 func RunTrackerVerdictContract(t *testing.T, h Harness) {
 	requireKnownGapsDeclared(t, h)
 	runVerdictCases(t, h)
@@ -631,9 +629,8 @@ func testDepsOf(t *testing.T, h Harness) {
 }
 
 // testResearchVerdictTerminals checks CompleteVerdict lands each research
-// verdict terminal (ADR 0022) and clears InProgress. The harness's Tracker
-// must be constructed with forge.ResearchVerdictLabels() for the expected
-// label strings to hold.
+// verdict terminal (ADR 0022) and clears InProgress. The harness's Tracker must
+// be built with forge.ResearchVerdictLabels().
 func testResearchVerdictTerminals(t *testing.T, h Harness) {
 	verdictLabels := forge.ResearchVerdictLabels()
 	cases := []struct {
@@ -726,10 +723,9 @@ func testDispatchOrder(t *testing.T, h Harness) {
 	}
 }
 
-// testLabelToPriority checks label-to-Priority resolution (ADR 0040): an
-// unlabeled issue is PriorityNormal everywhere, a PriorityCapable harness
-// resolves each agent-priority-* label to its tier and a conflicting pair to
-// the highest, and jira and local stay at PriorityNormal whatever the labels.
+// testLabelToPriority checks label-to-Priority resolution (ADR 0040):
+// conflicting agent-priority-* labels resolve to the highest, and a harness
+// that is not PriorityCapable stays at PriorityNormal whatever the labels.
 func testLabelToPriority(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	_, capable := h.(PriorityCapable)
@@ -1146,9 +1142,8 @@ func testRoute(t *testing.T, h Harness) {
 }
 
 // KnownGaps is implemented by a harness whose adapter fails a case for a named
-// reason: the case skips for that harness alone, so no other adapter's run is
-// weakened. Keys are case paths such as "DepsOf/MissingIssue"; one outside
-// knownGapPaths fails the run.
+// reason; the case skips for that harness alone. Keys are case paths such as
+// "DepsOf/MissingIssue"; one outside knownGapPaths fails the run.
 type KnownGaps interface {
 	KnownGaps() map[string]string
 }
@@ -1327,10 +1322,9 @@ func testTouchesOf(t *testing.T, h Harness) {
 	}
 }
 
-// testSearchIssues checks that an adapter implementing forge.IssueSearcher
-// returns the asked state's issues whose title or body holds any term,
-// narrowed by an exact label and capped by limit. Result order is the
-// tracker's own, so legs compare sets.
+// testSearchIssues checks a forge.IssueSearcher returns the asked state's
+// issues whose title or body holds any term, narrowed by an exact label and
+// capped by limit. Result order is the tracker's own, so legs compare sets.
 func testSearchIssues(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	s, ok := forge.As[forge.IssueSearcher](tr)
@@ -1470,10 +1464,9 @@ func testPriorClaimState(t *testing.T, h Harness) {
 	}
 }
 
-// testPullRequestState checks that an adapter whose backend numbers pull
-// requests with issues answers a pull request's state through
-// forge.PullRequestReader while Issue still refuses the number, so a blocker
-// ref naming a merged pull request reads as satisfied.
+// testPullRequestState checks that a backend numbering pull requests with
+// issues answers one's state through forge.PullRequestReader while Issue still
+// refuses the number, so a blocker ref naming a merged PR reads as satisfied.
 func testPullRequestState(t *testing.T, h Harness) {
 	pc, ok := h.(PullRequestCapable)
 	if !ok {
@@ -1516,10 +1509,9 @@ func testPullRequestState(t *testing.T, h Harness) {
 	})
 }
 
-// testLabeledBacklog checks that an adapter implementing
-// forge.LabeledBacklogLister lists a state's issues carrying any of the
-// labels, newest first with Body and each issue once, and nothing for no
-// labels. The closed leg runs only where SeedIssue honours Issue.State.
+// testLabeledBacklog checks a forge.LabeledBacklogLister lists a state's issues
+// carrying any of the labels, newest first, each once and with Body. The closed
+// leg runs only where SeedIssue honours Issue.State.
 func testLabeledBacklog(t *testing.T, h Harness) {
 	tr := h.Tracker()
 	lister, ok := forge.As[forge.LabeledBacklogLister](tr)

@@ -21,11 +21,9 @@ import (
 // budget, so its name and single-space spelling are load-bearing there.
 const nonceHexWidth = 32
 
-// Pins newNonce's length (16 random bytes, hex-encoded). The research-verdict
-// fragments' payload budget is BASH_MAX_OUTPUT_LENGTH minus the
-// whole marker prefix, i.e. minus (len("SPINDRIFT_COMMENT ") + len(nonce) + 1),
-// so a silent change to the nonce width would invalidate the budget text
-// baked into those fragments without this test catching it.
+// The research-verdict fragments' payload budget subtracts the marker prefix,
+// nonce included, so a silent change to the nonce width would invalidate the
+// budget text baked into them. nix/checks/prompts.nix parses the const.
 func TestNewNonce_LengthIsNonceHexWidth(t *testing.T) {
 	if got := len(newNonce()); got != nonceHexWidth {
 		t.Fatalf("len(newNonce()) = %d, want %d", got, nonceHexWidth)
@@ -171,10 +169,8 @@ func TestRun_BoxClosureGenerationSnapshottedAtNew(t *testing.T) {
 	}
 }
 
-// Pins issue #2682: a Dispatch minted before a hot-swap keeps launching Boxes
-// with the generation it snapshotted at its own New(), even across a Run() that
-// happens after a later SetAgentGeneration, while a Dispatch minted after the
-// swap picks up the new generation.
+// A Dispatch minted before a hot-swap keeps the generation it snapshotted at
+// New(), even across a Run() after a later SetAgentGeneration.
 func TestDispatch_KeepsAgentGenerationSnapshotFromNewDespiteLaterSwap(t *testing.T) {
 	dir := tempLogDir(t)
 

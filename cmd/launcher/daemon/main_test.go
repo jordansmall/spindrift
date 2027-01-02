@@ -895,10 +895,9 @@ func TestMainRun_BadDaemonIdleCapFailsStartup(t *testing.T) {
 	}
 }
 
-// checkOnlyNoNetworkT fails the test if the daemon reaches any process seam
-// (doctor, tip remote, exec, eval) that --check-only must never touch. The gh
-// demand probe and the token-refresh goroutine have no seam, so the early
-// return's position in mainRun (before them) is what keeps them out.
+// checkOnlyNoNetworkT fails if the daemon reaches a process seam --check-only
+// must never touch. The gh demand probe and token-refresh goroutine have no
+// seam: only the early return's place in mainRun excludes them.
 func checkOnlyNoNetworkT(t *testing.T) {
 	t.Helper()
 	origDoctor, origTipRemote := runnerDoctorCommand, runnerTipRemote
@@ -1262,8 +1261,7 @@ func writeInputDocT(t *testing.T, settings map[string]string) string {
 
 // clearKnobEnvT clears every lib/env-schema.nix env name, plus the daemon's
 // literal reads outside it, so an ambient export cannot shadow the document.
-// Backend knobs are read through the Strategies' Lookup, so they are
-// discovered with a recording Lookup.
+// Backend knobs are discovered with a recording Lookup.
 func clearKnobEnvT(t *testing.T) {
 	t.Helper()
 	// Names outside lib/env-schema.nix, which schemaKnobEnvNames cannot cover.
@@ -1728,10 +1726,8 @@ func TestCmdStatus_Stale(t *testing.T) {
 	if err := sw.Write(daemon.Status{State: daemon.StateHalted, Reason: "operator stop"}); err != nil {
 		t.Fatalf("StatusWriter.Write: %v", err)
 	}
-	// No lock held: NewStatusWriter does not acquire one, and this test
-	// never calls AcquireCheckoutLock — the published Pid is this test
-	// process's own pid, but with the lock unheld ReadStatus's liveness
-	// probe fails regardless of whose pid is in the file.
+	// No lock is held, so ReadStatus's liveness probe fails even though the
+	// published Pid is this live test process's own.
 
 	var stdout, stderr bytes.Buffer
 	got := cmdStatus(root, &stdout, &stderr)
@@ -1957,10 +1953,9 @@ func TestMainRun_StatusOutsideGitCheckout(t *testing.T) {
 func TestExitSelfChanged_OutsideChildExitBand(t *testing.T) {
 	for exit := 0; exit < 256; exit++ {
 		outcome, action, _ := daemon.Interpret(exit, false)
-		// The band is two things, and neither alone is all of it: the 0-7 span
-		// ExitSelfChanged's doc names (exit 1 is a child's generic failure, which Interpret
-		// leaves unclassified), plus every code Interpret *does* classify, so a
-		// `case 10:` added there later collides here instead of silently.
+		// The band is the 0-7 span ExitSelfChanged's doc names plus every code
+		// Interpret does classify, so a `case 10:` added there later collides
+		// here instead of silently.
 		if exit > 7 && action == daemon.Backoff {
 			continue
 		}
@@ -2958,9 +2953,8 @@ func waitForFileContains(t *testing.T, path, want string) {
 }
 
 // TestMainRun_EndToEndSignalDrainsThenEscalates is the one test wiring the
-// whole drain/escalate chain (relay, announceStop, Config.Stop/Abort,
-// ChildRequest, forwardSignals) to a real child receiving SIGTERM then SIGINT:
-// a broken link fails it even if every narrower test passes.
+// whole drain/escalate chain to a real child receiving SIGTERM then SIGINT: a
+// broken link fails it even if every narrower test passes.
 func TestMainRun_EndToEndSignalDrainsThenEscalates(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -3271,10 +3265,9 @@ func TestMainRun_HaltEventPrecedesStderrDiagnostic(t *testing.T) {
 	}
 }
 
-// TestFinish_StatusWriteWarningTrailsDiagnostic pins that a failed status
-// write's warning trails the halt event and diagnostic. Checked at finish:
-// mainRun's status file lives in the git dir, which cannot be made unwritable
-// portably.
+// TestFinish_StatusWriteWarningTrailsDiagnostic is checked at finish, not
+// mainRun, whose status file lives in the git dir, which cannot be made
+// unwritable portably.
 func TestFinish_StatusWriteWarningTrailsDiagnostic(t *testing.T) {
 	kinds := []daemon.Kind{daemon.KindOf(dispatchkind.Work)}
 	for _, tt := range []struct {
@@ -3635,8 +3628,7 @@ type selfExecCall struct {
 
 // inPlaceFixture is a mainRun setup in which the first tip fetch finds a newer
 // daemon build, so a --restart-in-place pool prebuilds it, waits for its child
-// to report, and execs it. Every external seam is stubbed: nix eval prints
-// newSelf, nix build and the smoke test succeed, and the exec records its
+// to report, and execs it. Every external seam is stubbed; the exec records its
 // arguments and returns as if it had happened.
 type inPlaceFixture struct {
 	input, gitDir, goFile, newSelf string
@@ -3874,9 +3866,8 @@ func assertLockHeld(t *testing.T, gitDirPath string, want bool) {
 }
 
 // TestMainRun_RestartInPlaceHandsOffAndReattaches drives both images of an
-// in-place restart in one process: the first execs (a stub) the prebuilt
-// daemon with its child still running and the lock still held; the second,
-// started from the exec's own argv, re-attaches that child and drains it.
+// in-place restart in one process: the exec is a stub, and the second image is
+// started from the exec's own argv.
 func TestMainRun_RestartInPlaceHandsOffAndReattaches(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 
@@ -3913,11 +3904,9 @@ func TestMainRun_RestartInPlaceHandsOffAndReattaches(t *testing.T) {
 		t.Fatal("child already saw SIGTERM before the second image started")
 	}
 
-	// A stop delivered between the two runs: the earliest the successor can
-	// catch one is the moment it installs its handler (a signal inside the
-	// execve itself is dropped, see signals_test.go; one landing once the
-	// successor's main has started is latched), so the latch it gets is
-	// already closed.
+	// A stop delivered between the two runs. The earliest the successor can
+	// catch one is when it installs its handler (one inside the execve itself
+	// is dropped, see signals_test.go), so its latch is already closed.
 	f.onInstall = func() <-chan struct{} {
 		stopped := make(chan struct{})
 		close(stopped)
@@ -4077,11 +4066,11 @@ func TestMainRun_RestartInPlaceExecFailureKeepsSupervising(t *testing.T) {
 	}
 }
 
-// shutdownStallWriter passes writes through to out, except that once both the
-// self_update built event and the child's first box report are written (the
-// last two before the commit, in either order) it latches stop, and every
-// shutdown event then stalls for hold, as a slow stdout consumer would. The
-// Emitter serializes writes, so the flags need no lock of their own.
+// shutdownStallWriter passes writes through to out until both the self_update
+// built event and the child's first box report are written (the last two before
+// the commit, in either order); it then latches stop and stalls every shutdown
+// event for hold, as a slow stdout consumer would. The Emitter serializes
+// writes, so the flags need no lock.
 type shutdownStallWriter struct {
 	out             *lockedBuffer
 	stop            chan struct{}
@@ -4313,10 +4302,9 @@ func (f *inPlaceFixture) refuseAndRollBack(t *testing.T) selfExecCall {
 }
 
 // TestMainRun_ResumedImageThatRefusesToStartRollsBack drives three images: the
-// first hands off, the second re-attaches but fails its doctor preflight and
-// execs back to the first's build, and the third resumes from that document,
-// records the rollback, keeps the inherited child and does not retry the
-// revision it was rolled back from.
+// first hands off, the second fails its doctor preflight and execs back to the
+// first's build, and the third resumes from that document and must not retry
+// the revision it was rolled back from.
 func TestMainRun_ResumedImageThatRefusesToStartRollsBack(t *testing.T) {
 	f := newInPlaceFixtureT(t, inPlaceNewSelf)
 	var prebuilds atomic.Int32
@@ -4843,9 +4831,8 @@ func TestGateKinds_ThirdPartyForgeRow(t *testing.T) {
 }
 
 // TestGateKinds_SecuritySources pins EnabledBySources: the kind is drawn only
-// while its own units knob lists a Security source; the bare selector drops it
-// otherwise, an explicit one fails startup naming the knob, and a source the
-// catalog lacks refuses startup either way.
+// while its own units knob lists a Security source, and a source the catalog
+// lacks refuses startup under either selector.
 func TestGateKinds_SecuritySources(t *testing.T) {
 	sec := daemon.KindOf(dispatchkind.Security)
 	work := daemon.KindOf(dispatchkind.Work)

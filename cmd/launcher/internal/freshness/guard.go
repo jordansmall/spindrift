@@ -35,10 +35,9 @@ func NewGuard(pwd string) Guard {
 	return Guard{path: filepath.Join(hostpaths.LogDir(pwd), "freshness-stale-rev")}
 }
 
-// Classify decides whether a stale Result is content staleness (Rebuild) or a
+// Classify splits a stale Result into content staleness (Rebuild) and
 // non-converging divergence (HostTainted). A stuck eval or launcher-only-stale
-// verdict repeats at the same rev without being host taint; its empty TipTag
-// keeps it on Rebuild.
+// verdict also repeats at the same rev; its empty TipTag keeps it on Rebuild.
 func (g Guard) Classify(res Result) Disposition {
 	if NonConverging(res.Rev, g.prior()) && res.TipTag != "" {
 		_ = g.clear()

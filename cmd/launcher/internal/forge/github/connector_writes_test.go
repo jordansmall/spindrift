@@ -881,9 +881,7 @@ func testReplyToThread(t *testing.T, h *connectorHarness) {
 }
 
 // testSecurityAlerts reads Dependabot and code scanning alerts through the
-// compiled Connector: the Link cursor over two pages, the Fix PR matched from
-// the open PRs and its check state, the refusals GitHub's 403 message tells
-// apart, and a code alert once the repository has an analysis.
+// compiled Connector, including the refusals GitHub's 403 message tells apart.
 func testSecurityAlerts(t *testing.T, h *connectorHarness) {
 	alert := func(n int, pkg, patched string) map[string]any {
 		return map[string]any{

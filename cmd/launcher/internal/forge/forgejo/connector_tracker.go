@@ -12,10 +12,9 @@ import (
 )
 
 // connectorCapabilities are what a forgejo Connector must advertise for either
-// axis: the session keeps the first opener's check, so a forge-only Connector
-// is refused at load. Requiring them refuses a stale Connector rather than
-// degrading silently: a missing CapLabeled would narrow the finding dedup to
-// open issues, a missing CapPullRequest would leave a PR blocker unreadable.
+// axis, since the session keeps the first opener's check. A stale Connector is
+// refused rather than degrading silently: without CapLabeled the finding dedup
+// narrows to open issues, without CapPullRequest a PR blocker is unreadable.
 var connectorCapabilities = []string{
 	connectortracker.CapTransition, connectortracker.CapEditLabels, connectortracker.CapLabels,
 	connectortracker.CapComment, connectortracker.CapFileIssue, connectortracker.CapCloseIssue,

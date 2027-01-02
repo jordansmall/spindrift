@@ -6,9 +6,8 @@ import (
 )
 
 // boxLog is the line-atomic shared sink for the Box's raw output log. A bare
-// mutex is not enough: a pipe chunk can end mid-line, and a mirror line
-// spliced into a SPINDRIFT_OUTCOME line would settle a clean exit as
-// no-outcome, so the mirror waits for a line end (ADR 0052).
+// mutex is not enough: a pipe chunk can end mid-line, and a mirror line spliced
+// into a SPINDRIFT_OUTCOME line would settle a clean exit as no-outcome.
 type boxLog struct {
 	mu sync.Mutex
 	w  io.Writer

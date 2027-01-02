@@ -135,11 +135,11 @@ func assertFamilyPrefix(t *testing.T, family string, passes []namedPromptText, e
 	t.Fatalf("%s family: computed common prefix (%d bytes) does not equal the assembled %s prompt (%d bytes), though every pass individually leads with it -- the family shares MORE than the assembled prompt, which should be impossible by construction; investigate before trusting this guard", family, len(got), family, len(expected))
 }
 
-// TestPassKindsLeadWithFamilyPrefix is the end-to-end guard that every
-// implement/fix/land pass leads with the byte-identical assembled base prompt
-// and every review/delta-review pass with the assembled review prompt, so a
-// reintroduced prepend fails here instead of only degrading prompt-cache hit
-// rate. It renders the real templates tree, not a fixture that could go stale.
+// TestPassKindsLeadWithFamilyPrefix guards that every implement/fix/land pass
+// leads with the byte-identical assembled base prompt and every
+// review/delta-review pass with the assembled review prompt, so a reintroduced
+// prepend fails here instead of only degrading prompt-cache hit rate. It
+// renders the real templates tree, not a fixture that could go stale.
 func TestPassKindsLeadWithFamilyPrefix(t *testing.T) {
 	dir := repopath.PromptsDir()
 	if _, err := os.Stat(dir); err != nil {
@@ -240,11 +240,9 @@ func TestPassKindsLeadWithFamilyPrefix(t *testing.T) {
 	assertTemplateThenIssueText(t, "review", templateOnly.ReviewPromptText, result.ReviewPromptText)
 }
 
-// Cross-run-stable content (the rendered template, identical for every issue)
-// must precede run-stable content (the issue text, identical across a run's own
-// passes), which precedes the pass-specific block the seeders append.
-// promptassembly's issueTextSection is unexported, so this checks its known
-// literal header rather than reaching into promptassembly internals.
+// Cross-run-stable content (the rendered template) must precede run-stable
+// content (the issue text), which precedes the pass-specific block.
+// issueTextSection is unexported, so this checks its literal header.
 func assertTemplateThenIssueText(t *testing.T, family, templateOnly, assembled string) {
 	t.Helper()
 	if !strings.HasPrefix(assembled, templateOnly) {
@@ -273,11 +271,9 @@ func scoutPromptText(t *testing.T, agentsJSON string) string {
 	return scout.Prompt
 }
 
-// This extends issue #3445's guard to the three single-pass prompts the base
-// and review families do not reach: research, self-contained research, and the
-// scout roster prompt. None of the three has a seeder or a multi-pass family of
-// its own, so the assertion here is layering, not a prefix shared across
-// several passes.
+// The three single-pass prompts the base and review families do not reach:
+// research, self-contained research, and the scout roster prompt. None has a
+// seeder or multi-pass family, so this asserts layering, not a prefix.
 func TestScoutAndResearchPromptsLeadWithIssueText(t *testing.T) {
 	dir := repopath.PromptsDir()
 	if _, err := os.Stat(dir); err != nil {
@@ -327,9 +323,8 @@ func TestScoutAndResearchPromptsLeadWithIssueText(t *testing.T) {
 
 	t.Run("scout", func(t *testing.T) {
 		// scout-prompt.md is the one subagent prompt referencing ${ISSUE_TEXT}
-		// directly rather than riding Assemble's automatic append
-		// (docs/reference.md), so it needs a roster entry wired up to render at
-		// all, unlike the base and review prompts above.
+		// directly rather than riding Assemble's automatic append, so it needs
+		// a roster entry wired up to render at all.
 		without := guardEnv("")
 		without.AgentsJSONTemplate = `{"scout":{"model":"opus"}}`
 		without.AgentsPromptFiles = `{"scout":"scout-prompt.md"}`

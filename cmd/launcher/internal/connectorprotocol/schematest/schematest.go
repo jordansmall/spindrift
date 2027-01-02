@@ -1,7 +1,6 @@
 // Package schematest validates JSON against protocol.schema.json, for tests
 // only. It implements exactly the keywords lib/connector-protocol/render.nix
-// emits and refuses any other, so a schema that grows a keyword is not silently
-// under-checked.
+// emits and refuses any other, so a new keyword is not silently under-checked.
 package schematest
 
 import (

@@ -10,9 +10,8 @@ import (
 )
 
 // acquireToken validates the pasted token with a live Probe rather than a
-// prefix audit: Forgejo PATs have no sniffable prefix the way GitHub's do.
-// There is no retry loop, so every failure path here aborts the run and tells
-// the operator to rerun the wizard.
+// prefix audit: Forgejo PATs have no sniffable prefix. There is no retry loop;
+// a failure aborts the run and tells the operator to rerun the wizard.
 func acquireToken(s backendkit.Shared, l backendkit.Lookup, p backendkit.TokenPrompt) (string, error) {
 	k, err := ReadKnobs(l)
 	if err != nil {

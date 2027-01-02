@@ -6,11 +6,10 @@ package npmfamily
 
 import "strings"
 
-// splitYAMLKeyValue splits a trimmed YAML mapping line into its key and value.
-// A quoted key can hold a ":" itself (pnpm-workspace.yaml writes scoped
-// catalog entries as `"@myorg:registry": <url>`), so the split point is the
-// ":" after the closing quote. Cutting on the line's first ":" would slice
-// such a key in half.
+// splitYAMLKeyValue splits a trimmed YAML mapping line into key and value. A
+// quoted key can hold a ":" (pnpm-workspace.yaml writes scoped catalog entries
+// as `"@myorg:registry": <url>`), so the split is the ":" after the closing
+// quote, not the line's first.
 func splitYAMLKeyValue(trimmed string) (key, value string, ok bool) {
 	if len(trimmed) > 0 && (trimmed[0] == '"' || trimmed[0] == '\'') {
 		q := trimmed[0]
@@ -46,11 +45,10 @@ func unquoteYAMLScalar(s string) string {
 	return s
 }
 
-// stripYAMLTrailingComment removes a trailing YAML comment from a value
-// already split off a "key: value" line, so `npmRegistryServer:
-// https://x.example.com # our mirror` keeps the URL. A "#" inside quotes
-// survives. An unquoted value is cut only at a "#" that whitespace precedes:
-// a bare URL holds no whitespace, so a "#" with none before it is a fragment.
+// stripYAMLTrailingComment removes a trailing YAML comment from a value split
+// off a "key: value" line; a "#" inside quotes survives. An unquoted value is
+// cut only at a "#" that whitespace precedes: a bare URL holds no whitespace,
+// so a "#" with none before it is a fragment.
 func stripYAMLTrailingComment(value string) string {
 	if len(value) > 0 && (value[0] == '"' || value[0] == '\'') {
 		end := strings.IndexByte(value[1:], value[0])

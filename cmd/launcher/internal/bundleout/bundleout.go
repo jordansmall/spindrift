@@ -31,10 +31,9 @@ type Config struct {
 	PriorOutcomeLine string
 }
 
-// Run bundles Base..Branch from Repo into OutboxDir/seambundle.FileName. An
-// empty range after the Agent claimed status=ready writes no bundle and prints
-// a corrective status=blocked line to w, which outcome.Resolve's
-// last-line-wins scan picks up.
+// Run bundles Base..Branch from Repo into the outbox. An empty range after the
+// Agent claimed status=ready writes no bundle and prints a corrective
+// status=blocked line to w for outcome.Resolve's last-line-wins scan.
 func Run(cfg Config, w io.Writer) error {
 	// Base and Branch interpolate into a `base..branch` range spec, so guard
 	// them even though the harness controls both today.

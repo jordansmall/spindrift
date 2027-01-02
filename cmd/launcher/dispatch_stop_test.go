@@ -404,10 +404,9 @@ func waitOn[T any](t *testing.T, ch <-chan T, msg string) T {
 	panic("unreachable")
 }
 
-// TestSelectiveListDispatch_ResearchAbort_ReclaimsOntoResearchFamily proves an
-// abort mid-flight moves a research issue back onto agent-research, never the
-// work family's ready-for-agent. It stubs installStopSignal directly because
-// it needs an abort channel closed only after the Box has started.
+// An abort mid-flight moves a research issue back onto agent-research, never
+// ready-for-agent. installStopSignal is stubbed because the abort channel must
+// close only after the Box has started.
 func TestSelectiveListDispatch_ResearchAbort_ReclaimsOntoResearchFamily(t *testing.T) {
 	orig := installStopSignal
 	stopCh := make(chan struct{})

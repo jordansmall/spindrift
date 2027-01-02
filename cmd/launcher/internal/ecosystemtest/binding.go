@@ -56,10 +56,9 @@ func (c *replay) env() (env map[string]string, shipped bool, err error) {
 	return env, true, nil
 }
 
-// binding calls the Strategy's renderers directly: the summary stage drives BindHomes
-// through a ready gate, but this golden pins each rendering on its own, and
-// ApplyInTree needs a Gate that only a live Forwarder and manifest env build.
-// Like BindHomes, every renderer gets the first route's prefix.
+// binding calls the Strategy's renderers directly: this golden pins each rendering on
+// its own, and ApplyInTree needs a Gate that only a live Forwarder and manifest env
+// build. Like BindHomes, every renderer gets the first route's prefix.
 func (c *replay) binding() ([]byte, error) {
 	if c.intercept() {
 		return c.interceptBinding()
@@ -120,9 +119,8 @@ func (c *replay) binding() ([]byte, error) {
 }
 
 // interceptBinding is production's bindIntercept as this stage sees it: no
-// renderer runs, so no home config, in-tree rewrite or re-pointing export
-// exists and the tracked tree is never written; only the inert placeholders
-// are exported. It needs no route prefix, unlike Config Binding.
+// renderer runs and the tracked tree is never written; only the inert
+// placeholders are exported. It needs no route prefix, unlike Config Binding.
 func (c *replay) interceptBinding() ([]byte, error) {
 	env, shipped, err := c.env()
 	if err != nil {
@@ -140,8 +138,7 @@ func (c *replay) interceptBinding() ([]byte, error) {
 
 // gitCopy returns a throwaway git copy of repo/ with every file committed, and
 // its cleanup: bindregistry reads git-tracked paths only, and a corpus repo/
-// inside spindrift's own checkout would otherwise answer from the outer repo. A
-// case with no repo/ yields an empty repository.
+// inside spindrift's own checkout would otherwise answer from the outer repo.
 func (c *replay) gitCopy() (_ string, _ func(), err error) {
 	dir, err := os.MkdirTemp("", "ecosystemtest-repo-")
 	if err != nil {

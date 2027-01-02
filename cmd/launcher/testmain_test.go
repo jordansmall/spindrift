@@ -15,10 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/seamtest"
 )
 
-// TestMain scripts registryProxyTransportFn for the whole package, since doctor
-// tests must start no container. It scripts installStopSignal too: the
-// production default's signal.Notify(SIGTERM) is never undone and would leave
-// the test binary deaf to SIGTERM.
+// TestMain scripts registryProxyTransportFn because doctor tests must start no
+// container, and installStopSignal because production's signal.Notify(SIGTERM)
+// is never undone and would leave the test binary deaf to it.
 func TestMain(m *testing.M) {
 	registryProxyTransportFn = func(config) (registrymanifest.Endpoint, error) {
 		return registrymanifest.NewUnixEndpoint(""), nil

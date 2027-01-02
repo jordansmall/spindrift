@@ -1,7 +1,6 @@
 // Package exitcode is the exit-code contract between a launcher child and the
-// Daemon, plus doctor's separate one. cmd/launcher's
-// exitcode_agreement_test.go checks against docs/reference.md only a
-// package-level slice or array var of structs with a Code field.
+// Daemon, plus doctor's separate one. exitcode_agreement_test.go checks against
+// docs/reference.md only package-level slices or arrays of structs with a Code.
 package exitcode
 
 // Action is the daemon loop's next move after interpreting a child's exit

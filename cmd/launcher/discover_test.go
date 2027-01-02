@@ -134,9 +134,8 @@ func TestQueryOpenIssues(t *testing.T) {
 			wantHeld: []heldIssue{{"1", "agent-research-in-progress"}},
 		},
 		{
-			// Uses the configured work in-progress label rather than a
-			// hardcoded "agent-in-progress" — proves applyDispatchKind
-			// captures c.InProgressLabel before swapping it for the
+			// A custom label, not the default "agent-in-progress", proves
+			// applyDispatchKind captures c.InProgressLabel before swapping in the
 			// research family's.
 			name: "research skips work in progress",
 			setup: func() (config, *forge.Fake) {
@@ -384,10 +383,9 @@ func TestIssueScope_FallsBackToRepoSlug(t *testing.T) {
 	}
 }
 
-// The Signal socket's issue reader takes its scope from resolved config: the
-// repo slug for github/forgejo, the project key for Jira, and none (never the
-// slug) for a tracker without one. The scope is not exposed, so each case
-// probes it: an own-scope ref reads, a foreign one is refused.
+// Scope comes from resolved config: the repo slug for github/forgejo, the
+// project key for Jira, and none for a tracker without one. It is not exposed,
+// so each case probes it: an own-scope ref reads, a foreign one is refused.
 func TestIssueReader_ScopeFromConfig(t *testing.T) {
 	for _, tc := range []struct {
 		name, tracker string

@@ -18,8 +18,7 @@ import (
 
 // gitOutputWaitDelay bounds Cmd.WaitDelay for Merge's and Rebase's local git
 // calls: a hook's grandchild, or a killed git's child, can hold the output pipe
-// open, and without it Run blocks until that child exits. ErrWaitDelay means
-// git itself exited 0.
+// open and block Run. ErrWaitDelay means git itself exited 0.
 const gitOutputWaitDelay = time.Second
 
 // gitClient is the push-only Code Forge adapter for a plain git remote. It has
@@ -79,9 +78,8 @@ func newGitClient(remoteURL, baseBranch, userName, userEmail string, timeout tim
 }
 
 // validateGitRef rejects a ref git would parse as an option. Merge and Rebase
-// take branch names from the Box's untrusted SPINDRIFT_OUTCOME line, so without
-// this check a value like "--upload-pack=<cmd>" runs arbitrary commands on the
-// launcher host via git fetch or git checkout.
+// take branch names from the Box's untrusted SPINDRIFT_OUTCOME line, and a
+// value like "--upload-pack=<cmd>" would run commands on the launcher host.
 func validateGitRef(ref string) error {
 	if ref == "" || strings.HasPrefix(ref, "-") {
 		return fmt.Errorf("invalid git ref %q", ref)

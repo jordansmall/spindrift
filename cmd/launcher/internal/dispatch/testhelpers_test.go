@@ -53,19 +53,17 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-// nonceLine appends d's per-run nonce to line and a trailing
-// newline. The trailing " nonce=" is a legacy field the outcome parser
-// tolerates but no longer requires (ADR 0055); fixtures keep it so the
-// parser still sees it. line must have no trailing newline.
+// nonceLine appends d's per-run nonce and a newline to line. " nonce=" is a
+// legacy field the outcome parser tolerates but no longer requires (ADR
+// 0055); fixtures keep it so the parser still sees it.
 func nonceLine(d *Dispatch, line string) []byte {
 	return []byte(line + " nonce=" + d.nonce + "\n")
 }
 
 // writeOutcomeOnFinalCall makes fr return errs[i] for the i-th Run call (the
-// last element repeats once the sequence runs out, like runner.Fake's RunErrs)
-// and writes line only on a call whose error is nil. Since issue #2075 a
-// printed outcome settles a non-zero exit immediately, so a retry fixture that
-// echoed the outcome on every call would stop testing a verdict-less attempt.
+// last repeats) and writes line only on a nil-error call. A printed outcome
+// settles a non-zero exit at once, so a fixture echoing it on every call
+// would stop testing a verdict-less attempt.
 func writeOutcomeOnFinalCall(fr *runner.Fake, errs []error, line []byte) {
 	calls := 0
 	fr.RunFunc = func(box runner.Box) error {
@@ -94,8 +92,7 @@ var testStrategy = func() driverkit.Strategy {
 
 // fakeDriver is a test double for driver.Driver over the seamtest Strategy, so
 // dispatch's tests read canonical-event fixtures and never a CLI's grammar.
-// ClassifyFn, when set, overrides the default Terminal/TaskFailed
-// classification; DriverName overrides the Strategy's Name.
+// ClassifyFn overrides the default Terminal/TaskFailed classification.
 type fakeDriver struct {
 	ClassifyFn func(logPath string) (driver.Classification, error)
 	// DriverName is the Driver name the stamp records; empty keeps the
@@ -183,9 +180,8 @@ func (d fakeDriver) Decode(logPath string) (driverkit.PassLog, error) {
 const fakeClassifyMarker = "fake-classify-marker"
 
 // decodeClassified decodes the log with a trailing error event that the
-// Strategy's patterns classify as ClassifyFn's answer, so a PassLog classifies
-// the way the path-based hook did. ClassifyFn runs once per decode, with the
-// log's own path.
+// Strategy's patterns classify as ClassifyFn's answer. ClassifyFn runs once
+// per decode, with the log's own path.
 func (d fakeDriver) decodeClassified(logPath string) (driverkit.PassLog, error) {
 	cl, err := d.ClassifyFn(logPath)
 	if err != nil {

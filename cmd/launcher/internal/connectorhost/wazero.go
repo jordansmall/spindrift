@@ -51,10 +51,9 @@ var _ engine = (*wasmEngine)(nil)
 // Host calls it is granted, nil for none.
 type engineFactory func(ctx context.Context, wasm []byte, host hostCalls) (engine, error)
 
-// interpreterCache holds one compiled form per module for the life of the
-// process, keyed by the module's hash, since recompiling a Go-built Connector
-// costs about as much as the work it then does. It holds no instance state and
-// no engine owns or closes it.
+// interpreterCache holds one compiled form per module hash for the life of the
+// process, since recompiling a Go-built Connector costs about as much as the
+// work it then does. It holds no instance state and no engine closes it.
 var interpreterCache = wazero.NewCompilationCache()
 
 // interpretedEngine is the engine under wazero's interpreter, not its

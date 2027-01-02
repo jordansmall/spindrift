@@ -16,9 +16,8 @@ type gatedContext struct {
 }
 
 // newGatedContext splices the runner's launch prerequisites between
-// gateRegistry's non-Network and Network halves, so preview and real dispatch
-// stop at the same first failure and no network gate's live call runs ahead
-// of a runner-prerequisite failure.
+// gateRegistry's non-Network and Network halves, so no network gate's live call
+// runs ahead of a runner-prerequisite failure.
 func newGatedContext(connectors *connectorruntime.Runtime, w io.Writer, kind *dispatchkind.Descriptor, selfContained bool) (gc gatedContext, err error) {
 	rc, err := newReadContext(connectors, kind, selfContained)
 	if err != nil {

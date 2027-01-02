@@ -111,8 +111,7 @@ func entryCases() []prCase {
 
 // shapeMatrixCases run the adopted entry and the other MERGE_MODEs on the
 // forgejo- and local-shaped PR forges, whose trackers lack the optional
-// capabilities the github shape carries: each shape x entry pair reaches a
-// merged and an unmerged outcome.
+// capabilities the github shape carries.
 func shapeMatrixCases() []prCase {
 	failed := []string{"agent-failed"}
 	registered := []forge.RollupState{forge.StatePending, green, green}

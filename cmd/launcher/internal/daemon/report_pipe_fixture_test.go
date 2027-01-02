@@ -29,10 +29,9 @@ func reportPipeLines(t *testing.T) []string {
 	return lines
 }
 
-// reportPipeKind is the Kind of the child that would send key. The Daemon is
-// handed its children's Kind rather than deriving it from a record, so the
-// fixture reads it off the key: a Ledger-keyed key names its kind by KeyPrefix,
-// anything else is the default (work) kind.
+// reportPipeKind reads the sending child's Kind off key, since the Daemon is
+// handed a child's Kind rather than deriving it from a record: a Ledger-keyed
+// key names its kind by KeyPrefix, anything else is work.
 func reportPipeKind(key dispatchkey.Key) Kind {
 	if d, ok := dispatchkey.KindOf(key.String()); ok {
 		return KindOf(d)
@@ -40,10 +39,9 @@ func reportPipeKind(key dispatchkey.Key) Kind {
 	return KindOf(dispatchkind.Default)
 }
 
-// TestParseRecord_ReportPipeFixture holds the Daemon's one decoder to the
-// committed producer-written report-pipe fixture: re-encoding what ParseRecord
-// returns reproduces every field the producer wrote, so a decoder that drops
-// one fails here.
+// TestParseRecord_ReportPipeFixture: re-encoding what ParseRecord returns must
+// reproduce every field the producer-written fixture carries, so a decoder that
+// drops one fails here.
 func TestParseRecord_ReportPipeFixture(t *testing.T) {
 	for i, line := range reportPipeLines(t) {
 		var wire report.Record

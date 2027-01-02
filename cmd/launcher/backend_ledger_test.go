@@ -132,10 +132,8 @@ func countCmdArgv(events []trace2Event, cmd, substr string) int {
 	return count
 }
 
-// TestRemoteLedger_CountsOneFetchAndOnePushPerSweep drives a full butler.Sweep
-// over remoteLedger's backend and tree. It expects two fetches (the Ledger
-// refspec's sync at construction and the base branch's) and one push per
-// Ledger commit: Claim then Finish, with promotion off.
+// Two fetches (the Ledger refspec's sync at construction and the base branch's)
+// and one push per Ledger commit: Claim then Finish, with promotion off.
 func TestRemoteLedger_CountsOneFetchAndOnePushPerSweep(t *testing.T) {
 	remoteRepo := ledgertest.NewRepo(t)
 

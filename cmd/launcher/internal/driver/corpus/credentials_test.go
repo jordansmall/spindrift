@@ -9,9 +9,8 @@ import (
 	"testing"
 )
 
-// plantedShapes is the one table behind both plantedTokens and bodyMarkers: a
-// token is prefix + count bytes of filler (cycled) + suffix, and its marker is
-// the first 8 bytes of that body. Adding a pattern means adding one row. The
+// plantedShapes backs both plantedTokens and bodyMarkers: a token is prefix +
+// count bytes of filler + suffix, its marker the body's first 8 bytes. The
 // openai filler carries a digit and an uppercase letter, as real keys do.
 var plantedShapes = []struct {
 	name, prefix, filler, suffix string

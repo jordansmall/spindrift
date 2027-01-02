@@ -22,11 +22,10 @@ type ClassifyOptions struct {
 	FirstMatch bool
 }
 
-// Classify scans the Pass log at logPath and reports whether the failure is
-// transient or terminal. Only KindError text is matched against the extras, so
-// a marker quoted in the agent's own prose is not the cause. An error followed
-// by non-Synthetic progress was recovered from. KindUnparsed lines count only
-// on a terminalExtras match. No unrecovered marker is Terminal/TaskFailed.
+// Classify reports whether the Pass log's failure is transient or terminal.
+// Only KindError text is matched against the extras (KindUnparsed against
+// terminalExtras alone), so a marker quoted in the agent's prose is not the
+// cause. An error followed by non-Synthetic progress was recovered from.
 func Classify(logPath string, newDecoder func() Decoder, transientExtras, terminalExtras []Pattern, opts ClassifyOptions) (Classification, error) {
 	decode := newDecoder()
 	c := &classifier{transientExtras: transientExtras, terminalExtras: terminalExtras, opts: opts}

@@ -9,10 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// TestExtract_ReadsEveryPathFromRows verifies Extract reads each config file
-// from the Strategy's InTreeConfigPath, not a hardcoded path. A
-// directory planted at the path fails the read with the path named, so no
-// config format is needed; two Strategies rule out one shared constant.
+// TestExtract_ReadsEveryPathFromRows plants a directory at each Strategy's
+// InTreeConfigPath, so the read fails naming the path with no config format
+// needed; two Strategies rule out one shared constant.
 func TestExtract_ReadsEveryPathFromRows(t *testing.T) {
 	rows := []ecosystem.Strategy{synthetic.Strategy, synthetic.Twin("twin")}
 	for _, row := range rows {

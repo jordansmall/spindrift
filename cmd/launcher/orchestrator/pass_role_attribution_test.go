@@ -7,10 +7,9 @@ import (
 	"spindrift.dev/launcher/internal/passmachine"
 )
 
-// TestPassRoleAttributionCoversEveryPassKind guards against drift (issue
-// #4425): dispatchkind is a leaf and cannot import passmachine, so its
-// PassRoles keys are hand-kept and nothing else fails when a new PassKind goes
-// unmapped.
+// TestPassRoleAttributionCoversEveryPassKind guards against drift: dispatchkind
+// is a leaf and cannot import passmachine, so its PassRoles keys are hand-kept
+// and nothing else fails when a new PassKind goes unmapped.
 func TestPassRoleAttributionCoversEveryPassKind(t *testing.T) {
 	// Assumes KindLegacy is the only role-less kind and sits before
 	// KindImplement, and that the first "" String() past it ends the enum.

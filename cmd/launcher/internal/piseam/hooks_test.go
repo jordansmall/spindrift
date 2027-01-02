@@ -11,10 +11,9 @@ import (
 )
 
 const (
-	// BridgeEnv and HooksEnv name the hook bridge extension and the baked
-	// hooks directory it runs. The nix seam check sets both, since only
-	// cmd/launcher is copied into its sandbox and the hooks there need
-	// store-pinned shebangs; unset, the repo's own agent/ directory serves.
+	// BridgeEnv and HooksEnv name the hook bridge extension and hooks
+	// directory. The nix seam check sets both: its sandbox holds only
+	// cmd/launcher and needs store-pinned shebangs. Unset, agent/ serves.
 	BridgeEnv = "SPINDRIFT_PI_BRIDGE"
 	HooksEnv  = "SPINDRIFT_PI_HOOKS_DIR"
 

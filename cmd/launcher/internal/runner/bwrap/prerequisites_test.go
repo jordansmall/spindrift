@@ -150,10 +150,9 @@ func TestPrerequisites_CgroupDelegationNeverRequired(t *testing.T) {
 	}
 }
 
-// Issue #2671 AC2: an operator must tell a blocking gap from a degrading one
-// straight from spindrift doctor's output, so an Advisory failure renders as
-// "advisory:" and a Required one as "MISSING:". Stubbing the validators keeps
-// the failures deterministic instead of depending on host kernel state.
+// An operator must tell a blocking gap from a degrading one from spindrift
+// doctor's output: Advisory renders "advisory:", Required "MISSING:". Stubbed
+// validators keep the failures independent of host kernel state.
 func TestPrerequisites_RenderTiers(t *testing.T) {
 	fail := func() error { return errors.New("boom") }
 	advisoryCfg := runner.Config{NetworkMode: runner.NetworkModeHost}
@@ -251,11 +250,10 @@ func TestPrerequisites_CgroupDelegationPassesSandboxControllers(t *testing.T) {
 	}
 }
 
-// The real probe on a systemd user-session tree: a host whose delegation root
-// lacks memory or pids fails with a message naming the Connector sandbox caps
-// even when the Box's own limits need neither, and the dogfood shape passes.
-// The stat fake reports a control file only when the probe dir's parent
-// delegates that controller, as cgroupfs does.
+// The real probe on a systemd user-session tree: a delegation root lacking
+// memory or pids fails naming the Connector sandbox caps even when the Box's
+// own limits need neither. The stat fake reports a control file only when the
+// probe dir's parent delegates that controller, as cgroupfs does.
 func TestPrerequisites_CgroupDelegationSandboxCaps(t *testing.T) {
 	for _, tc := range []struct {
 		name, controllers string
@@ -303,10 +301,9 @@ func TestPrerequisites_CgroupDelegationSandboxCaps(t *testing.T) {
 	}
 }
 
-// A distinguishable sentinel per validator catches two rows wired to the same
-// or a swapped validator (issue #2671 AC1/AC5). Launch returns a gate Probe's
-// error verbatim, but the cgroup row wraps its validator's error (issue
-// #7935), so only that row matches with errors.Is.
+// A distinguishable sentinel per validator catches rows wired to the same or a
+// swapped validator. Launch returns a gate Probe's error verbatim, but the
+// cgroup row wraps its validator's error, so only that row needs errors.Is.
 func TestPrerequisites_ProbeWiring(t *testing.T) {
 	overlayErr := errors.New("distinguishable overlay sentinel")
 	pastaErr := errors.New("distinguishable pasta sentinel")

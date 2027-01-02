@@ -213,11 +213,9 @@ func TestRun_PopulatesBoxOutboxDir_GithubReadOnly(t *testing.T) {
 	}
 }
 
-// Forgejo's Strategy carries OutboxRelayCapable: true, so it
-// gets github's outbox-relay treatment. The descriptor comes
-// from the real backend.Forgejo registry row rather than a hand-built
-// stand-in, so this proves the actual row provisions an outbox and not just
-// that the generic plumbing honors an arbitrary true.
+// The descriptor is the real backend.Forgejo registry row rather than a
+// hand-built stand-in, so this proves the actual row provisions an outbox and
+// not just that the plumbing honors an arbitrary true.
 func TestRun_PopulatesBoxOutboxDir_ForgejoReadOnly(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -418,10 +416,9 @@ func TestRun_ForwardsRecordIDIntoBoxEnv(t *testing.T) {
 	}
 }
 
-// The mirror is seeded fresh before every Pass, not once per launcher
-// process: a base-branch commit landed between Passes must be what the next
-// Box clones, so each Pass (Run, Fix and ResolveConflict) calls the hook and
-// mounts the dir it returns.
+// The mirror is seeded fresh before every Pass (Run, Fix and
+// ResolveConflict), not once per launcher process: a base-branch commit
+// landed between Passes must be what the next Box clones.
 func TestDispatch_SeedMirrorBeforeEachPass(t *testing.T) {
 	dir := tempLogDir(t)
 	mirror := t.TempDir()

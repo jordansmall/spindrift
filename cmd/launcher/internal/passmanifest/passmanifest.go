@@ -1,7 +1,7 @@
-// Package passmanifest holds the pass-manifest file contract:
-// the orchestrator writes it from inside the Go harness running a box, and the
-// host-side dispatch package parses it back afterward. It is a separate package
-// because orchestrator is package main and cannot be imported.
+// Package passmanifest holds the pass-manifest file contract: the in-Box
+// orchestrator writes it and the host-side dispatch package parses it back. It
+// is a separate package because orchestrator is package main and cannot be
+// imported.
 package passmanifest
 
 import (
@@ -21,50 +21,43 @@ import (
 // every Go call site that must agree on the path.
 const FileName = "manifest.json"
 
-// maxManifestBytes bounds how much of a manifest file Read buffers into memory
-// (issue #2983 DoS finding). A sandboxed, potentially prompt-injected Box
-// writes manifest.json through a 0o777 outbox mount. A file past this cap is
-// corrupt or hostile evidence, not a legitimate manifest.
+// maxManifestBytes bounds what Read buffers: a sandboxed, potentially
+// prompt-injected Box writes manifest.json through a 0o777 outbox mount, so a
+// file past the cap is corrupt or hostile.
 const maxManifestBytes = 4 * 1024 * 1024
 
-// Entry is one pass's summary. It is Box-authored evidence: the
-// launcher computes Resolved outcome tier selection independently, and only
-// UnreviewedReady's settle/recover backstop consults it. That guards model
-// mistakes, not an adversarial Box, which could forge entries.
+// Entry is one pass's summary, Box-authored: only UnreviewedReady's
+// settle/recover backstop consults it, which guards model mistakes, not an
+// adversarial Box that could forge entries.
 type Entry struct {
 	Pass         int         `json:"pass"`
 	Kind         string      `json:"kind"`
 	Verdict      string      `json:"verdict,omitempty"`
 	OutcomeFound bool        `json:"outcome_found"`
 	Usage        usage.Usage `json:"usage"`
-	// LandDelta is the terminal land pass's post-approval tree delta (issue
-	// #3244), relative to the tree the reviewer APPROVEd. Nil on every
-	// non-land entry, always non-nil on a land entry: an unknown delta
-	// (Known: false) still counts as a value and is never dropped.
+	// LandDelta is the terminal land pass's tree delta relative to the tree the
+	// reviewer APPROVEd. Always non-nil on a land entry: an unknown delta
+	// (Known: false) still counts as a value.
 	LandDelta *landdelta.Delta `json:"land_delta,omitempty"`
 	// ApprovedCommitLanded is set only on a delta-review entry whose BLOCK
 	// dropped the post-approval land delta and landed the approved commit
 	// instead. It tells that fallback from a plain approve.
 	ApprovedCommitLanded bool `json:"approved_commit_landed,omitempty"`
 	// FoldedFindings and DeltaFindings are set only alongside
-	// ApprovedCommitLanded: every review round's non-blocking findings from the
-	// findings log, which the dropped land pass triaged, and the delta review's
-	// findings, both whole. Box-authored model output, so untrusted.
+	// ApprovedCommitLanded: the findings log's non-blocking findings and the
+	// delta review's, both whole. Box-authored model output, so untrusted.
 	FoldedFindings string `json:"folded_findings,omitempty"`
 	DeltaFindings  string `json:"delta_findings,omitempty"`
 	// RejectedOutcomeLine and RejectedOutcomeReason are the pass's last
-	// token-bearing outcome line the Box did not accept and why, set only on a
-	// pass with no accepted outcome. The line is model output, capped by its
-	// writer.
+	// token-bearing outcome line the Box did not accept and why. The line is
+	// model output, capped by its writer.
 	RejectedOutcomeLine   string `json:"rejected_outcome_line,omitempty"`
 	RejectedOutcomeReason string `json:"rejected_outcome_reason,omitempty"`
 }
 
-// Write encodes manifest as a JSON array and overwrites path, best-effort: it
-// logs a failure to stderr and otherwise ignores it, since the manifest is
-// advisory evidence, never a gate on the pass's decision. An empty path means
-// no outbox is wired for this run and is a silent no-op. Write renames a temp
-// file into place, so a concurrent Read never sees a torn file.
+// Write overwrites path best-effort, logging a failure to stderr: the manifest
+// is advisory evidence, never a gate. It renames a temp file into place, so a
+// concurrent Read never sees a torn file.
 func Write(path string, manifest []Entry) {
 	if path == "" {
 		return
@@ -174,11 +167,10 @@ func ApprovedCommitLanded(entries []Entry) bool {
 	return false
 }
 
-// RejectedLastAttempt returns the rejected outcome line, and why it was
-// rejected, that left a run's ready unreviewed because its land pass and every
-// later pass printed no accepted outcome (the format retries ran out). It
-// reports the last rejected attempt at or after the land pass: a final resume
-// that answered in prose with no marker must not hide the earlier rejection.
+// RejectedLastAttempt returns the rejected outcome line, and why, that left a
+// run's ready unreviewed. It reports the last rejection at or after the land
+// pass: a final resume that answered in prose with no marker must not hide the
+// earlier one.
 func RejectedLastAttempt(entries []Entry) (line, reason string, ok bool) {
 	if !UnreviewedReady(entries) || !isLand(entries[lastWork(entries)]) {
 		return "", "", false

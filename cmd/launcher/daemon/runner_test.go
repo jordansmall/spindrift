@@ -63,10 +63,9 @@ func TestStartChild_ExitCode(t *testing.T) {
 	}
 }
 
-// captureStream redirects *target (os.Stdout or os.Stderr) to a pipe and
-// returns a func restoring it and returning what was written. Not for
-// t.Parallel tests, and never twice on one global: the inner restore would
-// hand back the outer capture's writer.
+// captureStream redirects *target to a pipe until the returned func, which
+// yields what was written. Not for t.Parallel tests, and never twice on one
+// global: the inner restore would hand back the outer capture's writer.
 func captureStream(t *testing.T, target **os.File) func() []byte {
 	t.Helper()
 	r, w, err := os.Pipe()
@@ -435,10 +434,9 @@ func TestStartChild_StdoutRelayedUnchanged(t *testing.T) {
 	}
 }
 
-// TestStartChild_ChildLogTakesBothStreams asserts the Child log holds exactly
-// the child's stdout and stderr, interleaved in write order, and the daemon's
-// stderr gets none of it. The payload carries a non-UTF-8 byte and no
-// trailing newline: nothing may line-buffer or re-encode.
+// TestStartChild_ChildLogTakesBothStreams: the payload carries a non-UTF-8 byte
+// and no trailing newline, since nothing may line-buffer or re-encode the Child
+// log.
 func TestStartChild_ChildLogTakesBothStreams(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -587,9 +585,8 @@ func TestStartChild_ChildLogUncreatableFallsBackToStderr(t *testing.T) {
 }
 
 // runWithLingeringGrandchild runs StartChild against a fake child that
-// backgrounds a grandchild holding the Child log (fd 3 is closed for it so
-// the report pipe is not in play), then exits with exitCode. The grandchild is
-// killed on cleanup.
+// backgrounds a grandchild holding the Child log, then exits with exitCode. The
+// grandchild's fd 3 is closed so the report pipe is not in play.
 func runWithLingeringGrandchild(t *testing.T, exitCode int) (daemon.ChildResult, time.Duration, error) {
 	t.Helper()
 	orig := runnerExecCommand
@@ -670,10 +667,9 @@ func TestStartChild_CleanExitNoRecords(t *testing.T) {
 	}
 }
 
-// envDumpScript has the child report the three variables below through
-// shell builtins alone, writing them to the file its %q names. These
-// tests hand the child a fixture PATH, so nothing external to the shell
-// — env(1) included — is reachable from inside it.
+// envDumpScript reports the variables through shell builtins alone: these tests
+// hand the child a fixture PATH, so nothing external to the shell, env(1)
+// included, is reachable from inside it.
 const envDumpScript = `{ echo "MODEL=${MODEL-<unset>}"; echo "PATH=${PATH-<unset>}"; echo "GH_TOKEN=${GH_TOKEN-<unset>}"; } >%q; exit 0`
 
 // assertEnvStripsKnobsKeepsSecrets asserts the knob MODEL was stripped while
@@ -1098,9 +1094,8 @@ func exitErrT(t *testing.T, code int) error {
 }
 
 // shimTipSteps puts a git shim on PATH that answers each tip step of
-// fetchRevision except those in real: fetch and ls-remote succeed, and
-// rev-parse prints a fixed revision. A test then shims the one step it stalls
-// or fails; shims stack, the latest first.
+// fetchRevision except those in real. Shims stack, the latest first, so a test
+// then shims the one step it stalls or fails.
 func shimTipSteps(t *testing.T, real ...string) {
 	t.Helper()
 	steps := map[string]string{
@@ -1234,10 +1229,10 @@ func waitForArmed(t *testing.T, armed ...string) {
 // sleep loop returns to the shell often enough to run the trap.
 const childExitOnFirstSignal = `trap 'exit 7' TERM; : >"$0"; while :; do sleep 0.05; done`
 
-// childExitOnSecondSignal traps both SIGTERM and SIGINT, counts them, and
-// exits 7 only on the second: the Stop-then-Abort escalation contract. The
-// loop spins on a builtin and never forks: on aarch64-darwin /bin/sh is bash
-// 3.2, which drops the INT trap around a reaped child.
+// childExitOnSecondSignal exits 7 only on its second signal, the
+// Stop-then-Abort contract. It spins on a builtin and never forks:
+// aarch64-darwin's /bin/sh is bash 3.2, which drops the INT trap around a
+// reaped child.
 const childExitOnSecondSignal = `
 n=0
 trap 'n=$((n+1)); if [ "$n" -ge 2 ]; then exit 7; fi' TERM INT
@@ -2107,11 +2102,10 @@ func TestRunDoctor_SeamFailure(t *testing.T) {
 	}
 }
 
-// TestRunDoctor_ArgvIsDoctorCommand asserts the seam's argv is
-// DoctorCommand's: a pinned flakeref ending in "-- doctor", without
-// --max-jobs/--max-parallel (doctor dispatches nothing) or --verbose/-v (the
-// daemon relies on quiet-by-default doctor). Checked per token: a substring
-// could match inside a flakeref or revision.
+// TestRunDoctor_ArgvIsDoctorCommand asserts the argv carries no
+// --max-jobs/--max-parallel (doctor dispatches nothing) and no --verbose/-v
+// (the daemon relies on quiet-by-default doctor). Checked per token: a
+// substring could match inside a flakeref or revision.
 func TestRunDoctor_ArgvIsDoctorCommand(t *testing.T) {
 	orig := runnerDoctorCommand
 	t.Cleanup(func() { runnerDoctorCommand = orig })
@@ -2243,11 +2237,9 @@ func TestRunDoctor_RefusedPreflightForwardsFindings(t *testing.T) {
 		wantStderr []string
 	}{
 		{
-			// doctor's checkLabelSet calls Reporter.Finding directly, so a
-			// missing label's row carries no remedy line; the stderr line is
-			// ErrRequiredLabelsMissing's own text, which doctorReport prints
-			// there. Only the four work-tier labels are Required, hence these
-			// two names.
+			// The stderr line is ErrRequiredLabelsMissing's text as
+			// doctorReport prints it; a missing label's row has no remedy line.
+			// Only the four work-tier labels are Required, hence two names.
 			name: "required labels missing",
 			script: `printf '%s\n%s\n' 'MISSING: label "ready-for-agent" missing' 'MISSING: label "agent-in-progress" missing'
 printf '%s\n' 'required label(s) missing or declined: ready-for-agent, agent-in-progress missing — create them in the repository' >&2
@@ -2501,9 +2493,8 @@ func TestResolveTip_FetchesBaseBranchNotFeatureBranch(t *testing.T) {
 }
 
 // scriptedFeatureBranchSeam is scriptedFetchSeam for the --feature-branch
-// check, except Fetch always succeeds: LsRemote runs onLsRemote
-// and fails as git exiting lsRemoteExit (0 exists, 2 no matching ref, else a
-// remote error).
+// check: Fetch always succeeds, and LsRemote runs onLsRemote and fails as git
+// exiting lsRemoteExit (0 exists, 2 no matching ref, else a remote error).
 func scriptedFeatureBranchSeam(t *testing.T, revision func() string, lsRemoteExit int, onLsRemote func()) func(context.Context, string) tipRemote {
 	t.Helper()
 	return tipSeam(&fakeTip{
@@ -2847,9 +2838,8 @@ func TestRunDoctor_CapturesRequiredLabelsLine(t *testing.T) {
 }
 
 // prebuildHarness scripts the three commands Prebuild runs: the drv eval
-// (runnerEvalCommand), `nix build` and the smoke test (both through
-// runnerPrebuildCommand, told apart by the program name). Each script gets the
-// real argv as "$@"; the two that the tests assert on append it to a file.
+// (runnerEvalCommand), and `nix build` and the smoke test (both through
+// runnerPrebuildCommand, told apart by the program name).
 type prebuildHarness struct {
 	r        *hostRunner
 	stateDir string
@@ -3450,11 +3440,10 @@ func startAbandonedChild(t *testing.T, r *hostRunner) *hostChildHandle {
 		`while :; do sleep 0.05; done`)
 }
 
-// startAbandonedScript runs a child (report pipe on fd 3) that writes initial
-// and then runs script, and returns its handle once a Wait on it was abandoned
-// after the first record. initial goes out as one write (cat of a file): sh
-// line-buffers printf, so a record and a trailing fragment would be two
-// writes, and the abandon could land before the fragment was read.
+// startAbandonedScript runs a child that writes initial and then runs script,
+// returning its handle once a Wait on it was abandoned after the first record.
+// initial goes out as one write (cat of a file): sh line-buffers printf, so the
+// abandon could land before a trailing fragment was read.
 func startAbandonedScript(t *testing.T, r *hostRunner, initial, script string) *hostChildHandle {
 	t.Helper()
 	initialFile := filepath.Join(t.TempDir(), "initial")
@@ -3596,10 +3585,9 @@ func TestStartChild_StateWithClosedReportPipeKeepsFDSentinel(t *testing.T) {
 	}
 }
 
-// TestInheritChild_ContinuesASplitLineOnASecondRunner hands a child with half
-// a record read off to a second runner instance: the carried fragment is
-// completed by the rest of the line, later records and the exit reach the
-// second runner's callback, and an abandoned Wait on the inherited handle works.
+// TestInheritChild_ContinuesASplitLineOnASecondRunner hands a child with half a
+// record read off to a second runner instance, which must complete the carried
+// fragment with the rest of the line.
 func TestInheritChild_ContinuesASplitLineOnASecondRunner(t *testing.T) {
 	cfg := hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", selfAttr: ".#daemon", nixSystem: "x86_64-linux", env: os.Environ()}
 	goFile := filepath.Join(t.TempDir(), "go")

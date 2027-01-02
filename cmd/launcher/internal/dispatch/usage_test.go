@@ -145,10 +145,9 @@ func TestCumulativeUsage_SumsAcrossInitialAndFixPasses(t *testing.T) {
 	}
 }
 
-// The orchestrator invokes the driver repeatedly within one Box
-// run, so a single pass log holds several result events. A last-wins bug
-// reports only the second session (5.00 cost, 9000 input tokens); the correct
-// sum is 5.10 and 9100.
+// The orchestrator invokes the driver repeatedly within one Box run, so a
+// single pass log holds several result events; a last-wins bug would report
+// only the second session.
 func TestCumulativeUsage_SumsMultipleSessionsWithinOnePassLog(t *testing.T) {
 	dir := tempLogDir(t)
 	f, err := NewFactory(Config{}, dir, runner.NewFake(), fakeDriver{}, RealClock())
@@ -504,11 +503,9 @@ func TestUsageReport_MergedModelOrderIsFirstAppearance(t *testing.T) {
 	}
 }
 
-// Issue #2575 pins the bug a prior family-rank sort introduced: an
-// opencode-style id such as "claude-sonnet-4" carries the same family
-// substrings a claude-driver id does, so a rank table keyed on them reordered
-// it silently. The two fixture ids below have ranks that disagree with
-// appearance order, which is the case that sort got wrong.
+// An opencode-style id such as "claude-sonnet-4" carries the same family
+// substrings a claude-driver id does, so a prior family-rank sort reordered
+// it silently. The fixture ids' ranks disagree with appearance order.
 func TestUsageReport_MergedModelOrderSurvivesFamilySubstringCollision(t *testing.T) {
 	found := []usage.Report{
 		{

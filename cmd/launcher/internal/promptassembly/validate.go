@@ -45,9 +45,8 @@ type ValidateMarkerRow struct {
 	// the nix registry.
 	Message string `json:"message"`
 	// SocketMarker is the verb substring (e.g. "driver-exec signal comment")
-	// this row scans for instead of Marker when BOX_SIGNAL_CARRIER=socket.
-	// Empty for a row that never crosses the Signal socket (reviewer-verdict),
-	// which stays Marker-only in both carrier modes.
+	// this row scans for instead of Marker under the socket carrier. Empty for
+	// a row that never crosses the Signal socket (reviewer-verdict).
 	SocketMarker string `json:"socketMarker,omitempty"`
 	// SocketMessage is SocketMarker's diagnostic prose, the socket-mode
 	// counterpart to Message. Empty exactly when SocketMarker is.
@@ -88,10 +87,8 @@ func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string
 	warnings = append(warnings, result.deprecatedVarWarnings...)
 	gates := Gates(e)
 	d := e.descriptor()
-	// SIGNAL_CARRIER_SOCKET picks the verb (SocketMarker) over the marker for
-	// any row that has one; a row with no SocketMarker (reviewer-verdict,
-	// which never crosses the Signal socket) is carrier-blind and always
-	// scans for Marker.
+	// A row with no SocketMarker (reviewer-verdict, which never crosses the
+	// Signal socket) is carrier-blind and always scans for Marker.
 	socketCarrier := gates["SIGNAL_CARRIER_SOCKET"]
 
 	for _, row := range rows {

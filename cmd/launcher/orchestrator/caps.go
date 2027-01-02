@@ -16,11 +16,10 @@ const (
 	defaultMaxSlices       = promptassembly.DefaultMaxSlices
 )
 
-// validateCaps rejects a (maxReviewRounds, maxSlices) pair where maxSlices
-// is too small for reviewRounds to ever reach maxReviewRounds, so maxSlices
-// fires first and the loop stops for the wrong reason. The threshold comes
-// from simulating the real passmachine loop, not a formula, which can drift
-// out of sync. Zero disables either cap.
+// validateCaps rejects a pair where maxSlices is too small for reviewRounds to
+// ever reach maxReviewRounds, so the loop would stop for the wrong reason. The
+// threshold comes from simulating the real passmachine loop, not a formula,
+// which can drift out of sync. Zero disables either cap.
 func validateCaps(maxReviewRounds, maxSlices int, reviewPassEnabled bool) error {
 	if maxReviewRounds <= 0 || maxSlices <= 0 {
 		return nil
@@ -38,9 +37,8 @@ func validateCaps(maxReviewRounds, maxSlices int, reviewPassEnabled bool) error 
 
 // simulateReviewRoundCapPass returns the 1-indexed pass at which the
 // review-round cap fires. It probes caps 1 and 2 and extrapolates linearly, so
-// an operator-supplied cap (a mistyped MaxInt, say) cannot drive its runtime.
-// Linearity is assumed, not checked: TestSimulateReviewRoundCapPassLinearity
-// covers caps only up to its maxN.
+// an operator-supplied cap cannot drive its runtime. Linearity is assumed:
+// TestSimulateReviewRoundCapPassLinearity covers caps only up to its maxN.
 func simulateReviewRoundCapPass(maxReviewRounds int, reviewPassEnabled bool) (int, error) {
 	pass1, err := capFiredPass(1, reviewPassEnabled)
 	if err != nil {
@@ -69,9 +67,8 @@ func simulateReviewRoundCapPass(maxReviewRounds int, reviewPassEnabled bool) (in
 }
 
 // capFiredPass drives passmachine.Transition with maxSlices disabled and a
-// reviewer that always BLOCKs until the review-round cap fires, returning
-// the 1-indexed pass. probeMaxPasses and the Continue check catch a
-// Transition that never fires the cap or stops earlier.
+// reviewer that always BLOCKs until the review-round cap fires, returning the
+// 1-indexed pass.
 func capFiredPass(probeMaxReviewRounds int, reviewPassEnabled bool) (int, error) {
 	const probeMaxPasses = 64
 

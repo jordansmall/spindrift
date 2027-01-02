@@ -25,10 +25,9 @@ var securityKnobs = func() dispatchkind.LedgerKnobs {
 	panic("chore: no dispatch kind enables by sources")
 }()
 
-// LoadSources resolves SECURITY_SOURCES (k.Chores) into one alerts-scoped
-// Chore per enabled Security source (ADR 0083). A SECURITY_SOURCE_CLASSES
-// entry may name a source that is not enabled, so a default stays inert.
-// Every is 0: only an alert makes one due.
+// LoadSources resolves SECURITY_SOURCES (k.Chores) into one alerts-scoped Chore
+// per enabled Security source (ADR 0083). Every is 0: only an alert makes one
+// due.
 func LoadSources(k Knobs) ([]Chore, error) {
 	names := strings.Fields(k.Chores)
 	if len(names) == 0 {

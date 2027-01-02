@@ -91,10 +91,8 @@ func TestBackendRegistry_NewBackendNeedsOnlyRowAndNoOtherChanges(t *testing.T) {
 	}
 }
 
-// TestValidateIssueTracker_InvalidMessageListsRuntimeRegisteredBackend pins
-// that the ISSUE_TRACKER-invalid error's "must be ..." list comes from the
-// registered Strategies filtered by ValidAsTracker: a hand-typed literal
-// could never name the fake Strategy registered here at runtime.
+// The "must be ..." list comes from the registered Strategies: a hand-typed
+// literal could never name the Strategy registered here at runtime.
 func TestValidateIssueTracker_InvalidMessageListsRuntimeRegisteredBackend(t *testing.T) {
 	withExtraStrategies(t, fakeGitlabRow())
 

@@ -9,10 +9,9 @@ type choiceKnobRow struct {
 	AfterCrossKnobChecks bool
 }
 
-// choiceKnobRegistry is the binary's only enumeration of the choice knobs
-// validateChoice checks, so validate() and validateConfig() cannot drift. The
-// daemon re-checks the one knob that rides its environment into a child
-// (validateSignalCarrier, daemon/main.go).
+// choiceKnobRegistry is the only enumeration of the choice knobs, so validate()
+// and validateConfig() cannot drift. The daemon re-checks the one that rides
+// its environment into a child (validateSignalCarrier, daemon/main.go).
 var choiceKnobRegistry = []choiceKnobRow{
 	{Env: "MERGE_MODE", Value: func(c config) string { return c.MergeMode }},
 	{Env: "MERGE_METHOD", Value: func(c config) string { return c.MergeMethod }},

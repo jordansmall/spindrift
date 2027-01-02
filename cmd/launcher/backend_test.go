@@ -182,10 +182,9 @@ func TestJiraNewIssueTrackerMalformedStatusMapping(t *testing.T) {
 	}
 }
 
-// The backendkit registry and internal/backend's ByName are two paths over the
-// same generated descriptors, so a Strategy reaching only one splits them
-// silently. Comparing whole Descriptor values also catches a Strategy that
-// carries a stale copy instead of embedding the generated package variable.
+// The backendkit registry and backend.ByName are two paths over the same
+// generated descriptors. Comparing whole Descriptors also catches a Strategy
+// carrying a stale copy.
 func TestStrategiesCoverRegistry(t *testing.T) {
 	for _, d := range backend.Registry {
 		s, ok := backendkit.ByName(d.Name)
@@ -204,10 +203,9 @@ func TestStrategiesCoverRegistry(t *testing.T) {
 	}
 }
 
-// An input document that sets a knob to "" reaches the Strategy as a blank
-// (the document value wins over the schema default), and ReadKnobs would
-// re-default it: a blank FORGEJO_BASE_URL must still fail closed rather
-// than send a self-hosted FORGEJO_TOKEN to codeberg.
+// A "" knob in the input document reaches the Strategy blank, and ReadKnobs
+// would re-default it: a blank FORGEJO_BASE_URL must fail closed rather than
+// send a self-hosted FORGEJO_TOKEN to codeberg.
 func TestBlankInputDocumentKnobs_ForgejoRejectedLocalRedefaults(t *testing.T) {
 	setKnob(t, "FORGEJO_BASE_URL", "")
 	setKnob(t, "LOCAL_ISSUES_DIR", "")
@@ -333,10 +331,8 @@ func connectorRuntime(t *testing.T) *connectorruntime.Runtime {
 	return rt
 }
 
-// capPadSandbox advertises every tracker capability on top of what the loaded
-// Connector's handshake does, so a fixture Connector that serves only the
-// forge axis passes the capability check a forgejo row's shared session makes
-// for both axes.
+// capPadSandbox advertises every tracker capability, so a forge-only fixture
+// Connector passes the both-axes check a forgejo row's shared session makes.
 type capPadSandbox struct{ connectorsandbox.Loader }
 
 func (s capPadSandbox) LoadNetwork(ctx context.Context, wasm []byte, n connectorhost.Network) (*connectorhost.Connector, error) {

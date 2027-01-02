@@ -404,10 +404,8 @@ func TestRevertInTreeBindings_RestoresAppliedFile(t *testing.T) {
 	}
 }
 
-// The multi-Strategy happy path; the other happy-path tests exercise the
-// synthetic Strategy only. A tracked repo-aware Strategy's config sits beside
-// three in-tree Strategies and no pass may touch it: a repo-aware Strategy is
-// not in InTreeBindings at all.
+// The only multi-Strategy happy path. No pass may touch the tracked repo-aware
+// Strategy's config: it is not in InTreeBindings at all.
 func TestApplyInTree_AndRevertAcrossRows(t *testing.T) {
 	hermeticHome(t)
 	dir := newEmptyTestRepo(t)
@@ -789,10 +787,8 @@ func TestApplyInTree_RepoAwareRowReadsItsOwnBlock(t *testing.T) {
 	}
 }
 
-// A missing config means "this repo declares nothing", but an unreadable one
-// must fail the run. The unreadable file is a directory, so os.ReadFile
-// returns EISDIR without depending on a non-root user, which a Box does not
-// guarantee.
+// The unreadable file is a directory, so os.ReadFile fails with EISDIR even as
+// root, which a Box may run as.
 func TestApplyInTree_UnreadableRepoConfigFails(t *testing.T) {
 	dir, _ := repoAwareSetup(t, "", intreeUpstreamRoute)
 	if err := os.MkdirAll(filepath.Join(dir, intreeRepoAwareRow.InTreeConfigPath), 0o755); err != nil {

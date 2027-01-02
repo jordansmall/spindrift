@@ -143,10 +143,9 @@ func headingLevel(line string) int {
 	return len(line) - len(strings.TrimLeft(line, "#"))
 }
 
-// parseExitTable reads the `| exit | constant | event label | meaning |` rows
-// of the first pipe table under heading. Numeric codes overlap between the
-// dispatch and doctor tables, so a table is only ever read within its own
-// section. A row that does not parse is an error, never skipped.
+// parseExitTable reads the first pipe table under heading only: numeric codes
+// overlap between the dispatch and doctor tables. A row that does not parse is
+// an error, never skipped.
 func parseExitTable(doc, heading string) ([]exitRow, error) {
 	level := headingLevel(heading)
 	var rows []exitRow
@@ -223,10 +222,9 @@ func TestParseExitTable_RejectsMalformedDocs(t *testing.T) {
 	}
 }
 
-// docs/reference.md documents each exit-code table; a row added, renamed or
-// reclassified in Go must change the docs in the same commit. "meaning" is
-// compared through the event-label column (the row's Outcome); the docs
-// meaning prose and DoctorRow.Detail are free text and not compared.
+// A row added, renamed or reclassified in Go must change docs/reference.md in
+// the same commit. Only the event-label column (the row's Outcome) is compared;
+// the meaning prose and DoctorRow.Detail are free text.
 func TestExitCodeDocs_AgreeWithTables(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "reference.md"))
 	if err != nil {

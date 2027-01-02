@@ -5,11 +5,11 @@ import (
 	"testing"
 )
 
-// ociAdapter.Run reaps the temp dir that other packages' tests share when
-// `go test ./...` runs them in parallel; point it somewhere private. TMPDIR
-// itself stays put: lengthening it pushes the socket tests' paths past the unix
-// socket limit. A re-exec'd helper child skips the temp dir, since it may never
-// reach RemoveAll; add each new helper's env var to the check below.
+// ociAdapter.Run reaps the temp dir other packages' tests share under a
+// parallel `go test ./...`; point it somewhere private. TMPDIR itself stays
+// put: lengthening it pushes the socket tests' paths past the unix socket
+// limit. A re-exec'd helper child skips the temp dir, since it may never reach
+// RemoveAll; add each new helper's env var to the check below.
 func TestMain(m *testing.M) {
 	if os.Getenv(hostModeEnv) != "" {
 		serveHostMode()

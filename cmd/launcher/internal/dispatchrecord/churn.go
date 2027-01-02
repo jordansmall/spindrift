@@ -82,10 +82,9 @@ func churnWithinWindow(clone, merge, tip string, end time.Time) (churn *float64,
 }
 
 // addedLines sums the lines merge added over its first parent per path, and in
-// total. Binary files have no line count and are skipped. Submodule pointers
-// are skipped too: numstat counts a gitlink as one line, but its commit is not
-// in the clone, so blame could never credit it. Renames are detected (-M, not
-// the user's diff.renames) so a moved file's unchanged lines are not "added".
+// total. Submodule pointers are skipped: numstat counts a gitlink as one line,
+// but blame could never credit a commit outside the clone. Renames are detected
+// (-M, not the user's diff.renames) so a moved file's lines are not "added".
 func addedLines(clone, merge string) (map[string]int, int, error) {
 	out, err := runGit(clone, "", "diff", "--numstat", "--ignore-submodules", "-M", "-l0", "-z", merge+"^1", merge)
 	if err != nil {
@@ -132,10 +131,9 @@ func addedLines(clone, merge string) (map[string]int, int, error) {
 // that swaps it must not run in parallel.
 var findLaterRenames = laterRenames
 
-// laterRenames maps each path merge..state renamed away to where it went, so a
-// moved file's lines are blamed at their new path. The rename limit stays
-// unbounded (-l0) on purpose: past a limit git skips inexact pairing with exit
-// 0 and only a stderr warning, so renames would vanish and churn inflate.
+// laterRenames maps each path merge..state renamed away to where it went. The
+// rename limit stays unbounded (-l0) on purpose: past a limit git skips inexact
+// pairing with exit 0, so renames would vanish and churn inflate.
 func laterRenames(clone, merge, state string) (map[string]string, error) {
 	out, err := runGit(clone, "", "diff", "-M", "-l0", "-z", "--name-status", "--diff-filter=R", merge, state)
 	if err != nil {

@@ -1,10 +1,8 @@
 package daemon
 
-// ADR 0085: a Source guard that holds the Go emit sites equal to
-// documentedEvents (the reference table's rows, generated into
-// eventrows_gen_test.go) and to report.Events(), reading Go with go/parser.
-// Known limit: a field set by assignment after the literal is not seen; set
-// it in the literal.
+// ADR 0085: a Source guard holding the Go emit sites equal to documentedEvents
+// (eventrows_gen_test.go) and to report.Events(), read with go/parser. Known
+// limit: a field assigned after the literal is not seen; set it in the literal.
 
 import (
 	"fmt"
@@ -519,9 +517,8 @@ func h(evs []daemon.Event) daemon.Event { return evs[0] }
 }
 
 // realInputs reads every non-test Go file under cmd/launcher, so a new emit
-// file or package is picked up. testdata fixtures are never built, and the Nix
-// check sandbox copies vendored modules into the module root, which are
-// third-party code outside the guard's scope.
+// file or package is picked up. It skips testdata, which is never built, and
+// the vendored modules the Nix check sandbox copies into the module root.
 func realInputs(t *testing.T) streamInputs {
 	t.Helper()
 	root := filepath.Join("..", "..")
@@ -553,10 +550,9 @@ func realInputs(t *testing.T) streamInputs {
 	return streamInputs{event: reflect.TypeOf(Event{}), srcs: srcs, rows: documentedEvents, listed: report.Events()}
 }
 
-// TestEventStreamGuard is the one table of inputs the event-stream guard
-// accepts or rejects; the accepted rows keep a guard that read nothing from
+// TestEventStreamGuard's accepted rows keep a guard that read nothing from
 // passing, and each rejected row's edit must change the fixture, so a case a
-// fixture rewording made stale fails loudly instead of passing vacuously.
+// fixture rewording made stale fails instead of passing vacuously.
 func TestEventStreamGuard(t *testing.T) {
 	cases := []struct {
 		name string

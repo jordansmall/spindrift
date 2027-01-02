@@ -36,9 +36,8 @@ func (s *stubTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 const fuzzDocument = `query { viewer { login } }`
 
 // FuzzHTTPRequest feeds arbitrary bytes to http_request as the guest's request
-// body. Only a request the route admits may reach the stub transport, a failure
-// must name a sentinel, and a refused oversized URL or unknown method must not
-// be echoed into the error or the audit entry.
+// body. A refused oversized URL or unknown method must not be echoed into the
+// error or the audit entry.
 func FuzzHTTPRequest(f *testing.F) {
 	for _, s := range []string{
 		`{"method":"GET","url":"https://api.example.com/v1/items?q=1"}`,

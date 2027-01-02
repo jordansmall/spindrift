@@ -31,7 +31,7 @@ func (x *takeFixture) abortDuringWithoutReclaim(method string) {
 
 // A drain stop does not abandon the settle, so a landing that then fails must
 // still park the issue and count the attempt: otherwise it is stranded on
-// agent-in-progress (#4679).
+// agent-in-progress.
 func TestTake_AStopDuringAFailedLandingParksAndCountsTheAttempt(t *testing.T) {
 	x := newTakeFixture(t)
 	x.addFailed("42")
@@ -68,7 +68,7 @@ func TestTake_AStopDuringASuccessfulLandingClearsTheAttemptRecord(t *testing.T) 
 }
 
 // A landing already settled when the abort arrives is not reclaimed, and its
-// attempt record is still cleared (#4694).
+// attempt record is still cleared.
 func TestTake_AnAbortAfterTheLandingSettledStillClearsTheAttemptRecord(t *testing.T) {
 	x := newTakeFixture(t)
 	x.addFailed("42")
@@ -87,8 +87,8 @@ func TestTake_AnAbortAfterTheLandingSettledStillClearsTheAttemptRecord(t *testin
 }
 
 // An abort that reclaims nothing is handled like a drain stop: a failed landing
-// still parks and counts (#4694). If the watcher wins the race the issue goes
-// back to dispatchable instead, with no attempt counted.
+// still parks and counts. If the watcher wins the race the issue goes back to
+// dispatchable instead, with no attempt counted.
 func TestTake_AnAbortThatReclaimsNothingStillParksAFailedLanding(t *testing.T) {
 	x := newTakeFixture(t)
 	x.addFailed("42")
@@ -143,8 +143,6 @@ func TestTake_AStopAfterTheClaimWhoseRestoreFailsIsAnErrorNotAStop(t *testing.T)
 	}
 }
 
-// failRestore fails the InProgress->Failed transition with err and passes the
-// rest.
 type failRestore struct {
 	forge.IssueTracker
 	err error

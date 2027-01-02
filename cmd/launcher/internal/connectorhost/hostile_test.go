@@ -53,10 +53,9 @@ func (c guardCase) wantErr() error   { return c.want }
 // Go-built fixture's legitimate work past the 5 s production budget.
 const roomyCallBudget = time.Minute
 
-// runCasesPerEngine runs every case under every engine in two serial groups, so
-// no case sees a budget it did not ask for: "budget" (cases expecting ErrBudget)
-// then "roomy". Roomy cases overlap unless overlapRoomy is false, for heavy ones
-// that starve one another.
+// runCasesPerEngine runs the cases under every engine in two serial groups,
+// ErrBudget cases then roomy ones, so no case sees a budget it did not ask for.
+// overlapRoomy is false for heavy cases that starve one another.
 func runCasesPerEngine[C engineCase](t *testing.T, cases []C, overlapRoomy bool, run func(t *testing.T, ld loader, c C, budget time.Duration)) {
 	t.Helper()
 	loaders := loadersFor(t)

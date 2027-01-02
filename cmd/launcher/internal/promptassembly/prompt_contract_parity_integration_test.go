@@ -28,9 +28,9 @@ const (
 )
 
 // parityPrompts is a prompts dir of stub templates, so each fixture's marker
-// set is exactly what the test writes and no real fragment supplies one.
-// review-prompt.md carries a VERDICT: line unless the fixture overrides it,
-// so a row that does not target reviewer-verdict never trips it.
+// set is exactly what the test writes. review-prompt.md carries a VERDICT: line
+// unless overridden, so a row that does not target reviewer-verdict never trips
+// it.
 func parityPrompts(t *testing.T, override map[string]string) string {
 	t.Helper()
 	files := map[string]string{
@@ -133,10 +133,9 @@ func parityCell(t *testing.T, f parityFixture) promptassembly.Env {
 	return env
 }
 
-// TestValidatorMatchesParityFixtures drives the real validator, over the
-// real prompt-contract registry, through every fixture
-// lib/prompt-contract.nix resolved and asserts it blocks exactly when the
-// fixture's verdict is "reject": "ok" and "advise" never block.
+// TestValidatorMatchesParityFixtures drives the real validator, over the real
+// prompt-contract registry, through every fixture lib/prompt-contract.nix
+// resolved: it must block exactly when the fixture's verdict is "reject".
 func TestValidatorMatchesParityFixtures(t *testing.T) {
 	var fixtures []parityFixture
 	raw, err := os.ReadFile(seamtest.Path(t, "prompt-contract-parity-fixtures.json"))

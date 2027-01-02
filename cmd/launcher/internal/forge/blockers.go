@@ -119,10 +119,9 @@ func ExtractBulletContent(line string) string {
 	return strings.TrimSpace(bulletItem.ReplaceAllString(line, ""))
 }
 
-// ParseBlockerRefs extracts blocker issue numbers from a body, inline ("depends
-// on #N", "blocked by #N") and under a "## Blocked by" header. A qualified ref
-// is local only when it names targetRepo (and, for a URL, trackerHost); any
-// other comes back in foreign.
+// ParseBlockerRefs extracts blocker issue numbers from a body, inline and under
+// a "## Blocked by" header. A qualified ref is local only when it names
+// targetRepo (and, for a URL, trackerHost); any other comes back in foreign.
 func ParseBlockerRefs(body, targetRepo, trackerHost string) (refs, foreign []string) {
 	seen := map[string]bool{}
 	add := func(dst *[]string, s string) {

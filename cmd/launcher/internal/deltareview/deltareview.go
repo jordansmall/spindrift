@@ -49,10 +49,9 @@ type Location struct {
 	End  int
 }
 
-// FindingLocations returns the distinct locations findings name, sorted,
-// parsing the section format review-prompt.md defines. It drops a bullet whose
-// leading token does not look like a path rather than widen the set Decide
-// compares the land delta against.
+// FindingLocations returns the distinct locations findings name, sorted. It
+// drops a bullet whose leading token does not look like a path rather than
+// widen the set Decide compares the land delta against.
 func FindingLocations(findings string) []Location {
 	seen := map[Location]struct{}{}
 	inSection := false
@@ -330,10 +329,9 @@ func shownBounds(r landdelta.Range) (start, end int) {
 	return start, end
 }
 
-// renderSpan renders a touched pre-image span as the whole hunk, not the
-// uncovered sub-slice — a reviewer reads a hunk as a unit. A hunk whose post
-// side is longer gets a " (+N)" suffix (under -U0 every post-side line is an
-// added one) rather than a span naming pre-image lines nothing touched.
+// renderSpan renders the whole hunk, not the uncovered sub-slice: a reviewer
+// reads a hunk as a unit. A longer post side gets a " (+N)" suffix rather than
+// a span naming pre-image lines nothing touched.
 func renderSpan(path string, r landdelta.Range) string {
 	start, end := shownBounds(r)
 	rendered := fmt.Sprintf("%s:%d", path, start)

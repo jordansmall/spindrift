@@ -1,7 +1,6 @@
-// Package backendkit is the type a backend author fills in and the registry
-// of those fillings (ADR 0068 decision 1). It must not import internal/butler
-// or internal/ledger: their closure would bloat every backend's Nix test
-// derivation.
+// Package backendkit is the type a backend author fills in and its registry
+// (ADR 0068 decision 1). It must not import internal/butler or internal/ledger:
+// their closure would bloat every backend's Nix test derivation.
 package backendkit
 
 import (

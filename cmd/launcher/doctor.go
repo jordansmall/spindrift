@@ -167,10 +167,10 @@ func requiredLabels(opts doctorOptions, rc readContext) []string {
 	return labels
 }
 
-// securitySourceChecks probes each enabled Security source once. The rows are
-// always Advisory: one source's refusal must stop neither the other sources
-// nor the Daemon. A permission refusal wraps doctor.ErrPending so a quiet run
-// still prints it.
+// securitySourceChecks probes each enabled Security source once. Always
+// Advisory: one source's refusal must stop neither the other sources nor the
+// Daemon. A permission refusal wraps doctor.ErrPending so a quiet run prints
+// it.
 func securitySourceChecks(rc readContext) []doctor.Check {
 	var checks []doctor.Check
 	for _, d := range doctorKinds {
@@ -215,10 +215,9 @@ func securitySourceCheck(rc readContext, src chore.Chore) doctor.Check {
 	}
 }
 
-// doctorReport runs cmdDoctor's exit classification. An invalid configuration
-// still prints the full report, and both failures go to stderr so redirecting
-// stdout never loses the reason. Call rc.validation() once: it holds the
-// memoized Probes.
+// doctorReport still prints the full report under an invalid configuration, and
+// sends both failures to stderr so redirecting stdout never loses the reason.
+// Call rc.validation() once: it holds the memoized Probes.
 func doctorReport(rc readContext, stdout, stderr io.Writer, stdin io.Reader, opts doctorOptions) int {
 	v := rc.validation()
 	configErr := doctorConfigErr(rc, v, opts)
@@ -355,10 +354,9 @@ func trackerTokenHint(c config, s backendkit.Strategy) string {
 	return r.CredentialEnv
 }
 
-// doctorRuntimeOnlyReport is `doctor --runtime-only`: the runner rows alone,
-// from a plain config, so it needs no credential and builds no forge client.
-// runtime and runtime-start are always Required here; a LaunchGate row keeps
-// the Tier the launch gate gives it.
+// doctorRuntimeOnlyReport is `doctor --runtime-only`: the runner rows from a
+// plain config, needing no credential and no forge client. runtime and
+// runtime-start are always Required here; a LaunchGate row keeps its own Tier.
 func doctorRuntimeOnlyReport(c config, opts doctorOptions, stdout io.Writer) int {
 	rt := doctor.RuntimeCheck(doctor.Config{Runtime: c.runtime, RuntimeProbe: runtimePrerequisiteProbe(c)})
 	if c.runtime == "" {

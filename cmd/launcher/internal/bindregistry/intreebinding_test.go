@@ -16,9 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/registrymanifest"
 )
 
-// A RepoAwareHomeConfig Strategy and one with no
-// InTreeConfigPath are filtered out; the rest keep their order. Which
-// registered Strategies survive is pinned in the npmfamily package's
+// Which registered Strategies survive is pinned in the npmfamily package's
 // bindregistry_table_test.go.
 func TestInTreeBindings_FiltersByRepoAwareHomeConfigAndConfigPath(t *testing.T) {
 	repoAware := ecosystem.Strategy{
@@ -262,10 +260,8 @@ func TestApplyInTreeBindingEscaping(t *testing.T) {
 			content: "registry = \"https://registry\\.example/index/\"\n",
 			want:    "registry = \"http://127.0.0.1:27182/index/\"\n",
 		},
-		// The host's dots must stay literal, not a regexp "any character".
-		// The decoy line is the same length with the dot positions replaced
-		// by other letters, so a wildcard rewrite would match it too. Only
-		// the exact reg.stry.example line may be rewritten.
+		// The decoy has the dots replaced by other letters, so a regexp-wildcard
+		// rewrite would match it too.
 		{
 			name:    "dot_does_not_match_arbitrary_character",
 			host:    "reg.stry.example",
@@ -433,10 +429,8 @@ func TestApplyInTreeBindingErrorsOnEmptyRewrites(t *testing.T) {
 	}
 }
 
-// Neither ApplyInTreeBinding nor RevertInTreeBinding may run `git
-// update-index --skip-worktree` (or `checkout`) against a path git does not
-// track: git rejects the former, and the latter's meaning is undefined for
-// an untracked path.
+// git rejects `update-index --skip-worktree` on an untracked path and
+// `checkout` is undefined for one, so neither Apply nor Revert may run them.
 func TestInTreeBindingUntrackedFileTolerance(t *testing.T) {
 	content := "registry = \"https://upstream.example/index/\"\n"
 
@@ -779,10 +773,9 @@ func TestApplyInTreeBindingDoesNotRewriteContentWhenSkipWorktreeFails(t *testing
 	}
 }
 
-// The other half of the tag-then-write order: update-index succeeds, then the
-// content write fails. The parent directory is read-only, not the config file,
-// because the rewrite renames a temp file over configPath. Apply must then
-// unset the bit.
+// The other half of the tag-then-write order: the write fails after
+// update-index succeeds. The parent directory is read-only, not the config
+// file, because the rewrite renames a temp file over configPath.
 func TestApplyInTreeBindingUnsetsBitWhenWriteFileFails(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: file permission bits don't block writes, so the WriteFile failure can't be simulated")
@@ -1263,10 +1256,9 @@ func TestSweepOrphanedTempFilesLeavesUnrelatedFilesAndConfigAlone(t *testing.T) 
 	}
 }
 
-// synthetic.Strategy is deliberate: it is the only fixture Strategy whose config
-// lives in a subdirectory, so the sweep must target configPath's own
-// directory, not always repoDir. The sweep must also leave Apply's own temp file alone, created
-// moments later in the same directory.
+// synthetic.Strategy is the only fixture whose config lives in a subdirectory:
+// the sweep must target configPath's own directory, not repoDir, and leave
+// Apply's own temp file there alone.
 func TestApplyInTreeBindingSweepsOrphanInConfigSubdirectory(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry = \"https://upstream.example/index/\"\n"
@@ -1317,11 +1309,9 @@ func TestRevertInTreeBindingRemovesOrphanTempFile(t *testing.T) {
 	assertOrphanGone(t, orphan, "RevertInTreeBinding")
 }
 
-// This test and its untracked sibling below pin the sweep running before the
-// os.Stat/isTracked early returns: otherwise a config that goes missing or
-// untracked after a crash strands its orphan forever. It uses
-// rootBinding because that config path is the repo root itself, which exists
-// even when the config does not, unlike synthetic.Strategy's subdirectory.
+// With its untracked sibling below, pins the sweep running before the
+// os.Stat/isTracked early returns. rootBinding's config directory is the repo
+// root, which exists even when the config does not.
 func TestApplyInTreeBindingRemovesOrphanOnMissingConfig(t *testing.T) {
 	dir := newTestRepo(t)
 
@@ -1375,9 +1365,8 @@ func TestRevertInTreeBindingRemovesOrphanOnMissingConfig(t *testing.T) {
 }
 
 // Apply tags the bit before it writes, so a hard kill before the rename leaves
-// the bit set, content un-rewritten, and an orphan behind. The retry returns
-// ApplySkipWorktreeSet, so this is the one case pinning that the sweep runs
-// before that check.
+// the bit set and an orphan behind. The retry returns ApplySkipWorktreeSet, so
+// only this case pins the sweep running before that check.
 func TestApplyInTreeBindingRemovesOrphanWhenSkipWorktreeAlreadySet(t *testing.T) {
 	dir := newTestRepo(t)
 	writeConfig(t, dir, rootBinding.InTreeConfigPath, "registry=https://upstream.example/index/\n", true)
@@ -1444,10 +1433,8 @@ func TestApplyInTreeBindingMissingConfigUnderHostRootedRoute(t *testing.T) {
 	}
 }
 
-// Hostnames compare case-insensitively, so a tracked config that
-// spells the host in a different case than the route's upstream host must
-// still be rewritten, in either direction. The path after the host keeps its
-// case byte-for-byte.
+// Hostnames compare case-insensitively, in either direction; the path after the
+// host keeps its case byte-for-byte.
 func TestApplyInTreeBindingMatchesHostCaseInsensitively(t *testing.T) {
 	const local = "http://127.0.0.1:27182/r0"
 	cases := []struct {

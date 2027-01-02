@@ -1,8 +1,7 @@
 // Package driverkit holds the vocabulary shared across the Driver seam (ADR
-// 0009, 0065, 0066). Each Driver supplies a Decoder that turns one raw
-// Pass-log line into canonical Events, and the readers are written once here
-// over those events, so a reader never learns a CLI's grammar. It is the
-// leaf every Driver Strategy, the driver package and the orchestrator import.
+// 0009, 0065, 0066). Each Driver supplies a Decoder from raw Pass-log lines
+// to canonical Events, and the readers are written once here over those
+// events, so a reader never learns a CLI's grammar.
 package driverkit
 
 import "time"

@@ -60,10 +60,9 @@ func Clone(cfg Config, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// addForgeRemote gives the mirror clone a credential-free "forge" remote naming
-// the repo's web URL. remote.pushDefault outranks the origin upstream branch
-// recovery sets, so a push naming no remote goes to forge, whose pushurl the
-// read-only guard points at the decoy.
+// addForgeRemote adds a credential-free "forge" remote naming the repo's web
+// URL. remote.pushDefault outranks the origin upstream, so a push naming no
+// remote goes to forge, whose pushurl the read-only guard points at the decoy.
 func addForgeRemote(cfg Config, stdout, stderr io.Writer) error {
 	s, ok := backendkit.ByName(cfg.CodeForge)
 	if !ok || s.WebURL == nil {

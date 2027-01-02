@@ -44,10 +44,8 @@ func mustTemplateHashes(t *testing.T, e Env, reg Registry) map[string]string {
 }
 
 // hashRegistry is the synthetic cell the template-hash tests share: one
-// template per kind referencing the per-Dispatch and setup vars the tests
-// move, plus a gated fragment on the issue, fix and butler templates so a gate
-// flip has something to render.
-// The Chores differ in body so the chosen Chore reaches the hash.
+// template per kind, plus a gated fragment so a gate flip has something to
+// render. The Chores differ in body so the chosen Chore reaches the hash.
 func hashRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,

@@ -28,10 +28,8 @@ type backendNameHit struct {
 	Value string
 }
 
-// scanBackendNameComparisons reports each backend-name string literal in src
-// that is compared or passed to slices.Contains or slices.Index. It is a
-// tripwire, not a proof: a map key or a named constant escapes it. Keep in sync
-// with dashboard/backend_name_guard_test.go.
+// scanBackendNameComparisons is a tripwire, not a proof: a map key or a named
+// constant escapes it. Keep in sync with dashboard/backend_name_guard_test.go.
 func scanBackendNameComparisons(t *testing.T, filename string, src any, names map[string]bool) []backendNameHit {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -86,9 +84,8 @@ func registeredBackendNames() map[string]bool {
 	return names
 }
 
-// TestCoreDoesNotCompareBackendNames fails when a core file branches on a
-// registered backend name (ADR 0068). _test.go files are exempt because they
-// assert per-backend outcomes; dashboard/ is a separate module with its own
+// TestCoreDoesNotCompareBackendNames enforces ADR 0068. _test.go files are
+// exempt because they assert per-backend outcomes; dashboard/ has its own
 // counterpart test.
 func TestCoreDoesNotCompareBackendNames(t *testing.T) {
 	names := registeredBackendNames()

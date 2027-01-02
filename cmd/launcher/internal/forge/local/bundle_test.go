@@ -25,9 +25,8 @@ func setGitIdentityEnv(t *testing.T) {
 }
 
 // seedBundleBranch clones bare, creates branch one commit ahead of base with a
-// marker file unique to num, and writes a bundle of base..branch to
-// outboxDir/seambundle.FileName. It stands in for the Box's code-out (ADR
-// 0033) and never pushes branch to bare directly. Returns branch's HEAD sha.
+// marker file unique to num, and writes a bundle of base..branch to the outbox,
+// standing in for the Box's code-out (ADR 0033). It returns branch's HEAD sha.
 func seedBundleBranch(t *testing.T, bare, base, outboxDir, branch, num string) string {
 	t.Helper()
 	work := t.TempDir()

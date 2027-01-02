@@ -45,9 +45,8 @@ func (d *Dispatch) UsageReport() string {
 }
 
 // CumulativeUsage sums every usage field across every attempt log, retries
-// included, for the budget gate. Its DurationMs is the total across attempts,
-// not a wall-clock span. A caller that never called Run must call
-// EnsureRunLineage first.
+// included, for the budget gate. Its DurationMs is a total, not a wall-clock
+// span. A caller that never called Run must call EnsureRunLineage first.
 func (d *Dispatch) CumulativeUsage() usage.Usage {
 	var total usage.Usage
 	for _, r := range d.attemptReports() {
@@ -118,9 +117,8 @@ func aggregatedReport(found []usage.Report) usage.Report {
 
 // spanDurationMs returns the wall-time span from the earliest to the latest event
 // across found, floored to the largest single report's own DurationMs: timestamped
-// log lines miss startup, network and render time, so a span narrower than a report
-// that provably ran that long must never win. With no usable span anywhere, the
-// floor alone stands. Call it only when found holds more than one report.
+// log lines miss startup, network and render time, so a narrower span must never
+// win. Call it only when found holds more than one report.
 func spanDurationMs(found []usage.Report) int64 {
 	var earliestMs, latestMs int64
 	haveSpan := false

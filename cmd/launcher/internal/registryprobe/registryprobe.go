@@ -1,7 +1,7 @@
-// Package registryprobe defines the exit codes driver-exec's probe-registry-socket
-// and probe-registry-tcp verbs report their capability verdict with. They are
-// codes a driver-exec too old to know those verbs cannot produce, so any other
-// exit code means the verb never ran.
+// Package registryprobe defines the exit codes driver-exec's
+// probe-registry-socket and probe-registry-tcp verbs report their verdict with.
+// An older driver-exec cannot produce them, so any other exit code means the
+// verb never ran.
 package registryprobe
 
 const (

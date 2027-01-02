@@ -1,9 +1,9 @@
 package registryvocab
 
-// RouteEcosystems is a route's per-ecosystem declaration block, keyed by an
-// ecosystem Strategy's Name. The routes-file table and the manifest share this
-// wire shape, so a block decoded from TOML and one round-tripped through JSON
-// must read back identically.
+// RouteEcosystems is a route's per-ecosystem declaration block, keyed by
+// Strategy Name. The routes file and the manifest share this wire shape, so a
+// block decoded from TOML and one round-tripped through JSON must read
+// identically.
 type RouteEcosystems map[string]RouteDeclaration
 
 // RouteDeclaration is one ecosystem's block, an open map from key to value.

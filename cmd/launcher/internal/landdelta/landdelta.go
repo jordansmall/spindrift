@@ -32,10 +32,9 @@ type Delta struct {
 	Reason string `json:"reason,omitempty"`
 }
 
-// Range is a pre-image line range from a unified diff hunk header: the
-// reviewed-anchor side, the coordinate space a reviewer's path:line findings
-// are recorded in. Count == 0 marks a pure insertion right after old line
-// Start, git's own `@@ -N,0 +... @@` convention.
+// Range is a pre-image line range from a unified diff hunk header, the
+// coordinate space a reviewer's path:line findings are recorded in. Count == 0
+// marks a pure insertion right after old line Start.
 type Range struct {
 	Start int `json:"start"`
 	Count int `json:"count"`
@@ -49,10 +48,8 @@ type Range struct {
 // where it starts.
 func (r Range) End() int { return r.Start + max(r.Count, 1) - 1 }
 
-// ReachEnd stretches End to the hunk's longer side, so a hunk that adds more
-// lines than it replaces reaches as far as the lines it adds. It is a
-// comparison bound, not a pre-image line: past End it names lines nothing
-// touched.
+// ReachEnd stretches End to the hunk's longer side. It is a comparison bound,
+// not a pre-image line: past End it names lines nothing touched.
 func (r Range) ReachEnd() int { return r.Start + max(r.Count, r.PostCount, 1) - 1 }
 
 // Summary renders Delta as the one-line, PR-visible report. The
@@ -293,17 +290,15 @@ func abs(n int) int {
 // is optional, so a malformed one yields PostCount 0 instead of a lost hunk.
 var hunkHeaderRe = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(?:(\d+)(?:,(\d+))?)?`)
 
-// oldPathHeaderRe matches a `--- a/<path>` line, the pre-image path, and
-// newPathHeaderRe the `+++ b/<path>` post-image one. The capture stops at a
-// TAB: git ends the header of a path containing a space with one (a real-TAB
-// name is C-quoted and never matches).
+// oldPathHeaderRe and newPathHeaderRe capture a diff header's pre- and
+// post-image path. The capture stops at a TAB: git ends the header of a path
+// containing a space with one (a real-TAB name is C-quoted and never matches).
 var oldPathHeaderRe = regexp.MustCompile(`^--- a/([^\t]+)`)
 var newPathHeaderRe = regexp.MustCompile(`^\+\+\+ b/([^\t]+)`)
 
 // parsePreImageRanges parses `git diff -U0` output into per-path pre-image
-// ranges. A path header is trusted only before the file's first hunk, reopened
-// only by a column-zero `diff --git ` line: hunk content takes the same shape,
-// so a land pass's added line could otherwise spoof one.
+// ranges. A path header is trusted only before the file's first hunk: hunk
+// content takes the same shape, so an added line could spoof one.
 func parsePreImageRanges(out string) map[string][]Range {
 	var ranges map[string][]Range
 	var oldPath, path string

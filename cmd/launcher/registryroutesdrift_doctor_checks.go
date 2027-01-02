@@ -14,10 +14,9 @@ import (
 	"spindrift.dev/launcher/internal/registryroutes"
 )
 
-// registryRouteDriftRepoDirFn returns the working directory only when it is
-// the top of a git checkout: registrydiscover.Extract cannot tell a config-less
-// directory from a checkout that declares no registries. It never walks up to
-// an ancestor checkout, which need not be the Target repo.
+// registryRouteDriftRepoDirFn returns the cwd only at the top of a git
+// checkout: registrydiscover.Extract cannot tell a config-less directory from a
+// checkout declaring no registries, and an ancestor may not be the Target repo.
 var registryRouteDriftRepoDirFn = func() (string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -42,9 +41,8 @@ var registryRouteDriftOriginRemoteFn = func(root string) string {
 }
 
 // checkoutIsTargetRepo matches root's origin remote against c's Code Forge
-// identity, so a cwd checkout that is really the Consumer flake is not
-// reported as the Target repo's drift. A Code Forge with no remote identity
-// never matches.
+// identity, so a cwd checkout that is really the Consumer flake is not reported
+// as the Target repo's drift.
 func checkoutIsTargetRepo(root string, c config) bool {
 	remote := registryRouteDriftOriginRemoteFn(root)
 	if remote == "" {
@@ -54,10 +52,9 @@ func checkoutIsTargetRepo(root string, c config) bool {
 	return ok && row.RemoteMatch != nil && row.RemoteMatch(backendShared(c), c.knobLookup, remote)
 }
 
-// targetRepoSource names where the Target repo's committed config is read
-// from: a cwd checkout (ref == "") or a host-mediated forge's Accumulation repo
-// at ref. Every route-advisory row resolves it through resolveTargetRepoSource,
-// so they cannot disagree on which snapshot they read.
+// targetRepoSource is where the Target repo's committed config is read: a cwd
+// checkout (ref == "") or a host-mediated forge's Accumulation repo at ref.
+// Every route-advisory row shares one, so none disagree on the snapshot.
 type targetRepoSource struct {
 	dir, ref string
 }
@@ -73,10 +70,9 @@ func (src targetRepoSource) derive(rows []ecosystem.Strategy) func() ([]registry
 	}
 }
 
-// resolveTargetRepoSource reads a host-mediated forge's bare Accumulation repo
-// at c.BaseBranch, the snapshot the launch derives from. Only ResolveRef runs
-// eagerly and it materializes nothing, so a run that never reaches a Probe
-// leaks no snapshot dir.
+// resolveTargetRepoSource points a host-mediated forge at its Accumulation
+// repo's c.BaseBranch, the snapshot the launch derives from. ResolveRef
+// materializes nothing, so a run reaching no Probe leaks no snapshot dir.
 func resolveTargetRepoSource(c config) (src targetRepoSource, ok bool) {
 	row, _ := forgeStrategy(c.CodeForge)
 	if row.HostMediatedRemote {

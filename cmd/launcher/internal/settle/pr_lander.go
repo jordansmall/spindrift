@@ -477,10 +477,9 @@ func (f fixStop) nextRerunState(prev rerunState) rerunState {
 	return rerunState{head: prev.head}
 }
 
-// fixPass runs one red-CI fix pass for attempt (zero-based). Red before a
-// merge and red after a force-push both come through here, sharing one attempt
-// counter. A no-op at rerunHead, which a CI re-run already covered, is final;
-// a no-op at a new head earns one re-run.
+// fixPass runs one red-CI fix pass for attempt (zero-based); red before a merge
+// and after a force-push share the counter. A no-op at rerunHead, which a CI
+// re-run already covered, is final; a no-op at a new head earns one re-run.
 func (s prLander) fixPass(d dispatch.Dispatcher, num, pr string, attempt int, rerunHead string) fixStop {
 	// The budget caps stop a runaway token or cost run even while
 	// MaxFixAttempts would allow more passes. With both knobs unset the
@@ -951,10 +950,9 @@ func (s prLander) applyMergeMode(num, pr string, d dispatch.Dispatcher) (string,
 	}
 }
 
-// mergeImmediate merges the green PR, rebasing on conflict. After a successful
-// conflict-resolve the next conflict is retried directly, not rebased again.
-// The termination check ahead of preflightStaleBase is deliberate: it
-// force-pushes.
+// mergeImmediate merges the green PR, rebasing on conflict; after a successful
+// conflict-resolve the next conflict is retried directly. The termination check
+// precedes preflightStaleBase deliberately: it force-pushes.
 func (s prLander) mergeImmediate(num, pr string, d dispatch.Dispatcher) error {
 	var budget rebaseBudget
 	if s.terminated(num) {

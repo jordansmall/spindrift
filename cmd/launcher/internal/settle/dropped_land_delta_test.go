@@ -185,9 +185,8 @@ func TestDroppedLandDeltaIntent_EmptyFindingsAndFenceEscape(t *testing.T) {
 }
 
 // rerunDroppedDelta settles a first run that drops "folded"/"delta", treats the
-// follow-up it filed as closed, then settles a later run of the same issue that
-// drops the given findings. It returns the later run's forge and its
-// labelled-backlog lister.
+// follow-up it filed as closed, then settles a later run dropping the given
+// findings, returning that run's forge and backlog lister.
 func rerunDroppedDelta(t *testing.T, folded, delta string) (*forge.Fake, *combinedBacklogListerFilerStub) {
 	t.Helper()
 	first := forge.NewFake(testDispatchLabels)

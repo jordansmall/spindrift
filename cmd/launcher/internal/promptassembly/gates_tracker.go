@@ -8,14 +8,12 @@ import (
 // trackerGates computes the Issue-Tracker gate family: the tracker
 // read/write/filer descriptor gates, the PR-body ticket-reference gates, and
 // the issue-route gate (ADR 0075).
-// e.FilerEnabled is a plain Env field that nix resolves.
 func trackerGates(e Env) map[string]bool {
 	g := map[string]bool{}
 
-	// A host launcher predating #2533 leaves itRead empty, and a third-party
-	// tracker's forwarded facts are not its own. Either way derive from
-	// e.IssueTracker's own arm, not github, which would contradict itself for a
-	// local or forgejo tracker.
+	// An older host launcher leaves itRead empty, and a third-party tracker's
+	// forwarded facts are not its own. Either way derive from e.IssueTracker's
+	// own arm, not github, which would contradict a local or forgejo tracker.
 	itRead, _ := trackerSignals(e)
 
 	trackerName := e.IssueTracker
@@ -37,9 +35,8 @@ func trackerGates(e Env) map[string]bool {
 	// slot whose shared fragment serves every reachable tracker.
 	g["ISSUE_TRACKER_REACHABLE"] = !row.InBoxUnreachableTracker
 	// Whether the Signal socket's issue read answers is the host's call: it
-	// forwards BOX_SIGNAL_ISSUE_READ when it built a reader for this dispatch.
-	// Local has no host reader and keeps its folder
-	// fragment, its linked issues being injected host-side (ADR 0050).
+	// forwards the signal when it built a reader for this dispatch. Local has
+	// no host reader and keeps its folder fragment (ADR 0050).
 	verb := e.SignalIssueRead
 	g["ISSUE_TRACKER_LINKS_REACHABLE"] = verb
 	g["ISSUE_TRACKER_LINKS_READABLE"] = row.InBoxUnreachableTracker || verb

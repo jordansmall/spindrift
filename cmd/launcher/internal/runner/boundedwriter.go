@@ -2,11 +2,10 @@ package runner
 
 import "sync"
 
-// BoundedWriter retains only the last boundedOutputCap bytes written (#1130),
-// so an uncapped verbose nix build cannot pin a multi-MB transcript in memory.
-// It keeps the tail because failures print at the end. Safe for concurrent
-// use: a Connector sandbox's stderr is written by the exec copier while a
-// caller reads it.
+// BoundedWriter keeps only the last boundedOutputCap bytes, where failures
+// print, so a verbose nix build cannot pin a multi-MB transcript in memory.
+// Safe for concurrent use: the exec copier writes a Connector sandbox's stderr
+// while a caller reads it.
 type BoundedWriter struct {
 	mu  sync.Mutex
 	buf []byte

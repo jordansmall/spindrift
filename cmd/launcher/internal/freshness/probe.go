@@ -1,7 +1,6 @@
-// Package freshness answers whether the loaded Box artifact would be rebuilt
-// if dispatch ran against the current base-branch tip (ADR 0019). Probe
-// evaluates at the fetched base rev, never a checkout or pull, and mutates
-// nothing.
+// Package freshness answers whether the loaded Box artifact would be rebuilt at
+// the current base-branch tip (ADR 0019). Probe evaluates at the fetched base
+// rev, never a checkout or pull, and mutates nothing.
 package freshness
 
 import (
@@ -100,10 +99,9 @@ type ProbeSpec struct {
 	FlakeLauncherAttr, LoadedLauncherHash string
 }
 
-// Probe answers whether the loaded Box artifact would be rebuilt if dispatch
-// ran against the current base-branch tip. The artifact comes from the run
-// document's BOX_ARTIFACT, never the raw RUNTIME value: a store-closure
-// harness can carry an OCI runtime name.
+// Probe reports whether the loaded Box artifact is stale at the base-branch
+// tip. spec.Artifact comes from the run document's BOX_ARTIFACT, never the raw
+// RUNTIME value: a store-closure harness can carry an OCI runtime name.
 func Probe(spec ProbeSpec, eval Evaluator) Result {
 	rev, err := fetchBaseTip(spec.Pwd, spec.BaseBranch)
 	if err != nil {

@@ -41,10 +41,9 @@ type RunState struct {
 	// log, one "## Round N" section per fix pass, so seedblock.Review sees every
 	// round. Entries must stay terse: the log grows for the whole run.
 	DispositionsLogPath string `json:"dispositions_log_path,omitempty"`
-	// ReviewedCommitAnchor is the commit SHA the repo workdir was at when the
-	// most recent review pass finished; seedblock.Review focuses
-	// a later round on the range since that commit. A missing or invalid value
-	// degrades to a full review, never an error.
+	// ReviewedCommitAnchor is the commit the repo workdir was at when the most
+	// recent review pass finished; seedblock.Review focuses a later round on
+	// the range since it. A missing or invalid value degrades to a full review.
 	ReviewedCommitAnchor string `json:"reviewed_commit_anchor,omitempty"`
 	// DecisionsPath is the path to the implement/fix pass's per-decision file,
 	// terse lines naming what was chosen, what was rejected,

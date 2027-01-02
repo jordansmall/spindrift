@@ -276,10 +276,8 @@ func TestDoctorReport_Butler_TrackerCannotFileExitsConfigInvalid(t *testing.T) {
 	}
 }
 
-// doctor --butler folds resolveButlerSettings's whole chain into configErr, so
-// each guard must reach exit 2 through doctorReport. The "healthy" row proves
-// each failing row fails for its own reason, and the DRIVER=opencode row that
-// the Filer guard is not gated on the Driver.
+// The "healthy" row proves each failing row fails for its own reason, and the
+// DRIVER=opencode row that the Filer guard is not gated on the Driver.
 func TestDoctorReport_Butler_MisconfigExitsConfigInvalid(t *testing.T) {
 	newHealthyConfig := func(t *testing.T) config {
 		t.Helper()
@@ -495,10 +493,9 @@ func TestDoctorGateRegistryReport_CollectAll_ReportsEveryFailingNonNetworkGate(t
 	}
 }
 
-// doctor walks every launch gate, not only the connector write gate, so a
-// relay-incapable CODE_FORGE with read-only access fails here as it would at
-// dispatch. checkReadOnlyCapabilityGate wraps errLaunchGateConfigInvalid, so
-// the exit is 2, not the internal-error 1.
+// doctor walks every launch gate, not only the connector write gate.
+// checkReadOnlyCapabilityGate wraps errLaunchGateConfigInvalid, so the exit is
+// 2, not the internal-error 1.
 func TestDoctorReport_ReadOnlyCapabilityGate_GitCodeForge_ExitsTwoAndNamesBundleRelay(t *testing.T) {
 	withRelayIncapableGit(t)
 	f := forge.NewFake()
@@ -547,10 +544,9 @@ func TestDoctorReport_ConfigErr_CarriesFailingRowRemedy(t *testing.T) {
 	}
 }
 
-// requiredLabels names only what the selected kinds and the work kind's own
-// relay need: the butler patch label waits on a nonzero daily cap and a pair
-// that can land patches, the review-finding label on a provisioned Filer. A
-// tracker with no label registry never gets an extra Required label.
+// The butler patch label waits on a nonzero daily cap and a pair that can land
+// patches, the review-finding label on a provisioned Filer. A tracker with no
+// label registry never gets an extra Required label.
 func TestRequiredLabels(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	cf := forge.NewFake()

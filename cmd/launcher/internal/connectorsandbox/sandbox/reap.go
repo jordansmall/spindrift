@@ -115,9 +115,8 @@ func ownedByDeadLauncher(name, me string) bool {
 }
 
 // ReapOrphans kills the Connector sandboxes whose owning Launcher is gone and
-// removes their empty leftover cgroups. Other Launchers may be live, so it reaps
-// only a sandbox whose owner identity matches this process's and whose pid is
-// dead. Failures are noted on w, never returned.
+// removes their empty cgroups. Other Launchers may be live, so it reaps only
+// where the owner identity is this process's and the pid is dead.
 func ReapOrphans(r Reaper, w io.Writer) {
 	me, err := ownerID()
 	if err != nil {

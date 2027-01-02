@@ -100,10 +100,9 @@ func threadDisposition(id string, kind signalwire.TargetKind, d signalwire.Dispo
 	return signalwire.ThreadReply{TargetID: id, TargetKind: kind, Disposition: d, Body: body}
 }
 
-// A relayed ready branch gets one reply per thread, posted on the PR the
-// relay opened: addressed cites the relayed bundle tip, not the PR head the
-// forge reports, declined carries the reason, and no-response-needed and
-// review summaries get none.
+// A relayed ready branch gets one reply per thread on the PR the relay opened:
+// addressed cites the relayed bundle tip, not the PR head the forge reports,
+// and no-response-needed and review summaries get none.
 func TestSettle_ThreadReplies_PostedAfterRelayAndPRForEachReplyingDisposition(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetReviewThreads(threadReplyPR, "T1", "T2", "T3")

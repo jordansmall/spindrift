@@ -12,10 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/flock"
 )
 
-// checkoutLockFileName is the well-known lock file name within a checkout's
-// git dir. It is never removed on Release: the kernel releases a flock when
-// the holder dies (even on SIGKILL), so nothing goes stale, and deleting the
-// file would race a concurrent acquirer.
+// checkoutLockFileName is never removed on Release: the kernel releases a flock
+// when the holder dies (even on SIGKILL), so nothing goes stale, and deleting
+// the file would race a concurrent acquirer.
 const checkoutLockFileName = "spindrift-daemon.lock"
 
 // CheckoutLock is a held, per-checkout exclusive lock: at most one spindrift
@@ -26,9 +25,8 @@ type CheckoutLock struct {
 }
 
 // acquireGraceTotal bounds how long AcquireCheckoutLock retries a held lock,
-// telling a status reader's momentary LOCK_SH probe from a daemon holding
-// LOCK_EX for life. Short, so a second daemon still sees "already running"
-// promptly.
+// telling a status reader's momentary LOCK_SH probe from a daemon's lifelong
+// LOCK_EX. Short, so a second daemon still sees "already running" promptly.
 const acquireGraceTotal = 50 * time.Millisecond
 
 // acquireGraceStep is the sleep between retries within acquireGraceTotal.
@@ -83,9 +81,8 @@ func AcquireCheckoutLock(dir string, kinds []Kind) (*CheckoutLock, error) {
 }
 
 // InheritCheckoutLock wraps a lock descriptor inherited across an in-place exec
-// (ADR 0063). The descriptor is not closed on failure: a forged handoff
-// document may name an fd this process uses for something else. The path is
-// unknown until Claim.
+// (ADR 0063). It is not closed on failure: a forged handoff document may name
+// an fd this process uses for something else. The path is unknown until Claim.
 func InheritCheckoutLock(fd int) (*CheckoutLock, error) {
 	var st syscall.Stat_t
 	if err := syscall.Fstat(fd, &st); err != nil {

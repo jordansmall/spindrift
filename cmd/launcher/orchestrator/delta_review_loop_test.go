@@ -1,10 +1,9 @@
 package main
 
-// Fake-driver-exec loop tests for issue #3246's bounded delta-review gate
-// (runDeltaReviewGate, run.go). They reshape
-// reviewPassFakeDriverBodyWithLandCommit's fixture (run_test.go): a temp git
-// repo, an implement, review(BLOCK), fix, review(APPROVE), land sequence whose
-// land pass commits a file the approving round may or may not have named.
+// Fake-driver-exec loop tests for the bounded delta-review gate
+// (runDeltaReviewGate, run.go). The fixture is a temp git repo and an
+// implement, review(BLOCK), fix, review(APPROVE), land sequence whose land pass
+// commits a file the approving round may or may not have named.
 
 import (
 	"bytes"
@@ -61,10 +60,9 @@ func teeStreamJSONStep(text string) string {
 }
 
 // deltaReviewFakeDriverBody scripts the implement, review(BLOCK), fix,
-// review(APPROVE), land sequence with the knobs issue #3246's gate tests need.
-// Call 5 always commits landed-file.txt so computeLandDelta has a non-zero
-// delta, and writes decisionsContent first unless decisionsPath is "". An empty
-// deltaReviewStep degrades call 6 to a no-op, the fail-open "no verdict" case.
+// review(APPROVE), land sequence. Call 5 always commits landed-file.txt so
+// computeLandDelta has a non-zero delta. An empty deltaReviewStep degrades call
+// 6 to a no-op, the fail-open "no verdict" case.
 func deltaReviewFakeDriverBody(callLog, round2NonBlocking, decisionsPath, decisionsContent, deltaReviewStep string) string {
 	if deltaReviewStep == "" {
 		deltaReviewStep = ":"
@@ -188,10 +186,9 @@ func (f deltaReviewLoopFixture) callCount(t *testing.T) int {
 	return len(strings.Split(strings.TrimRight(string(b), "\n"), "\n"))
 }
 
-// TestRunDeltaReviewGateSkipsWhenDeltaConfinedToFindings pins issue #3246 AC1:
-// round 2's APPROVE findings name landed-file.txt, the same file the land pass
-// commits, so deltareview.Decide finds nothing beyond the findings and the gate
-// declines the extra pass.
+// TestRunDeltaReviewGateSkipsWhenDeltaConfinedToFindings: round 2's APPROVE
+// findings name the file the land pass commits, so the gate declines the extra
+// pass.
 func TestRunDeltaReviewGateSkipsWhenDeltaConfinedToFindings(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
@@ -241,10 +238,9 @@ func TestRunDeltaReviewGateSkipsWhenDeltaConfinedToFindings(t *testing.T) {
 	}
 }
 
-// TestRunDeltaReviewGateFiresAndApproves pins issue #3246 AC2: the land pass
-// commits landed-file.txt, which round 2's APPROVE findings never named, so the
-// gate fires exactly one delta-review pass. An APPROVE verdict there settles the
-// run as it would without the gate, with no corrective outcome line.
+// TestRunDeltaReviewGateFiresAndApproves: the land pass commits a file round
+// 2's APPROVE findings never named, so the gate fires exactly one delta-review
+// pass, whose APPROVE settles the run with no corrective outcome line.
 func TestRunDeltaReviewGateFiresAndApproves(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
@@ -310,10 +306,9 @@ func TestRunDeltaReviewGateFiresAndApproves(t *testing.T) {
 	}
 }
 
-// TestRunDeltaReviewGateFiresAndBlocks pins issue #3246 AC3: the same fixture as
-// TestRunDeltaReviewGateFiresAndApproves, except the delta-review pass returns
-// BLOCK. That is terminal, with a corrective status=blocked outcome line
-// replacing the land pass's status=ready claim and no further pass after it.
+// TestRunDeltaReviewGateFiresAndBlocks: a delta-review BLOCK is terminal, with
+// a corrective status=blocked outcome line replacing the land pass's
+// status=ready claim.
 func TestRunDeltaReviewGateFiresAndBlocks(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
@@ -358,8 +353,7 @@ func TestRunDeltaReviewGateFiresAndBlocks(t *testing.T) {
 
 	// The corrective line is appended to the land pass's stream log, which the
 	// box binary reads in place of the ready line; stdout would only duplicate
-	// the line the box binary prints itself. It copies Issue and Landing
-	// verbatim from the land pass's line (call 5).
+	// the line the box binary prints itself.
 	if strings.Contains(stdout.String(), "status=blocked") {
 		t.Errorf("stdout = %q, want no status=blocked line (the log carries it)", stdout.String())
 	}
@@ -396,11 +390,9 @@ func TestRunDeltaReviewGateFiresAndBlocks(t *testing.T) {
 	}
 }
 
-// TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta pins
-// issue #3246 AC4 and #3245's declaration contract: the land pass's decisions.md
-// declares gate-discovered work while the delta stays confined to what round 2's
-// findings named. Only that content separates this test from the skip case
-// TestRunDeltaReviewGateSkipsWhenDeltaConfinedToFindings, and it fires the gate.
+// TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta: only
+// the land pass's decisions.md declaring gate-discovered work separates this
+// from the skip case, TestRunDeltaReviewGateSkipsWhenDeltaConfinedToFindings.
 func TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
@@ -481,10 +473,9 @@ func TestRunDeltaReviewGateAtMaxSlicesStillRunsExtraPass(t *testing.T) {
 	}
 }
 
-// TestRunDeltaReviewGateRunsAfterReviewRoundCapLandAtDefaults pins issue
-// #8334 (the #8313 shape): with the shipped 9/3 caps and a review that BLOCKs
-// every round, the round cap commits the run to a land pass at pass 9, and the
-// delta review still runs as pass 10.
+// TestRunDeltaReviewGateRunsAfterReviewRoundCapLandAtDefaults: with the shipped
+// 9/3 caps and a review that BLOCKs every round, the round cap commits the run
+// to a land pass at pass 9, and the delta review must still run as pass 10.
 func TestRunDeltaReviewGateRunsAfterReviewRoundCapLandAtDefaults(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
@@ -678,11 +669,9 @@ func TestRunDeltaReviewGateBlockFailsVisibleWhenLogUnwritable(t *testing.T) {
 	}
 }
 
-// TestRunPrematureReadyOutcomeStillReviewsLandsAndDeltaReviews reproduces the
-// bench trace of issue #5972: the implement pass prints status=ready before any
-// reviewer has approved. That outcome is premature, so the loop must continue
-// into review, land, and delta-review, and the run's final outcome is the one
-// the land pass printed.
+// TestRunPrematureReadyOutcomeStillReviewsLandsAndDeltaReviews: an implement
+// pass printing status=ready before any reviewer approved is premature, so the
+// loop must continue, and the final outcome is the land pass's.
 func TestRunPrematureReadyOutcomeStillReviewsLandsAndDeltaReviews(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)

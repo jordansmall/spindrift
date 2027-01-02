@@ -1,7 +1,6 @@
 // Package fakehook lets a test run a callback inside a named method of a fake,
-// the way a signal or termination lands mid-call. A fake embeds Hooks and
-// calls Fire at the top of each hooked method; firing before the body is fine
-// because hooks only touch state the fake never reads.
+// the way a signal or termination lands mid-call. Fire runs before the method
+// body, so a hook may only touch state the fake never reads.
 package fakehook
 
 import (

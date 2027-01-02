@@ -7,9 +7,8 @@ import (
 )
 
 // issueTextSection renders the "# ISSUE TEXT" section. The fence is
-// load-bearing (CLAUDE.md's comment-injection trust boundary): the text is
-// written by any user, so it must never close its own fence and impersonate
-// host-authored prompt structure.
+// load-bearing: the text is written by any user, so it must never close its own
+// fence and impersonate host-authored prompt structure.
 func issueTextSection(e Env) string {
 	if e.IssueText == "" {
 		return ""

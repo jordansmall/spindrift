@@ -6,9 +6,8 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// BranchHarness lets RunBranchContract drive the branch capabilities of any
-// forge. Every forge answers BranchExists; DeleteBranch needs a
-// forge.BranchDeleter layer, which a harness without one marks with
+// BranchHarness lets RunBranchContract drive any forge's branch capabilities. A
+// harness whose forge has no forge.BranchDeleter layer marks that with
 // NoBranchDeleter.
 type BranchHarness interface {
 	// BranchForge returns the forge under test, backed by a reachable remote.
@@ -41,10 +40,9 @@ func branchDeleter(t *testing.T, h BranchHarness, f forge.CodeForge) forge.Branc
 	return d
 }
 
-// RunBranchContract checks BranchExists and DeleteBranch against a real
-// branch: the seeded one exists, a missing one does not, and a deleted one is
-// gone. Deleting a missing branch is an error, not a no-op, and DeleteBranch
-// refuses the base branch, a flag-shaped name and an empty name.
+// RunBranchContract checks BranchExists and DeleteBranch against a real branch.
+// Deleting a missing branch is an error, not a no-op, and DeleteBranch refuses
+// the base branch, a flag-shaped name and an empty name.
 func RunBranchContract(t *testing.T, h BranchHarness) {
 	t.Run("BranchExists", func(t *testing.T) {
 		f, branch := h.BranchForge(), h.SeedLandable("7")

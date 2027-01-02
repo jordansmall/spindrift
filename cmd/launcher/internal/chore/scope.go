@@ -1,5 +1,4 @@
-// Package chore holds the pure Chore computations (ADR 0056): the scan Scope,
-// the due Check, class parsing, and the enabled-Chore helpers. It imports no
+// Package chore holds the pure Chore computations (ADR 0056). It imports no
 // forge, dispatch, settle, or daemon package: dispatch imports Scope, so any
 // such import would cycle.
 package chore

@@ -16,10 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
-// Bubblewrap's own --die-with-parent only kills bwrap when its immediate OS
-// parent dies (pasta, in the fork case), not when the launcher does, so Run
-// must set Pdeathsig on its direct child too (issue #2669). Pdeathsig is
-// Linux-only in syscall.SysProcAttr, hence the build tag.
+// bubblewrap's --die-with-parent only kills bwrap when its immediate parent
+// dies (pasta, in the fork case), not the launcher, so Run must set Pdeathsig
+// on its direct child too.
 func TestBwrapRun_ChildDiesWithLauncher(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -40,11 +39,9 @@ func TestBwrapRun_ChildDiesWithLauncher(t *testing.T) {
 	}
 }
 
-// Run clones the child straight into its cgroup (CLONE_INTO_CGROUP) so pasta's
-// and bwrap's forks never start outside the limits (issue #4815). The fake
-// cgroupfs here is a plain directory, which the kernel refuses as a cgroup fd,
-// so this exercises the retry on a fresh Cmd plus the post-Start write; the
-// successful clone itself needs a real cgroupfs.
+// The fake cgroupfs is a plain directory, which the kernel refuses as a cgroup
+// fd, so this exercises the CLONE_INTO_CGROUP retry on a fresh Cmd plus the
+// post-Start write; the successful clone needs a real cgroupfs.
 func TestBwrapRun_CgroupCloneFallsBackToFreshCmd(t *testing.T) {
 	origExec := execCommand
 	t.Cleanup(func() { execCommand = origExec })
@@ -160,9 +157,8 @@ func TestBwrapRun_NoCgroupDirStartsOnceWithoutCgroupFD(t *testing.T) {
 }
 
 // A terminal Ctrl-C signals the Launcher's foreground process group; the
-// Connector sandbox's bwrap must sit in its own so it outlives that signal
-// until the Launcher's own cleanup stops it (issue #7302). Pdeathsig must
-// survive the change.
+// Connector sandbox's bwrap must sit in its own to outlive that until the
+// Launcher's cleanup stops it. Pdeathsig must survive the change.
 func TestStartConnectorSandbox_OwnProcessGroup(t *testing.T) {
 	var cmd *exec.Cmd
 	a, _ := startableSandbox(t, func([]string) *exec.Cmd {

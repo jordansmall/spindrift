@@ -348,10 +348,9 @@ func TestConnectorRoutesChecks_NoRowsNoChecks(t *testing.T) {
 	}
 }
 
-// The baseline a Consumer commits beside its flake reaches doctor through the
-// Nix-rendered input document: a Connector whose live table broadens the
-// accepted one (a flake-lock bump that left the baseline alone) is flagged,
-// while an equal or narrower live table is not.
+// A live table broader than the Nix-rendered accepted baseline (a flake-lock
+// bump that left the baseline alone) is flagged; an equal or narrower one is
+// not.
 func TestConnectorRoutesWidened_FromNixRenderedBaseline(t *testing.T) {
 	dir := os.Getenv("SPINDRIFT_FIXTURE_CONNECTOR_BASELINE_DOCS")
 	if dir == "" {
@@ -414,10 +413,8 @@ func TestConnectorRoutesChecks_RedirectingLogRouteShowsAsWidening(t *testing.T) 
 	}
 }
 
-// The github Connector's forge write half widens a Consumer whose baseline
-// holds only the four read routes: each new Route shows as added, and the
-// accepted reads do not. The declared set is a hand copy of
-// connectors/github/routes.nix, which a Go test cannot import.
+// The declared set is a hand copy of connectors/github/routes.nix, which a Go
+// test cannot import.
 func TestConnectorRoutesChecks_GithubForgeWritesShowAsWidening(t *testing.T) {
 	route := func(method, path string) connectorhost.Route {
 		return connectorhost.Route{Method: method, Host: "api.github.com", Path: path}

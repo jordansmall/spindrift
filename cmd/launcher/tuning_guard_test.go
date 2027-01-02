@@ -89,10 +89,9 @@ func stringConst(e ast.Expr) (string, bool) {
 	return "", false
 }
 
-// TestTuningNamedOnlyByItsPackageBundleAndGeneratedCode pins the ADR 0070
-// registry boundary (issue #5701): non-test code names tuning only from
-// internal/tuning, the host bundle internal/hostbundle, and generated files,
-// so the core stays blind to which Digests exist.
+// ADR 0070's registry boundary: non-test code names tuning only from
+// internal/tuning, the host bundle internal/hostbundle, and generated files, so
+// the core stays blind to which Digests exist.
 func TestTuningNamedOnlyByItsPackageBundleAndGeneratedCode(t *testing.T) {
 	settleFiles, tuningFiles := 0, 0
 	err := walkOwnSource(".", func(p string, d fs.DirEntry, err error) error {

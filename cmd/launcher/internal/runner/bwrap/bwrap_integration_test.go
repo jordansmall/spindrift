@@ -152,10 +152,9 @@ func stripMountPair(args []string, flag, target string) []string {
 	return out
 }
 
-// newIntegrationBwrapAdapter wires an adapter and etc dir as Run does, so
-// buildArgs produces production's flags. It pins NETWORK_MODE=none rather than
-// the raw BwrapUnshareNet knob, which gets pasta-wrapped and would break the
-// single-token strip.
+// newIntegrationBwrapAdapter wires an adapter and etc dir as Run does. It pins
+// NETWORK_MODE=none rather than the raw BwrapUnshareNet knob, which gets
+// pasta-wrapped and would break the single-token strip.
 func newIntegrationBwrapAdapter(t *testing.T) (*bwrapAdapter, string) {
 	t.Helper()
 	agentFiles := t.TempDir()

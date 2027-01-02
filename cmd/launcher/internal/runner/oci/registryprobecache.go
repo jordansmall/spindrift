@@ -16,10 +16,9 @@ import (
 // the new shape.
 const registryProbeCacheVersion = 1
 
-// registryProbeCacheKey holds the inputs the transport verdict depends on. The
-// image is keyed because its own driver-exec measures the verdict, and the
-// network mode because a socket-incapable verdict is an error under a mode that
-// denies host loopback.
+// registryProbeCacheKey holds what the transport verdict depends on: the image
+// because its own driver-exec measures the verdict, the network mode because a
+// socket-incapable verdict is an error under a mode denying host loopback.
 type registryProbeCacheKey struct {
 	// runtime is the resolved binary, not the raw infra.runtime string, so
 	// aliases that resolve to one binary share a cache entry.

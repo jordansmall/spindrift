@@ -2,11 +2,9 @@ package main
 
 import "testing"
 
-// TestDocsDriftChoreSiteKeys pins the docs-drift Chore's doc-site key rule:
-// the doc-site key rides alongside the code-site key, never instead of it. A
+// TestDocsDriftChoreSiteKeys pins the docs-drift Chore's site-key rules. A
 // `wrong-code-comment` finding keys on the commented symbol alone, since an
-// evidence-file term varies by sweep and would refile the finding; a
-// symbol-less comment keys on the bare path.
+// evidence-file term varies by sweep and would refile the finding.
 func TestDocsDriftChoreSiteKeys(t *testing.T) {
 	assertPromptClauses(t, "chores/docs-drift.md", []promptClause{
 		{

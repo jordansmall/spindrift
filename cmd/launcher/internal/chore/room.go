@@ -3,9 +3,8 @@ package chore
 import "spindrift.dev/launcher/internal/ledger"
 
 // Room is a day's remaining budget headroom, snapshotted once per Sweep. A
-// concurrent run landing after the snapshot (two Chores on separate slots,
-// two runs settling at once) is not seen, so every field is a soft cap
-// (ADR 0056).
+// concurrent run landing after the snapshot is not seen, so every field is a
+// soft cap (ADR 0056).
 type Room struct {
 	// Sweeps is how many more claims today may still make. Zero with
 	// Reason == Due means MaxSweepsPerDay is 0 (unlimited).

@@ -35,12 +35,10 @@ const (
 	// Parked means the landing failed and the issue went back to agent-failed
 	// with its attempt recorded; Cause is the status note.
 	Parked
-	// Stopped means a stop or an abort won before a verdict was recorded.
-	// A Failed take parked nothing and left the attempt record untouched. A
-	// Stranded take that stopped before its claim moved nothing and has no Cause;
-	// one that stopped later put the issue back on agent-failed as stopped, with
-	// the release record untouched, and says so by setting Cause: a status line
-	// is owed. A Named take parks nothing, so it never has a Cause.
+	// Stopped means a stop or an abort won before a verdict was recorded, with
+	// the attempt and release records untouched. Cause is set only when a Stranded
+	// or Labeled take put the issue back on agent-failed as stopped: a status line
+	// is owed.
 	Stopped
 	// Released means a stranded issue with nothing to salvage went back to
 	// dispatchable with its release record bumped; Cause is the status note.
@@ -81,10 +79,9 @@ const (
 	ReasonBackingOff
 	// ReasonGaveUp means the give-up comment was already posted.
 	ReasonGaveUp
-	// ReasonGiveUpAttempted means the plan owed a give-up comment and Take tried to
-	// send it.
-	// A post that failed leaves the record unposted for the next pass and is in
-	// Warnings.
+	// ReasonGiveUpAttempted means the plan owed a give-up comment and Take tried
+	// to send it. A failed post leaves the record unposted for the next pass and
+	// is in Warnings.
 	ReasonGiveUpAttempted
 	// ReasonNotFailed means the issue no longer wears agent-failed.
 	ReasonNotFailed
@@ -97,36 +94,30 @@ const (
 
 // Outcome is what Take did. On an error return Warnings are still meaningful;
 // Result and Cause only when a Failed take's Result is Parked: the status line
-// is owed even though the park write or a record save failed. A Stranded take
-// sets Cause only once its write landed. A Named take's miss is the error
-// itself, with Miss set (and MissErr, for MissRelayFailed) and no Result.
+// is owed even though the park write or a record save failed. A Named take's
+// miss is the error itself, with Miss set and no Result.
 type Outcome struct {
 	Result Result
 	Reason Reason // NotTaken only
 	Count  int    // ReasonBackingOff only
-	// Cause is the status note of a Parked, Released, Stopped or Declined
-	// outcome; a Failed take's is full and set even when the park write failed.
+	// Cause is the status note of a Parked, Released, Stopped or Declined outcome.
 	Cause string
 	// Miss and MissErr name a missed landing, whose status line is owed before
 	// the Result's own (Declined, Parked, Stopped or Settled).
 	Miss    Miss
 	MissErr error // MissRelayFailed only
-	// PRURL is the open PR adopt resolved, which the Taker's own settled records
-	// name. A landing names its PR through the settler's latch instead, and
-	// takeFailed paths never have one.
+	// PRURL is the open PR adopt resolved, for the Taker's own settled records; a
+	// landing names its PR through the settler's latch instead.
 	PRURL string
 	// Signalled means a drain stop, or an abort that reclaimed nothing, arrived
 	// after a Landed or Parked verdict was recorded: the caller exits as stopped.
 	Signalled bool
-	// Warnings are failures of side work (a comment, a record removal) and the
-	// evidence-read errors carried from planning, which the caller logs; Take
-	// never prints.
+	// Warnings are failures of side work (a comment, a record removal) and
+	// planning's evidence-read errors, for the caller to log: Take never prints.
 	Warnings []string
 }
 
-// Taker takes plans: it claims the issue and lands its work. Config's
-// BranchPrefix, the in-progress, failed, trigger and dispatch labels,
-// MaxAttempts, BackoffUnit and PRAttempts apply.
+// Taker takes plans: it claims the issue and lands its work.
 type Taker struct {
 	Config    Config
 	Pwd       string
@@ -145,14 +136,12 @@ type Taker struct {
 	// Unlabeler clears the trigger label and, for an issue already in progress,
 	// the settled labels a claim would have stripped. A Labeled take needs it.
 	Unlabeler forge.IssueUnlabeler
-	// ClaimStrips is what a claim of an issue strips on its way to
-	// agent-in-progress (forge.TransitionRemoveLabels over Dispatchable to
-	// InProgress, verdict labels included), for the already-claimed case where
-	// the claim itself edits nothing.
+	// ClaimStrips is what a claim strips on its way to agent-in-progress
+	// (forge.TransitionRemoveLabels, verdict labels included), for the
+	// already-claimed case where the claim itself edits nothing.
 	ClaimStrips []string
 	// OnSettled reports an attempt that ends outside the settler's own latch (a
 	// park, or a restore after a stop); a landing reports through the settler.
-	// The record's PRURL is the attempt's resolved open PR, empty when none.
 	OnSettled func(num string, v settle.Verdict, settled hostop.DispatchSettled)
 	// Stop and Abort are the caller's one signal install, so a signal that
 	// fired during planning still wins.
@@ -176,10 +165,8 @@ func (t Taker) Take(p Plan) (Outcome, error) {
 }
 
 // takeFailed takes a Failed plan. The plan was made without the issue's claim,
-// so it re-validates only what can have gone stale since: the claim lock, the
-// attempt record and the issue still wearing agent-failed. Whether the issue is
-// eligible is not re-derived; the plan's decision lands as made. A stop
-// checkpoint ahead of every label move and Launch yields Stopped.
+// so it re-validates only what can have gone stale since (the claim lock, the
+// attempt record, the agent-failed label); eligibility is not re-derived.
 func (t Taker) takeFailed(p Plan) (Outcome, error) {
 	if p.Source != Failed || (p.Verdict != Take && p.Verdict != GiveUpPending) ||
 		(p.decision.Action != settle.RecoverAdopt && p.decision.Action != settle.RecoverRelay) {
@@ -312,9 +299,8 @@ func (t Taker) takeFailed(p Plan) (Outcome, error) {
 	gate.Leave(num)
 	gate.Settle()
 	// An abort that reclaimed this issue abandoned the settle and wins over its
-	// verdict. An abort that reclaimed nothing is handled like a drain stop: the
-	// verdict is recorded first, so a failed settle is not stranded on
-	// in-progress.
+	// verdict. One that reclaimed nothing is handled like a drain stop: the verdict
+	// is recorded first, so a failed settle is not stranded on in-progress.
 	if gate.Aborted() && t.Terminated.Marked(num) {
 		return stopped()
 	}
@@ -348,13 +334,10 @@ func (t Taker) settled(num string, v settle.Verdict, note, prURL string) {
 	}
 }
 
-// park records a failed landing and puts the issue back on agent-failed: bump
-// the attempt record, try the tracker write, and restore the prior record if the
-// write failed, so a failed park costs no attempt. It sets out.Cause before the
-// write, so a failed park still carries its status note. The give-up comment
-// follows only a landed park, once Count reaches the bound or a retry cannot
-// help (a Workflows permission refusal); earlier failures stay silent and retry
-// after a backoff.
+// park records a failed landing and puts the issue back on agent-failed. A
+// failed write restores the prior record, so it costs no attempt, yet still
+// carries its status note in out.Cause. The give-up comment follows only a
+// landed park, at the bound or on a Workflows permission refusal.
 func (t Taker) park(prior record.Record, num string, cause error, out *Outcome) error {
 	note := "queue recover could not land the outbox bundle"
 	rec := prior
@@ -416,10 +399,8 @@ func (o *Outcome) warnf(num, format string, args ...any) {
 	o.Warnings = append(o.Warnings, fmt.Sprintf("#%s: "+format, append([]any{num}, args...)...))
 }
 
-// giveUp posts the give-up comment and sets r.GaveUp. A failed post leaves
-// GaveUp false, so a later pass retries; the caller saves. A record flagged
-// WorkflowPermissionDenied swaps the attempt-count body for the cause and
-// remedy: more attempts cannot help.
+// giveUp posts the give-up comment and sets r.GaveUp; the caller saves. A
+// failed post leaves GaveUp false, so a later pass retries.
 func (t Taker) giveUp(r *record.Record, num string) error {
 	var body string
 	if r.WorkflowPermissionDenied {
@@ -473,14 +454,10 @@ type adoption struct {
 	retryHint string
 }
 
-// takeStranded adopts one stranded in-progress issue: its launcher died before
-// settling, leaving a claim marker and a free lock. It takes the lock and writes
-// a fresh marker, as a live Dispatch would, so the recover record is never seen
-// against an issue with no owner; the marker is removed before the lock drops.
-// The issue is already agent-in-progress, so no label moves unless there is
-// nothing to salvage, when it is released to dispatchable. Planning decided
-// nothing for a Stranded plan, so the whole decision is made here, under the
-// claim.
+// takeStranded adopts one stranded issue. It takes the lock and writes a fresh
+// claim marker, as a live Dispatch would, so the recover record is never seen
+// against an issue with no owner. Planning decided nothing for a Stranded plan,
+// so the whole decision is made here, under the claim.
 func (t Taker) takeStranded(num string) (Outcome, error) {
 	var out Outcome
 	if t.signalled() {
@@ -509,17 +486,11 @@ func (t Taker) takeStranded(num string) (Outcome, error) {
 	return t.takeClaimed(num, adoption{source: Stranded, retryHint: "run `spindrift recover " + num + "`"})
 }
 
-// takeLabeled adopts one issue the operator labeled with the recover trigger
-// label: it adopts the open PR (draft or not) or a relayed branch, and an issue
-// it could not land is parked agent-failed with a comment naming why and the
-// next step. The trigger is removed first by its own RemoveLabels call, so one
-// label application is at most one run; the claim then strips the settled
-// labels, or, for an issue stranded on agent-in-progress (ErrAlreadyClaimed),
-// they are stripped separately. RemoveLabels is idempotent, so on an issue
-// carrying both agent-recover and agent-recover-trigger the daemon cannot see
-// that agent-recover.yml claimed it between this child's list and its remove;
-// in that narrow window both sides recover. A held lock leaves the label for
-// the next scan.
+// takeLabeled adopts one issue wearing the recover trigger label. The trigger
+// is removed first, in its own call, so one label application is at most one
+// run; a held lock leaves it for the next scan. RemoveLabels is idempotent, so
+// on an issue also wearing agent-recover-trigger it cannot tell that
+// agent-recover.yml claimed the issue first: in that window both sides recover.
 func (t Taker) takeLabeled(num string) (Outcome, error) {
 	var out Outcome
 	trigger := t.Config.TriggerLabel
@@ -546,9 +517,8 @@ func (t Taker) takeLabeled(num string) (Outcome, error) {
 		return out, fmt.Errorf("recover: clear %s on #%s: %w", trigger, num, err)
 	}
 	// ErrAlreadyClaimed is the case this label exists for: an issue stranded on
-	// agent-in-progress, which the operator has vouched has no live runner.
-	// A successful claim strips the settled labels itself; a failed one must
-	// leave them, or the issue is orphaned with no lifecycle label.
+	// agent-in-progress that the operator vouches has no live runner. Any other
+	// failure must leave the settled labels, or the issue has no lifecycle label.
 	if err := t.Tracker.TransitionState(num, forge.Dispatchable, forge.InProgress); errors.Is(err, forge.ErrAlreadyClaimed) {
 		// The claim edited nothing, so strip the stale settled labels here.
 		if err := t.Unlabeler.RemoveLabels(num, t.ClaimStrips); err != nil {
@@ -560,12 +530,10 @@ func (t Taker) takeLabeled(num string) (Outcome, error) {
 	return t.takeClaimed(num, adoption{source: Labeled, retryHint: "re-apply `" + trigger + "`"})
 }
 
-// takeNamed adopts the issue of a hand-run (`spindrift recover <n>`), which
-// agent-recover.yml runs once its claim moved the issue to agent-in-progress.
-// It takes only the lock, writing no claim marker, and moves no label: the
-// workflow's claim already did. Eligibility is lenient. A miss is returned as
-// the error, for the workflow to park on, unless the issue was already
-// agent-complete before the claim, which is restored as Declined.
+// takeNamed adopts the issue of a hand-run. It takes only the lock and moves no
+// label: agent-recover.yml's claim already did. A miss is returned as the
+// error, for the workflow to park on, unless the issue was agent-complete
+// before the claim, which is restored as Declined.
 func (t Taker) takeNamed(num string) (Outcome, error) {
 	var out Outcome
 	if t.signalled() {
@@ -599,8 +567,7 @@ func (t Taker) signalled() bool {
 }
 
 // takeClaimed is the tail every adopt source shares, entered with num's lock
-// held and the issue on agent-in-progress: it reports the recover record, runs
-// adopt, and settles an issue adopt left on agent-in-progress.
+// held and the issue on agent-in-progress.
 func (t Taker) takeClaimed(num string, a adoption) (Outcome, error) {
 	var out Outcome
 	report.Box(dispatchkey.Issue(num), report.PhaseRecover, "", "")
@@ -642,9 +609,8 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 	if prErr != nil {
 		return t.declineOr(num, fmt.Errorf("issue %s: resolve PR: %w", num, prErr), out)
 	}
-	// A resolveErr is a warning, not a failure: the self-report walk runs
-	// alongside the genuine/synthetic tier (issue #2268), so an unparseable
-	// report must stay adoptable.
+	// A resolveErr is only a warning: the self-report walk runs alongside the
+	// genuine/synthetic tier, so an unparseable report must stay adoptable.
 	resolved, resolveErr := dispatch.ResolveFromLogs(t.Pwd, num, "")
 	if resolveErr != nil {
 		out.warnf(num, "resolve pass logs: %v", resolveErr)
@@ -663,7 +629,7 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 		}
 	}()
 	// Attempted even with no self-report at all, since for the local push-only
-	// shape a bundle sitting in the outbox is evidence enough (issue #2378).
+	// shape a bundle sitting in the outbox is evidence enough.
 	in := settle.RecoverInput{Num: num, Resolved: resolved, Passes: passes, Strict: a.source == Stranded}
 	if res.Found {
 		in.OpenPR = res.URL
@@ -689,22 +655,21 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 	}
 	// New arms this issue's kill latch, so it must run under Gate's own lock and
 	// before the in-flight registration, or a concurrent abort could snapshot the
-	// in-flight set without it (#3522). Launch's decline releases nothing: the
-	// claim is the caller's and its PR may still be open.
+	// in-flight set without it. Launch's decline releases nothing: the claim is
+	// the caller's and its PR may still be open.
 	if !gate.Launch(num, func() { d = t.Factory.New(num, fi.Title) }) {
 		return errStopped
 	}
 	// This Dispatch never calls Run, so EnsureRunLineage gives it Run's
-	// quarantine-prior-run-logs guarantee (issue #2575). The pass logs were read
-	// before it existed, which can only make the Unreviewed check decline
-	// wrongly, never land a PR.
+	// quarantine-prior-run-logs guarantee. The pass logs were read before it
+	// existed, which can at worst make the Unreviewed check decline wrongly.
 	if err := d.EnsureRunLineage(); err != nil {
 		out.warnf(num, "ensure run lineage: %v", err)
 	}
 	_, landErr := t.Settle.LandRecover(d, dec)
 	// Leave must run before Settle's final abort re-check, or a signal landing
 	// the instant after settling finishes would still find this issue in-flight
-	// and reclaim it right back to Dispatchable (#3522).
+	// and reclaim it right back to Dispatchable.
 	gate.Leave(num)
 	gate.Settle()
 	// An abort that reclaimed this issue abandoned the settle and wins over its
@@ -739,13 +704,10 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 	return t.declineOr(num, fmt.Errorf("issue %s: no open PR", num), out)
 }
 
-// declineOr is adopt's single terminal-failure exit, so a recover attempt on an
-// issue already agent-complete can never downgrade it to agent-failed (issue
-// #2477). The claim strips the prior terminal label before adopt runs (in the
-// workflow for an agent-failed plan, in this process for a Stranded or Labeled
-// one), so the pre-claim state has to be read back out of the issue timeline
-// via PriorClaim. It returns nil, with Result Declined, once it has
-// restored agent-complete; otherwise origErr, for settleMiss.
+// declineOr is the adopt sources' single terminal-failure exit, so recover
+// never downgrades an issue that was agent-complete to agent-failed. The claim
+// stripped that label before adopt ran, so the pre-claim state is read back
+// from the issue timeline via PriorClaim; a nil return means it was restored.
 func (t Taker) declineOr(num string, origErr error, out *Outcome) error {
 	if t.PriorClaim == nil {
 		return origErr
@@ -773,13 +735,10 @@ func (t Taker) declineOr(num string, origErr error, out *Outcome) error {
 	return nil
 }
 
-// settleMiss handles an issue adopt left on agent-in-progress. One with nothing
-// to salvage is released to dispatchable when the source is Stranded (strict
-// eligibility: its launcher died, the work did not fail) and parked otherwise,
-// with a comment whose retryHint names how to try recover again. A stop parks
-// it as stopped, with the release record untouched. A Named source does none of
-// that: a stop is Stopped with no Cause, and any other miss is returned as it
-// came.
+// settleMiss settles an issue adopt left on agent-in-progress. A Stranded one
+// with nothing to salvage is released to dispatchable (its launcher died, the
+// work did not fail); any other miss is parked, a stop as stopped. A Named
+// source parks nothing: the workflow does.
 func (t Taker) settleMiss(num string, a adoption, err error, out *Outcome) error {
 	stopped := errors.Is(err, errStopped)
 	if a.source == Named {
@@ -824,12 +783,9 @@ func (t Taker) settleMiss(num string, a adoption, err error, out *Outcome) error
 }
 
 // release hands a stranded issue with nothing to salvage back to dispatchable.
-// The release record is bumped first so a release never happens without the
-// backoff; a failed save leaves the issue in progress for the next scan. A
-// failed release or park restores the prior record, so a transient forge error
-// does not spend a strand. The strand reaching MaxAttempts parks the issue on
-// agent-failed instead, so a launcher that dies on it every dispatch cannot
-// loop release, dispatch, strand forever.
+// The release record is bumped first, so no release skips its backoff, and
+// restored if the write fails, so a forge error spends no strand. At
+// MaxAttempts strands it parks instead, or a dying launcher would loop forever.
 func (t Taker) release(num string, out *Outcome) error {
 	// Not "no relayed bundle": a bundle may sit in the outbox without the
 	// success self-report the strict gate needs.
@@ -855,11 +811,9 @@ func (t Taker) release(num string, out *Outcome) error {
 	return nil
 }
 
-// parkStrand parks a stranded issue on agent-failed after its launcher died on
-// it strands times running. The record is then removed: a human's re-dispatch
-// starts counting afresh, and nothing reads it while the issue is off
-// agent-in-progress. A failed park restores prior, so the next scan bumps back
-// to the cap and parks again with the same count.
+// parkStrand parks a stranded issue on agent-failed, then removes the record: a
+// human's re-dispatch starts counting afresh. A failed park restores prior, so
+// the next scan bumps back to the cap and parks again.
 func (t Taker) parkStrand(num string, prior record.Record, strands int, cause string, out *Outcome) error {
 	v, note, err := settle.Transition(t.Tracker, num, forge.InProgress, settle.ForReason(dispatchrecord.ReasonRelayFailed), cause)
 	t.settled(num, v, note, out.PRURL)

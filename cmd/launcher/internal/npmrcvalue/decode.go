@@ -7,10 +7,10 @@ import (
 	"strings"
 )
 
-// Decode decodes an .npmrc value the way npm's ini package does: a value in
-// matching quotes is JSON-decoded (kept as-is when that fails), and an unquoted
-// one is cut at the first unescaped ";" or "#". Unlike ini, quoted non-string
-// JSON (e.g. '123') comes back as raw text; callers read only URLs and tokens.
+// Decode reads an .npmrc value as npm's ini package does: a quoted value is
+// JSON-decoded (kept as-is on failure), an unquoted one cut at the first
+// unescaped ";" or "#". Unlike ini, quoted non-string JSON stays raw text:
+// callers read only URLs and tokens.
 func Decode(val string) string {
 	val = strings.TrimSpace(val)
 	if len(val) > 0 && (val[0] == '"' || val[0] == '\'') && val[len(val)-1] == val[0] {

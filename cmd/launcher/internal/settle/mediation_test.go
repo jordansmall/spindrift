@@ -277,10 +277,9 @@ func TestMediation_Open_LandDelta_Zero(t *testing.T) {
 	}
 }
 
-// Issue #3244: the manifest is Box-authored, so Reason is untrusted input even
-// though landdelta.Compute only ever emits fixed strings. A crafted Reason
-// carrying a newline and a closing keyword must not forge a body section or an
-// auto-close reference against an unrelated issue.
+// The manifest is Box-authored, so Reason is untrusted even though
+// landdelta.Compute only emits fixed strings: a crafted Reason must not forge a
+// body section or an auto-close reference.
 func TestMediation_Open_LandDelta_Unknown(t *testing.T) {
 	const issNum = "1919"
 	const prURL = "https://github.com/owner/repo/pull/1919"

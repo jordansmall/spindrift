@@ -1,7 +1,6 @@
 // Package outcomebackstop decides what a Box emits when the Driver's run
 // produced no parseable SPINDRIFT_OUTCOME line. The status comes from
-// git-observed evidence, never the Driver's text, so a run that landed clean
-// still resolves to ready.
+// git-observed evidence, never the Driver's text.
 package outcomebackstop
 
 import (

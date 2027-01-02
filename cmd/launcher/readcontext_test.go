@@ -133,10 +133,9 @@ func TestReadContext_ConstructibleAgainstForgeFake(t *testing.T) {
 	}
 }
 
-// newReadContext never validates at construction (issue #2992): a config
-// validateConfigChecks would reject still comes back as a usable readContext
-// rather than failing or panicking on the broken knob. Only a later
-// rc.validation() call reports that the config is invalid.
+// newReadContext never validates at construction: a config validateConfigChecks
+// would reject still comes back usable, and only a later rc.validation()
+// reports it invalid.
 func TestNewReadContext_InvalidConfig_ConstructsCleanly(t *testing.T) {
 	setFullyLocalEnv(t)
 	setKnob(t, "GIT_USER_NAME", "")
@@ -179,10 +178,9 @@ func TestReadContext_Validation_ValidConfig_ReturnsNilConfigErr(t *testing.T) {
 	}
 }
 
-// validation() calls doctorCheckSets(c) exactly once, so a route-credential
-// Probe shared with reportChecks Peeks at most once (issues #3144, #2992). A
-// second call would give reportChecks its own unmemoized Probe, which would
-// re-Peek and notice the unset env var.
+// validation() calls doctorCheckSets(c) exactly once: a second call would give
+// reportChecks its own unmemoized Probe, which would re-Peek and notice the
+// unset env var.
 func TestReadContext_Validation_ReportSharesClassifyMemoizedProbe(t *testing.T) {
 	const envName = "SPINDRIFT_TEST_READCONTEXT_VALIDATION_SHARED_PROBE"
 	t.Setenv(envName, "resolvable")

@@ -100,9 +100,8 @@ func (r Readiness) Status(cfg Config, it forge.IssueTracker, caps forge.Capabili
 	return blockerStatus(cfg, it, caps, num, r.Edges)
 }
 
-// Ready reports whether a single blocker ref is satisfied. The ref need not be
-// one of r's Edges: selective dispatch checks blockers outside the batch. A
-// zero scope (no parent) skips the containment check, so an
+// Ready reports whether a single blocker ref is satisfied; the ref need not be
+// one of r's Edges. A zero scope (no parent) skips the containment check, so an
 // IntegrationRef-landed blocker stays unready until it closes.
 func (r Readiness) Ready(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope) bool {
 	ready, _ := blockerReady(it, caps, branchPrefix, dep, scope)
@@ -248,8 +247,7 @@ func (v BlockerVerdict) printable() string {
 
 // evaluateBlocker decides one blocker ref and prints nothing. A nil route marks
 // every held same-tracker blocker BlockerOnRoute. A forge.ErrRateLimit never
-// changes the verdict, so a rate-limited PRForBranch still falls through to
-// it.Issue.
+// changes the verdict.
 func evaluateBlocker(it forge.IssueTracker, caps forge.Capabilities, branchPrefix, dep string, scope forge.SeedScope, route forge.RouteMatcher) (BlockerVerdict, error) {
 	var rl firstRateLimit
 	note := rl.see

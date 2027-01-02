@@ -11,10 +11,9 @@ import (
 	"testing"
 )
 
-// runGitT runs git in dir with a fixed committer identity and commit.gpgsign
-// off, so these tests ignore the ambient git config. Auto-gc and
-// auto-maintenance are off because git can fork them detached after a commit,
-// and one still writing .git/objects fails t.TempDir()'s RemoveAll.
+// runGitT runs git with a fixed identity, ignoring the ambient git config.
+// Auto-gc and auto-maintenance are off because git can fork them detached after
+// a commit, and one still writing .git/objects fails t.TempDir()'s RemoveAll.
 func runGitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	full := append([]string{
@@ -106,10 +105,9 @@ func TestCompute_AddedCommitDelta(t *testing.T) {
 	}
 }
 
-// rebasedRepo builds the history the rebase path needs: main at A, a feature
-// branch off A with the reviewed commit F1 (the anchor), main moving forward
-// with an unrelated commit B, then feature rebased onto main so F1 gets a new
-// SHA on top of B. withLandCommit adds one more commit on feature afterwards.
+// rebasedRepo builds a feature branch whose reviewed commit F1 (the anchor) is
+// rebased onto a main that moved, so F1 gets a new SHA. withLandCommit adds one
+// more commit on feature afterwards.
 func rebasedRepo(t *testing.T, withLandCommit bool) (string, string) {
 	t.Helper()
 	dir := newRepo(t)
@@ -556,10 +554,8 @@ func TestDeltaRangesJSONTag(t *testing.T) {
 	}
 }
 
-// TestCompute_Ranges pins Delta.Ranges, plus Files and Paths for
-// trailing-space paths, across both Compute paths: direct-diff
-// and rebase-invariant. Each subtest builds its own disposable repo since the
-// setups differ (single-line change, rebase, insertion, deletion, multi-hunk).
+// TestCompute_Ranges pins Delta.Ranges, plus Files and Paths for trailing-space
+// paths, across both Compute paths: direct-diff and rebase-invariant.
 func TestCompute_Ranges(t *testing.T) {
 	// The direct-diff path twice over one fixture: in a pristine repo, and in
 	// one whose ambient config rewrites the diff preImageRanges parses. The
@@ -679,10 +675,9 @@ func TestCompute_Ranges(t *testing.T) {
 	})
 
 	t.Run("mixed provenance", func(t *testing.T) {
-		// shared.txt is edited by the anchor commit (line 3), the base's own
-		// movement (line 35), and the land commit (line 20), so anchor..HEAD's
-		// hunks mix the land pass's edit with the base's. It must still count
-		// as a touched path but never get a Ranges entry.
+		// shared.txt is edited by the anchor commit, the base's own movement and the
+		// land commit, so anchor..HEAD's hunks mix the land pass's edit with the
+		// base's: it counts as a touched path but never gets a Ranges entry.
 		base := make([]string, 40)
 		for i := range base {
 			base[i] = "line" + strconv.Itoa(i+1)
@@ -735,10 +730,8 @@ func TestCompute_Ranges(t *testing.T) {
 	})
 
 	t.Run("header mimicry hazard end-to-end", func(t *testing.T) {
-		// Drives the same header-mimicry hazard as TestParsePreImageRanges'
-		// "hunk content mimics new-path header" case through real git, to
-		// pin the assumption about git's actual -U0 output rather than
-		// just the parser's unit table.
+		// Drives TestParsePreImageRanges' header-mimicry case through real git, to
+		// pin git's actual -U0 output rather than just the parser's unit table.
 		var lines []string
 		for i := 1; i <= 10; i++ {
 			lines = append(lines, "line"+strconv.Itoa(i))

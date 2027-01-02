@@ -64,10 +64,9 @@ func (l *localCodeForge) IntegrationTip(parent string) (string, error) {
 	return landingRef(l.repoPath, IntegrationBranch(ResolveParent("", parent)))
 }
 
-// LandingContained reports without network access whether landing sits in
-// scope's Integration branch, not l's construction-time parent (ADR 0033).
-// Ancestry alone misses a rebase-based land, which replays commits under new
-// shas, so it falls back to patch-equivalence.
+// LandingContained reports whether landing sits in scope's Integration branch,
+// not l's construction-time parent (ADR 0033). Ancestry alone misses a rebased
+// land, whose commits have new shas, so it falls back to patch-equivalence.
 func (l *localCodeForge) LandingContained(landing forge.Landing, scope forge.SeedScope) (bool, error) {
 	sha, ok, err := landingSHA(l.repoPath, landing)
 	if err != nil || !ok {

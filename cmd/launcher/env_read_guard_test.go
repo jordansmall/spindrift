@@ -224,9 +224,8 @@ func f() { os.Getenv("X") }`),
 }
 
 // TestLauncherEnvReadsAreKnown is the Source guard over the real tree: every
-// env read in non-test cmd/launcher source names a schema knob, a secret knob,
-// a Box env name, or an allow-listed non-knob, and every read whose name is
-// not a constant sits in a function listed with where its names come from.
+// env read names a schema knob, a secret knob, a Box env name, or an
+// allow-listed non-knob, and every non-constant read sits in a listed function.
 func TestLauncherEnvReadsAreKnown(t *testing.T) {
 	known := map[string]bool{}
 	for _, f := range inputdoc.SchemaFlags {
@@ -429,11 +428,9 @@ func (s *envScanner) resolve(e ast.Expr, dir string, f *envFile, depth int) (str
 	return "", false
 }
 
-// scanEnvReads finds every env read in pkgs (dir -> file name -> source). A
-// read is os.Getenv or os.LookupEnv called, or a call of a bare identifier
-// named getenv (a func-typed parameter); os.Getenv or os.LookupEnv used as a
-// value is a dynamic read. An os.Environ snapshot, which mostly hands the whole
-// environment to a child, is not an env read here.
+// scanEnvReads finds every env read in pkgs (dir -> file name -> source): a
+// call of os.Getenv, os.LookupEnv, or a bare identifier named getenv. Either os
+// function used as a value is a dynamic read; an os.Environ snapshot is none.
 func scanEnvReads(pkgs map[string]map[string]string) ([]envRead, error) {
 	type parsed struct {
 		dir  string

@@ -41,9 +41,8 @@ var freshSummaries = []forge.Review{
 }
 
 // One comment answers every fresh summary the Agent did not mark
-// no-response-needed, quoting the review text from the snapshot (never from the
-// Agent) and citing the relayed tip; a summary id outside the snapshot is not
-// answered and is noted.
+// no-response-needed, quoting the review text from the snapshot, never from the
+// Agent; a summary id outside the snapshot is noted, not answered.
 func TestSettle_SummaryReply_PostsOneCommentForAnsweredFreshSummaries(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	outbox, tip := seedThreadReplyBundle(t)

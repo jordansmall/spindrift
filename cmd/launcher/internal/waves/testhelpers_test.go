@@ -100,10 +100,9 @@ func tempLogDir(tb testing.TB) string {
 // boxErr is the error a fake runner returns for a non-zero box exit.
 var boxErr = errors.New("exit 1")
 
-// fakePending is the stale-drain tests' Queue.Pending closure,
-// mirroring main.go's: re-list, then filter through CountReady, never a raw
-// len(issues). edges and failed may be nil, and claimed passes
-// through because fc.ListIssues filters by label.
+// fakePending is the stale-drain tests' Queue.Pending closure, mirroring
+// main.go's: re-list, then filter through CountReady, never a raw len(issues).
+// claimed passes through because fc.ListIssues filters by label.
 func fakePending(fc *forge.Fake, c Config, edges map[string][]string, failed map[string]bool) func(map[string]bool) (int, error) {
 	return func(claimed map[string]bool) (int, error) {
 		raw, err := fc.ListIssues(forge.Dispatchable)

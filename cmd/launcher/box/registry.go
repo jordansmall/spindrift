@@ -103,10 +103,9 @@ func realRegistryDeps() registryDeps {
 	}
 }
 
-// bindRegistry points the package managers at the in-Box Forwarder. Under
-// Config Binding a failed step only warns; Intercept Binding has no other path
-// to the registry, so its failures are errors. Call revert on every exit and
-// before the settle lockfile scan.
+// bindRegistry points the package managers at the in-Box Forwarder. A failed
+// step is an error only under Intercept Binding, which has no other path to the
+// registry. Call revert on every exit and before the settle lockfile scan.
 func (r *boxRun) bindRegistry() (revert func() bool, err error) {
 	reg, w := r.d.Registry, r.d.Stdout
 	gate := reg.Gate(w)

@@ -1,7 +1,6 @@
-// Package dispatchkind declares each Dispatch kind once, one
-// Descriptor field per kind fact. It must stay a leaf importing no other
-// spindrift internal package: forge → outcome → dispatchkind, so importing
-// forge back would cycle.
+// Package dispatchkind declares each Dispatch kind once, one Descriptor field
+// per kind fact. It must stay a leaf importing no other spindrift internal
+// package: forge → outcome → dispatchkind, so importing forge would cycle.
 package dispatchkind
 
 // AnnouncePrefix begins the Box start line that stats inference reads back.

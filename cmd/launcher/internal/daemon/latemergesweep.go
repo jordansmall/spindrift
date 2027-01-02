@@ -32,11 +32,10 @@ func (f *revisionFeed) load() string {
 // firstSeen is closed once a revision has been set.
 func (f *revisionFeed) firstSeen() <-chan struct{} { return f.first }
 
-// startLateMergeSweeper runs the late-merge sweep beside the pool, not in it,
-// and returns a channel closed once it has stopped. The first sweep runs as
-// soon as the tip resolves: the verb's persistent stamp refuses a sweep inside
-// the interval, so a frequently restarting daemon still sweeps. poolCtx only
-// schedules sweeps; one in flight outlives a pool halt but not a handoff.
+// startLateMergeSweeper runs the late-merge sweep beside the pool; the returned
+// channel closes once it stops. The first sweep runs at once, so a frequently
+// restarting daemon still sweeps; the verb's stamp refuses one inside the
+// interval. A sweep in flight outlives a pool halt but not a handoff.
 func (p *pool) startLateMergeSweeper(poolCtx, callerCtx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	interval := p.cfg.LateMergeSweepInterval

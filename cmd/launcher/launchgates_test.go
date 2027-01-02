@@ -184,10 +184,9 @@ func TestWalkGateRegistry_CollectAllFalseSingleErrorTextUnchanged(t *testing.T) 
 	}
 }
 
-// Goes through the two real entry points, newGatedContext and runDoctor, so
-// enforcement and reporting each build their own order. The appended Network
-// probe precedes the non-Network one, so only a walk that partitions by
-// Network puts them in the other order.
+// Goes through the real entry points, newGatedContext and runDoctor. The
+// appended Network probe precedes the non-Network one, so only a walk that
+// partitions by Network puts them in the other order.
 func TestGateRegistry_EnforceOrderEqualsReportOrder(t *testing.T) {
 	originalRegistry := gateRegistry
 	gateRegistry = append(append([]launchGate{}, originalRegistry...),

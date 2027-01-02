@@ -55,10 +55,9 @@ func NewTCPForwarder(upstreamHost string, upstreamPort int, secret string) (http
 	return rp, nil
 }
 
-// ServeRawRelay relays each connection on l to upstreamHost:upstreamPort,
-// first writing secret as the raw preamble the launcher's TLS-over-TCP listener
-// requires: under Intercept Binding the Box-side TLS bytes must reach the
-// launcher unterminated.
+// ServeRawRelay relays each connection on l to the upstream, first writing
+// secret as the raw preamble the launcher's TLS-over-TCP listener requires.
+// Under Intercept Binding the Box's TLS bytes must arrive unterminated.
 func ServeRawRelay(l net.Listener, upstreamHost string, upstreamPort int, secret string) error {
 	if err := validateUpstream(upstreamHost, upstreamPort, secret); err != nil {
 		return err

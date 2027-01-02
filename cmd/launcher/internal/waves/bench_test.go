@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/dispatch"
 )
 
-// silenceStdout points os.Stdout at /dev/null for the benchmark's duration.
-// testutil.CaptureStdout's pipe and draining goroutine would cost enough to
-// dominate the measurement. These benchmarks never assert on the text; they
-// only need fmt.Print output kept out of go test's own result lines.
+// silenceStdout points os.Stdout at /dev/null for the benchmark's duration:
+// testutil.CaptureStdout's pipe and draining goroutine would dominate the
+// measurement.
 func silenceStdout(b *testing.B) {
 	b.Helper()
 	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)

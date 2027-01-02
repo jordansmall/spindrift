@@ -373,10 +373,9 @@ func TestWidening(t *testing.T) {
 	}
 }
 
-// TestWidening_Corpus runs the case file shared with the corpusParity check
-// connector-backend-rows-widening-cases in nix/checks/connector-backend-rows.nix,
-// so Row.Widening and the Nix covers agree on every row. A nil result and an
-// empty want count as equal.
+// TestWidening_Corpus shares its case file with the Nix check
+// connector-backend-rows-widening-cases, so Row.Widening and the Nix covers
+// agree.
 func TestWidening_Corpus(t *testing.T) {
 	data, err := os.ReadFile("testdata/widening-cases.json")
 	if err != nil {

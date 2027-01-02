@@ -7,10 +7,9 @@ import (
 	"strings"
 )
 
-// netrcCredential returns the password of the first netrc entry whose machine
-// case-insensitively equals host, as curl and git do; quoting follows curl
-// 7.84+. A miss or an unterminated quote is an error, so a caller cannot run
-// unauthenticated. Never log sourceName beside a credential value.
+// netrcCredential matches machine against host case-insensitively, as curl and
+// git do, with curl 7.84+ quoting. A miss or unterminated quote is an error, so
+// no caller runs unauthenticated. Never log sourceName beside a credential.
 func netrcCredential(content []byte, sourceName, host string) (string, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 

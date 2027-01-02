@@ -63,9 +63,8 @@ func TestUncoveredProfileRowsNamesAnUnmatchedRow(t *testing.T) {
 }
 
 // corpusProfileProbes gathers every declared registry URL of one corpus case
-// that a Host profile could match. A routes file the parser refuses
-// contributes nothing only when the case pins that refusal in
-// routes.golden.json; any other failure fails the test.
+// that a Host profile could match. A refused routes file contributes nothing
+// only when routes.golden.json pins that refusal; any other failure is fatal.
 func corpusProfileProbes(t *testing.T, caseDir string) []profileProbe {
 	t.Helper()
 	rows := ecosystem.Registered()

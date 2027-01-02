@@ -44,10 +44,9 @@ func TestSettle_PushOnlyLanderThroughConnectorForge(t *testing.T) {
 	}
 }
 
-// Every MERGE_MODE settles through a Connector-backed PR forge exactly as it
-// does through a native one. A Connector without "forge.autoMerge" cannot
-// enqueue, so core's auto path blocks the merge with a comment and leaves the
-// PR open.
+// Every MERGE_MODE settles through a Connector-backed PR forge as through a
+// native one. A Connector without "forge.autoMerge" cannot enqueue, so core's
+// auto path blocks the merge and leaves the PR open.
 func TestSettle_PRLanderThroughConnectorForge(t *testing.T) {
 	merged := Settlement{Verdict: ForReason(dispatchrecord.ReasonMerged)}
 	for _, tc := range []struct {
@@ -166,10 +165,9 @@ func statusesOf(rec *ProgressRecorder, among ...Status) []Status {
 	return got
 }
 
-// A draft-PR create the forge refuses is retried, looked up once more, then
-// parked agent-failed with the relayed bundle still in the outbox, as for a
-// native forge: the Connector relays in core's git, so the branch is on the
-// remote before the create is attempted.
+// A refused draft-PR create parks agent-failed with the bundle still in the
+// outbox, as for a native forge: the Connector relays in core's git, so the
+// branch is on the remote before the create is attempted.
 func TestSettle_FailedDraftPRCreateParksThroughConnectorForge(t *testing.T) {
 	parked := Settlement{Verdict: ForReason(dispatchrecord.ReasonDraftPRFailed), Note: "draft PR create failed; work preserved in outbox"}
 	for _, tc := range []struct {

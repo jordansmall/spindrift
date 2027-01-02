@@ -10,10 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/ecosystemtest"
 )
 
-// TestCorpus replays each corpus directory through the ecosystemtest kit:
-// one subtest per directory, one per case beneath it.
-// It walks testdata/corpus rather than naming Strategies, so a directory added there
-// is replayed without a second edit here.
+// TestCorpus walks testdata/corpus rather than naming Strategies, so a
+// directory added there is replayed without an edit here.
 func TestCorpus(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join("testdata", "corpus"))
 	if err != nil {

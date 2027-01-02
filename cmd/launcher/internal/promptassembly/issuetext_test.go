@@ -14,9 +14,8 @@ func TestIssueTextSectionEmpty(t *testing.T) {
 }
 
 // The fence must widen past the issue text's own longest backtick run, so
-// quoted issue or comment content can never close the section's fence and
-// impersonate host-authored prompt structure (CLAUDE.md's comment-injection
-// trust boundary).
+// quoted content can never close it and impersonate host-authored prompt
+// structure.
 func TestIssueTextSectionFencesContent(t *testing.T) {
 	got := issueTextSection(Env{IssueNumber: "42", IssueText: "payload with ```escape``` attempt"})
 	if !strings.Contains(got, "# ISSUE TEXT") {

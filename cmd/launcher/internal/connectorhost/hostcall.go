@@ -20,10 +20,9 @@ type hostCalls interface {
 	refuse(call, why string) error
 }
 
-// networkCalls serves a Network's Host calls. failed records that a fatal
-// failure was audited here, so Call does not audit it twice. sendErr is the full
-// error of a last http_request that failed to send; the guest sees only the
-// fixed reason.
+// networkCalls serves a Network's Host calls. failed marks a fatal failure
+// already audited here, so Call does not audit it twice. sendErr is the full
+// error of a failed http_request send; the guest sees only the fixed reason.
 type networkCalls struct {
 	n       *Network
 	failed  bool

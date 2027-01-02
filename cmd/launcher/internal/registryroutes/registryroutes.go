@@ -1,7 +1,7 @@
-// Package registryroutes parses and validates a registry proxy routes file
-// (ADR 0045). Each route binds a match host, an auth scheme, and a credential
-// reference in one record, so nothing the Box can reach pairs a credential
-// meant for one host with a different one.
+// Package registryroutes parses and validates a registry proxy routes file (ADR
+// 0045). Each route binds a match host, an auth scheme, and a credential
+// reference in one record, so nothing Box-reachable pairs a credential with
+// another host.
 package registryroutes
 
 import (
@@ -39,10 +39,9 @@ func isCredentialSourceKey(key string) bool {
 type Route struct {
 	MatchHost  string
 	AuthScheme string
-	// UpstreamOrigin is the operator-declared scheme://host[:port] this route
-	// forwards to, overriding the origin the Target repo's committed config
-	// implies (ADR 0047): a non-default scheme or port, or a host serving only
-	// ecosystems with nothing committed to scan. It never has a path.
+	// UpstreamOrigin is the operator-declared scheme://host[:port], never a path,
+	// overriding the origin the Target repo's committed config implies (ADR 0047):
+	// a non-default scheme or port, or a host with nothing committed to scan.
 	UpstreamOrigin string
 	Credential     credresolver.Config
 	// Ecosystems holds every per-ecosystem [routes.ecosystems.<name>]

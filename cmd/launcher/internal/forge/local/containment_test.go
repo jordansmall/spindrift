@@ -99,10 +99,9 @@ func TestLocalCodeForge_LandingContained_IntegrationRef_UnknownSHA(t *testing.T)
 	}
 }
 
-// The "--" end-of-options guard LandingContained passes to merge-base keeps a
-// sha starting with "-" from being read as an option. This test builds the
-// Landing directly because forge.ParseLanding would classify a dash-prefixed
-// sha as a LandingBranchRef, skipping that guard entirely.
+// LandingContained's "--" guard keeps a sha starting with "-" from being read
+// as an option. The Landing is built directly because forge.ParseLanding would
+// classify such a sha as a LandingBranchRef, skipping that guard.
 func TestLocalCodeForge_LandingContained_IntegrationRef_DashPrefixedSHA(t *testing.T) {
 	setGitIdentityEnv(t)
 
@@ -352,10 +351,9 @@ func TestLocalCodeForge_LandingContained_BranchRef_TrueForRebasedLanding(t *test
 	testutil.GitRun(t, other, "commit", "-m", "other seam")
 	testutil.GitRun(t, other, "push", "origin", IntegrationBranch(parent))
 
-	// Land branch by rebasing it onto the advanced integration tip and
-	// fast-forwarding integration to the result, bypassing cf.Merge, which
-	// would resync refs/heads/branch to the rebased result. This test needs a
-	// landing whose branch ref never got resynced in the Accumulation repo.
+	// Land branch by rebasing and fast-forwarding integration by hand,
+	// bypassing cf.Merge, which would resync refs/heads/branch: this test needs
+	// a landing whose branch ref was never resynced.
 	rebaseWork := t.TempDir()
 	testutil.GitRun(t, "", "clone", repo.Bare, rebaseWork)
 	testutil.GitRun(t, rebaseWork, "checkout", branch)

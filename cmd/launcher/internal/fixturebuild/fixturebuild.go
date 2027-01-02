@@ -204,9 +204,8 @@ var escapeSandboxImage = sync.OnceValues(func() (buildOutcome, error) {
 })
 
 // EscapeConnectorHost returns the connector-host built with the escapeprobe
-// tag, whose host primitives a sandbox escape test drives.
-// $SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE names the binary when set (a nix build
-// sandbox has no flake to build from). A non-empty skipReason means no nix.
+// tag, from $SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE when set (a nix build sandbox
+// has no flake to build from). A non-empty skipReason means no nix.
 func EscapeConnectorHost() (path, skipReason string, err error) {
 	r, err := escapeConnectorHost()
 	return r.path, r.skipReason, err

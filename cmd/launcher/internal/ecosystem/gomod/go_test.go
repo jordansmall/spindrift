@@ -152,10 +152,9 @@ func TestComputeBindings(t *testing.T) {
 			wantExports: map[string]string{"GOPROXY": "http://127.0.0.1:27182/r0/artifactory/api/go/go-remote"},
 		},
 		{
-			// No go path leaves GOPROXY unexported, not the bare-root URL, and
-			// GONOPROXY/GOSUMDB unset too (none would push private paths to Go's
-			// public proxy; off would drop checksum verification).
-			// GOTOOLCHAIN=local is not about routing.
+			// No go path leaves GOPROXY unexported, and GONOPROXY/GOSUMDB with it
+			// (none would push private paths to Go's public proxy; off would drop
+			// checksum verification). GOTOOLCHAIN=local is not about routing.
 			name:              "route with no go declaration leaves GOPROXY, GONOPROXY and GOSUMDB unset",
 			port:              27182,
 			prefix:            "r0",

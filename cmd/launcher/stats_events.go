@@ -15,10 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// checkoutEvents reads the Daemon's Events file for root, or nothing when root
-// is not itself the top of a git checkout. Requiring the top level to be root
-// keeps a scratch directory inside some other repo from borrowing that repo's
-// events.
+// checkoutEvents reads the Daemon's Events file only when root is itself the
+// top of a git checkout, so a scratch directory inside another repo cannot
+// borrow that repo's events.
 func checkoutEvents(root string, stderr io.Writer) []daemon.Event {
 	top, err := gitexec.IsCheckoutTop(root)
 	if err != nil {
@@ -43,9 +42,9 @@ func checkoutEvents(root string, stderr io.Writer) []daemon.Event {
 }
 
 // fillInferredRevisions sets each inferred Record's Revision from the latest
-// initial-phase box event for its kind and key at or before its claim time.
-// A Record with another claim in between gets none: a manual dispatch writes
-// no event and must not inherit a stale one.
+// initial-phase box event at or before its claim. A Record with another claim
+// in between gets none: a manual dispatch writes no event and must inherit
+// none.
 func fillInferredRevisions(records []dispatchrecord.Record, events []daemon.Event) {
 	type boxEvent struct {
 		at  time.Time

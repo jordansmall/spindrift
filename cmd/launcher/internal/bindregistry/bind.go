@@ -131,10 +131,9 @@ func resolveGate(deps GateDeps) Gate {
 			}
 		}
 	case manifest.Endpoint.IsTCP():
-		// The launcher decided the unix socket cannot cross into this Box.
-		// The spawner re-execs a binary, so no PATH check: a missing
-		// binary surfaces as an EnsureForwarderReady failure. The launcher always
-		// mints REGISTRY_PROXY_TCP_SECRET with a TCP endpoint.
+		// The spawner re-execs a binary, so no PATH check: a missing binary surfaces
+		// as an EnsureForwarderReady failure. The launcher always mints
+		// REGISTRY_PROXY_TCP_SECRET with a TCP endpoint.
 		secret := os.Getenv("REGISTRY_PROXY_TCP_SECRET")
 		if secret == "" {
 			return Gate{outcome: gateUnusable, manifest: manifest, reason: "registry proxy endpoint " + endpointName + " requires REGISTRY_PROXY_TCP_SECRET, which is not set"}
@@ -252,10 +251,9 @@ func BindHomes(stdout io.Writer, rows []ecosystem.Strategy, gate Gate, publish P
 		}
 	}
 
-	// Printed only after every write succeeded, or a later failed write would
-	// leave a claimed binding on a run the caller treats as "nothing applied".
-	// The announce line reads the computed export rather than
-	// re-deriving the URL, which a host-rooted route makes wrong or absent.
+	// Printed only after every write succeeded, or a failed later write would
+	// announce a binding the caller treats as not applied. The line reads the
+	// computed export: re-deriving the URL fails for a host-rooted route.
 	for _, w := range warnings {
 		fmt.Fprintln(stdout, w)
 	}
@@ -296,10 +294,8 @@ type hostRewriteCollision struct {
 	Prefixes []string
 }
 
-// buildIntreeHostRewrites projects every manifest route carrying both an
-// upstream host and a prefix into a HostRewrite. A host two routes share (one
-// Artifactory host fronting npm and cargo) is dropped: either rewrite would
-// repoint the other's URLs.
+// buildIntreeHostRewrites drops a host two routes share (one Artifactory host
+// fronting npm and cargo): either rewrite would repoint the other's URLs.
 func buildIntreeHostRewrites(routes []registrymanifest.Route, port int) ([]HostRewrite, []hostRewriteCollision) {
 	// Keys fold case to match ApplyInTreeBinding's own duplicate guard (issue
 	// #3706); the collision report uses each group's first-seen spelling.
@@ -406,10 +402,9 @@ func publishExports(exports []ecosystem.EnvExport, publish PublishFunc) bool {
 	return len(exports) == 0 || publish == nil || publish(exports)
 }
 
-// PlaceholderExports is the inert placeholders for the unset env vars a tracked
-// config makes its client need, which Intercept Binding needs without any
-// in-tree rewrite. A placeholder is inert only while the proxy strips the
-// client's Authorization header, so it exports under a ready gate only.
+// PlaceholderExports returns inert placeholders for the unset env vars a
+// tracked config makes its client need. They are inert only while the proxy
+// strips the client's Authorization header, hence the ready gate.
 func PlaceholderExports(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
 	if gate.outcome != gateReady {
 		return nil, true
@@ -527,10 +522,9 @@ func firstRoutePrefix(stdout io.Writer, m registrymanifest.Manifest, rows []ecos
 	return m.Routes[0].Prefix, true
 }
 
-// bindingSummaryProse names a Strategy only when exports carries its
-// BindingEnvVar or homeConfigPaths its path: a host-rooted route can render no
-// export and an inert render no home config, and naming either would advertise
-// a binding the child lacks.
+// bindingSummaryProse names a Strategy only when its export or home config was
+// rendered: a host-rooted route or an inert render yields neither, and naming
+// it would advertise a binding the child lacks.
 func bindingSummaryProse(rows []ecosystem.Strategy, exports []ecosystem.EnvExport, homeConfigPaths map[string]string) string {
 	var fragments []string
 	for _, row := range rows {
@@ -563,10 +557,9 @@ func repoAwareHomeConfigRows(rows []ecosystem.Strategy) []ecosystem.Strategy {
 	return out
 }
 
-// applyRepoAwareHomeConfigs re-renders each RepoAwareHomeConfig Strategy's home
-// config against the repo's own un-rewritten in-tree config, which bindings
-// mode cannot read pre-clone. It returns the exports rather than publishing
-// them, because box keeps only the last publish call's exports.
+// applyRepoAwareHomeConfigs re-renders home configs against the repo's own
+// in-tree config, unreadable pre-clone. It returns the exports rather than
+// publishing them: box keeps only the last publish call's.
 func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
 	switch gate.outcome {
 	case gateAbsent:

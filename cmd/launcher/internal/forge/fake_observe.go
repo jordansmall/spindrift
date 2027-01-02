@@ -7,9 +7,7 @@ import (
 )
 
 // ObserveCrossings records the host's audit entry for every call f sends
-// through the Connector, reads and writes alike, for the rest of the test. A
-// route shared by several reads (PathChecks serves CheckState and
-// FailureDetail) records each request alike.
+// through the Connector, reads and writes alike, for the rest of the test.
 func ObserveCrossings(t interface{ Cleanup(func()) }, f *Fake) func() []connectorhost.AuditEntry {
 	var mu sync.Mutex
 	var got []connectorhost.AuditEntry

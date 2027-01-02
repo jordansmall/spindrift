@@ -795,10 +795,8 @@ func promptFileTest(be *ast.BinaryExpr) token.Token {
 	return token.ILLEGAL
 }
 
-// scanKindAxisUses reports each place src branches on a kind's tag, wire value
-// or name outside the kindNameExemptions. It is a tripwire, not a proof: a tag
-// compared through a type alias, or a wire value passed through a struct field
-// or a call, escapes it.
+// scanKindAxisUses is a tripwire, not a proof: a tag compared through a type
+// alias, or a wire value passed through a struct field or a call, escapes it.
 func scanKindAxisUses(t *testing.T, filename string, src any) []kindAxisHit {
 	t.Helper()
 	fset := token.NewFileSet()

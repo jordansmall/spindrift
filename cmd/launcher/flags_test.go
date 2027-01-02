@@ -320,10 +320,8 @@ func TestParseFlags_ButlerRejectedUnlessAfterDoctor(t *testing.T) {
 	}
 }
 
-// parseFlags verb-scopes "--verbose" to doctor; every other verb hits the
-// unknown-flag error whether --verbose trails or leads it. The bare "-v" has
-// no "--" prefix, so parseFlags forwards it as a positional, which only
-// doctorFlagArgs accepts.
+// The bare "-v" has no "--" prefix, so parseFlags forwards it as a positional,
+// which only doctorFlagArgs accepts.
 func TestParseFlags_VerboseRejectedUnlessAfterDoctor(t *testing.T) {
 	cases := [][]string{
 		{"dispatch", "--verbose"},
@@ -1143,10 +1141,8 @@ func resolveGlobalSecretCmd(t *testing.T, args []string) error {
 	return applySecretCmdFallback()
 }
 
-// --secret-cmd is a templated fallback below every per-secret form, fired only
-// for a secret the run requires. The fixture pre-satisfies the Claude pair and
-// leaves the Jira and Box tokens unneeded, so only GH_TOKEN reaches
-// secretCmdRunner.
+// The fixture pre-satisfies the Claude pair and leaves the Jira and Box tokens
+// unneeded, so only GH_TOKEN reaches secretCmdRunner.
 func TestParseFlags_GlobalSecretCmd_RunsTemplate(t *testing.T) {
 	orig := secretCmdRunner
 	t.Cleanup(func() { secretCmdRunner = orig })
@@ -1341,11 +1337,9 @@ func TestParseFlags_GlobalSecretCmd_AppliesToJiraWhenTrackerIsJira(t *testing.T)
 	}
 }
 
-// A backend registered under another name that shares a stock TokenEnvVar,
-// on either the tracker or the code forge axis, must still mark that secret
-// required, or applySecretCmdFallback skips the vault fetch and validate()
-// then rejects the run over a token nothing asked for. A name in no row
-// yields TokenEnvVar "", which must match no knob.
+// A backend under another name sharing a stock TokenEnvVar must still mark that
+// secret required, or the vault fetch is skipped and validate() rejects the
+// run. A name in no row yields TokenEnvVar "", which must match no knob.
 func TestParseFlags_GlobalSecretCmd_RequirednessKeysOffTokenEnvVar(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1447,10 +1441,9 @@ func TestApplySecretCmdFallback_UsesDocumentSettings(t *testing.T) {
 	}
 }
 
-// A fully-local pairing set only through the document must not force a
-// GH_TOKEN vault lookup. Artifacts carries the FULLY_LOCAL bit nix bakes beside
-// that pairing: secretRequiredThisRun trusts it only when Settings still
-// matches the resolved pairing (ADR 0020).
+// Artifacts carries the FULLY_LOCAL bit nix bakes beside the pairing:
+// secretRequiredThisRun trusts it only when Settings still matches the resolved
+// pairing (ADR 0020).
 func TestApplySecretCmdFallback_SkipsGhTokenWhenDocumentIsFullyLocal(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings:  map[string]string{"CODE_FORGE": "local", "ISSUE_TRACKER": "local"},
@@ -1560,11 +1553,9 @@ func TestParseFlags_GlobalSecretCmd_ExplicitClaudeCmdPreemptsAnthropicFallback(t
 	}
 }
 
-// An OAuth-only vault has no anthropic-api-key item. The Claude pair is one
-// unit, so a failed ANTHROPIC_API_KEY fetch must not abort before the OAuth
-// item is tried, and a failed first half must not report when the second
-// succeeds. Under opencode a miss errors only when a visible tier is
-// github-copilot/.
+// The Claude pair is one unit: in an OAuth-only vault the failed
+// ANTHROPIC_API_KEY fetch must neither abort before the OAuth item is tried nor
+// be reported. Under opencode a miss errors only for a visible github-copilot/.
 func TestApplySecretCmdFallback_DriverCredentials(t *testing.T) {
 	const tmpl = "rbw get spindrift-{name}"
 	claudePairNames := []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"}
@@ -2428,10 +2419,9 @@ func TestMainRun_AllWithoutHelpIsUnknownFlag(t *testing.T) {
 	}
 }
 
-// A row's `short` is table data the generated completions and man page
-// advertise, but each verb's parser spells its own short form, so the verb's
-// parser must treat -<short> exactly like --<flag>. A new short on a verb
-// absent from shortParsers fails here until its parser is registered.
+// Each verb's parser spells its own short form, so it must treat -<short>
+// exactly like the table's --<flag>. A new short on a verb absent from
+// shortParsers fails here until its parser is registered.
 func TestCliFlags_ShortFormsMatchVerbParsers(t *testing.T) {
 	shortParsers := map[string]func(args []string) string{
 		"doctor": func(args []string) string {

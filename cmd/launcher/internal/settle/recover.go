@@ -58,10 +58,8 @@ type RecoverDecision struct {
 	sit    Situation
 }
 
-// DecideRecover classifies spindrift recover's evidence for one issue,
-// claiming and writing nothing. RecoverUnreviewed takes precedence, then
-// RecoverNothing under Strict, then RecoverAdopt with an open PR, else
-// RecoverRelay.
+// DecideRecover classifies spindrift recover's evidence for one issue, claiming
+// and writing nothing.
 func (s *Settle) DecideRecover(in RecoverInput) RecoverDecision {
 	sit := s.situationFor(in.Num, in.OpenPR != "", dispatch.Result{Resolved: in.Resolved, Passes: in.Passes})
 	dec := RecoverDecision{in: in, sit: sit}
@@ -84,8 +82,7 @@ func (s *Settle) DecideRecover(in RecoverInput) RecoverDecision {
 
 // LandRecover lands a RecoverAdopt or RecoverRelay decision on d, the
 // Dispatcher the caller started after claiming the issue. The Settlement is
-// zero when a stop abandoned the landing. Any other Action is an error and
-// touches nothing.
+// zero when a stop abandoned the landing.
 func (s *Settle) LandRecover(d dispatch.Dispatcher, dec RecoverDecision) (Settlement, error) {
 	if dec.Action != RecoverAdopt && dec.Action != RecoverRelay {
 		return Settlement{}, fmt.Errorf("settle: recover #%s: decision %v is not landable", dec.in.Num, dec.Action)

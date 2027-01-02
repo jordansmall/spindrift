@@ -314,10 +314,9 @@ func relayCases() []prCase {
 	return cases
 }
 
-// blockedHandoffCases are the rows where a Box reaches IF BLOCKED: the Box's
-// branch is relayed in and its draft PR opened as additive work beside the
-// blocked report (issue #1933), never in place of it, while a forge with no
-// outbox relay mediates nothing.
+// blockedHandoffCases are the rows where a Box reaches IF BLOCKED: its branch
+// is relayed in and its draft PR opened beside the blocked report, never in
+// place of it, while a forge with no outbox relay mediates nothing.
 func blockedHandoffCases() []prCase {
 	g := &handoffRig{}
 	boxBlocked := Settlement{Verdict: ForReason(dispatchrecord.ReasonBlocked), Note: "stuck"}
@@ -430,11 +429,10 @@ func blockedHandoffCases() []prCase {
 	}
 }
 
-// assertOutboxParked pins issues #4651 (an exhausted host-side relay) and #5144
-// (a draft-PR create failure after a successful relay): the bundle is preserved
-// in the outbox, so the issue moves agent-in-progress -> agent-failed with
-// exactly one comment pointing at `spindrift recover`, never a merge-blocked
-// comment.
+// assertOutboxParked pins an exhausted host-side relay and a draft-PR create
+// failure after a successful relay: the bundle is preserved in the outbox, so
+// the issue goes agent-failed with exactly one comment pointing at `spindrift
+// recover`, never a merge-blocked comment.
 func assertOutboxParked(t *testing.T, fc *forge.Fake, num string) {
 	t.Helper()
 	iss, _ := fc.Issue(num)

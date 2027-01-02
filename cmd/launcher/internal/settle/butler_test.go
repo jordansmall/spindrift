@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// TestFileButlerFindings_PlanSeesPatch pins Patch's path through the settle
-// package's own butler-finding view (ADR 0057, issue #4072): the plan
-// callback -- called before anything is filed, per Finding's own doc comment
-// -- sees the same Patch the issue-intent payload carried, unexamined.
+// TestFileButlerFindings_PlanSeesPatch pins that the plan callback, called
+// before anything is filed, sees the Patch the issue-intent payload carried,
+// unexamined (ADR 0057).
 func TestFileButlerFindings_PlanSeesPatch(t *testing.T) {
 	const diff = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-a\n+b\n"
 	fc := forge.NewFake()

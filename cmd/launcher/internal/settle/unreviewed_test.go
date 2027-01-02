@@ -45,9 +45,8 @@ func TestRecover_UnreviewedFollowsSelfReportAndPasses(t *testing.T) {
 
 // pushOnlyUnreviewedCases are the push-only rows (CODE_FORGE=local) where a
 // bundle alone does not justify a landing: a stale implement-pass ready, or a
-// signal-killed run whose loop stopped before its land pass, fails unreviewed
-// instead of promoting to Recoverable, because `spindrift recover` would
-// decline it (issues #5973, #5984, #2363).
+// signal-killed run whose loop stopped before its land pass, fails unreviewed,
+// because `spindrift recover` would decline it.
 func pushOnlyUnreviewedCases() []pushOnlyCase {
 	unreviewed := Settlement{Verdict: ForReason(dispatchrecord.ReasonUnreviewed), Note: dispatchrecord.UnreviewedNote}
 	failed := []string{"agent-failed"}

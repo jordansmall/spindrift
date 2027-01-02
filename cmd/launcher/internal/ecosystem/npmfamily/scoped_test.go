@@ -6,10 +6,9 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 )
 
-// A registry declared both scoped and unscoped is one Declaration, and it is
-// unscoped whichever came first: the unscoped declaration is the default
-// registry, so a scoped one must not hide it from the binding. Also covers
-// scoped-only/unscoped-only parsing and a yarn column-0 line closing npmScopes.
+// A registry declared both scoped and unscoped is one Declaration, unscoped
+// whichever came first: it is the default registry, so a scoped line must not
+// hide it from the binding.
 func TestParseNpmFamilyRegistryConfig_Scoped(t *testing.T) {
 	const a, b = "https://a.example.com", "https://b.example.com"
 	tests := []struct {

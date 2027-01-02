@@ -13,9 +13,8 @@ import (
 const zwsp = "\u200b" // U+200B ZERO WIDTH SPACE
 
 // Internal seam: a pure body-text matrix; the Settle draft-PR rows pin only the
-// append and already-closed cases. It pins closeOnlyOwnIssue's body handling
-// and that it appends only when backend.ClosesRef(forge, tracker) holds (issue
-// #7058). A zero Descriptor on either side fails closed.
+// append and already-closed cases. A zero Descriptor on either side fails
+// closed.
 func TestInternalSeam_CloseOnlyOwnIssue(t *testing.T) {
 	const num = "1919"
 	tests := []struct {
@@ -171,8 +170,7 @@ func TestMediation_Open_IntentClosingKeywordsDefused(t *testing.T) {
 
 // Internal seam: a pure keyword matrix over commit subjects, too wide to drive
 // through Settle row by row. A Box-authored string embedded verbatim in a
-// reconstructed PR body (issues #2447, #7248) must never carry a live closing
-// keyword, so U+200B goes inside the keyword and every reference form dies.
+// reconstructed PR body must never carry a live closing keyword.
 func TestInternalSeam_DefuseClosingKeywords(t *testing.T) {
 	tests := []struct{ name, in, want string }{
 		{"GH- prefix", "Closes GH-9", "C" + zwsp + "loses GH-9"},

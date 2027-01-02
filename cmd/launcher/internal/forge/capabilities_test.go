@@ -135,10 +135,9 @@ func TestResolveCapabilities_IssueTrackerShapes(t *testing.T) {
 	})
 }
 
-// A bare *IssueTrackerFake implements BlocksOf, Comment, FlagAbandoned,
-// PriorClaimState and StateLabels directly. cf is AsPushOnly(), which has
-// none of them, so a resolution line reading cf.(X) instead of it.(X) leaves
-// the field nil and fails here.
+// A bare *IssueTrackerFake implements these surfaces and cf, an AsPushOnly(),
+// has none, so a resolution line reading cf.(X) instead of it.(X) leaves the
+// field nil and fails here.
 func TestResolveCapabilities_BareTrackerSurfaces(t *testing.T) {
 	it := NewFake()
 	cf := NewFake().AsPushOnly()

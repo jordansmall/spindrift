@@ -12,10 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// promotion is the host-side auto-promotion gate for one Chore's findings
-// (ADR 0056). classes (BUTLER_CHORE_CLASSES) is the only trust gate; reviewer
-// concurrence and the file count are quality filters on a trusted class, so a
-// Box cannot widen its own allow-list, limit or room.
+// promotion is the host-side auto-promotion gate for one Chore's findings (ADR
+// 0056). classes (BUTLER_CHORE_CLASSES) is the only trust gate; the rest are
+// quality filters, so a Box cannot widen its own allow-list, limit or room.
 type promotion struct {
 	enabled bool
 	// Empty classes means no class is promotable: an unconfigured Chore reads

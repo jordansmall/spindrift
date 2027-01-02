@@ -58,9 +58,8 @@ func fragFiler(e *Env) {
 }
 
 // gatedRow is a synthetic registry row: the gate under test and the var its
-// stub body binds. Gate names mirror lib/fragments.nix; the bodies are
-// markers, so the table pins which row each environment selects and nothing
-// of what the production fragments say (that is the clause contracts' job).
+// stub body binds. The bodies are markers, so the table pins which row each
+// environment selects, not what the production fragments say.
 type gatedRow struct{ gate, v string }
 
 // selectionCase names the vars whose rows must render under the mutations;
@@ -135,10 +134,9 @@ func assertSelection(t *testing.T, rows []gatedRow, target selectionTarget, case
 	}
 }
 
-// The issue-read step follows the tracker read axis and the carrier: the
-// Signal socket's issue verb reads linked issues on github, forgejo and jira
-// alike; without a socket every tracker but local renders the
-// unreadable arm.
+// The issue-read step follows the tracker read axis and the carrier: the Signal
+// socket's issue verb reads linked issues on every host tracker; without a
+// socket every tracker but local renders the unreadable arm.
 func TestAssembleIssueReadSelection(t *testing.T) {
 	rows := []gatedRow{
 		{"ISSUE_TRACKER_LINKS_READABLE", "IR_READABLE"},
@@ -183,10 +181,8 @@ func TestAssembleResearchOutcomeLandingSelection(t *testing.T) {
 	})
 }
 
-// Landing the branch forks on the carrier and the push route: the Box hands
-// the branch to the harness (host-mediated) or the outbox, emits a PR-intent
-// line over the carrier, and reports the branch on a forge with no PRs. It
-// never forks on the forge's client.
+// Landing the branch forks on the carrier and the push route, never on the
+// forge's client.
 func TestAssembleLandingSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"BOX_ACCESS_READ_ONLY_LOG", "OPEN_CREATE_RO_LOG"},
@@ -226,11 +222,9 @@ func TestAssembleGitForgeBlockedSelection(t *testing.T) {
 	})
 }
 
-// The Filer's own prompt files through the host-relayed intent on every
-// tracker. Its dedup follows whether a search reaches the Box: the socket's
+// The Filer's dedup follows whether a search reaches the Box: the socket's
 // issue-search verb on github and forgejo, local's own folder search; jira and
-// every tracker under the log carrier run no search at all (issues #5233,
-// #6895).
+// every tracker under the log carrier run no search at all.
 func TestAssembleFilerPromptSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"FILER_FILE_RELAY_LOG", "FILE_RELAY_LOG"},
@@ -341,11 +335,9 @@ func TestAssembleFilerAndWorkerStepSelection(t *testing.T) {
 	})
 }
 
-// Each step var is followed by a blank line however its fragment file ends,
-// and an off step leaves nothing behind, so adjacent steps and the text around
-// them never glue together (the failure mode when a fragment's trailing blank
-// line is dropped). The CI failure step takes the fix-pass template and a
-// substituted summary, which must stay on its own lines.
+// Each step var is followed by a blank line however its fragment file ends, and
+// an off step leaves nothing behind, so adjacent steps never glue together. The
+// CI failure step's substituted summary must stay on its own lines.
 func TestAssembleStepsStaySeparated(t *testing.T) {
 	reg, env0 := syntheticRegistry(t, []FragmentRow{
 		{Gate: "AUTO_FORMAT", Fragment: "a.md", Var: "STEP_A"},
@@ -520,9 +512,8 @@ func TestAssembleScoutIssueReadFollowsCarrier(t *testing.T) {
 }
 
 // Jira reads its own tracker folder and the dedup row is not Shared, so a jira
-// Filer with a search verb forwarded needs jira/filer-dedup.md to get a search
-// step rather than an empty FILER_DEDUP_STEP. The jira fragment
-// is the shipped file, so a missing or search-less one fails here.
+// Filer with a search verb forwarded needs jira/filer-dedup.md. The fragment is
+// the shipped file, so a missing or search-less one fails here.
 func TestAssembleFilerDedupJiraSearchable(t *testing.T) {
 	shipped, err := os.ReadFile("../../../../templates/default/prompts/fragments/jira/filer-dedup.md")
 	if err != nil {

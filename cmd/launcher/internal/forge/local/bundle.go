@@ -13,10 +13,9 @@ import (
 	"spindrift.dev/launcher/internal/seambundle"
 )
 
-// relayBundle imports ref from the Box's git bundle in outboxDir into the bare
-// Accumulation repo at repoPath, so a later Merge(ref) finds it. A missing
-// bundle wraps forge.ErrBundleNotFound; the refspec is forced so a retry can
-// overwrite a diverged ref.
+// relayBundle imports ref from the Box's bundle in outboxDir into the bare
+// Accumulation repo at repoPath, so a later Merge(ref) finds it. The refspec is
+// forced so a retry can overwrite a diverged ref.
 func relayBundle(repoPath, outboxDir, ref string) error {
 	// settle derives ref host-side (issue #1949) and never forwards the outcome
 	// line's landing= field, but ref interpolates straight into a refspec, so
@@ -73,8 +72,7 @@ func createBranch(repoPath, branch, sha string) error {
 
 // rebaseLand rebases branch onto integrationBranch's tip in a throwaway clone
 // and fast-forwards integrationBranch to the result, keeping it linear (ADR
-// 0033). A conflict returns forge.ErrMergeConflict; a sibling land moving the
-// tip mid-land returns forge.ErrMergeTransient so the caller re-lands.
+// 0033). A sibling land moving the tip mid-land is forge.ErrMergeTransient.
 func rebaseLand(repoPath, branch, integrationBranch, userName, userEmail string) error {
 	if branch == "" || strings.HasPrefix(branch, "-") {
 		return fmt.Errorf("local: invalid ref %q", branch)
@@ -198,9 +196,8 @@ func isMergedIntoIntegration(repoPath, sha, integrationBranch string) (bool, err
 }
 
 // patchEquivalentToIntegration reports whether every commit reachable from sha
-// is present patch-for-patch on integrationBranch, the fallback for a rebased
-// land, whose replayed commits have new shas. `git cherry` prefixes "+" to a
-// commit with no equivalent upstream.
+// is on integrationBranch patch-for-patch, the fallback for a rebased land,
+// whose replayed commits have new shas.
 func patchEquivalentToIntegration(repoPath, sha, integrationBranch string) (bool, error) {
 	out, err := exec.Command("git", "-C", repoPath, "cherry", "--", "refs/heads/"+integrationBranch, sha).Output()
 	if err != nil {

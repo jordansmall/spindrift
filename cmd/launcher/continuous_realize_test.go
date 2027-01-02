@@ -20,8 +20,7 @@ import (
 // `git rev-parse FETCH_HEAD` resolves to.
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// newStaleProbeRepo builds two real local git repos, dir with an "origin"
-// remote pointing at the second, each carrying one base.txt commit, so
+// newStaleProbeRepo builds a checkout whose "origin" is a second real repo, so
 // fetchBaseTip resolves a genuine Rev. Both commits share tree, identity, and
 // message, so FETCH_HEAD can equal dir's HEAD: never assert that they differ.
 func newStaleProbeRepo(t *testing.T) (dir, origin string) {
@@ -36,10 +35,9 @@ func newStaleProbeRepo(t *testing.T) (dir, origin string) {
 	return dir, origin
 }
 
-// A stale probe verdict must start a background `nix build` of the base-tip
-// image without changing runContinuousDispatch's exit code or waiting for the
-// build. The Fake's OutPath hash never matches c.imageTag's, so the staleness
-// verdict is genuine.
+// A stale verdict starts a background `nix build` of the base-tip image without
+// changing the exit code or waiting. The Fake's OutPath hash never matches
+// c.imageTag's, so the verdict is genuine.
 func TestRunContinuousDispatch_StaleRealizesTipInBackground(t *testing.T) {
 	const loadedHash = "cccccccccccccccccccccccccccccccc" // 32 chars, the loaded image
 	const staleHash = "dddddddddddddddddddddddddddddddd"  // 32 chars, distinct, so it never matches loadedHash
@@ -80,10 +78,9 @@ func TestRunContinuousDispatch_StaleRealizesTipInBackground(t *testing.T) {
 		t.Fatalf("exitCodeFor(err) = %d, want 4 (waves.ErrImageStale) -- the realize wiring must not change the existing exit behavior", got)
 	}
 
-	// Asserting CallsCopy() with no channel-wait first is the point: RealizeTip
-	// calls Start in its caller's goroutine so the call is recorded by the time
-	// runContinuousDispatch returns, and a process exit cannot race past a
-	// goroutine that has not run yet.
+	// No channel-wait before CallsCopy() is the point: RealizeTip calls Start in
+	// its caller's goroutine, so the call is recorded by the time
+	// runContinuousDispatch returns.
 	calls := realizeFake.CallsCopy()
 	if len(calls) != 1 {
 		t.Fatalf("realizeFake.CallsCopy() = %v, want exactly one Realize call recorded by the time runContinuousDispatch returns", calls)

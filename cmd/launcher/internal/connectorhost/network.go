@@ -340,10 +340,9 @@ type rateLimitSignal struct {
 	reset time.Time
 }
 
-// rateLimit classifies a 403 or 429 response from GitHub's documented
-// rate-limit signals; the github Connector applies the same rules guest-side,
-// so the two must agree. A 429 with no signal is still secondary, a plain 403
-// is not a limit.
+// rateLimit classifies a 403 or 429 by GitHub's documented rate-limit signals.
+// The github Connector applies the same rules guest-side, so the two must
+// agree. A 429 with no signal is still secondary; a plain 403 is not a limit.
 func rateLimit(status int, h http.Header, body []byte, now time.Time) rateLimitSignal {
 	if status != http.StatusForbidden && status != http.StatusTooManyRequests {
 		return rateLimitSignal{}
@@ -425,9 +424,8 @@ func (n *Network) record(e AuditEntry) error {
 }
 
 // AuditRefusal audits core refusing the Connector's answer to method and
-// returns refusal. A failed audit write or a Connector with no audit log matches
-// ErrAudit: an unaudited refusal must not pass for an audited one. refusal's
-// text is written to the audit log, so keep secrets out of it.
+// returns refusal, matching ErrAudit if unaudited: an unaudited refusal must
+// not pass for an audited one. refusal's text is logged, so keep secrets out.
 func (c *Connector) AuditRefusal(method string, refusal error) error {
 	if c.network == nil {
 		return errors.Join(refusal, fmt.Errorf("%w: connector has no audit log", ErrAudit))

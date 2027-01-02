@@ -275,9 +275,8 @@ func (l filerLayer) PostIssue(title, body string, labels []string) (forge.IssueR
 }
 
 // filedIssue builds the reference for a filed issue's URL, or names why raw
-// cannot be one. Filing and the butler turn the trailing id into a branch name
-// and PR target, so a URL for another repo, a pull request or a deeper path
-// must not pass.
+// cannot be one. The trailing id becomes a branch name and PR target, so a URL
+// for another repo, a pull request or a deeper path must not pass.
 func (t *reads) filedIssue(raw string) (forge.IssueRef, string) {
 	u, err := url.Parse(raw)
 	switch {

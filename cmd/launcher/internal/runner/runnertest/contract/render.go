@@ -76,10 +76,9 @@ func PutEnv(env map[string]string, k, v string) error {
 type RenderingHarness interface {
 	// Family is the harness's runner family: runner.KindOCI or runner.KindBwrap.
 	Family() string
-	// Render runs l.Box through the adapter's real Run under l.Network against
-	// a recording fake CLI and returns the launch invocation's argv. The
-	// adapter must use runnertest.DriverSessionCacheTarget as its Driver
-	// session-cache dir.
+	// Render runs l.Box through the adapter's real Run under l.Network against a
+	// recording fake CLI and returns the launch invocation's argv. The adapter
+	// must use runnertest.DriverSessionCacheTarget as its session-cache dir.
 	Render(t *testing.T, l Launch) []string
 	// Decode parses argv from Render back into what it rendered.
 	Decode(t *testing.T, argv []string) Decoded

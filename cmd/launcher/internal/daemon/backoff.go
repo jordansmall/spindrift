@@ -60,10 +60,9 @@ func newKindBackoff(floor, cap time.Duration) kindBackoff {
 	return kindBackoff{b: newIdleBackoff(floor, cap)}
 }
 
-// markNoWork records one no-work result and gates the kind until the wait it
-// returns has elapsed. jammed records "none dispatchable" (exit 3) rather than
-// "queue empty" (exit 2): only a jam is worth polling a moved tip for. Sibling
-// occupancy plays no part.
+// markNoWork records one no-work result and gates the kind for the returned
+// wait. jammed is "none dispatchable" (exit 3), not "queue empty" (exit 2):
+// only a jam is worth polling a moved tip for.
 func (k kindBackoff) markNoWork(now time.Time, jammed bool) (kindBackoff, time.Duration) {
 	b, wait := k.b.next()
 	k.b = b
@@ -75,8 +74,7 @@ func (k kindBackoff) markNoWork(now time.Time, jammed bool) (kindBackoff, time.D
 
 // markNoWorkUnder records a no-work result from a child started under gate
 // generation gen. If a sibling's result has gated the kind since, the two are
-// one burst polling one queue, so this only refreshes jammed. Once the gate
-// has lapsed it marks normally.
+// one burst polling one queue, so this only refreshes jammed.
 func (k kindBackoff) markNoWorkUnder(now time.Time, jammed bool, gen int) kindBackoff {
 	if gen != k.gen && !k.runnable(now) {
 		k.jammed = jammed

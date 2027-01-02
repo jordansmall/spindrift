@@ -300,10 +300,9 @@ func (s *Sandbox) Stats() (connectorsandbox.Stats, bool) {
 	return st, s.served
 }
 
-// Close closes the Sandbox, so no load starts a sandbox after it, and stops
-// every generation, waiting until ctx ends plus one shared reapGrace. A stop
-// still running then is reported by name; no Close reports success before the
-// host is reaped.
+// Close bars further loads and stops every generation, waiting until ctx ends
+// plus one shared reapGrace. A stop still running then is reported by name:
+// Close never reports success before the host is reaped.
 func (s *Sandbox) Close(ctx context.Context) error {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()

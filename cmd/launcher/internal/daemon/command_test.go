@@ -429,9 +429,7 @@ func TestDoctorCommandReturnsChildEnv(t *testing.T) {
 }
 
 // TestChildCommandSetsReportFD pins the host seam's half of the report pipe: a
-// dispatch or research child gets SPINDRIFT_REPORT_FD=3, doctor gets
-// neither the variable nor (elsewhere, at the exec.Cmd level) the
-// descriptor.
+// dispatch or research child gets SPINDRIFT_REPORT_FD=3, doctor does not.
 func TestChildCommandSetsReportFD(t *testing.T) {
 	for _, kind := range []Kind{KindOf(dispatchkind.Work), KindOf(dispatchkind.Research)} {
 		spec := ChildSpec{RepoPath: "/home/op/repo", AppAttr: ".#", Revision: "abc123", Kind: kind, Env: []string{"PATH=/bin"}}
@@ -490,11 +488,9 @@ func TestChildCommandMarksPoolChild(t *testing.T) {
 	}
 }
 
-// TestSignalCarrierRidesArgvNotEnv pins the lift for both commands: the
-// launcher exits config-invalid on a non-secret knob in its environment, so
-// BOX_SIGNAL_CARRIER is stripped from the child env and carried as
-// --box-signal-carrier instead. Absent and empty both mean unset: neither
-// the env entry nor the flag appears, and the child takes the schema default.
+// TestSignalCarrierRidesArgvNotEnv: BOX_SIGNAL_CARRIER leaves the child env for
+// --box-signal-carrier. Absent and empty both mean unset, so the child takes
+// the schema default.
 func TestSignalCarrierRidesArgvNotEnv(t *testing.T) {
 	tests := []struct {
 		name     string

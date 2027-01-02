@@ -6,10 +6,9 @@ import (
 	"path/filepath"
 )
 
-// cache holds per-issue host directories, mounted writable into a Box so the
-// Driver can resume its prior session on a fix pass. Removal goes through the
-// runner's remove because Box-created entries may be subuid-owned under
-// rootless podman.
+// cache holds per-issue host directories a Driver resumes its session from on
+// a fix pass. Removal goes through the runner's remove because Box-created
+// entries may be subuid-owned under rootless podman.
 type cache struct {
 	root   string
 	remove func(string) error
@@ -25,8 +24,7 @@ func newCache(remove func(string) error) (*cache, error) {
 
 // dirFor returns the per-issue cache directory, keyed strictly <cache>/<issue>
 // so a resumed session cannot cross into another issue's trust domain. ""
-// means no mount. The dir must be Box-writable: under rootless podman the host
-// user maps to root in the Box.
+// means no mount.
 func (c *cache) dirFor(num string) string {
 	if c == nil {
 		return ""

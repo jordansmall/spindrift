@@ -69,10 +69,9 @@ func TestHeadlessQueue_QueueContract(t *testing.T) {
 	wavestest.RunQueueContract(t, newHeadlessHarness())
 }
 
-// FakeQueue's Claim always returns f.ClaimErr regardless of prior claim
-// state, so both calls in the contract's ClaimIdempotence check return nil --
-// unlike headlessHarness, whose real forge.Fake now distinguishes a genuine
-// second claim via forge.ErrAlreadyClaimed.
+// FakeQueue's Claim always returns f.ClaimErr, so both calls in the contract's
+// ClaimIdempotence check return nil, unlike headlessHarness, whose real
+// forge.Fake reports a second claim as forge.ErrAlreadyClaimed.
 type fakeQueueHarness struct{ f *waves.FakeQueue }
 
 func (h fakeQueueHarness) Queue() waves.Queue { return h.f }

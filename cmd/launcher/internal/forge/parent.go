@@ -14,10 +14,9 @@ func (p SanitizedParent) String() string {
 	return p.token
 }
 
-// ResolveParent returns the sanitized Integration-branch key for a seam issue,
-// from its parent: frontmatter field. An unset or empty-sanitizing rawParent
-// falls back to issueNumber, so a parentless seam is its own broad ticket (ADR
-// 0033).
+// ResolveParent returns the sanitized Integration-branch key for a seam issue.
+// An unset or empty-sanitizing rawParent falls back to issueNumber, so a
+// parentless seam is its own broad ticket (ADR 0033).
 func ResolveParent(issueNumber, rawParent string) SanitizedParent {
 	if sanitized := SanitizeParent(rawParent); sanitized != "" {
 		return SanitizedParent{token: sanitized}

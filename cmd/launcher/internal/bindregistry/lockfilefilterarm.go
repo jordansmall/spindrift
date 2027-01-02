@@ -24,10 +24,9 @@ const lockfileFilterName = "spindrift-lockfile"
 // stays unarmed with nothing of it left behind.
 const LockfileFilterSkippedWarning = "the registry proxy lockfile filter is skipped, lockfile URLs stay as committed"
 
-// ArmLockfileFilter arms the "required" clean/smudge filter on every tracked
-// identity lockfile of rows, so the working tree names the Forwarder while git
-// records the real upstream URLs. It touches only the clone's private git
-// state and never checks out, so uncommitted content survives.
+// ArmLockfileFilter arms the required clean/smudge filter on rows' tracked
+// identity lockfiles, so the working tree names the Forwarder while git records
+// the upstream URLs. It never checks out, so uncommitted content survives.
 func ArmLockfileFilter(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, filterBin string) {
 	if gate.outcome != gateReady || len(lockfileFilterPairs(gate.manifest.Routes, gate.port)) == 0 {
 		return
@@ -250,10 +249,10 @@ func gitRun(workDir string, args ...string) error {
 	return err
 }
 
-// refreshIndex makes paths' rewritten working-tree files read as clean without
-// `git add`, which would stage an uncommitted edit. git treats a size mismatch
-// as a content change without running the clean filter, so each entry is first
-// re-fed to zero its recorded size, except flagged ones, which would lose the flag.
+// refreshIndex makes paths' rewritten files read as clean without `git add`,
+// which would stage an uncommitted edit. git calls a size mismatch a change
+// without running the clean filter, so each entry is first re-fed to zero its
+// recorded size, except flagged ones, which would lose the flag.
 func refreshIndex(workDir string, paths []string) error {
 	if len(paths) > 0 {
 		staged, err := gitOut(workDir, append([]string{"ls-files", "-s", "-z", "--"}, paths...)...)

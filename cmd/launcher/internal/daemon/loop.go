@@ -65,20 +65,18 @@ type Runner interface {
 	// to *SelfEvalError leaves Tip.Revision valid; any other error means the
 	// fetch failed and the Tip is zero.
 	ResolveTip(ctx context.Context) (Tip, error)
-	// Demand counts the startable items a child of kind could claim; only asked
-	// for a kind with a Config.ProbeIntervals entry (ADR 0059). fresh tells a
-	// caching adapter to re-read. inFlight is the keys the pool's own children
-	// hold, which a source they can hold (the host outbox) leaves uncounted.
+	// Demand counts kind's startable items, asked only of a kind in
+	// Config.ProbeIntervals (ADR 0059). fresh makes a caching adapter re-read.
+	// A source the pool's children can hold leaves inFlight keys uncounted.
 	Demand(ctx context.Context, kind Kind, fresh bool, inFlight dispatchkey.Set) (Demand, error)
 	StartChild(ctx context.Context, req ChildRequest) (ChildHandle, error)
 	// InheritChild rebuilds the handle of a child an earlier daemon image
 	// started and handed off (ADR 0063). ctx is never cancelled by a pool halt:
 	// the child is already running, so a halt must not fail the re-attach.
 	InheritChild(ctx context.Context, req ChildRequest, child ChildState) (ChildHandle, error)
-	// Prebuild realises tip.SelfPath with a GC root and smoke-tests it
-	// (--check-only), so a self-change halt only hands the service manager a
-	// build known to start. A failure unwraps to *PrebuildError; ctx
-	// cancellation is not a verdict on the build.
+	// Prebuild realises tip.SelfPath with a GC root and smoke-tests it, so a
+	// self-change halt only hands over a build known to start. A failure
+	// unwraps to *PrebuildError; ctx cancellation is no verdict on the build.
 	Prebuild(ctx context.Context, tip Tip) error
 	// SweepLateMerges runs the throttled late-merge sweep at revision, off the
 	// pool's slots. A failure only warns. ctx outlives a pool halt but not a
@@ -88,8 +86,7 @@ type Runner interface {
 
 // ChildHandle is one started child. Only one Wait may run at a time, and a Wait
 // returning anything but ErrWaitAbandoned spends the handle. Closing abandon
-// ends the wait without signalling or reaping the child (ADR 0063); a nil
-// abandon never abandons.
+// ends the wait without signalling or reaping the child (ADR 0063).
 type ChildHandle interface {
 	Wait(abandon <-chan struct{}) (ChildResult, error)
 	// State is the runner-level state a successor needs to re-attach this
@@ -177,16 +174,14 @@ type Config struct {
 	// child already running when the window closes is never touched.
 	Awake *Window
 
-	// SelfProgram is the running daemon's own program store path. A differing
-	// Tip.SelfPath means a newer daemon has merged: only once its prebuild
-	// passes does the pool drain and halt self-changed (or hand off, under
-	// RestartInPlace). Empty disables the check.
+	// SelfProgram is the running daemon's store path. Once a differing
+	// Tip.SelfPath's prebuild passes, the pool drains and halts self-changed,
+	// or hands off under RestartInPlace. Empty disables the check.
 	SelfProgram string
 
-	// RestartInPlace selects the in-place self-update mode (ADR 0063): a
-	// passing prebuild stops new starts and waits for a clean moment to hand
-	// off instead of draining; a stop requested meanwhile cancels the handoff
-	// and drains as usual. No effect while SelfProgram is empty.
+	// RestartInPlace selects in-place self-update (ADR 0063): a passing
+	// prebuild stops new starts and hands off at a clean moment instead of
+	// draining. A stop requested meanwhile cancels the handoff and drains.
 	RestartInPlace bool
 
 	// SelfUpdate is the self-update state the pool starts in; zero is none.
@@ -200,10 +195,9 @@ type Config struct {
 	IdleFloor time.Duration
 	IdleCap   time.Duration
 
-	// ProbeIntervals names the kinds the pool schedules from tracker Demand
-	// rather than child exits (ADR 0059), and how often each is re-probed. For
-	// a probed kind IdleFloor and IdleCap govern only its jam gate. Every key
-	// must be in Kinds and every interval non-negative.
+	// ProbeIntervals names the kinds scheduled from tracker Demand rather than
+	// child exits (ADR 0059) and how often each is re-probed. For a probed kind
+	// IdleFloor and IdleCap govern only its jam gate.
 	ProbeIntervals map[Kind]time.Duration
 
 	// Trackers names the tracker each kind's Demand counts against. Kinds
@@ -227,10 +221,9 @@ type Config struct {
 	Status *StatusWriter
 }
 
-// Loop runs cfg.Slots slot goroutines, each driving children of whichever kind
-// Schedule.Decide picks, until the pool halts; it emits one halt event and
-// returns the first reason. It never kills a child it started: a slot waits
-// out its child, or the in-place handoff abandons the wait.
+// Loop runs cfg.Slots slot goroutines until the pool halts, emits one halt
+// event and returns the first reason. It never kills a child it started: a slot
+// waits out its child, or the in-place handoff abandons the wait.
 func Loop(ctx context.Context, cfg Config, r Runner, em *Emitter, clk Clock) Halt {
 	if err := cfg.Validate(); err != nil {
 		return invalidConfig(em, cfg, err.Error())
@@ -309,10 +302,9 @@ func closedLatch() <-chan struct{} {
 	return c
 }
 
-// Validate is Loop's whole config check, pure over cfg: it emits nothing and
-// writes no status. cmd/launcher/daemon runs it first, so a resumed image
-// whose config or handoff no longer fits rolls back to its predecessor before
-// anything emits a halt (ADR 0063). Loop calls it again for embedders.
+// Validate is Loop's whole config check, pure over cfg. cmd/launcher/daemon
+// runs it first, so a resumed image whose config or handoff no longer fits
+// rolls back before anything emits a halt (ADR 0063).
 func (cfg Config) Validate() error {
 	if cfg.Slots <= 0 {
 		return fmt.Errorf("slots must be a positive integer, got %d", cfg.Slots)
@@ -416,10 +408,9 @@ func invalidConfig(em *Emitter, cfg Config, detail string) Halt {
 	return h
 }
 
-// runSlot drives one pool slot's children until the pool halts; ctx is the
-// pool's derived context. All waiting lives at the top of the loop, via
-// Decide/idleSleep: a Wait on one kind must never sleep in place, or an empty
-// work queue would slow research down.
+// runSlot drives one pool slot's children until the pool halts. All waiting
+// lives at the top of the loop: a Wait on one kind must never sleep in place,
+// or an empty work queue would slow research down.
 func runSlot(ctx context.Context, slot int, cfg Config, p *pool) {
 	// Whatever route a round ends by, the baton must not strand a sibling;
 	// passBaton no-ops unless this slot holds it.
@@ -532,10 +523,9 @@ slotLoop:
 			p.clearBlockedSelfUpdate()
 		}
 
-		// The baton is acquired only after the resolve, or it would serialize the
-		// tip resolutions ResolveTip's single-flight coalesces. A Chore-keyed kind
-		// selects no tracker issue and skips it. The halt re-check matters because
-		// awaitBaton also returns on ctx.Done.
+		// The baton comes after the resolve, or it would serialize resolutions
+		// ResolveTip coalesces; a Chore-keyed kind skips it. awaitBaton also
+		// returns on ctx.Done, hence the halt re-check.
 		if !kind.choreKeyed() {
 			p.awaitBaton(ctx, slot)
 		}

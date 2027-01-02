@@ -9,9 +9,8 @@ import (
 )
 
 // Order is asserted, not just membership: box's apply/revert loop iterates
-// InTreeBindings(strategies) in whatever order it returns, so npm/yarn/pnpm
-// must match the Bundle's order. cargo is absent by design, pinned in its own
-// package by TestInTreeBindings_ExcludesCargo.
+// InTreeBindings in the order returned, which must match the Bundle's. cargo
+// is absent by design (TestInTreeBindings_ExcludesCargo).
 func TestInTreeBindingTableHasExpectedRows(t *testing.T) {
 	want := []struct {
 		name       string

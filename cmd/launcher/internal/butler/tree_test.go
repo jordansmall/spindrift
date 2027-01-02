@@ -187,9 +187,7 @@ func resolveRef(t *testing.T, repo, ref string) string {
 }
 
 // TestGitTreeCommitPatch_CommitsCleanDiffOnTip drives the whole apply/commit
-// path over a plain local repo (no URL, so no re-fetch): a diff that
-// applies cleanly to the tip lands as a new commit under the configured
-// identity, parented on the tip, at patchRef.
+// path over a plain local repo (no URL, so no re-fetch).
 func TestGitTreeCommitPatch_CommitsCleanDiffOnTip(t *testing.T) {
 	t.Parallel()
 	bare, tip := newTreeBareRepo(t)
@@ -375,10 +373,8 @@ func TestVerifyDiffMatchesGit_AcceptsMatchingModification(t *testing.T) {
 	}
 }
 
-// TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape pins parser/git
-// agreement on the plain-section create/delete inference from hunk shape
-// alone: git reports a summary line exactly where the parser
-// reports a create/delete, which the modification-only gate catches first.
+// TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape pins that git reports a
+// summary line exactly where the parser infers a create/delete from hunk shape.
 func TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape(t *testing.T) {
 	t.Parallel()
 	bare, _ := newTreeBareRepo(t)
@@ -438,9 +434,8 @@ func TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape(t *testing.T) {
 }
 
 // TestFetchTree_RedactsCredentialsOnError pins that a failed fetch's error
-// never leaks a URL's embedded token, the same guarantee ledger.Remote's own
-// git wrappers give (gitexec.RedactURLCredentials) -- the port at 1 refuses
-// the connection immediately rather than hanging on GIT_TERMINAL_PROMPT=0.
+// never leaks a URL's embedded token. Port 1 refuses the connection immediately
+// rather than hanging.
 func TestFetchTree_RedactsCredentialsOnError(t *testing.T) {
 	t.Parallel()
 	scratch := ledgertest.NewRepo(t)
@@ -457,9 +452,8 @@ func TestFetchTree_RedactsCredentialsOnError(t *testing.T) {
 }
 
 // TestFetchTree_CredentialAuthenticatesCleanURL pins that FetchTree, and the
-// GitTree it returns for CommitPatch's re-fetch, authenticate with the
-// Credential alone: the URL has no userinfo and the token reaches no traced
-// argv or persisted config.
+// GitTree it returns, authenticate with the Credential alone: the token reaches
+// no URL, traced argv or persisted config.
 func TestFetchTree_CredentialAuthenticatesCleanURL(t *testing.T) {
 	const token = "s3cr3t-tree-token-6860"
 	traceFile := filepath.Join(t.TempDir(), "trace.log")

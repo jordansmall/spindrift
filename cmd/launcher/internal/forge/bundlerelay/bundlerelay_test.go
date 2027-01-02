@@ -204,8 +204,7 @@ func TestPushBranch_CreatesFreshBranch(t *testing.T) {
 	}
 }
 
-// PushBranch must be create-only: a branch already on the remote is refused
-// and its SHA left unchanged, even though the scratch clone's own
+// PushBranch must be create-only even though the scratch clone's own
 // origin/<branch> lease would pass. base is "trunk" so the "main" subtest
 // reaches the remote-side refusal, not the earlier branch-is-base guard.
 func TestPushBranch_ExistingBranchRefusesAndLeavesRemoteUnchanged(t *testing.T) {

@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// NETWORK_MODE is runtime-overridable but RUNNER_KIND is baked at eval time,
-// so mkHarness's networkModeCoherenceOk assert never sees this pairing, and
-// bwrap renders no-host-loopback the same as open. The gate keys on
-// c.runnerKind, never c.runtime.
+// NETWORK_MODE is runtime-overridable but RUNNER_KIND is baked at eval time, so
+// mkHarness's networkModeCoherenceOk assert never sees this pairing, and bwrap
+// renders no-host-loopback the same as open.
 func TestNetworkModeRuntimeGate_BwrapNoHostLoopbackFails(t *testing.T) {
 	c := minimalValidConfig()
 	c.runnerKind = "bwrap"

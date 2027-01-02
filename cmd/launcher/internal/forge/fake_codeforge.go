@@ -137,10 +137,9 @@ func (cf *CodeForgeFake) Rebase(url string) error {
 // method so that CodeForgeFake satisfies CodeForge on its own.
 func (cf *CodeForgeFake) Probe() (string, error) { return cf.probe(pathForgeProbe) }
 
-// DeleteBranch refuses an invalid branch (ValidateBranchDelete) before crossing
-// the Connector, then marks branch gone so a later BranchExists observes the
-// write. Unlike the BranchDeleter contract, deleting a branch the Fake was
-// never told exists succeeds; assert DeletedBranches instead.
+// DeleteBranch marks branch gone so a later BranchExists observes the write.
+// Unlike the BranchDeleter contract, deleting a branch the Fake was never told
+// exists succeeds; assert DeletedBranches instead.
 func (cf *CodeForgeFake) DeleteBranch(branch, base string) error {
 	if err := ValidateBranchDelete("fake", branch, base); err != nil {
 		return err

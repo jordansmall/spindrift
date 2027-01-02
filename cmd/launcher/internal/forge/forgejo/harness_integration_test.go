@@ -54,9 +54,8 @@ func forgejoHarnessLabels() []forgejoHarnessLabel {
 }
 
 // forgejoContainerRunArgs builds the argv (without the leading cli) for a
-// throwaway Forgejo container: install lock pre-set so first boot skips the
-// setup wizard, --rm so a crashed run leaves nothing behind. hostPort 0 lets
-// the runtime pick an ephemeral port.
+// throwaway Forgejo container, its install lock pre-set so first boot skips the
+// setup wizard. hostPort 0 lets the runtime pick an ephemeral port.
 func forgejoContainerRunArgs(cli, name, image string, hostPort int) []string {
 	publish := "127.0.0.1::3000"
 	if hostPort != 0 {
@@ -147,10 +146,9 @@ func requireForgejoRuntime(t *testing.T) string {
 	return ""
 }
 
-// defaultForgejoHarnessImage is the pinned Forgejo OCI image the harness
-// boots. It is public, so booting the harness never needs a registry
-// credential. SPINDRIFT_FORGEJO_IMAGE overrides it for a moved tag or a
-// mirror.
+// defaultForgejoHarnessImage is the pinned Forgejo image the harness boots,
+// public so it needs no registry credential. SPINDRIFT_FORGEJO_IMAGE overrides
+// it for a moved tag or a mirror.
 const defaultForgejoHarnessImage = "codeberg.org/forgejo/forgejo:11"
 
 func forgejoHarnessImage() string {
@@ -327,10 +325,9 @@ func forgejoMintToken(t *testing.T, cli, name string) string {
 	return token
 }
 
-// doREST issues a raw Forgejo REST request and returns the status code,
-// failing the test on any transport or codec error: that is broken setup.
-// It is independent of the Connector's REST plumbing, for the cross-check
-// below.
+// doREST issues a raw Forgejo REST request and returns the status code, failing
+// the test on a transport or codec error. It is independent of the Connector's
+// REST plumbing, for the cross-check below.
 func doREST(t *testing.T, method, url, token string, body, out any) int {
 	t.Helper()
 	var reqBody io.Reader
@@ -490,10 +487,9 @@ func assertNotListed(t *testing.T, tr forge.IssueTracker, state forge.DispatchSt
 	}
 }
 
-// TestForgejoIntegration_DispatchLifecycle boots a throwaway Forgejo and
-// drives claim, work, PR, merge, complete through the Connector's tracker and
-// Code Forge over the real REST wire format. It is opt-in behind the
-// "integration" tag and self-skips with no daemon.
+// TestForgejoIntegration_DispatchLifecycle drives claim, work, PR, merge,
+// complete through the Connector against a throwaway Forgejo over the real REST
+// wire format. It is opt-in behind the "integration" tag.
 func TestForgejoIntegration_DispatchLifecycle(t *testing.T) {
 	cli := requireForgejoRuntime(t)
 	declaredRoutes(t) // skip before booting a container when no Connector was built
@@ -509,10 +505,9 @@ type backendBuilder func(t *testing.T, baseURL, token, repo string) (forge.Issue
 // as the image defaults it from DOMAIN and HTTP_PORT.
 const forgejoDefaultRootURL = "http://localhost:3000"
 
-// connectorBackend builds the issue tracker and Code Forge through the
-// production constructors under a forgejo row. The row refuses a non-https
-// base, so a TLS reverse proxy fronts the harness Forgejo and rewrites its
-// ROOT_URL links to the proxy's address, as a real TLS front end would.
+// connectorBackend builds the tracker and Code Forge through the production
+// constructors under a forgejo row. The row refuses a non-https base, so a TLS
+// reverse proxy fronts the harness Forgejo and rewrites its ROOT_URL links.
 func connectorBackend() backendBuilder {
 	return func(t *testing.T, baseURL, token, repo string) (forge.IssueTracker, forge.CodeForge, func(string) string) {
 		t.Helper()

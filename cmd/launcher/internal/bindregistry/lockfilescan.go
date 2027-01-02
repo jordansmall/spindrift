@@ -21,10 +21,9 @@ type LockfileHit struct {
 	MatchedURL string
 }
 
-// ScanLockfilesForForwarder reports every git-tracked lockfile under repoDir
-// whose working-tree content or HEAD blob contains "127.0.0.1:<port>". HEAD is
-// what bundle-out ships, and can carry a stale pin while the working tree reads
-// clean. Only the HEAD tip is read, not earlier bundle history.
+// ScanLockfilesForForwarder reports every git-tracked lockfile whose
+// working-tree content or HEAD blob contains "127.0.0.1:<port>". HEAD's tip is
+// what bundle-out ships and can carry a stale pin under a clean working tree.
 func ScanLockfilesForForwarder(repoDir string, port int, rows []ecosystem.Strategy) ([]LockfileHit, error) {
 	needle := fmt.Sprintf("127.0.0.1:%d", port)
 

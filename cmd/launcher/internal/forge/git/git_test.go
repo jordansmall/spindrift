@@ -298,9 +298,8 @@ func TestGitClient_Merge_CloneFailureDoesNotLeakCredentials(t *testing.T) {
 }
 
 // installLeakingHook makes every fresh clone carry a hookName hook that rejects
-// the operation and writes a credential-bearing URL to stderr. init.templateDir
-// (via a throwaway HOME's .gitconfig) is how the hook reaches the temp clone
-// that cloneToTemp makes.
+// the operation and writes a credential-bearing URL to stderr. It reaches
+// cloneToTemp's clone by init.templateDir in a throwaway HOME's .gitconfig.
 func installLeakingHook(t *testing.T, hookName, secret string) {
 	t.Helper()
 	home := t.TempDir()

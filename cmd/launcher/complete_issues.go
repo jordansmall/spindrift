@@ -38,10 +38,9 @@ func cmdCompleteIssues(connectors *connectorruntime.Runtime) int {
 	return 0
 }
 
-// discoverCompletionIssues lists the tracker's Dispatchable queue. The read
-// takes no context, so on timeout this returns empty and leaves the goroutine
-// and its child running, which is bounded only because this one-shot command
-// exits right after.
+// discoverCompletionIssues's read takes no context, so a timeout returns empty
+// and leaves the goroutine and its child running; tolerable only because this
+// one-shot command exits right after.
 func discoverCompletionIssues(it forge.IssueTracker, timeout time.Duration) []issue {
 	result := make(chan []forge.Issue, 1)
 	go func() {

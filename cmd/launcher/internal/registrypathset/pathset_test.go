@@ -58,10 +58,8 @@ remote = https://artifacts.example.com/artifactory/api/remote/index
 	}
 }
 
-// Two declarations disagreeing on scheme and port still merge into one
-// HostPathSet, because enforcement keys on the registryvocab.HostKey-normalized
-// host and a second entry for that host would be unreachable. The first
-// declaration's https Origin is the one kept.
+// Enforcement keys on the HostKey-normalized host, so a second entry would be
+// unreachable; the first declaration's Origin is kept.
 func TestDerive_SameHostOriginDisagreementMerges(t *testing.T) {
 	got := deriveSynthetic(t, "a = https://host.example.com/one\nb = http://host.example.com:8080/two\n")
 	want := []HostPathSet{{
@@ -77,10 +75,8 @@ func TestDerive_SameHostOriginDisagreementMerges(t *testing.T) {
 	}
 }
 
-// The two hosts differ only in case deliberately: equivalent hosts but distinct
-// strings, so a Strategy's byte-equal dedupe would pass both through and Derive's
-// own dedupe, over the registryvocab.HostKey-folded host, is what must collapse
-// them.
+// The hosts differ only in case, so a Strategy's byte-equal dedupe passes both
+// and Derive's own HostKey-folded dedupe must collapse them.
 func TestDerive_ExactRepeatWithinHostDedupes(t *testing.T) {
 	got := deriveSynthetic(t, "a = https://x.example.com/repo\nb = https://X.example.com/repo\n")
 	want := []HostPathSet{{
@@ -179,10 +175,8 @@ func TestDerive_HostNormalizedOriginKeepsPort(t *testing.T) {
 	}
 }
 
-// An internal and a remote registry on one Artifactory host: the derived set
-// must admit the real request paths and refuse the host's other API endpoints.
-// The ecosystem corpus holds a real-Strategy twin
-// (replaced-source-two-registries).
+// An internal and a remote registry on one Artifactory host. The ecosystem
+// corpus holds a real-Strategy twin (replaced-source-two-registries).
 func TestDerive_TwoRegistriesOneHostAdmitsOnlyDeclaredSubtrees(t *testing.T) {
 	got := deriveSynthetic(t, `
 internal = https://artifacts.example.com/artifactory/api/internal/index
@@ -217,11 +211,10 @@ remote = https://artifacts.example.com/artifactory/api/remote/index
 		"/artifactory/api/security/token",
 		"/artifactory/api/repositories",
 		"/artifactory/api/remote/index/../../security/token",
-		// A download endpoint that is a sibling of the index, not under it, is
-		// something nothing committed in the repo declares, so it is refused.
-		// The Registry proxy learns that download base from upstream at run
-		// time (routeLogHandler.learnRewriteBase), so this static derivation
-		// must not invent the path.
+		// A download endpoint beside the index, not under it, has no committed
+		// declaration. The Registry proxy learns it from upstream at run time
+		// (routeLogHandler.learnRewriteBase), so static derivation must not invent
+		// it.
 		"/artifactory/api/remote/v1/pkgs/axum/0.7.5/download",
 	}
 	for _, p := range refuse {

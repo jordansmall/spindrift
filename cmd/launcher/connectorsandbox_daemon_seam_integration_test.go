@@ -20,10 +20,9 @@ import (
 // daemonSlots is how many Launcher runs the daemon holds at once.
 const daemonSlots = 2
 
-// newDaemonRig is the sandbox rig's launcher run as a daemon's child: the
-// daemon binary supervises daemonSlots children in a git checkout of the fake
-// remote, and the nix fake turns each child's `nix run` into the real launcher
-// with the rig's flags. Every Box is scripted to hold until the rig's release.
+// newDaemonRig runs the sandbox rig's launcher as a daemon's child: the nix
+// fake turns each child's `nix run` into the real launcher. Every Box holds
+// until the rig's release.
 func newDaemonRig(t *testing.T, runtime string) sandboxRig {
 	t.Helper()
 	box := seamtest.PodmanRun{Outcome: seamOutcome("blocked"), HoldUntil: "set by the rig"}
@@ -38,11 +37,9 @@ func newDaemonTrackerRig(t *testing.T, runtime string) sandboxRig {
 	return newDaemonRigWith(t, runtime, daemonRigOpts{tracker: true, runs: []seamtest.PodmanRun{box}, issues: []int{7}})
 }
 
-// daemonRigOpts is what newDaemonRigWith varies: the scripted runs, the ready
-// issues and the containers already running; execDoctor makes the nix fake run
-// the real `doctor` preflight instead of answering it, and imageAbsent leaves
-// the Box image unloaded. tracker puts the github Connector in the sandbox as
-// the tracker (sandboxTracker) instead of a local one.
+// daemonRigOpts is what newDaemonRigWith varies. execDoctor makes the nix fake
+// run the real `doctor` preflight instead of answering it; tracker puts the
+// github Connector in the sandbox as the tracker.
 type daemonRigOpts struct {
 	tracker     bool
 	runs        []seamtest.PodmanRun
@@ -134,10 +131,8 @@ func TestSeamDaemonRunsEachHoldOneSandbox(t *testing.T) {
 	}
 }
 
-// TestSeamDaemonShutdownSettlesThroughSandbox stops a daemon with a run in
-// flight whose tracker is the github Connector in the sandbox. The child's
-// settle is a tracker write through that sandbox, so the fake backend seeing
-// it proves the sandbox outlived the settle.
+// The child's settle is a tracker write through the sandbox, so the fake
+// backend seeing it proves the sandbox outlived the settle.
 func TestSeamDaemonShutdownSettlesThroughSandbox(t *testing.T) {
 	t.Parallel()
 	for _, runtime := range []string{"podman", "bwrap"} {
@@ -317,10 +312,8 @@ func setDocSettings(t *testing.T, path string, set map[string]string) {
 	}
 }
 
-// TestSeamDaemonStartReapsOrphanedSandboxes starts a daemon while the runtime
-// still lists a sandbox a hard-killed launcher left behind and no issue is
-// ready, so its startup `doctor` preflight must sweep the orphan, and only it.
-// The Box image is absent: the sweep must not wait for a build.
+// No issue is ready, so only the startup `doctor` preflight can sweep the
+// orphan. The Box image is absent: the sweep must not wait for a build.
 func TestSeamDaemonStartReapsOrphanedSandboxes(t *testing.T) {
 	t.Parallel()
 	orphan, others := stageOrphan(t)

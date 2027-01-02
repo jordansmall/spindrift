@@ -18,10 +18,9 @@ import (
 
 const e2eDriverExecPackage = "spindrift.dev/launcher/driver-exec"
 
-// moduleRootForTest resolves cmd/launcher from this file's own location rather
-// than a CWD-relative path, because the subprocess go build Dir and the
-// assemble-prompt asset paths must resolve the same whatever working directory
-// `go test` runs the binary from.
+// moduleRootForTest resolves cmd/launcher from this file's own location, so the
+// subprocess go build Dir and the assemble-prompt asset paths resolve the same
+// whatever working directory `go test` runs the binary from.
 func moduleRootForTest(t *testing.T) string {
 	t.Helper()
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -33,9 +32,8 @@ func moduleRootForTest(t *testing.T) string {
 
 // buildDriverExec compiles the real driver-exec binary under the exact name
 // "driver-exec" so orchestrator's own exec.LookPath resolves it once dir is on
-// PATH. It fails rather than skips when `go build` is missing: under nix
-// develop and CI the toolchain is always there, and a skip would hide the one
-// integration this test exists to prove.
+// PATH. It fails rather than skips when `go build` is missing: a skip would
+// hide the one integration this test exists to prove.
 func buildDriverExec(t *testing.T, dir, moduleRoot string) string {
 	t.Helper()
 	if _, err := exec.LookPath("go"); err != nil {
@@ -51,10 +49,9 @@ func buildDriverExec(t *testing.T, dir, moduleRoot string) string {
 }
 
 // writeFakeClaudeDriver fakes the Driver ("claude") that the real driver-exec
-// spawns, one layer deeper than writeFakeDriverExec's fakes. It keys its
-// stream-json off an invocation count in callLog: call 1 narrates without an
-// outcome so the loop proceeds into a review pass, call 2 approves, and call 3
-// prints the terminal SPINDRIFT_OUTCOME line.
+// spawns, one layer deeper than writeFakeDriverExec's fakes. Call 1 narrates
+// without an outcome so the loop proceeds into a review pass, call 2 approves,
+// and call 3 prints the terminal SPINDRIFT_OUTCOME line.
 func writeFakeClaudeDriver(t *testing.T, dir, callLog string) string {
 	t.Helper()
 	script := "#!/bin/sh\n" +
@@ -73,11 +70,10 @@ func writeFakeClaudeDriver(t *testing.T, dir, callLog string) string {
 	return path
 }
 
-// TestHandoffEndToEnd is the first end-to-end turn test. Only
-// the Driver ("claude") is faked: the real assemble-prompt writes a real
-// handoff file, the real orchestrator forwards -handoff-file, and the real
-// driver-exec subprocess reads the driver, model, effort and argv shape from
-// that file instead of from per-pass flags.
+// TestHandoffEndToEnd fakes only the Driver ("claude"): the real
+// assemble-prompt writes a real handoff file, the real orchestrator forwards
+// -handoff-file, and the real driver-exec reads the driver, model, effort and
+// argv shape from that file instead of from per-pass flags.
 func TestHandoffEndToEnd(t *testing.T) {
 	// Resolved first so a Box without Nix skips before the go build below.
 	registry := seamtest.Path(t, "fragments-registry.json")
@@ -101,10 +97,9 @@ func TestHandoffEndToEnd(t *testing.T) {
 	for _, name := range promptassembly.BoxEnvVarNames {
 		t.Setenv(name, "")
 	}
-	// The default-work, FixPass==0 cell below is the one that emits a review
-	// prompt, and --review-prompt-output makes Handoff.ReviewPromptFile
-	// non-empty, which dispatches the orchestrator into its implement, review
-	// and land loop.
+	// Only the default-work, FixPass==0 cell emits a review prompt, and
+	// --review-prompt-output makes Handoff.ReviewPromptFile non-empty, which
+	// sends the orchestrator into its implement, review and land loop.
 	t.Setenv("ISSUE_TRACKER", "github")
 	t.Setenv("CODE_FORGE", "github")
 	t.Setenv("DISPATCH_KIND", "work")

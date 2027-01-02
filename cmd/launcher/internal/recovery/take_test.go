@@ -104,7 +104,6 @@ func (x *takeFixture) caps() forge.Capabilities {
 	return forge.ResolveCapabilities(x.w.CodeForge, x.fc, backendRow(x.t), backendRow(x.t))
 }
 
-// take plans num and takes the plan, failing the test if it is not takeable.
 func (x *takeFixture) take(num string) (recovery.Outcome, error) {
 	x.t.Helper()
 	return x.taker.Take(x.planFor(num))
@@ -117,7 +116,6 @@ func (x *takeFixture) labelsOf(num string) []string {
 	return iss.Labels
 }
 
-// attemptOf is num's attempt record as stored, and whether a file exists.
 func (x *takeFixture) attemptOf(num string) (record.Record, bool) {
 	x.t.Helper()
 	id, err := record.BundleID(x.pwd, num)
@@ -239,7 +237,6 @@ func TestTake_FailedLandingParksWithCauseAndBacksOff(t *testing.T) {
 	}
 }
 
-// nothingRelayed is a Settler whose landing relays nothing and reports no error.
 type nothingRelayed struct{ settle.MergeSettler }
 
 func (nothingRelayed) LandRecover(dispatch.Dispatcher, settle.RecoverDecision) (settle.Settlement, error) {
@@ -645,8 +642,6 @@ func (x *takeFixture) addStrandedBundle(num string, ready bool) {
 	x.seedBundle(num, ready)
 }
 
-// seedBundle leaves num's Box bundle in the outbox, with a success self-report
-// when ready.
 func (x *takeFixture) seedBundle(num string, ready bool) {
 	outbox := dispatch.OutboxDirFor(x.pwd, num)
 	x.must(os.MkdirAll(outbox, 0o755))
@@ -660,7 +655,6 @@ func (x *takeFixture) seedBundle(num string, ready bool) {
 	x.must(os.WriteFile(filepath.Join(logs, "issue-"+num+".log"), []byte(report), 0o644))
 }
 
-// releaseOf is num's release record as stored, and whether a file exists.
 func (x *takeFixture) releaseOf(num string) (record.Record, bool) {
 	x.t.Helper()
 	_, err := os.Stat(record.ReleasePath(x.pwd, num))
@@ -1040,7 +1034,7 @@ func TestTakeStranded_ABundleWithoutASuccessReportIsReleasedNotRelayed(t *testin
 
 // A relay that opens nothing without error is a failed relay, not nothing to
 // salvage: the bundle carried a success report, so releasing the issue would
-// redispatch it over its work (issue #8462).
+// redispatch it over its work.
 func TestTakeStranded_ARelayThatOpensNothingParksNotReleases(t *testing.T) {
 	x := newTakeFixture(t)
 	x.addStrandedBundle("42", true)
@@ -1160,7 +1154,6 @@ func TestTakeStranded_ReportsBoxUnderTheLockAndAFreshMarker(t *testing.T) {
 	release()
 }
 
-// stopDuring closes the Stop signal the first time the fake's method runs.
 func (x *takeFixture) stopDuring(method string) {
 	x.fc.On(method, func(int) {
 		select {
@@ -1288,7 +1281,6 @@ func TestTakeStranded_AMissOnAnIssueThatWasCompleteRestoresComplete(t *testing.T
 	}
 }
 
-// addLabeledWith seeds a Labeled issue wearing the trigger plus extra labels.
 func (x *takeFixture) addLabeledWith(num string, extra ...string) {
 	x.fc.SetIssue(forge.Issue{Number: num, Labels: append([]string{trigger}, extra...)})
 }
@@ -1752,7 +1744,7 @@ func (r *issueReadCounter) Issue(num string) (forge.Issue, error) {
 }
 
 // The claim strips agent-failed, so an agent-failed the issue wears at abort is
-// this run's own settle and must be spared, not reclaimed beside it (#4888).
+// this run's own settle and must be spared, not reclaimed beside it.
 func TestTake_AnAbortAfterItsOwnFailedSettleSparesTheLabel(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

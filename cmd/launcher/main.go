@@ -1,8 +1,7 @@
 // Package main is the spindrift launcher: it orchestrates open issues into
-// disposable containers. Nix-computed config reaches the binary as one
-// Launcher input document via --input (ADR 0020); a CLI flag overrides the
-// document, and an ambient knob env var exits config-invalid (6).
-// Box env forwarding answers from that resolved input; secrets stay env-only.
+// disposable containers. Nix-computed config arrives as one Launcher input
+// document via --input (ADR 0020); a CLI flag overrides it, an ambient knob env
+// var exits config-invalid (6), and secrets stay env-only.
 package main
 
 import (
@@ -297,10 +296,9 @@ func documentPairing(codeForge, issueTracker string) bool {
 	return forgeOK && trackerOK && codeForge == docForge && issueTracker == docTracker
 }
 
-// resolveCapabilitySignals returns the capability signals for the pairing in
-// effect. The document's artifacts describe the pairing baked at build time,
-// so a runtime override, a partial render, or no document falls back to the
-// registry.
+// resolveCapabilitySignals trusts the document's artifacts only for the pairing
+// baked at build time: a runtime override, a partial render, or no document
+// falls back to the registry.
 func resolveCapabilitySignals(codeForge, issueTracker string) capabilitySignals {
 	if documentPairing(codeForge, issueTracker) {
 		a := launcherInput.Artifacts.Shared
@@ -805,8 +803,7 @@ func newDispatchFactory(c config, pwd string, r runner.Runner, it forge.IssueTra
 
 // settleConfig builds the subset of config a settle.Settle needs.
 // CodeForgeForIssue resolves a per-issue instance for CODE_FORGE=local (ADR
-// 0033) and returns cf otherwise. caps is not re-resolved with a substituted
-// cf: substitute both or neither.
+// 0033). caps is not re-resolved for a substituted cf: substitute both or none.
 func settleConfig(c config, lw *localloop.Wired, cf forge.CodeForge, caps forge.Capabilities) settle.Config {
 	return settle.Config{
 		Capabilities:      caps,
@@ -853,10 +850,9 @@ func localloopConfig(c config) localloop.Config {
 	}
 }
 
-// newSettlers constructs the one settler for a dispatch entry point; it is the
-// only switch on the Settle axis. merge is the concrete *settle.Settle:
-// nil-check it before storing it in a settle.MergeSettler, or a nil pointer
-// becomes a non-nil interface.
+// newSettlers is the only switch on the Settle axis. merge is the concrete
+// *settle.Settle: nil-check it before storing it in a settle.MergeSettler, or a
+// nil pointer becomes a non-nil interface.
 func newSettlers(strategy dispatchkind.Settle, c config, it forge.IssueTracker, lw *localloop.Wired, cf forge.CodeForge, caps forge.Capabilities) (merge *settle.Settle, verdict *settle.ResearchSettle, terminated *terminate.Registry, err error) {
 	switch strategy {
 	case dispatchkind.SettleMerge, dispatchkind.SettleLedger:
@@ -964,10 +960,10 @@ func newLaunchGateConnectivityError(err error, format string, args ...any) error
 	return &launchGateConnectivityError{msg: fmt.Sprintf(format, args...), err: err}
 }
 
-// checkReadOnlyCapabilityGate requires the selected forge and tracker to
-// support host mediation, since every Box is denied the write token.
-// mkHarness's readOnlyCapabilityOk assert proves this at build time; this gate
-// backstops a runtime override.
+// checkReadOnlyCapabilityGate requires forge and tracker to support host
+// mediation, since every Box is denied the write token. It backstops
+// mkHarness's build-time readOnlyCapabilityOk assert against a runtime
+// override.
 func checkReadOnlyCapabilityGate(c config) error {
 	forgeRow, ok := forgeStrategy(c.CodeForge)
 	if !ok {
@@ -1004,9 +1000,8 @@ func checkPRReviewFeedbackGate(c config) error {
 }
 
 // checkPRReviewBotFeedbackGate rejects PR_REVIEW_BOT_FEEDBACK without
-// PR_REVIEW_FEEDBACK, or on a CODE_FORGE whose row is not PRReviewBotCapable
-// (ADR 0082). mkHarness's prReviewBotFeedbackOk assert proves this at build
-// time; this gate backstops a runtime override.
+// PR_REVIEW_FEEDBACK, or on a CODE_FORGE row that is not PRReviewBotCapable
+// (ADR 0082), backstopping mkHarness's prReviewBotFeedbackOk assert at runtime.
 func checkPRReviewBotFeedbackGate(c config) error {
 	if !c.PrReviewBotFeedback {
 		return nil
@@ -1021,10 +1016,9 @@ func checkPRReviewBotFeedbackGate(c config) error {
 	return nil
 }
 
-// checkNetworkModeRuntimeGate backstops two runtime-overridable NETWORK_MODE
-// combinations mkHarness's asserts cannot see: a mode the runner family does
-// not list, and a non-open mode beside a raw network knob, where the raw knob
-// would win with full egress.
+// checkNetworkModeRuntimeGate backstops two NETWORK_MODE combinations
+// mkHarness's asserts cannot see: a mode the runner family does not list, and a
+// non-open mode beside a raw network knob, which would win with full egress.
 func checkNetworkModeRuntimeGate(c config) error {
 	// Keys on runnerKind, never runtime: RUNNER_KIND=bwrap/RUNTIME=podman is
 	// supported, and keying on runtime would let an unsupported mode reach the
@@ -1126,10 +1120,9 @@ func emptyQueueLine(label string, held []heldIssue, nothing string) string {
 	return fmt.Sprintf("no dispatchable '%s' issues — %s.", label, strings.Join(parts, ", "))
 }
 
-// discoverIssues resolves the batch of issues to dispatch. When ISSUE_NUMBER
-// is set the workflow already claimed that issue, so it is targeted directly:
-// a label query could pick up a different issue stranded on the in-progress
-// label by an earlier crash.
+// discoverIssues targets ISSUE_NUMBER directly when set, since the workflow
+// already claimed it: a label query could pick up a different issue stranded on
+// the in-progress label by an earlier crash.
 func discoverIssues(c config, it forge.IssueTracker, stdout io.Writer) ([]issue, []heldIssue, waves.Origin, error) {
 	origin := resolveOrigin(c)
 	if origin == waves.OriginClaimed {
@@ -1305,10 +1298,9 @@ func signalledOr(stop, abort <-chan struct{}, err error) error {
 	return err
 }
 
-// continuousDispatchErr picks runContinuousDispatch's terminal error: a
-// signalled stop wins, then ErrImageStale, then firstQueryErr. The
-// stale-vs-query pair is unreachable but kept as tested intent; the stop
-// precedence is live.
+// continuousDispatchErr picks the terminal error: a signalled stop wins, then
+// ErrImageStale, then firstQueryErr. The stale-vs-query pair is unreachable but
+// kept as tested intent.
 func continuousDispatchErr(err, firstQueryErr error) error {
 	if errors.Is(err, waves.ErrSignalledStop) {
 		return waves.ErrSignalledStop
@@ -1634,10 +1626,9 @@ func cmdPreview(connectors *connectorruntime.Runtime, stdout, stderr io.Writer, 
 	return 0
 }
 
-// selectiveDispatchExitCode translates selectiveListDispatch's result into an
-// exitcode.Dispatch code. An operator stop wins and is not printed.
-// NoneDispatchable applies because a selective wave can defer every listed
-// issue.
+// selectiveDispatchExitCode maps selectiveListDispatch's result to an
+// exitcode.Dispatch code. An operator stop wins and is not printed;
+// NoneDispatchable applies because a selective wave can defer its whole list.
 func selectiveDispatchExitCode(lc *launchContext, nums []string, forceYes bool, stdout, stderr io.Writer) int {
 	err := selectiveListDispatch(lc.config, lc.issueTracker, lc.codeForge, lc.capabilities, lc.pwd, lc.factory, lc.settler(), lc.terminated, nums, forceYes, isStdinTTY(), os.Stdin, stdout)
 	if err == nil {
@@ -1663,10 +1654,9 @@ func cmdDispatchSelective(lc *launchContext, nums []string, forceYes bool, stdou
 	return selectiveDispatchExitCode(lc, nums, forceYes, stdout, stderr)
 }
 
-// exitCodeFor translates a run or runContinuousDispatch error into an
-// exitcode.Dispatch code. A stop wins over a stale-image or empty-queue
-// verdict in the same drain. HostTainted is a stale image no rebuild can fix,
-// so the driving loop must stop rather than loop forever.
+// exitCodeFor maps a run or runContinuousDispatch error to an exitcode.Dispatch
+// code. A stop wins over a stale-image or empty-queue verdict in the same
+// drain; HostTainted halts because no rebuild can fix it.
 func exitCodeFor(err error) int {
 	switch {
 	case err == nil:
@@ -1721,8 +1711,7 @@ func cmdDispatch(lc *launchContext, stdout, stderr io.Writer) int {
 
 // verbHandler is the shape every verbHandlers entry implements. args has the
 // verb stripped: post-verb args first, then any leading pass-through flags.
-// stdout/stderr carry only launcher-layer lines; most internal/* packages
-// still write to os.Stdout/os.Stderr.
+// Only launcher-layer lines use stdout/stderr; most internal/* packages do not.
 type verbHandler func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int
 
 // verbHandlers is the single source of truth for which subcommands exist. The
@@ -1871,10 +1860,9 @@ func failInternal(verb string, err error, stdout, stderr io.Writer) int {
 	return int(exitcode.Failed)
 }
 
-// failArgs reports argv that fails to parse: err on stderr and exit 1, except
-// for demand, whose caller reads only its stdout record. The verb is read from
-// the tokens ahead of the one that broke parsing, so a bad flag ahead of the
-// verb prints no record.
+// failArgs exits 1 with err on stderr, except for demand, whose caller reads
+// only its stdout record. The verb is read from the tokens ahead of the failing
+// one, so a bad flag ahead of the verb prints no record.
 func failArgs(argv []string, err error, stdout, stderr io.Writer) int {
 	_, rest, _ := extractInputFlag(argv)
 	sc, _ := scanFlags(rest)
@@ -2053,9 +2041,8 @@ func mainRun(argv []string, stdout, stderr io.Writer) (code int) {
 }
 
 // sandboxVerdict fails a run that ended well but whose Connector sandbox did
-// not start, since a load site is free to swallow that error. It reads the
-// code as an exitcode.Dispatch, so a verb with another table (see verbExit) is
-// not passed through it.
+// not start, since a load site may swallow that error. It reads code as an
+// exitcode.Dispatch, so a verb with another table (see verbExit) must skip it.
 func sandboxVerdict(code int, connectors *connectorruntime.Runtime, stderr io.Writer) int {
 	switch exitcode.Dispatch(code) {
 	case exitcode.Dispatched, exitcode.QueueEmpty, exitcode.NoneDispatchable:

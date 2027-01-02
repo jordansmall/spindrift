@@ -106,10 +106,9 @@ func rowPrefix(t Tier) string {
 	return "MISSING"
 }
 
-// Results reports one row per Result. An Err wrapping ErrDegraded prints as
-// "advisory:" whatever the Tier, one wrapping backendkit.ErrUnsupported as
-// "unsupported:" with no remedy, and one wrapping ErrPending as "pending:"
-// even in a quiet run.
+// Results reports one row per Result: ErrDegraded prints as "advisory:"
+// whatever the Tier, backendkit.ErrUnsupported as "unsupported:" with no
+// remedy, and ErrPending as "pending:" even in a quiet run.
 func (r *Reporter) Results(results []Result) {
 	for _, res := range results {
 		if res.Err == nil {

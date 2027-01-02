@@ -1,7 +1,6 @@
-// Package registryvocab holds the vocabulary shared by every hop of the
-// registry pipeline, held once so the hops cannot drift (ADR 0045, ADR 0048).
-// It stays stdlib-only so registryproxy, which must never import
-// registrypathset, can still import it.
+// Package registryvocab holds the vocabulary every hop of the registry pipeline
+// shares, so the hops cannot drift (ADR 0045, ADR 0048). It stays stdlib-only
+// so registryproxy, which must never import registrypathset, can import it.
 package registryvocab
 
 import (

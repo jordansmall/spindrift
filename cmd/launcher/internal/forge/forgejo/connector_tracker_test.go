@@ -374,10 +374,7 @@ func listLabeled(tr forge.IssueTracker, labels ...string) ([]forge.Issue, error)
 	return l.ListIssuesWithLabels(forge.IssueOpen, labels)
 }
 
-// KnownGaps names the contract cases the Connector run cannot pass. The
-// scripted backend answers a search with the whole backlog whatever the query,
-// state or limit, and holds only forward dependency edges, so the reverse read
-// finds none.
+// KnownGaps names the contract cases the Connector run cannot pass.
 func (trackerHarness) KnownGaps() map[string]string {
 	const search = "the scripted backend ignores the search query, state and limit and answers with the whole backlog"
 	return map[string]string{

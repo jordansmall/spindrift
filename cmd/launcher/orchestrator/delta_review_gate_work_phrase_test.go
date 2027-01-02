@@ -9,9 +9,8 @@ import (
 )
 
 // GateWorkDeclared greps a land pass's decisions.md for
-// deltareview.GateWorkPhrase, which only works if the fragment
-// telling the land pass to write "gate-discovered work" still
-// carries that phrase. A reword on either side must fail here instead of
+// deltareview.GateWorkPhrase, so the fragment telling the land pass to write it
+// must still carry that phrase: a reword on either side fails here instead of
 // silently decoupling the gate from the prose it reads.
 func TestLandPassOrderOrchestratorFragmentDeclaresGateWorkPhrase(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")

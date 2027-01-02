@@ -18,10 +18,9 @@ import (
 )
 
 // connectorWriteHarness is the Connector harness for the write contract. It
-// forwards only what the contract drives and leaves out forgetest.StateSeeder,
-// so the contract moves state through TransitionState; the native writes
-// behind connectortracker.New still fail every call, so a write that reaches
-// them fails the run.
+// leaves out forgetest.StateSeeder, so the contract moves state through
+// TransitionState; the native writes behind connectortracker.New fail every
+// call, so a write that reaches them fails the run.
 type connectorWriteHarness struct{ h *connectorHarness }
 
 func (w connectorWriteHarness) Tracker() forge.IssueTracker  { return w.h.tr }

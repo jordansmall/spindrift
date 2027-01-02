@@ -6,11 +6,10 @@ import "strings"
 // command's stdout) from dominating the transcript.
 const resultTextMaxLen = 200
 
-// RenderTranscript returns the Pass log at logPath as "[role]"-prefixed lines
-// in log order. Only a text event's first line is prefixed, because the
-// orchestrator's verdict scan counts only prefixed lines and slices review
-// findings from the bare lines after. Tool-controlled text is flattened so it
-// cannot start a line of its own. A missing log is "".
+// RenderTranscript renders the Pass log as "[role]"-prefixed lines. Only a
+// text event's first line is prefixed: the orchestrator's verdict scan counts
+// prefixed lines and slices review findings from the bare lines after.
+// Tool-controlled text is flattened so it cannot start a line of its own.
 func RenderTranscript(logPath string, newDecoder func() Decoder, topLevelRole string) (string, error) {
 	l, err := DecodeLog(logPath, newDecoder)
 	if err != nil {

@@ -222,10 +222,9 @@ type Config struct {
 	// rename remedy. Inverted so the zero value keeps the rename remedy.
 	NoRepoSlugScope bool
 
-	// RequiredLabels are label names, beyond the four work-tier labels, whose
-	// absence fails the run even if an advisory tier lists them. A plain doctor
-	// names only the work kind's, so CI stays green on deployments not using the
-	// rest.
+	// RequiredLabels are labels beyond the four work-tier ones whose absence
+	// fails the run even if an advisory tier lists them. A plain doctor names
+	// only the work kind's, so CI stays green on deployments without the rest.
 	RequiredLabels []string
 
 	// ResearchVerdicts is the configured RESEARCH_VERDICTS vocabulary whose
@@ -272,10 +271,9 @@ type Config struct {
 	RepoSlug string
 }
 
-// Run probes the issue tracker and code forge, then checks every label tier,
-// offering to create missing ones when interactive. Only missing work-tier
-// labels and c.RequiredLabels fail the run; extraChecks never do. stdin is the
-// caller's scanner, so Quickstart loses no already-buffered input.
+// Run probes the tracker and forge, then checks every label tier. Only missing
+// work-tier labels and c.RequiredLabels fail the run; extraChecks never do.
+// stdin is the caller's scanner, so Quickstart loses no already-buffered input.
 func Run(it forge.IssueTracker, cf forge.CodeForge, c Config, rep *Reporter, stdin *bufio.Scanner, interactive bool, extraChecks []Check) (err error) {
 	slugHint := c.SlugHint
 	if slugHint == "" {

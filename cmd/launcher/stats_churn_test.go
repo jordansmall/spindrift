@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/hostop"
 )
 
-// statsChurnFixtureRoot makes the root a Target clone holding four merged work
-// Dispatches: m1 has one line rewritten inside the window, m2 only after it,
-// m3 is a two-commit PR rewriting its own lines (not counted), and m4 only
-// deletes a line.
+// statsChurnFixtureRoot holds four merged work Dispatches: m1 has one line
+// rewritten inside the window, m2 only after it, m3 is a two-commit PR
+// rewriting its own lines (not counted), and m4 only deletes a line.
 func statsChurnFixtureRoot(t *testing.T) (string, map[string]string) {
 	t.Helper()
 	return statsChurnFixtureRootRevs(t, [4]string{"rev-a", "rev-b", "rev-b", "rev-a"})

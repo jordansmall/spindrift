@@ -131,10 +131,9 @@ type pushOnly struct {
 	base string
 }
 
-// Compose builds a Code Forge from a forge Connector: push-only or PR-capable by
-// what it advertises, and ErrForgeShapeConflict for both. The clone URL and PR
-// web host derive from Git.WebBase and the Target, so the git credential never
-// reaches a host the Connector merely named.
+// Compose builds a push-only or PR-capable Code Forge by what the Connector
+// advertises. The clone URL and PR web host derive from Git.WebBase and the
+// Target, so the git credential never reaches a host the Connector named.
 func Compose(c *connectorhost.Connector, target Target, g Git) (forge.CodeForge, forge.Capabilities, error) {
 	return ComposeCalling(c, c.Call, c, target, g)
 }

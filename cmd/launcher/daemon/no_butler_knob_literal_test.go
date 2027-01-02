@@ -38,10 +38,9 @@ func butlerKnobLiterals(fset *token.FileSet, filename string, src any) ([]string
 	return found, nil
 }
 
-// TestDaemon_NamesNoButlerKnobLiteral pins the Daemon's enablement gate and
-// demand code to the dispatchkind row's knob names: a BUTLER_* knob name as a
-// string literal in non-test source means a kind's knob is named here instead
-// of read from the row.
+// TestDaemon_NamesNoButlerKnobLiteral fails on a BUTLER_* knob name as a string
+// literal in non-test source: a kind's knob is read from its dispatchkind row,
+// never named here.
 func TestDaemon_NamesNoButlerKnobLiteral(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {

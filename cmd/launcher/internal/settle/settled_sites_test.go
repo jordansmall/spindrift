@@ -81,10 +81,9 @@ func TestSettlePatch_SettlesNoRecord(t *testing.T) {
 	}
 }
 
-// flushLatched latches testPR and flushes the settled op for reason straight into a
-// stamped dispatch log. The merge_commit field lands only in that op, so the
-// internal-seam tests below call flushSettled directly: reaching it through
-// Settle would need a full landing driven to each reason just to vary one field.
+// flushLatched latches testPR and flushes the settled op for reason straight
+// into a stamped dispatch log. The merge_commit field lands only in that op,
+// and reaching it through Settle would need a full landing per reason.
 func flushLatched(t *testing.T, fc *forge.Fake, reason string) []dispatchrecord.Record {
 	t.Helper()
 	c := baseConfig()

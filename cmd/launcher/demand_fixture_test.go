@@ -13,9 +13,8 @@ import (
 	"spindrift.dev/launcher/internal/golden"
 )
 
-// demandFixture is the demand record's producer-written fixture (ADR 0074): one
-// line per shape the writer can print, in the order below. A reader outside this
-// module tests against it instead of importing the writer. `nix run
+// demandFixture is the producer-written fixture (ADR 0074): a reader outside
+// this module tests against it instead of importing the writer. `nix run
 // .#regen-goldens` rewrites it.
 const demandFixture = "../../contracts/demand/records.jsonl"
 

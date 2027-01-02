@@ -2,11 +2,10 @@ package driverkit
 
 import "strings"
 
-// lastMessageText returns the last main-loop assistant message in the log, one
-// KindText event's text per line. Only the final message counts: an
-// outcome-looking line in mid-pass prose must not end the run. A new
-// MessageID, or an ID-less KindText, starts a new message, so a textless
-// final message yields "". A KindResult replaces everything with its own Text.
+// lastMessageText returns the last main-loop assistant message, one KindText
+// per line. Only the final message counts: an outcome-looking line in
+// mid-pass prose must not end the run. A new MessageID, or an ID-less
+// KindText, starts a new message, so a textless final message yields "".
 func (l *Log) lastMessageText() string {
 	var m lastMessage
 	l.Each(m.apply)
@@ -45,10 +44,9 @@ func (m *lastMessage) apply(ev Event) {
 
 func (m *lastMessage) String() string { return m.b.String() }
 
-// resultText returns the Text of every KindResult event in the log,
-// one value per line: the Go twin of the in-box `jq -r 'select(.type ==
-// "result") | .result // empty'`. An empty Text is dropped, as jq's `// empty`
-// drops it; a missing log is "" with no error.
+// resultText returns the Text of every KindResult, one per line: the Go twin
+// of the in-box `jq -r 'select(.type == "result") | .result // empty'`,
+// dropping an empty Text as `// empty` does.
 func (l *Log) resultText() string {
 	var b strings.Builder
 	l.Each(func(ev Event) {

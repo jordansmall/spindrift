@@ -34,11 +34,10 @@ type demandSources map[daemon.Kind]forge.DemandCounter
 // it stays exit-driven.
 type missingSources map[daemon.Kind]string
 
-// buildDemandSources builds each kind's Demand counter per its descriptor
-// row. A tracker-probed kind counts against ISSUE_TRACKER as a child resolves
-// it; an unknown tracker or missing knob leaves it exit-driven, never an
-// error, and a misconfigured tracker never takes an outbox counter away. The
-// second result says why each probed kind got no source (never a secret).
+// buildDemandSources builds each kind's Demand counter per its descriptor row.
+// An unknown tracker or missing knob leaves a probed kind exit-driven, never an
+// error, and never takes an outbox counter away. The second result says why
+// each probed kind got no source (never a secret).
 func buildDemandSources(connectors *connectorruntime.Runtime, doc *inputdoc.Document, kinds []daemon.Kind) (demandSources, missingSources) {
 	var probed []*dispatchkind.Descriptor
 	// Probed kinds and an outbox kind's trigger label share one resolution.
@@ -179,10 +178,9 @@ func childEnvValue(doc *inputdoc.Document, key string) (string, bool) {
 	return childValue(doc, key, os.Getenv(key))
 }
 
-// backendRowSetting resolves the knob a backend row names as its baseEnv: the
-// ambient env first, then the document. The launcher's backendRowSetting
-// (inputdoc.go) goes through flag, document and default instead. The key is a
-// parameter because a backend row names it.
+// backendRowSetting resolves the knob a backend row names as its baseEnv,
+// ambient env first, then the document; the launcher's backendRowSetting
+// (inputdoc.go) goes through flag, document and default instead.
 func backendRowSetting(doc *inputdoc.Document, stderr io.Writer, key string) string {
 	v, _ := doc.Lookup(key, stderr)
 	return v
@@ -205,18 +203,16 @@ type idReader interface {
 }
 
 // outboxDemand answers a DemandHostOutbox kind's Demand probe from the host
-// filesystem alone: no tracker call and no child (ADR 0059). The count is an
-// upper bound (record.Eligible), so a child may still exit 2. It leaves
-// out the keys the pool's own children hold.
+// filesystem alone (ADR 0059). The count is an upper bound (record.Eligible),
+// so a child may still exit 2, and omits the keys the pool's own children hold.
 type outboxDemand struct {
 	maxAttempts int
 	backoffUnit time.Duration
 	now         func() time.Time
 
-	// The kind's trigger label (Descriptor.TriggerLabel) adds open issues
-	// carrying it to the demand. triggered is nil when the tracker cannot be
-	// built or cannot also clear the label; triggerOff then says why, and the
-	// kind stays outbox-only.
+	// Open issues carrying the kind's trigger label (Descriptor.TriggerLabel)
+	// add to the demand. triggered is nil when the tracker cannot be built or
+	// cannot also clear the label; triggerOff then says why.
 	triggerLabel    string
 	triggered       forge.LabeledBacklogLister
 	triggerInterval time.Duration
@@ -307,9 +303,7 @@ func (o *outboxDemand) ProbeInterval() time.Duration {
 }
 
 // launcherInt resolves key as a child's knobResolver.PositiveInt
-// (internal/inputdoc/resolve.go) does; keep the two in step. A positive
-// ambient value wins unless the document's value counts as a setting, which
-// strips the ambient one from the child's env.
+// (internal/inputdoc/resolve.go) does; keep the two in step.
 func launcherInt(doc *inputdoc.Document, key, ambient string) int {
 	def := inputdoc.SchemaDefault(key)
 	if doc != nil {
@@ -345,10 +339,9 @@ func tokenFormHint(plain string, lookup backendkit.Lookup) string {
 	return fmt.Sprintf("; the daemon reads %s only, not %s_CMD", plain, plain)
 }
 
-// warnUnprobedKinds says once at startup, on stderr and in the event stream,
-// that each kind in missing (buildDemandSources' second result) is scheduled
-// from child exits instead of tracker demand: a silent fallback would leave
-// the operator believing the probe was running.
+// warnUnprobedKinds says once at startup that each kind in missing is scheduled
+// from child exits instead of tracker demand: a silent fallback would leave the
+// operator believing the probe was running.
 func warnUnprobedKinds(missing missingSources, stderr io.Writer, em *daemon.Emitter) {
 	kinds := make([]daemon.Kind, 0, len(missing))
 	for k := range missing {
@@ -377,11 +370,9 @@ func warnTriggerOff(src demandSources, stderr io.Writer) {
 	}
 }
 
-// probeRoute runs each tracker-probed kind's composed ready query once, fresh,
-// when ISSUE_ROUTE is set, and logs how many issues the route matches. A
-// tracker that rejects the query fails startup naming the route, rather than
-// starving silently on every probe. A route is not a secret, so the error may
-// carry its value.
+// probeRoute runs each tracker-probed kind's ready query when ISSUE_ROUTE is
+// set, so a tracker that rejects the route fails startup rather than starving
+// silently on every probe. A route is no secret: the error may carry it.
 func probeRoute(demand demandSources, kinds []daemon.Kind, route string, stderr io.Writer) error {
 	route = strings.TrimSpace(route)
 	if route == "" {
@@ -414,10 +405,9 @@ func probeRoute(demand demandSources, kinds []daemon.Kind, route string, stderr 
 	return nil
 }
 
-// warnDoneComplete warns when the status the tracker maps Complete to is in the
-// Done category, for the reason forge.StatusCategoryReader gives. It only
-// warns; the tracker may not expose the capability, and a failed read is noted,
-// never fatal.
+// warnDoneComplete warns when the tracker maps Complete to a Done-category
+// status, for the reason forge.StatusCategoryReader gives. A tracker without
+// the capability, or a failed read, is never fatal.
 func warnDoneComplete(k daemon.Kind, it forge.IssueTracker, stderr io.Writer) {
 	r, ok := forge.As[forge.StatusCategoryReader](it)
 	if !ok {
@@ -448,10 +438,9 @@ func codeForgeName(doc *inputdoc.Document) string {
 	return childKnob(doc, "CODE_FORGE", os.Getenv("CODE_FORGE"))
 }
 
-// trackers is daemon.Config.Trackers for src: every sourced kind shares the
-// one ISSUE_TRACKER's rate-limit pause (ADR 0059). The outbox kind too: its
-// count never calls the tracker, but each child it starts does, so it must not
-// keep starting them while the tracker is paused.
+// trackers is daemon.Config.Trackers for src: every sourced kind shares the one
+// ISSUE_TRACKER's rate-limit pause (ADR 0059), the outbox kind included: its
+// count never calls the tracker, but each child it starts does.
 func trackers(src demandSources, doc *inputdoc.Document) map[daemon.Kind]string {
 	name := issueTrackerName(doc)
 	out := make(map[daemon.Kind]string, len(src))
@@ -487,10 +476,8 @@ func probeIntervals(src demandSources, override time.Duration) map[daemon.Kind]t
 }
 
 // childKnob is the value a child launcher resolves for key: the document's
-// value when it counts (withoutKeys then strips the ambient one from the
-// child), else the inherited ambient value, else the schema default. By
-// convention callers pass ambient as an os.Getenv of the same key, so a grep for
-// the key (or, for a kind's knob, the row naming it) finds the read.
+// value when it counts, else ambient, else the schema default. Callers pass
+// ambient as an os.Getenv of the same key, so a grep for the key finds it.
 func childKnob(doc *inputdoc.Document, key, ambient string) string {
 	if v, ok := childValue(doc, key, ambient); ok {
 		return v
@@ -526,10 +513,9 @@ type childSharedKnobs struct {
 	chores func(dispatchkind.LedgerKnobs) chore.Knobs
 }
 
-// resolveChildSharedKnobs resolves every knob both the daemon and its
-// children read. BASE_BRANCH and MAX_PARALLEL are required; the rest fall
-// back to their schema default, so an empty Chore unit list is the default,
-// not a configuration error.
+// resolveChildSharedKnobs resolves every knob both the daemon and its children
+// read. Only BASE_BRANCH and MAX_PARALLEL are required: an empty Chore unit
+// list is the default, not a configuration error.
 func resolveChildSharedKnobs(doc *inputdoc.Document) (childSharedKnobs, error) {
 	var k childSharedKnobs
 	var err error
@@ -563,10 +549,8 @@ type daemonOnlyRaw struct {
 	researchReservation                             string
 }
 
-// resolveDaemonOnlyKnobs resolves, through Document.Lookup, the knobs no child
-// reads, so a non-empty ambient value still wins (ADR 0020).
-// DAEMON_SELF_APP is read only when the self-change check is on (withSelf),
-// RESEARCH_RESERVATION only for a multi-kind daemon (multiKind).
+// resolveDaemonOnlyKnobs resolves the knobs no child reads, through
+// Document.Lookup so a non-empty ambient value still wins (ADR 0020).
 func resolveDaemonOnlyKnobs(doc *inputdoc.Document, stderr io.Writer, withSelf, multiKind bool) (daemonOnlyRaw, error) {
 	var k daemonOnlyRaw
 	var err error

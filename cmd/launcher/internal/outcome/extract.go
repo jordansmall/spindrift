@@ -12,10 +12,9 @@ var (
 	trailingMarkdown = regexp.MustCompilePOSIX("(\\*\\*|`)?[[:space:]]*$")
 )
 
-// StripResultText strips the surrounding whitespace and one layer of markdown
-// bold/code wrapping from every line of a Driver's result text, so a line the
-// agent wrote as "**SPINDRIFT_OUTCOME ...**" reaches ExtractOutcomeLine bare.
-// A trailing newline, or its absence, is preserved.
+// StripResultText strips surrounding whitespace and one layer of markdown
+// bold/code wrapping from every line, so "**SPINDRIFT_OUTCOME ...**" reaches
+// ExtractOutcomeLine bare. A trailing newline, or its absence, is preserved.
 func StripResultText(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {

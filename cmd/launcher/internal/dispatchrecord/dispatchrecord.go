@@ -1,8 +1,7 @@
 // Package dispatchrecord infers Dispatch Records from pass logs under
-// .spindrift/logs (ADR 0061) and stores them in the per-root SQLite database
-// .spindrift/dispatch-records.db, where it also fills their maturity (reverts
-// and churn) and stores the snapshots of every records Chore. It has no CLI of
-// its own.
+// .spindrift/logs (ADR 0061) and stores them, their maturity (reverts and
+// churn) and every records Chore's snapshots in the per-root SQLite database
+// .spindrift/dispatch-records.db.
 package dispatchrecord
 
 import (
@@ -49,9 +48,8 @@ const (
 )
 
 // PassAgent is one agent's usage within a pass: the main loop
-// (usage.MainLoopAgent) or a subagent role. InputTokens is uncached input, like
-// Pass.InputTokens. How agent rows relate to the pass totals: see
-// recordstats.GroupAgents.
+// (usage.MainLoopAgent) or a subagent role. InputTokens is uncached input.
+// recordstats.GroupAgents relates agent rows to the pass totals.
 type PassAgent struct {
 	Agent                    string `json:"agent"`
 	APICalls                 int    `json:"api_calls"`
@@ -112,10 +110,9 @@ type Record struct {
 	// recorded one.
 	MergeCommit string `json:"merge_commit,omitempty"`
 	// Reverted, Churn14d and MaturedAt are filled by FillMaturity, never by a
-	// log: nil until the window after MergeCommit has been checked against a
-	// clone that covers it. Churn14d is the fraction (0 to 1) of the merge's
-	// added lines that other commits rewrote within the window; it stays nil
-	// on a matured Record whose lines cannot be told (see churnWithinWindow).
+	// log. Churn14d is the fraction (0 to 1) of the merge's added lines that
+	// other commits rewrote within the window; it stays nil on a matured
+	// Record whose lines cannot be told (see churnWithinWindow).
 	Reverted  *bool      `json:"reverted,omitempty"`
 	Churn14d  *float64   `json:"churn_14d,omitempty"`
 	MaturedAt *time.Time `json:"matured_at,omitempty"`
@@ -245,8 +242,7 @@ func RecordID(kind, key string, claim time.Time) string {
 
 // ParseLog infers a Record from the pass log at path: stamped when the log
 // opens with a dispatch_start stamp, else inferred from a ChainKey name.
-// provisional reports that the claim time fell back to the file mtime, so
-// appended output can move the ID.
+// provisional means the claim time is the file mtime, so the ID can move.
 func ParseLog(path string, drivers *driver.Set) (rec Record, provisional bool, err error) {
 	rec, provisional, _, err = parseLog(path, drivers)
 	return rec, provisional, err
@@ -466,9 +462,8 @@ func parseLog(path string, drivers *driver.Set) (rec Record, provisional bool, s
 		// the unset kind's Default.
 		kind = dispatchkind.Work.Name
 	case status == outcome.StatusBlocked:
-		// Pre-orchestrator single-pass run: no pass_start names a role. Of the
-		// compiled-default statuses only the shared blocked is still unsettled
-		// here; any other status falls through to KindUnknown. Those runs were
+		// Pre-orchestrator single-pass run: no pass_start names a role. Only
+		// the shared blocked status is still unsettled here. Those runs were
 		// all work runs, so this names Work, not Default.
 		kind = dispatchkind.Work.Name
 	}
@@ -529,9 +524,8 @@ func announcedKind(s string) string {
 }
 
 // ErrUnreadableLog matches the error Ingest returns for logs it could not read
-// (permissions, I/O) or decode (a Driver this Harness does not carry) and
-// skipped; the rest of the root was still ingested, so it is a warning, unlike
-// a store failure.
+// or decode and so skipped. The rest of the root was still ingested, so it is
+// a warning, unlike a store failure.
 var ErrUnreadableLog = errors.New("dispatchrecord: unreadable log")
 
 // nonNil keeps an empty list encoding as [] rather than null.

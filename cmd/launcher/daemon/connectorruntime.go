@@ -13,8 +13,7 @@ import (
 
 // connectorCredentialRefresh is how often a `_CMD`-sourced Connector credential
 // is re-resolved. It keeps a 60-minute App token fresh only when the command
-// mints one per call: one read from a refresher file (rewritten every 45
-// minutes) can already be 45 minutes old.
+// mints one per call: a refresher file's token can already be 45 minutes old.
 const connectorCredentialRefresh = 30 * time.Minute
 
 // newConnectorRuntime is how the Daemon builds its Connector runtime. A var so
@@ -22,10 +21,9 @@ const connectorCredentialRefresh = 30 * time.Minute
 // in-process engine instead.
 var newConnectorRuntime = connectorsetup.New
 
-// connectorInput says which credential rows the Daemon reads. Only a kind that
-// probes the tracker reads any, through their `_CMD`, refusing an unset one.
-// The CODE_FORGE row is read though the probe reads only the tracker, so that
-// refusing fails fast.
+// connectorInput says which credential rows the Daemon reads: only a kind that
+// probes the tracker reads any, refusing an unset one. CODE_FORGE is read
+// though the probe never uses it, so that refusal fails fast.
 func connectorInput(doc *inputdoc.Document, kinds []daemon.Kind, pwd string) connectorsetup.Input {
 	shared := doc.Artifacts.Shared
 	in := connectorsetup.Input{

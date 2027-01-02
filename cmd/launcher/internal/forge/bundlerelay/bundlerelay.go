@@ -1,7 +1,6 @@
-// Package bundlerelay imports a Box's code-out bundle into a fresh clone of
-// the target repo and force-pushes it to origin, for a Box that cannot push.
-// Cloning is the one step the caller supplies, because each forge
-// authenticates differently.
+// Package bundlerelay imports a Box's code-out bundle into a fresh clone of the
+// target repo and force-pushes it to origin, for a Box that cannot push. The
+// caller supplies the clone, because each forge authenticates differently.
 package bundlerelay
 
 import (
@@ -24,10 +23,9 @@ func invalidArg(s string) bool {
 	return s == "" || strings.HasPrefix(s, "-")
 }
 
-// Relay imports ref from outboxDir/seambundle.FileName into a fresh clone of
-// the target repo and force-pushes it to origin. An absent bundle returns
-// forge.ErrBundleNotFound, the benign "Box wrote nothing" case; an unreadable
-// or unverifiable one is a generic error, never a silent no-op.
+// Relay imports ref from outboxDir/seambundle.FileName and force-pushes it to
+// origin. An absent bundle is forge.ErrBundleNotFound, the benign "Box wrote
+// nothing" case; an unreadable or unverifiable one is an error.
 func Relay(backend, outboxDir, ref string, push gitexec.Remote, clone func(dir string) error) error {
 	dir, gitIn, cleanup, err := prepareBundleFetch(backend, outboxDir, ref, clone)
 	if err != nil {
@@ -71,15 +69,13 @@ func Tip(outboxDir, ref string) (string, error) {
 	return "", fmt.Errorf("bundle tip: %s has no %s", bundlePath, want)
 }
 
-// PushBranch fetches localRef from the git repo at srcDir into a fresh clone of
-// the target repo and pushes it to origin as branch, create-only (ADR 0057). It
-// refuses branch == base and any branch already on origin: its one caller, the
-// butler patch rung, only publishes a just-filed finding's fresh agent branch.
+// PushBranch fetches localRef from the repo at srcDir into a fresh clone of the
+// target and pushes it to origin as branch, create-only (ADR 0057): its one
+// caller, the butler patch rung, publishes only a fresh agent branch.
 func PushBranch(backend, srcDir, localRef, branch, base string, push gitexec.Remote, clone func(dir string) error) error {
 	// srcDir, localRef, and branch reach git as positional args, where a
 	// leading "-" would parse as an option. base never does, but an empty or
-	// leading-"-" base names no real branch, so the equality guard below would
-	// pass every branch.
+	// leading-"-" base would let the equality guard below pass every branch.
 	if invalidArg(srcDir) {
 		return fmt.Errorf("%s: push branch: invalid srcDir %q", backend, srcDir)
 	}

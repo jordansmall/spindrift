@@ -18,10 +18,9 @@ const (
 	HaltChildSignalled
 	HaltChildHostTainted
 	HaltChildConfigInvalid
-	// HaltSelfChanged: the daemon attribute's store path at the fetched tip
-	// differs from the running build (Config.SelfProgram). Recorded in drain
-	// mode only, once the successor's prebuild passes; under --restart-in-place
-	// (ADR 0063) no halt is recorded.
+	// HaltSelfChanged: the daemon's store path at the fetched tip differs from
+	// the running build. Drain mode only, once the successor's prebuild passes;
+	// --restart-in-place (ADR 0063) records no halt.
 	HaltSelfChanged
 	HaltSelfBuild
 	HaltBreaker

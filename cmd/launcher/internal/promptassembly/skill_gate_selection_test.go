@@ -42,9 +42,8 @@ func TestAssembleAutoFormatAndLintGates(t *testing.T) {
 	}
 }
 
-// CI_FAILURE_SUMMARY is a presence check on the value itself:
-// a non-empty CIFailureSummary both opens the gate and substitutes its own
-// text into the fragment. fix-prompt.md is the only base template wiring
+// A non-empty CIFailureSummary both opens the gate and substitutes its own text
+// into the fragment. fix-prompt.md is the only base template wiring
 // ${CI_FAILURE_STEP}, hence the fix-pass Env.
 func TestAssembleCIFailureSummaryGateSubstitutesItsValue(t *testing.T) {
 	reg, env := syntheticRegistry(t,
@@ -138,10 +137,9 @@ func TestAssembleReviewPromptCavemanGate(t *testing.T) {
 	}
 }
 
-// A research prompt wires ${CAVEMAN_STEP_RESEARCH} on CAVEMAN_BAKED in both
-// bases and ${CHECK_HYGIENE_STEP} on CHECK_HYGIENE_BAKED in the repo-backed one
-// only (the self-contained base has no repo to run anything in), and never a
-// skill preamble, whose fallback prose only suits guidance research omits.
+// A research prompt wires the caveman step in both bases and the check-hygiene
+// step in the repo-backed one only (the self-contained base has no repo to run
+// anything in), and never a skill preamble.
 func TestAssembleResearchSkillStepGates(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{
@@ -188,11 +186,10 @@ func TestAssembleResearchSkillStepGates(t *testing.T) {
 	}
 }
 
-// The research verdict's relay forks on tracker backend: a
-// github Box relays it as a SPINDRIFT_COMMENT line, the local tracker from its
-// own folder's fragment. The relay line carries the run nonce, and both bases
-// (self-contained included) fork the same way, since the gates read the
-// tracker alone.
+// The research verdict's relay forks on tracker backend: a github Box relays it
+// as a SPINDRIFT_COMMENT line carrying the run nonce, the local tracker from
+// its own folder's fragment. Both bases fork the same way, since the gates read
+// the tracker alone.
 func TestAssembleResearchVerdictRelaySelection(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{

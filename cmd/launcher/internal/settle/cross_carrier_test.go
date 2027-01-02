@@ -12,10 +12,8 @@ import (
 )
 
 // The log carrier's raw SPINDRIFT_ISSUE_INTENT JSON and the socket carrier's
-// signalwire.IssueIntent, round-tripped through signalsocket.Buffer as
-// dispatch.signalResultFromBuffer does, must settle the same finding with the
-// same title, body (backlink and dedup marker included) and labels, since both
-// carriers share one wire type and one Validate (issue #3992).
+// signalwire.IssueIntent, round-tripped through signalsocket.Buffer, must
+// settle the same finding: both carriers share one wire type and one Validate.
 func TestFileIssueIntentsDetailed_SameFindingFromEitherCarrier(t *testing.T) {
 	const rawLog = `{"title":"nil deref on the hot path","body":"a nil check is missing before the dereference","dedupTerms":["a.go:X"],"type":"bug","class":"error-handling","concurrence":"agree"}`
 

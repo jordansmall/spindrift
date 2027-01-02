@@ -26,10 +26,9 @@ func TestFormatSpindriftOpDecision(t *testing.T) {
 	}
 }
 
-// A usage-decision signal op renders its own reason, not the default arm's
-// accept line, which would drop the client's usage error. It
-// spells "rejected (usage):" as the driver-exec verb's own line does, so the
-// host log and the agent-visible line never drift apart.
+// A usage-decision signal op renders its own reason, since the default arm's
+// accept line would drop it, and spells "rejected (usage):" as the
+// driver-exec verb's own line does so the two never drift apart.
 func TestFormatSpindriftOpSignalUsage(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "signal", Kind: "pr-intent", Decision: "usage", Reason: "flag provided but not defined: -nonce"})
 	want := "signal pr-intent rejected (usage): flag provided but not defined: -nonce"

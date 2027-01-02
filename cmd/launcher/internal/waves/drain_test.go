@@ -509,8 +509,7 @@ func TestDrainMaxJobs_BlockedLineNamesBlockers(t *testing.T) {
 
 // Reproduces the #1972 incident on the batch drain path: a blocker fails, is
 // retried via agent-recover.yml, fails again, then recovers. The dependent must
-// stay held through every failed round and dispatch once the blocker reaches a
-// satisfied state.
+// stay held through every failed round.
 func TestDrainMaxJobs_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -564,10 +563,9 @@ func TestDrainMaxJobs_Issue1972_HeldAcrossBlockerRetries(t *testing.T) {
 	}
 }
 
-// The release workflow interpolates the blocked-claim marker verbatim into
-// its comment, so the OriginClaimed path must annotate the blocker source
-// (native relationship vs body-text parsing) like preview and the
-// blocked-skip notice do.
+// The release workflow interpolates the blocked-claim marker verbatim into its
+// comment, so the OriginClaimed path must annotate the blocker source like
+// preview and the blocked-skip notice do.
 func TestDrainMaxJobs_ClaimedIssue_MarkerAnnotatesSource(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -692,10 +690,9 @@ func TestDrainMaxJobs_HoldsDepsOfCheckFailedIssue(t *testing.T) {
 	}
 }
 
-// When the OriginClaimed path's own DepsOf call failed, an empty
-// edges[num] must never read as confirmed zero blockers, so drain writes
-// .spindrift/logs/blocked.txt and the release workflow reverts the claim; the
-// operator re-triggers (nothing retries in CI).
+// When the OriginClaimed path's own DepsOf call failed, an empty edges[num]
+// must never read as confirmed zero blockers, so drain writes blocked.txt and
+// the release workflow reverts the claim.
 func TestDrainMaxJobs_ClaimedIssue_DepsOfFailedWritesTransientMarker(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -766,10 +763,9 @@ func TestDrainMaxJobs_Claimed_OverlapDeferral_WritesBlockedMarker(t *testing.T) 
 	}
 }
 
-// touchesFailOnRefetch fails the raw Issue read forge.TouchesOf makes for num
-// from its third call on (the in-progress snapshot and the selection loop each
-// fetch it once), modelling a transient forge error between the selection loop
-// and the claimed-path fallback.
+// touchesFailOnRefetch fails forge.TouchesOf's raw Issue read for num from its
+// third call on (the in-progress snapshot and the selection loop each fetch it
+// once), modelling a transient forge error before the claimed-path fallback.
 type touchesFailOnRefetch struct {
 	forge.IssueTracker
 	num   string

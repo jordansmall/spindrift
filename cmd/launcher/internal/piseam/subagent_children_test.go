@@ -124,10 +124,9 @@ type childWant struct {
 	input, output float64
 }
 
-// TestPiSubagentModes runs the extension's three modes against the stub
-// Provider. Each child reports different usage, so a sum or a mixed-up child is
-// visible; with SPINDRIFT_PI_CAPTURE_DIR set the parent's event stream is the
-// corpus log for that mode.
+// TestPiSubagentModes gives each child different usage, so a sum or a
+// mixed-up child is visible. With SPINDRIFT_PI_CAPTURE_DIR set the parent's
+// event stream is the corpus log for that mode.
 func TestPiSubagentModes(t *testing.T) {
 	t.Parallel()
 	const model = "stub/stub-model:high"
@@ -206,10 +205,9 @@ func TestPiSubagentModes(t *testing.T) {
 	}
 }
 
-// TestPiSubagentMultiRole runs a parallel call across two roster roles with
-// different models and distinct usage, one of them making a tool call, so a
-// per-role usage mix-up or a dropped child toolResult is visible; with
-// SPINDRIFT_PI_CAPTURE_DIR set the parent's event stream is the corpus log.
+// TestPiSubagentMultiRole gives two roster roles different models and usage,
+// one making a tool call, so a per-role usage mix-up or a dropped child
+// toolResult is visible. Under SPINDRIFT_PI_CAPTURE_DIR it is the corpus log.
 func TestPiSubagentMultiRole(t *testing.T) {
 	t.Parallel()
 	s := subagentStub(t,

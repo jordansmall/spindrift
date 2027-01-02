@@ -1,7 +1,6 @@
 // Package secretcmd resolves a credential's `_CMD` form: run a secret-fetch
-// command and take its trimmed stdout. The Launcher and the Daemon are
-// separate binaries, so the value-free resolution logic lives here and each
-// supplies its own runner.
+// command and take its trimmed stdout. It is value-free so the Launcher and the
+// Daemon, separate binaries, each supply their own runner.
 package secretcmd
 
 import (

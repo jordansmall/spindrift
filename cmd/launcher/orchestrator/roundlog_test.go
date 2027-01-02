@@ -10,10 +10,8 @@ import (
 	"time"
 )
 
-// snapshotArtifactIfPresent must return nil when the path stats but fails to
-// read (here the path is a directory, which reliably errors on read on Linux),
-// the same "nothing to compare against" result as a genuinely absent file. See
-// the function's own doc comment for why.
+// A path that stats but fails to read (a directory, which reliably errors on
+// read on Linux) gets the same nil as a genuinely absent file.
 func TestSnapshotArtifactIfPresentNilOnReadFailureAfterStat(t *testing.T) {
 	dir := t.TempDir()
 	unreadablePath := filepath.Join(dir, "artifact-dir")
@@ -29,9 +27,8 @@ func TestSnapshotArtifactIfPresentNilOnReadFailureAfterStat(t *testing.T) {
 }
 
 // With a genuine pre-pass snapshot, a post-pass path that stats but fails to
-// read (here the path is a directory) must fall through to *target = path,
-// classified fresh. That is the same fail-open choice a nil preStat gets,
-// rather than clearing *target. See the function's own doc comment for why.
+// read (a directory) is classified fresh: the same fail-open choice a nil
+// preStat gets, rather than clearing *target.
 func TestRecordArtifactPathFreshOnReadFailureAfterStat(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "artifact.json")
@@ -365,11 +362,9 @@ func TestRoundLogReadAndAppendFreshNoOpOnWhitespaceOnlyContent(t *testing.T) {
 	}
 }
 
-// This test runs the real snapshotArtifactIfPresent, recordArtifactPath and
-// readAndAppendFresh end to end (issue #2982 acceptance criterion 2, the
-// "appends a round" half). TestArtifactSnapshotDetectsSameSecondSameSizeRewrite
-// only asserts what recordArtifactPath does to a bare target string; this test
-// carries the rewrite through to a real log file on disk.
+// TestArtifactSnapshotDetectsSameSecondSameSizeRewrite only asserts what
+// recordArtifactPath does to a bare target string; this test carries the
+// rewrite end to end to a real log file on disk.
 func TestRoundLogReadAndAppendFreshAppendsRoundOnSameSecondSameSizeRewrite(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dispositions.md")
@@ -426,10 +421,10 @@ func TestRoundLogReadAndAppendFreshAppendsRoundOnSameSecondSameSizeRewrite(t *te
 	}
 }
 
-// This test is the counterpart to
+// The counterpart to
 // TestRoundLogReadAndAppendFreshAppendsRoundOnSameSecondSameSizeRewrite: a
 // byte-identical rewrite (only mtime moves forward) must leave *statePath
-// cleared, so readAndAppendFresh finds nothing fresh and creates no log file.
+// cleared, so no log file is created.
 func TestRoundLogReadAndAppendFreshSkipsRoundOnByteIdenticalRewrite(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "dispositions.md")

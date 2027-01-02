@@ -354,10 +354,9 @@ func (r *reader) blockResults() uint64 {
 	}
 }
 
-// maxStackHeight returns the most operands a function body's stack holds at
-// once, by the validation rules. After br, br_table, return and unreachable the
-// stack is polymorphic, so the height drops to the block's base. An opcode this
-// table does not know fails the scan.
+// maxStackHeight returns a function body's peak operand count by the validation
+// rules. After br, br_table, return and unreachable the stack is polymorphic,
+// so the height drops to the block's base. An unknown opcode fails the scan.
 func (m *module) maxStackHeight(r *reader) (peak uint64) {
 	type block struct{ base, results uint64 }
 	var h uint64

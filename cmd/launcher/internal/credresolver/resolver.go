@@ -1,7 +1,6 @@
-// Package credresolver turns a registry route's Credential reference (ADR
-// 0045) into an adapter over its source: an env var, a file (raw, netrc,
-// cargo credentials.toml, npmrc, gradle.properties), or an exec command, so
-// the resolve and peek call sites share one set of fail-closed rules.
+// Package credresolver turns a registry route's Credential reference (ADR 0045)
+// into an adapter over its source (env var, file, or exec command), so the
+// resolve and peek call sites share one set of fail-closed rules.
 package credresolver
 
 import (

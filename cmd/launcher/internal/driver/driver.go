@@ -47,10 +47,9 @@ type Driver interface {
 	// opts.TopLevelRole is read as in NewHeartbeatWriter.
 	RenderTranscript(logPath string, opts driverkit.RenderOptions) (string, error)
 
-	// ResolveExit returns the exit code the launcher should treat as
-	// authoritative; a non-zero exitCode is never resolved to 0. A CLI that
-	// exits 0 on a mid-run error (opencode) turns a clean exit into 1 when
-	// the log carries an unrecovered error event.
+	// ResolveExit returns the authoritative exit code; a non-zero exitCode is
+	// never resolved to 0. A CLI that exits 0 on a mid-run error (opencode)
+	// becomes 1 when the log carries an unrecovered error event.
 	ResolveExit(logPath string, exitCode int) (int, error)
 
 	// ResultText returns the Driver's final-message text from the log at
@@ -76,10 +75,9 @@ type Driver interface {
 	// ways. A missing log decodes to an empty PassLog.
 	Decode(logPath string) (driverkit.PassLog, error)
 
-	// SessionFlags renders the CLI's session flag for mode: "initial" pins the
-	// session, "resume" resumes it, anything else (or a resume the CLI cannot
-	// honour) is the zero flag. On an error the caller must not start the
-	// session.
+	// SessionFlags renders the CLI's session flag: "initial" pins the session,
+	// "resume" resumes it, anything else (or a resume the CLI cannot honour) is
+	// the zero flag. On an error the caller must not start the session.
 	SessionFlags(mode, repoSlug, issue, home string) (driverkit.SessionFlag, error)
 }
 

@@ -190,10 +190,9 @@ func TestReadyBeforeNote(t *testing.T) {
 	}
 }
 
-// Both gates must read the same line the same way: a status= that appears only
-// inside the greedy note tail is prose, so Parse rejects the line as a near
-// miss and ReadyBeforeNote does not call it ready. The note-first row pins that
-// a note opening the remainder is still recognised as the note.
+// A status= that appears only inside the greedy note tail is prose, and both
+// gates must read it that way. The note-first row pins that a note opening the
+// remainder is still the note.
 func TestParseAndReadyBeforeNote_FieldMentionInNote(t *testing.T) {
 	tests := []struct{ name, line string }{
 		{"after fields", outcome.Token + " issue=7 landing=x note=I set status=ready earlier"},
@@ -482,10 +481,8 @@ func TestLastPRIntentInLog_TakesLast(t *testing.T) {
 	}
 }
 
-// A verified PR-intent line must not be suppressed by a later line that carries
-// the token without verifying: an untrusted author's echoed mention, or a
-// stale-nonce line from another run. LastCommentLineInLog gives the same
-// guarantee. lastInLog does not, because SPINDRIFT_OUTCOME is not nonce-gated.
+// A later line that carries the token without verifying (an echoed mention, a
+// stale nonce) must not shadow a verified PR-intent line.
 func TestLastPRIntentInLog_ValidLineNotShadowedByLaterRejectedMention(t *testing.T) {
 	genuine := encodePRIntent(t, "real title", "real body")
 	path := writeLog(t,
@@ -597,9 +594,8 @@ func TestSignalScanners_GenuineMarkerThenRejectedMentionOnSameLine(t *testing.T)
 	}
 }
 
-// The per-line reject rules keep their meaning on a later
-// occurrence. A non-leading empty payload is a placeholder, not a rejection;
-// a non-leading non-empty undecodable payload is Malformed and feeds
+// The per-line reject rules hold on a later occurrence: an empty payload is a
+// placeholder, a non-empty undecodable one is Malformed and feeds
 // LongestPayload.
 func TestSignalScanners_LaterOccurrenceKeepsRejectRules(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString([]byte("payload"))
@@ -678,10 +674,8 @@ func TestLastPRIntentInLog_LaterVerifyingMarkerOnSameLineWins(t *testing.T) {
 	}
 }
 
-// A line whose nonce does not match this run's own is the shape an untrusted
-// author's echoed text takes, since they wrote it before the nonce was minted.
-// It must never open a PR, and must surface as an error the caller can warn on
-// rather than vanishing silently.
+// A mismatched nonce is the shape an untrusted author's echo takes: it must
+// never open a PR, and must surface as an error the caller can warn on.
 func TestLastPRIntentInLog_NonceMismatchIgnoredAndWarned(t *testing.T) {
 	payload := encodePRIntent(t, "spoofed title", "spoofed body")
 	path := writeLog(t, "SPINDRIFT_PR_INTENT wrong-nonce "+payload)
@@ -771,10 +765,8 @@ func TestLastPRIntentInLog_DocExampleDoesNotWarn(t *testing.T) {
 	}
 }
 
-// The line must be found inside a real stream-json JSONL log shape, where a
-// multi-line block collapses onto one JSON-escaped physical line and never
-// matches an exact-line marker scan. That dogfood failure is why
-// this signal moved to a single line at all.
+// In a stream-json log a multi-line block collapses onto one JSON-escaped
+// physical line, which is why this signal is a single line.
 func TestLastPRIntentInLog_SurvivesStreamJSONCollapse(t *testing.T) {
 	payload := encodePRIntent(t, "feat: add widget", "Adds a widget. Closes #42")
 	path := writeLog(t,
@@ -795,10 +787,8 @@ func TestLastPRIntentInLog_SurvivesStreamJSONCollapse(t *testing.T) {
 	}
 }
 
-// Narration sharing the text field with the marker puts a literal `\n` right
-// against the token's first letter: issue #1921's collapse class for a token
-// that does not start its JSON text field, which SurvivesStreamJSONCollapse
-// does not exercise.
+// Narration sharing the text field puts a literal `\n` right against the
+// token's first letter, which SurvivesStreamJSONCollapse does not exercise.
 func TestLastPRIntentInLog_MarkerAfterNarrationInSameTextField(t *testing.T) {
 	payload := encodePRIntent(t, "feat: add widget", "Adds a widget. Closes #42")
 	path := writeLog(t,
@@ -827,8 +817,7 @@ func TestLastPRIntentInLog_FileNotFound(t *testing.T) {
 	}
 }
 
-// The LastFieldedOutcomeLine and LastNearMissOutcomeLine tests pin
-// filter-then-last semantics (from the bash extractor at a2addd2b): a
+// LastFieldedOutcomeLine and LastNearMissOutcomeLine are filter-then-last: a
 // token-leading line is "fielded" purely by carrying landing= and status=
 // markers, any value included, never by Parse's grammar.
 
@@ -1147,10 +1136,8 @@ func TestLastCommentLineInLog_NonceMismatchCountsRejectedLines(t *testing.T) {
 	}
 }
 
-// An empty expectedNonce never verifies a line: LineHasNonce's invariant,
-// which classifySignalAt holds without calling it. The single-field fixture is
-// also a doc example under issue #2089, so it stays silently non-matched
-// (err == nil).
+// An empty expectedNonce never verifies a line. The single-field fixture is
+// also a documented example, so it stays silently non-matched (err == nil).
 func TestLastCommentLineInLog_EmptyExpectedNonceNeverMatches(t *testing.T) {
 	encoded := base64.StdEncoding.EncodeToString([]byte("verdict"))
 	path := writeLog(t, "SPINDRIFT_COMMENT "+encoded)
@@ -1213,11 +1200,10 @@ func cutCommentLine(t *testing.T) string {
 	return fullLine[:bakedCap]
 }
 
-// What the verdict fragments' "Print nothing before the marker
-// line" buys. As the whole Bash output, the marker line is cut at a fixed
-// payload length; asserting that length is not a multiple of 4 (not a specific mod-4
-// residue) is what guarantees the strict decoder rejects it instead of posting
-// half a verdict. Anything printed first moves the cut to an arbitrary offset.
+// What the verdict fragments' "Print nothing before the marker line" buys: as
+// the whole Bash output the line is cut at a fixed payload length that is not a
+// multiple of 4, so the strict decoder rejects it instead of posting half a
+// verdict. Anything printed first moves the cut.
 func TestLastCommentLineInLog_SoleOutputCutIsNeverDecodable(t *testing.T) {
 	cutLine := cutCommentLine(t)
 
@@ -1435,10 +1421,9 @@ func TestAllIssueIntentLinesInLog_NonceMismatchCountedAsRejected(t *testing.T) {
 	}
 }
 
-// When the Filer runs as a subagent, its single line appears twice
-// in the raw stream-json log, once as the subagent's own assistant event and
-// once echoed in the parent implementor's tool_result event. Both verify and
-// decode identically, so without dedup one finding would file two issues.
+// A subagent Filer's line appears twice in the raw log, as its own assistant
+// event and echoed in the parent's tool_result; without dedup one finding would
+// file two issues.
 func TestAllIssueIntentLinesInLog_DedupsSubagentEcho(t *testing.T) {
 	payload := base64.StdEncoding.EncodeToString([]byte(`{"title":"bug: widget breaks","body":"details"}`))
 	line := "SPINDRIFT_ISSUE_INTENT the-nonce " + payload
@@ -1686,10 +1671,8 @@ func TestResolve(t *testing.T) {
 			wantKind:       "work",
 		},
 		{
-			// A tool_result echo embedding the token mid-JSON, with
-			// field markers but no leading-token line anywhere in the log, resolves
-			// as plain no-outcome. TestLastInLog_ToolResultEchoIsNotFound pins the
-			// same thing one layer up.
+			// A tool_result echo embedding the token mid-JSON, with no
+			// leading-token line anywhere, resolves as plain no-outcome.
 			name: "tool_result echo mid-JSON mention is not a candidate",
 			logs: func(t *testing.T) []outcome.PassLog {
 				path := writeLog(t,

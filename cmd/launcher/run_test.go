@@ -516,10 +516,9 @@ func TestRunExitCode_ContinuousDispatch_QueriesTrackerOnceBeforeFirstDispatch(t 
 	}
 }
 
-// Regression test for #1666, driven through the real runContinuousDispatch
-// refill loop so it covers the wiring too. #1's Box adds #2 mid-run, so the
-// refill must log exactly one line naming #2 and not repeat the baseline
-// "querying open" line.
+// Driven through the real runContinuousDispatch refill loop to cover the
+// wiring. #1's Box adds #2 mid-run, so the refill must log one line naming #2
+// and not repeat the baseline "querying open" line.
 func TestRunExitCode_ContinuousDispatch_RefillAnnouncesOnlyNewIssue(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -637,10 +636,9 @@ func TestRunExitCode_ContinuousDispatch_ImageStale_ReturnsExitCode4(t *testing.T
 	}
 }
 
-// Regression test for #2777: the stale-drain heldBack count comes from a
-// reporting-only queue.Pending() call, never the CLI's discover() closure. A
-// failing tracker query makes that call error, and the error must stay inert:
-// no "==> querying open" line, still exit 4, still no Box.
+// The stale-drain heldBack count comes from a reporting-only queue.Pending()
+// call, never the CLI's discover() closure. Its error under a failing tracker
+// must stay inert: no "==> querying open" line, still exit 4, still no Box.
 func TestRunExitCode_ContinuousDispatch_ImageStaleOnFirstRefillWithTransientDiscoverError_ReturnsExitCode4(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -791,10 +789,9 @@ func TestContinuousDispatchErr_SignalledStopWinsOverFirstQueryErr(t *testing.T) 
 	}
 }
 
-// The batch dispatch path (`run`) threads NewReadiness's failed set (#1103)
-// through to the wave engine: an issue whose own DepsOf call errored is held for
-// retry, not dispatched and not cascade-failed, while an unaffected sibling in the
-// same batch still dispatches.
+// An issue whose own DepsOf call errored is held for retry, not dispatched and
+// not cascade-failed, while an unaffected sibling in the batch still
+// dispatches.
 func TestRun_DepsOfCheckFailure_HoldsIssueNotDispatched(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -832,10 +829,9 @@ func TestRun_DepsOfCheckFailure_HoldsIssueNotDispatched(t *testing.T) {
 	}
 }
 
-// CONTINUOUS_DISPATCH's discover closure threads NewReadiness's failed set (#1103)
-// through to nextReady exactly as the batch path does: an issue whose own DepsOf
-// call errored is held for retry rather than dispatched, while an unaffected
-// sibling still dispatches.
+// The CONTINUOUS_DISPATCH discover closure holds an issue whose own DepsOf call
+// errored exactly as the batch path does, while an unaffected sibling
+// dispatches.
 func TestRunExitCode_ContinuousDispatch_DepsOfCheckFailure_HoldsIssueNotDispatched(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"
@@ -981,10 +977,9 @@ func captureRunStdout(t *testing.T, lc *launchContext, want int) string {
 	})
 }
 
-// A MAX_JOBS-capped batch dispatch resolves blockers per candidate and stops
-// once the cap is met, so five candidates with the first unblocked cost one
-// native-dependency read. MAX_JOBS=0 keeps the eager sweep, so the cycle check
-// sees the whole batch.
+// A MAX_JOBS-capped batch resolves blockers per candidate and stops once the
+// cap is met. MAX_JOBS=0 keeps the eager sweep, so the cycle check sees the
+// whole batch.
 func TestRun_MaxJobsReadsOnlyWhatItWalks(t *testing.T) {
 	cases := []struct {
 		name      string

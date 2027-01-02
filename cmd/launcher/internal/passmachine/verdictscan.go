@@ -26,10 +26,9 @@ type ScanResult struct {
 	BlockLine int
 }
 
-// Scan returns the verdict the loop should act on, reading the "[role]" line
-// format Driver.RenderTranscript produces. The caller must pass the kind that
-// produced the text: only a review pass states its verdict in its own top-level
-// message, and any other kind's arrives inside a subagent's tool_result.
+// Scan returns the verdict the loop should act on. The caller must pass the
+// kind that produced the text: only a review pass states its verdict in its own
+// top-level message; any other kind's arrives inside a subagent's tool_result.
 func Scan(rendered string, kind PassKind) ScanResult {
 	if kind == KindReview {
 		return scanReviewVerdict(rendered)
@@ -110,10 +109,9 @@ func scanSubagentReviewVerdict(rendered string) ScanResult {
 	}
 }
 
-// RejectedVerdictLine returns the line a restate nudge should quote when
-// finalText holds no accepted verdict, and why it was rejected. It takes the
-// first line mentioning the token: the verdict leads the message and a later
-// finding may quote it.
+// RejectedVerdictLine returns the line a restate nudge should quote, and why it
+// was rejected. It takes the first line mentioning the token: the verdict leads
+// the message and a later finding may quote it.
 func RejectedVerdictLine(finalText string) (line, reason string, found bool) {
 	if hasVerdictPrefix(firstLine(strings.TrimSpace(finalText))) {
 		return "", "", false

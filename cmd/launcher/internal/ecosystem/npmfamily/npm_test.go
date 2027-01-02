@@ -134,10 +134,9 @@ func TestNpmFamilyRows_SingleTaggedPath(t *testing.T) {
 	}
 }
 
-// Whole-host regression: a "/" tagged path,
-// registrypathset's whole-host marker, must render as the bare-root URL with
-// exactly one trailing slash. A double slash can 404 on a strict registry.
-// Mirrors the cargo package's ""-means-"no path" convention.
+// A "/" tagged path, registrypathset's whole-host marker, must render as the
+// bare-root URL with exactly one trailing slash: a double slash can 404 on a
+// strict registry.
 func TestNpmFamilyRows_WholeHostTaggedPath(t *testing.T) {
 	for _, tc := range npmFamilyCases {
 		t.Run(tc.row, func(t *testing.T) {

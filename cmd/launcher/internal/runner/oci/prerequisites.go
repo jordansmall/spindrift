@@ -31,10 +31,9 @@ var rootlessPodmanFn = func() bool {
 	return runtime.GOOS == "linux" && os.Geteuid() != 0
 }
 
-// runtimeStartProbe returns the cheapest command that proves the runtime can
-// start a sandbox without a Box image, and its remedy. `podman unshare true`
-// exercises rootless podman's user-namespace setup, which `podman info` does
-// not.
+// runtimeStartProbe returns the cheapest command proving the runtime can start
+// a sandbox without a Box image, and its remedy. `podman unshare true`
+// exercises rootless podman's user-namespace setup, which `podman info` skips.
 func runtimeStartProbe(rt string) (argv []string, remedy string) {
 	cli := runner.BinaryFor(rt)
 	var fix string

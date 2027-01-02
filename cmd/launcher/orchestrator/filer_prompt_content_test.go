@@ -2,11 +2,10 @@ package main
 
 import "testing"
 
-// TestFilerPromptReportShapeContract pins filer-prompt.md's QUEUED
-// report-shape prose: QUEUED must cover both signal
-// carriers — a SPINDRIFT_ISSUE_INTENT marker line under the log carrier, and
-// an accepted `driver-exec signal issue-intent` call under the socket
-// carrier — since this text is ungated and read under either carrier as-is.
+// TestFilerPromptReportShapeContract pins that filer-prompt.md's QUEUED prose
+// covers both signal carriers (a SPINDRIFT_ISSUE_INTENT line under log, an
+// accepted `driver-exec signal issue-intent` call under socket), since the text
+// is ungated and read under either.
 func TestFilerPromptReportShapeContract(t *testing.T) {
 	assertPromptClauses(t, "filer-prompt.md", []promptClause{
 		{
@@ -25,10 +24,9 @@ func TestFilerPromptReportShapeContract(t *testing.T) {
 }
 
 // TestFilerPromptSiteKeyRuleContract pins filer-prompt.md's step 2 site-key
-// rule: a finding naming a symbol keys on `file:Symbol`, falling back to the
-// nearest enclosing symbol and to a bare line key only when none encloses the
-// site, since a line key goes stale. It also pins the in-batch dedup
-// instruction, since the host catches only exact keys and overlapping ranges.
+// rule: a symbol key wherever one encloses the site, since a line key goes
+// stale. It also pins the in-batch dedup instruction, since the host catches
+// only exact keys and overlapping ranges.
 func TestFilerPromptSiteKeyRuleContract(t *testing.T) {
 	assertPromptClauses(t, "filer-prompt.md", []promptClause{
 		{
@@ -63,9 +61,9 @@ func TestFilerPromptSiteKeyRuleContract(t *testing.T) {
 }
 
 // TestFilerPromptBoxAchievableCriteriaContract pins filer-prompt.md's step 4
-// rule that every acceptance criterion be achievable inside a Box (issue
-// #4161): #3232's criterion demanded an authenticated `claude` run, which the
-// Claude driver's credential scrub hook makes impossible in its Box.
+// rule that every acceptance criterion be achievable inside a Box: one once
+// demanded an authenticated `claude` run, which the Claude driver's credential
+// scrub hook makes impossible there.
 func TestFilerPromptBoxAchievableCriteriaContract(t *testing.T) {
 	assertPromptClauses(t, "filer-prompt.md", []promptClause{
 		{
@@ -96,9 +94,9 @@ func TestFilerPromptBoxAchievableCriteriaContract(t *testing.T) {
 }
 
 // TestFilerPromptContendedReproCriteriaContract pins filer-prompt.md's step 4
-// rule for intermittent, timing-dependent, or load-dependent findings (issue
-// #7701): #7100 asked for "passes under 12-way parallel execution", which the
-// Box forbids, so the agent widened a bound to close green.
+// rule for intermittent, timing-dependent, or load-dependent findings: a
+// criterion once asked for 12-way parallel execution, which the Box forbids, so
+// the agent widened a bound to close green.
 func TestFilerPromptContendedReproCriteriaContract(t *testing.T) {
 	assertPromptClauses(t, "filer-prompt.md", []promptClause{
 		{

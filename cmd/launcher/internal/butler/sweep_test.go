@@ -17,10 +17,8 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// fakeTree is Tree's test double: a fixed Head and TrackedFiles answer, or an
-// error for either. CommitPatch answers commitPatch/commitPatchErr and, when
-// commitPatchCalls is set, counts its own invocations -- a pointer field so
-// the count survives fakeTree's copy into the Tree interface.
+// fakeTree is Tree's test double. commitPatchCalls is a pointer so the count
+// survives fakeTree's copy into the Tree interface.
 type fakeTree struct {
 	head     string
 	headErr  error
@@ -107,10 +105,9 @@ func TestSweep_UnconfiguredChoreErrors(t *testing.T) {
 	}
 }
 
-// claimRace wraps a ledger.Backend and, on the first Claimed-phase Append,
-// lands a rival claim on top of the same old tip first -- so the caller's own
-// Claim legitimately loses its compare-and-swap, simulating a real worker
-// claiming the Chore between Sweep's due-check Read and its own Claim call.
+// claimRace lands a rival claim before the first Claimed-phase Append, so the
+// caller's Claim loses its compare-and-swap as it would to a worker claiming
+// between Sweep's due-check Read and its own Claim.
 type claimRace struct {
 	ledger.Backend
 	fired bool
@@ -344,9 +341,8 @@ func TestSweep_NotDueBudgetLiftsAtPolicyZoneMidnight(t *testing.T) {
 }
 
 // TestSweep_TrackedFilesErrorLeavesLedgerUnclaimed pins that a tree-scoped
-// Chore's file listing runs before the claim: a listing failure surfaces from
-// Sweep with the Ledger untouched, so the next sweep retries rather than
-// waiting out a stale takeover.
+// Chore's file listing runs before the claim, so a listing failure leaves the
+// Ledger untouched for the next sweep to retry.
 func TestSweep_TrackedFilesErrorLeavesLedgerUnclaimed(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}

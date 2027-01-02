@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// Schedule is the daemon's one scheduling decision-maker (ADR 0059): which
-// kind a free slot starts, which kinds' Demand it must first re-probe, or how
-// long it parks. It is a pure value: Observe returns an updated copy, which the
-// pool stores back under p.mu.
+// Schedule is the daemon's one scheduling decision-maker (ADR 0059): which kind
+// a free slot starts, which kinds it must first re-probe, or how long it parks.
+// It is a pure value: the pool stores Observe's copy back under p.mu.
 type Schedule struct {
 	kinds       []Kind        // configured order; slotOrder derives priority from it
 	reservation int           // running reserved-tier count below which a starting slot prefers that tier
@@ -23,10 +22,9 @@ type Schedule struct {
 // report.
 type NextDue = report.NextDue
 
-// kindSched is one kind's state. interval > 0 marks a probed kind, answered by
-// a Demand count; interval == 0 is exit-driven: exit 2 and 3 back off, Continue
-// resets, a moved tip resets only a jam. gate is the no-work backoff for an
-// unprobed or upper-bound kind, and only the jam gate for any other probed one.
+// kindSched is one kind's state. interval > 0 marks a probed kind; 0 is
+// exit-driven: exit 2 and 3 back off, Continue resets, a moved tip resets only
+// a jam. gate is only the jam gate for a probed kind that is not upper-bound.
 type kindSched struct {
 	interval time.Duration
 	gate     kindBackoff
@@ -43,9 +41,8 @@ type kindSched struct {
 	ready    int
 	probedAt time.Time // zero = never probed, or invalidated by a Continue
 	// readyAtJam is ready as of the jam; while jamBaselinePending it still
-	// holds the previous jam's count until the next accepted probe sets it. For
-	// an upper-bound kind it also holds the no-work baseline: the count at the
-	// exit 2 that grew the gate.
+	// holds the previous jam's count. For an upper-bound kind it also holds the
+	// no-work baseline: the count at the exit 2 that grew the gate.
 	readyAtJam int
 	// idsAtJam names the items behind that no-work baseline; nil when the
 	// source counts without naming them.
@@ -258,8 +255,7 @@ func (k kindSched) gated(now time.Time) bool {
 
 // startable reports whether a child of this kind may start at now, with
 // starting children yet to claim. Their items are still counted in ready, so a
-// probed kind needs a positive Start budget; an exit-driven kind has no count
-// to spend.
+// probed kind needs a positive Start budget.
 func (k kindSched) startable(now time.Time, starting int) bool {
 	if k.paused(now) {
 		return false
@@ -347,10 +343,9 @@ func (s Schedule) Decide(now time.Time, occ occupancy) decision {
 	return park{Until: until, TipPoll: tipPoll}
 }
 
-// Observe folds ev into the schedule at now and returns the updated copy.
-// woke reports that the event made its kind startable, or a claimed made a
-// probed kind probe-due, so a parked sibling must re-decide. demandRateLimited
-// pauses every kind on its tracker and never wakes.
+// Observe folds ev into the schedule at now and returns the updated copy. woke
+// reports that the event made its kind startable, or a claimed made a probed
+// kind probe-due, so a parked sibling must re-decide.
 func (s Schedule) Observe(now time.Time, ev schedEvent) (Schedule, bool) {
 	kind := ev.kind()
 	ks, ok := s.state[kind]
@@ -377,10 +372,9 @@ func (s Schedule) Observe(now time.Time, ev schedEvent) (Schedule, bool) {
 			// and a reset would wipe its streak.
 			switch {
 			case ks.jamBaselinePending:
-				// This probe is the baseline, not a rise against one. A genuine
-				// rise landing between the jam and this probe is absorbed into
-				// it; a moved tip or the jam's expiry still covers that. No
-				// jamGated check: readyAtJam is only read under a live gate.
+				// This probe is the baseline: a rise since the jam is absorbed
+				// into it, which a moved tip or the jam's expiry still covers.
+				// No jamGated check: readyAtJam is only read under a live gate.
 				ks.readyAtJam, ks.idsAtJam, ks.jamBaselinePending = e.Ready, e.IDs, false
 			case ks.upperBound && ks.gated(now):
 				// A bundle can replace a declined one between two probes and leave
@@ -449,10 +443,9 @@ func (s Schedule) rateLimited(now time.Time, kind Kind, reset time.Time) Schedul
 	return s
 }
 
-// probeDue reports that a probed kind has a probe to run at now: its count is
-// stale and neither a rate-limit pause nor a gate holds it back. Decide still
-// probes a gated kind, but that must not trigger a claim wake: a woken slot
-// would only re-park on the gate.
+// probeDue reports that a probed kind has a probe to run at now. Decide still
+// probes a gated kind, but a gated one is excluded here: a claim wake would
+// only re-park the woken slot on the gate.
 func (k kindSched) probeDue(now time.Time) bool {
 	return k.probed() && !k.paused(now) && !k.gated(now) && k.stale(now)
 }
@@ -516,9 +509,8 @@ func (k kindSched) childDone(now time.Time, r childOutcome, nd NextDue, gateGen 
 		k.gate, _ = k.gate.markNoWork(now, true)
 		// The child swaps the label before the daemon folds its claimed, so an
 		// unconfirmed ready may count that claim twice. The signal is
-		// readyUnconfirmed, not a zero probedAt: a failed probe sets probedAt
-		// but keeps the decremented count, and a Continue zeroes probedAt
-		// without decrementing.
+		// readyUnconfirmed, not a zero probedAt, which a failed probe sets and
+		// a Continue clears whatever the count.
 		k.jamBaselinePending = k.readyUnconfirmed
 		if !k.jamBaselinePending {
 			k.readyAtJam, k.idsAtJam = k.ready, k.countedIDs
@@ -564,10 +556,9 @@ func (s Schedule) with(kind Kind, ks kindSched) Schedule {
 
 // kindView is a read-only per-kind picture for status and events.
 type kindView struct {
-	// Gated reports the kind cannot start at now, with Until the instant that
-	// ends it; a rate-limit pause makes that the later of its end and any other
-	// gate. Until is zero when not Gated, and for a kind waiting only on a tip
-	// move, which no clock lifts.
+	// Gated reports the kind cannot start at now, and Until when that ends (the
+	// later of a rate-limit pause and any other gate). Until is zero when not
+	// Gated, and for a kind waiting only on a tip move.
 	Gated  bool
 	Until  time.Time
 	Jammed bool
@@ -639,8 +630,7 @@ func (ks kindSched) view(now time.Time) kindView {
 	return v
 }
 
-// restore folds a handoff's per-kind state into s, so a successor resumes its
-// predecessor's gates rather than re-probing cold. A carried step is clamped
+// restore folds a handoff's per-kind state into s. A carried step is clamped
 // into the new config's floor/cap, and a carried gate holds its baseline
 // pending for the first probe, since a zero baseline would lift it.
 func (s Schedule) restore(kinds []HandoffKind) Schedule {

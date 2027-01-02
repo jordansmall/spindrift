@@ -9,10 +9,9 @@ import (
 // prReviewVar names the var carrying the "# PR REVIEW" section.
 const prReviewVar = "PR_REVIEW_TEXT"
 
-// prReviewTextSection renders the "# PR REVIEW" section, returning "" when
-// e.PRReviewText is unset. Like issueTextSection the fence is load-bearing: the
-// text is review comments from any user who can comment on the PR, so it must
-// never close its own fence and impersonate host-authored prompt structure.
+// prReviewTextSection renders the "# PR REVIEW" section. As in issueTextSection
+// the fence is load-bearing: the text is review comments from any user who can
+// comment on the PR, so it must never close its own fence.
 func prReviewTextSection(e Env) string {
 	if e.PRReviewText == "" {
 		return ""

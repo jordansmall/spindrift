@@ -20,9 +20,8 @@ import (
 var networkVerbs = []string{"clone", "fetch", "push", "ls-remote"}
 
 // networkAllow is the one allow-list: sites that build a network verb but only
-// ever against a local path. A site is "<file>:<enclosing func>:<verb>"; a
-// directory entry ending in "/" covers a test-support package. An entry
-// matching no source fails the test, so no stale exemption survives.
+// ever against a local path. A site is "<file>:<enclosing func>:<verb>", or a
+// directory ending in "/". An entry matching no source fails the test.
 var networkAllow = []allowEntry{
 	{"internal/forge/bundlerelay/bundlerelay.go:PushBranch:fetch", "fetches the Box's local source dir into the scratch clone"},
 	{"internal/forge/bundlerelay/bundlerelay.go:prepareBundleFetch:fetch", "fetches a bundle file from the outbox, a local path"},

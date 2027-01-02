@@ -74,11 +74,10 @@ func sentenceEnd(line string) int {
 	return -1
 }
 
-// TrimNarration returns the whole sentences of text's first visibly non-empty
-// line that fit within NarrationMaxRunes; only a first sentence over the cap
-// is cut, with an ellipsis. The text is agent-controlled, so it is sanitized
-// before sentences are cut (a "." inside an escape sequence cannot end one),
-// and tabs map to spaces first, since SanitizeLine would drop them.
+// TrimNarration returns the whole sentences of text's first non-empty line
+// that fit NarrationMaxRunes. The agent-controlled text is sanitized before
+// sentences are cut (a "." inside an escape sequence cannot end one), with
+// tabs mapped to spaces first, since SanitizeLine would drop them.
 func TrimNarration(text string) string {
 	for _, line := range strings.FieldsFunc(text, func(r rune) bool { return r == '\r' || r == '\n' }) {
 		line = strings.TrimSpace(SanitizeLine(strings.ReplaceAll(line, "\t", " ")))

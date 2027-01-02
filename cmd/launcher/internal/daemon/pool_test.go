@@ -487,10 +487,9 @@ func TestPoolExit3WithSiblingRunningReportsIdleNotJam(t *testing.T) {
 	}
 }
 
-// TestPoolExit3SiblingPhasesNotEngaged pins which sibling phases do not
-// suppress a jam: running a butler child, resolving, and backing off. jammed
-// is set on every row: it records the queue condition, whatever the sibling
-// does.
+// TestPoolExit3SiblingPhasesNotEngaged pins the sibling phases that do not
+// suppress a jam. jammed is set on every row: it records the queue condition,
+// whatever the sibling does.
 func TestPoolExit3SiblingPhasesNotEngaged(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -607,10 +606,9 @@ func TestPoolExit3WithPoolIdleIsAJam(t *testing.T) {
 	}
 }
 
-// TestPoolExit3WithSiblingResolvingReportsJam pins that a sibling blocked
-// inside ResolveTip does not suppress the jam alarm: it holds no claim yet.
-// Calls 1/2 are the slots' round-1 fetches in either order; call 3 is slot
-// 0's second-round fetch, with clk parked.
+// TestPoolExit3WithSiblingResolvingReportsJam: a sibling blocked inside
+// ResolveTip holds no claim yet, so it does not suppress the jam alarm. Call 3
+// is slot 0's second-round fetch, after both round-1 fetches.
 func TestPoolExit3WithSiblingResolvingReportsJam(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -1385,10 +1383,9 @@ func TestNoteTipMovedNoEventWithNothingJammed(t *testing.T) {
 	}
 }
 
-// TestLoopMultiSlotSiblingResolveClearsJam pins that Tip.Moved is
-// Runner-global: both slots are scripted to observe the same Moved=true, as
-// joiners of a coalesced flight would, and only one noteTipMoved finds
-// dispatch jammed, so one tip_moved.
+// TestLoopMultiSlotSiblingResolveClearsJam: Tip.Moved is Runner-global, so both
+// slots observe the same Moved=true, but only one noteTipMoved finds dispatch
+// jammed: one tip_moved.
 func TestLoopMultiSlotSiblingResolveClearsJam(t *testing.T) {
 	const slots = 2
 	cfg := dualKindConfig(slots, 0)
@@ -1896,10 +1893,8 @@ func TestPoolStatusReasonWalkExhausted(t *testing.T) {
 	}
 }
 
-// TestPoolStatusSlots pins that the published Status names each slot's kind,
-// revision and in-flight issues, leaving an unoccupied slot bare. Slot 0
-// holds in its resolve until slot 1 has entered its own, so slot 1's
-// PhaseResolving is published ahead of onStart's status read.
+// TestPoolStatusSlots: slot 0 holds in its resolve until slot 1 has entered its
+// own, so slot 1's PhaseResolving is published ahead of onStart's status read.
 func TestPoolStatusSlots(t *testing.T) {
 	dir, sw := statusDir(t)
 	clk := &testClock{}
@@ -2175,10 +2170,9 @@ func TestPoolStatusChecksOrderAndNextCheck(t *testing.T) {
 	}
 }
 
-// TestPoolStatusElapsedGateReadsAsCheckingNotWaiting pins that once a gated
-// kind's deadline passes, a Status published before the next Decide reports
-// it runnable now and the pool StateChecking. Built directly: no Loop publish
-// lands in that gap.
+// TestPoolStatusElapsedGateReadsAsCheckingNotWaiting: a Status published after
+// a gate's deadline but before the next Decide reports the kind runnable and
+// the pool StateChecking. Built directly: no Loop publish lands in that gap.
 func TestPoolStatusElapsedGateReadsAsCheckingNotWaiting(t *testing.T) {
 	clk := &testClock{}
 	cfg := testConfig(1)
@@ -2314,10 +2308,9 @@ func TestPoolStatusChecksCarryPerKindJammed(t *testing.T) {
 	}
 }
 
-// TestPoolPublishReportsWriteFailureDiagnostic pins that a failed status
-// write warns on the emitter's errW and never halts the daemon. The write
-// fails via a missing directory, not chmod: the Nix check sandbox may run as
-// root, where mode bits do not deny writes.
+// TestPoolPublishReportsWriteFailureDiagnostic: a failed status write warns and
+// never halts. It fails via a missing directory, not chmod: the Nix check
+// sandbox may run as root, where mode bits do not deny writes.
 func TestPoolPublishReportsWriteFailureDiagnostic(t *testing.T) {
 	clk := &testClock{}
 	cfg := testConfig(1)
@@ -2589,10 +2582,9 @@ func TestOccupancyCountsRunningAndStartingPerKind(t *testing.T) {
 	}
 }
 
-// TestPoolConcurrentNoWorkUnderOneGateRaisesBackoffOnce: four slots of one
-// exit-driven kind start under one gate and all exit empty, so the kind
-// climbs one backoff step, not four. A prior empty result puts the gate
-// generation above zero, so a child that lost its start gate reads as stale.
+// TestPoolConcurrentNoWorkUnderOneGateRaisesBackoffOnce: four slots that start
+// under one gate and exit empty climb one step. A prior empty result puts the
+// gate generation above zero, so a child that lost its start gate reads stale.
 func TestPoolConcurrentNoWorkUnderOneGateRaisesBackoffOnce(t *testing.T) {
 	work := KindOf(dispatchkind.Work)
 	const slots = 4

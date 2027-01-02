@@ -11,10 +11,9 @@ import (
 	"testing"
 )
 
-// TestImportGraphExcludesRegistryLayer enforces kinds.go's rule: credresolver's
-// shipped code must never transitively import internal/ecosystem,
-// internal/registrydiscover (a cycle: it imports credresolver), or
-// internal/registryvocab. The walk skips _test.go files.
+// TestImportGraphExcludesRegistryLayer enforces kinds.go's rule that
+// credresolver's shipped code never transitively imports internal/ecosystem,
+// internal/registrydiscover (a cycle), or internal/registryvocab.
 func TestImportGraphExcludesRegistryLayer(t *testing.T) {
 	// go.mod lives two directories up, at the module root.
 	const moduleRoot = "../.."

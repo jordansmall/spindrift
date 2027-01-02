@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// TestRunContinuousDispatch_CleanSuccessPreservesHostTaintGuard_Halts pins that
-// runContinuousDispatch's success path keeps the freshness guard: were
-// a clean run to wipe the rev an earlier stale run recorded, the next same-rev
-// stale verdict would be a rebuild (exit 4) instead of a host-taint halt (exit 5).
+// Were a clean run to wipe the rev an earlier stale run recorded, the next
+// same-rev stale verdict would be a rebuild (exit 4) instead of a host-taint
+// halt (exit 5).
 func TestRunContinuousDispatch_CleanSuccessPreservesHostTaintGuard_Halts(t *testing.T) {
 	const freshHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" // 32 chars
 	const staleHash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" // 32 chars, distinct

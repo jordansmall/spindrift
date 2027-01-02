@@ -465,15 +465,13 @@ func TestRunRegistryDiscover_ReportNamesMatchedUnmatchedAndEmptyConfigSections(t
 	}
 }
 
-// On a disambiguation-bound error, runRegistryDiscover must still print the
-// report Discover had already built, not just the bare error: an operator
-// needs to see which hosts went unmatched even though the collision means no
-// routes file gets written. Issue #3508.
+// The report Discover had already built must still print: an operator needs to
+// see which hosts went unmatched even though the collision means no routes file
+// gets written.
 func TestRunRegistryDiscover_DisambiguationBoundExhausted_StillPrintsReport(t *testing.T) {
-	// Same colliding-host fixture as
+	// The colliding-host fixture of
 	// TestDiscover_BoundExhaustedPropagatesErrorAndReturnsNilRoutes, which alone
-	// holds the premise guards: a code == 0 failure here means the fixture went
-	// stale.
+	// holds the premise guards: a code == 0 failure here means it went stale.
 	const host1 = "a.a-a.a.a-a.a-a.a-a-a.a-a.a-a-a-a.a.a.example.com"
 	const host2 = "a.a.a.a.a-a.a.a.a.a.a.a-a-a.a.a-a-a.a.example.com"
 

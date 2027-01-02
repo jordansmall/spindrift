@@ -1,7 +1,6 @@
 // Package connectorruntime owns what a Launcher process needs to host
-// Connectors: the backend rows, each row's credential source, the sandboxes it
-// loads them into, and the live sessions. A session is the one Connector a
-// (row, Target) pair keeps alive.
+// Connectors: the backend rows, their credential sources, the sandboxes and the
+// live sessions, one Connector per (row, Target) pair.
 package connectorruntime
 
 import (
@@ -74,10 +73,9 @@ type sessionKey struct {
 	target connectortracker.Target
 }
 
-// New is a runtime over rows and their credential sources that loads Connectors
-// into sandbox; with a nil sandbox every load fails with
-// connectorsandbox.ErrNoConnectorSandbox. A connectorsandbox.OwningLoader hosts
-// each row in a sandbox of its own; any other Loader is shared by every row.
+// New is a runtime over rows and their credential sources. A nil sandbox fails
+// every load with connectorsandbox.ErrNoConnectorSandbox; an OwningLoader hosts
+// each row in its own sandbox, and any other Loader is shared by every row.
 func New(rows backendrows.Set, creds map[string]credsource.Row, sandbox connectorsandbox.Loader) *Runtime {
 	return &Runtime{rows: rows, creds: creds, sandbox: sandbox, now: time.Now, sessions: map[sessionKey]*session{}, owned: map[string]connectorsandbox.Sandbox{}}
 }

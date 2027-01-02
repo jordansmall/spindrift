@@ -19,10 +19,9 @@ import (
 // "unset X" out.
 var remedyVerb = regexp.MustCompile(`\b(?i:set|lower|raise) ([A-Z][A-Z0-9_]+)\b`)
 
-// TestRemedyKnobGuard fails when a remedy tells the operator to set a knob env
-// var that inputdoc.AmbientKnobError refuses (issue #7265): remedies name the
-// --flag or settings path instead. A DoctorSlugHint carries no verb, so any
-// whole-word mention of a refused env var in one fails too.
+// TestRemedyKnobGuard fails when a remedy says to set a knob env var that
+// inputdoc.AmbientKnobError refuses, instead of the --flag or settings path. A
+// DoctorSlugHint carries no verb, so any whole-word mention of one fails too.
 func TestRemedyKnobGuard(t *testing.T) {
 	refused := map[string]bool{}
 	var envs []string

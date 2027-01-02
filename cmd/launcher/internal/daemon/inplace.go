@@ -2,9 +2,7 @@ package daemon
 
 import "slices"
 
-// commitHandoffIfClean commits the in-place handoff (ADR 0063) once the build
-// passed and the pool is waiting, nothing is halting or stopping, the baton is
-// free, and every running child has sent its first report. mutate calls it
+// commitHandoffIfClean commits the in-place handoff (ADR 0063). mutate calls it
 // after every state change, so no slot starts a child between the clean moment
 // and the commit. It records no halt; recordHalt drops a later one.
 func (p *pool) commitHandoffIfClean(s *state) {
@@ -80,10 +78,9 @@ func (p *pool) leaveSlot(slot int) {
 	})
 }
 
-// committedHandoff is the document for a committed handoff, nil when the pool
-// did not commit one. Only meaningful after every slot has returned. LockFD is
-// left zero: the descriptor holding the instance lock belongs to the exec
-// step, which fills it in.
+// committedHandoff is the committed handoff's document, nil when there is none;
+// meaningful only after every slot has returned. LockFD is left zero for the
+// exec step, which owns the descriptor, to fill in.
 func (p *pool) committedHandoff() *Handoff {
 	p.mu.Lock()
 	defer p.mu.Unlock()

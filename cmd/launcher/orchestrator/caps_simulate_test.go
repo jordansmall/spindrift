@@ -8,11 +8,8 @@ import (
 	"spindrift.dev/launcher/internal/passmachine"
 )
 
-// TestSimulateReviewRoundCapPass pins simulateReviewRoundCapPass's pass-count
-// arithmetic against passmachine.Transition. caps_test.go's
-// TestValidateCaps boundary values derive from
-// simulateReviewRoundCapPass(N, ...)+1, so validateCaps's own arithmetic rests
-// on these values.
+// TestSimulateReviewRoundCapPass pins the pass-count arithmetic against
+// passmachine.Transition; TestValidateCaps's boundary values derive from it.
 func TestSimulateReviewRoundCapPass(t *testing.T) {
 	tests := []struct {
 		name              string
@@ -41,10 +38,9 @@ func TestSimulateReviewRoundCapPass(t *testing.T) {
 	}
 }
 
-// TestSimulateReviewRoundCapPassBoundedRuntime pins issue #2548: looping
-// maxReviewRounds times made a huge -max-review-rounds hang validateCaps at
-// orchestrator startup. Probe-and-extrapolate is O(1), so this must return
-// within a few seconds.
+// TestSimulateReviewRoundCapPassBoundedRuntime: looping maxReviewRounds times
+// made a huge -max-review-rounds hang validateCaps at startup, where
+// probe-and-extrapolate is O(1).
 func TestSimulateReviewRoundCapPassBoundedRuntime(t *testing.T) {
 	for _, reviewPassEnabled := range []bool{true, false} {
 		reviewPassEnabled := reviewPassEnabled
@@ -73,11 +69,10 @@ func TestSimulateReviewRoundCapPassBoundedRuntime(t *testing.T) {
 	}
 }
 
-// groundTruthCapFiredPass drives passmachine.Transition forward pass by
-// pass, the pre-#2548-fix O(N) shape, as ground truth for
-// TestSimulateReviewRoundCapPassLinearity. It deliberately does not call
-// capFiredPass/simulateReviewRoundCapPass: reusing the production probe
-// helper would only prove the extrapolation is consistent with itself.
+// groundTruthCapFiredPass drives passmachine.Transition forward pass by pass,
+// O(N), as ground truth for TestSimulateReviewRoundCapPassLinearity. It must
+// not call capFiredPass: reusing the production probe would only prove the
+// extrapolation is consistent with itself.
 func groundTruthCapFiredPass(t *testing.T, maxReviewRounds int, reviewPassEnabled bool) int {
 	t.Helper()
 	const groundTruthMaxPasses = 1000
@@ -155,11 +150,9 @@ func groundTruthCapFiredPass(t *testing.T, maxReviewRounds int, reviewPassEnable
 	}
 }
 
-// TestSimulateReviewRoundCapPassLinearity checks simulateReviewRoundCapPass
-// against groundTruthCapFiredPass's independent simulation across a range of
-// maxReviewRounds values, for both loop shapes. That is the evidence that the
-// linear extrapolation reproduces
-// passmachine.Transition's real per-round pass cost.
+// TestSimulateReviewRoundCapPassLinearity is the evidence that the linear
+// extrapolation reproduces passmachine.Transition's real per-round pass cost,
+// for both loop shapes.
 func TestSimulateReviewRoundCapPassLinearity(t *testing.T) {
 	const maxN = 15
 	for _, reviewPassEnabled := range []bool{true, false} {

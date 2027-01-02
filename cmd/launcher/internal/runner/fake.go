@@ -46,10 +46,9 @@ type Fake struct {
 	// WriteToOutput, if non-nil, is written to box.Output before Run returns.
 	WriteToOutput []byte
 
-	// RunFunc, if non-nil, replaces the RunErrs/RunErr logic so a test can
-	// control completion order and timing without real sleeps. Run calls it
-	// with the Fake's lock released, so it may block or start concurrent Run
-	// calls without deadlocking.
+	// RunFunc, if non-nil, replaces the RunErrs/RunErr logic so a test controls
+	// completion order and timing without sleeps. Run calls it with the Fake's
+	// lock released, so it may block or start concurrent Run calls.
 	RunFunc func(Box) error
 
 	// IsRunningRet, when true, makes IsRunning report true for every name and
@@ -67,9 +66,8 @@ type Fake struct {
 	RegistryProxyTransportCalls int
 
 	// RegistryProxyTransportEndpoint defaults to the zero Endpoint (neither
-	// IsUnix() nor IsTCP()), so a test opting into transport probing must set
-	// it rather than inherit a default shaped like a real runtime. One field,
-	// so a test cannot script a unix and a TCP answer at once.
+	// IsUnix() nor IsTCP()), so a test opting into transport probing must set it
+	// rather than inherit a default shaped like a real runtime.
 	RegistryProxyTransportEndpoint registrymanifest.Endpoint
 
 	// RegistryProxyTransportAddHost defaults to false: the runtime resolves
@@ -106,11 +104,9 @@ func (f *Fake) IsReady() error {
 	return f.IsReadyErr
 }
 
-// Run records the box, then returns ErrAlreadyRunning, writing no output, if
-// box.Name is running; else it writes WriteToOutput and returns the scripted
-// error for this call index, or calls RunFunc when set. The refusal is not
-// atomic with a RunFunc Run going live, so concurrent same-name Runs can both
-// proceed.
+// Run records the box and refuses a running box.Name with ErrAlreadyRunning.
+// The refusal is not atomic with a RunFunc Run going live, so concurrent
+// same-name Runs can both proceed.
 func (f *Fake) Run(box Box) error {
 	f.mu.Lock()
 	i := len(f.RunCalls)

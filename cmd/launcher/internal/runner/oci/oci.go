@@ -778,10 +778,9 @@ const cliWaitDelay = time.Second
 // tests can shorten it.
 var registryProxyProbeTimeout = 30 * time.Second
 
-// RegistryProxyTransport reports this runtime's registry-proxy transport,
-// reading the on-disk cache before a live probe that costs up to four throwaway
-// containers. The cache is keyed on runtime, image and network mode; an error
-// is never cached.
+// RegistryProxyTransport reads the on-disk cache before a live probe that costs
+// up to four throwaway containers. The cache is keyed on runtime, image and
+// network mode; an error is never cached.
 func (a *ociAdapter) RegistryProxyTransport() (registrymanifest.Endpoint, bool, error) {
 	key := registryProbeCacheKey{runtime: a.cli, image: a.boxImg.tag, networkMode: a.network.Mode}
 	if endpoint, tcpAddHost, ok := loadRegistryProbeCache(a.pwd, key); ok {

@@ -187,10 +187,10 @@ func validPrefixCharset(prefix string) bool {
 	return true
 }
 
-// Parse decodes the REGISTRY_PROXY_MANIFEST value into a Manifest; an empty raw
-// returns ErrAbsent. The Prefix charset check is defense in depth: the Box
-// interpolates Prefix into a shell-sourced export line and a Groovy GString,
-// where an unchecked character would execute.
+// Parse decodes the REGISTRY_PROXY_MANIFEST value; an empty raw returns
+// ErrAbsent. The Prefix charset check is defense in depth: the Box interpolates
+// Prefix into a shell-sourced export line and a Groovy GString, where an
+// unchecked character would execute.
 func Parse(raw string) (Manifest, error) {
 	if raw == "" {
 		return Manifest{}, ErrAbsent

@@ -204,8 +204,7 @@ func TestNewCodeForge_ThirdPartyRowLandsAChange(t *testing.T) {
 
 // Core's git credential is presented for the declared repository alone: a
 // redirect to another path, a prefix look-alike, or a foreign host is not
-// followed, so the token reaches no other URL.
-// Serial: ServeTLS t.Setenv GIT_SSL_CAINFO.
+// followed. Serial: ServeTLS t.Setenv GIT_SSL_CAINFO.
 func TestNewCodeForge_ThirdPartyRowCredentialNotPresentedElsewhere(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

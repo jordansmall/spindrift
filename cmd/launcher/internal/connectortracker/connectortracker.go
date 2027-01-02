@@ -846,10 +846,9 @@ var (
 	_ forge.LabeledBacklogLister   = labeledLayer{}
 )
 
-// New builds core's tracker from a tracker Connector. A method whose capability
-// the Connector does not advertise fails with
-// connectorhost.ErrProtocolUnsupported. Calls run under context.Background()
-// because IssueTracker methods carry no context. A zero clock sleeps for real.
+// New builds core's tracker from a tracker Connector. An unadvertised
+// capability's methods fail with connectorhost.ErrProtocolUnsupported. Calls
+// run under context.Background() because IssueTracker methods carry no context.
 func New(c *connectorhost.Connector, lifecycle Lifecycle, target Target, clock retry.Clock) (forge.IssueTracker, error) {
 	return NewCalling(c, c.Call, lifecycle, target, clock)
 }

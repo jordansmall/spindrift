@@ -11,16 +11,14 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkey"
 )
 
-// HandoffVersion is the version the writer stamps. A reader also accepts
-// handoffMinVersion, so a build still resumes from an older predecessor's
-// document, and refuses every other version: a misread child pid or
-// descriptor would signal or read the wrong process.
+// HandoffVersion is the version the writer stamps. A reader accepts
+// handoffMinVersion through this one and refuses every other: a misread child
+// pid or descriptor would signal or read the wrong process.
 const HandoffVersion = 3
 
-// HandoffRollbackVersion is the first version whose readers accept every field
-// a rollback document carries. A successor rolls back only onto a predecessor
-// that wrote at least this; resumed from an older writer it drains instead,
-// since that reader would refuse the fields and orphan the children.
+// HandoffRollbackVersion is the first version whose readers accept a rollback
+// document. Resumed from an older writer a successor drains instead: that
+// reader would refuse the fields and orphan the children.
 const HandoffRollbackVersion = 3
 
 // handoffMinVersion is the oldest document version DecodeHandoff still reads.
@@ -33,16 +31,14 @@ type Handoff struct {
 	// LockFD is the inherited descriptor holding the instance lock.
 	LockFD int `json:"lock_fd"`
 	// FromPath, ToPath and Revision name the restart for the successor to
-	// record: the predecessor's own program, the prebuilt program it exec'd and
-	// that program's revision. The predecessor does not emit the handoff event
-	// itself, since an exec that then fails would leave one behind.
+	// record: the predecessor does not emit the handoff event itself, since an
+	// exec that then fails would leave one behind.
 	FromPath string `json:"from_path,omitempty"`
 	ToPath   string `json:"to_path,omitempty"`
 	Revision string `json:"revision,omitempty"`
-	// RolledBack marks a handoff in the reverse direction: the successor
-	// refused to start after re-attaching and exec'd back to the build it came
-	// from. FromPath is then the refusing build, ToPath the build resumed,
-	// Revision the revision whose build was refused, and Reason the refusal.
+	// RolledBack marks a reverse handoff: the successor refused to start after
+	// re-attaching and exec'd back. FromPath is then the refusing build, ToPath
+	// the build resumed, and Revision the one refused.
 	RolledBack bool   `json:"rolled_back,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	// Stop and Abort carry the stop latch's state.
@@ -97,8 +93,7 @@ type ChildState struct {
 	Discarding bool `json:"discarding,omitempty"`
 }
 
-// HandoffKind is the schedule state of one kind worth keeping across the
-// handoff: its no-work gate, reported next-due, and rate-limit pause. The
+// HandoffKind is one kind's schedule state kept across the handoff. The
 // backoff's floor and cap come from the successor's own config, so a changed
 // knob takes effect on restart.
 type HandoffKind struct {
@@ -158,10 +153,9 @@ func EncodeHandoff(w io.Writer, h Handoff) error {
 	return json.NewEncoder(w).Encode(h)
 }
 
-// DecodeHandoff reads one document from r, refusing any version outside
-// handoffMinVersion..HandoffVersion and any field or trailing data the version
-// does not define. The version is checked before the shape, so a document from
-// another build is reported as such.
+// DecodeHandoff reads one document from r, refusing an unsupported version and
+// any field or trailing data the version does not define. The version is
+// checked first, so a document from another build is reported as such.
 func DecodeHandoff(r io.Reader) (Handoff, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -194,10 +188,9 @@ func DecodeHandoff(r io.Reader) (Handoff, error) {
 	return h, nil
 }
 
-// validate refuses a pid or descriptor that cannot name a real child: a
-// non-positive pid would make a signal reach a whole process group, and a pid
-// or report descriptor shared between slots (or with the lock) would put two
-// handles on one child.
+// validate refuses a non-positive pid, which would signal a whole process
+// group, and a pid or report descriptor shared between slots or with the lock,
+// which would put two handles on one child.
 func (h Handoff) validate() error {
 	if h.LockFD < 0 {
 		return fmt.Errorf("handoff: lock_fd %d is not a descriptor", h.LockFD)

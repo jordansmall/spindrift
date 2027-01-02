@@ -749,10 +749,8 @@ func TestVerbHonoursNoBuild(t *testing.T) {
 	}
 }
 
-// A blocker ref naming a pull request is read by its own state: merged
-// satisfies the candidate, open holds it as heldOpen, and neither reads as
-// unreadable (the tracker refuses a PR number as an issue). Closed without
-// merging is satisfied too.
+// A PR blocker is read by its own state, never as unreadable (the tracker
+// refuses a PR number as an issue). Closed without merging satisfies too.
 func TestDemandReport_PullRequestBlocker(t *testing.T) {
 	cases := []struct {
 		name      string

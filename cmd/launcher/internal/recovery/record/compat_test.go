@@ -26,9 +26,8 @@ func TestARecordWrittenBeforeLastErrorExistedStillLoads(t *testing.T) {
 	}
 }
 
-// Record file names, locations and formats are unchanged by the move into this
-// package, so records an older launcher wrote still read. The bytes below are
-// what the previous code's json.Marshal produced; do not regenerate them from
+// Records an older launcher wrote must still read. The bytes below are what the
+// previous code's json.Marshal produced; do not regenerate them from
 // Record.Save.
 func TestRecordsWrittenByThePreviousLauncherStillLoad(t *testing.T) {
 	pwd := t.TempDir()

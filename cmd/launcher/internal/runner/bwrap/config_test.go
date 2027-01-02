@@ -127,10 +127,9 @@ func TestNewBwrapBuild_ReadsArtifactsFromBwrapPart(t *testing.T) {
 	}
 }
 
-// The ImageTag fixture is a nix store path because lib/runners/bwrap.nix
-// fills IMAGE_TAG with the agent closure's store path. Each closure gets a
-// generation subdir named after its basename, replacing the flat path every
-// closure collided on.
+// The ImageTag fixture is a nix store path because lib/runners/bwrap.nix fills
+// IMAGE_TAG with the agent closure's store path; each closure gets a generation
+// subdir named after its basename.
 func TestNewBwrap_ImageTagScopesSnapshotDirToClosureGeneration(t *testing.T) {
 	art := inputdoc.BwrapArtifacts{ImageTag: inputdoc.ValueOf("/nix/store/abc123-agent-closure")}
 	r, err := New(runner.Config{}, art, runnertest.Lookup(nil), "/pwd")

@@ -16,10 +16,8 @@ import (
 
 const adoptIntent = "feat: add widget\n\nAdds a widget."
 
-// boxRun is a read-only Box's outcome as the adoption fingerprint reads it:
-// whether an outcome line was found at all, its provenance, the driver's
-// self-reported status ("" when it never self-reported), and the PR-intent
-// body ("" when the log carried none).
+// boxRun is a read-only Box's outcome as the adoption fingerprint reads it.
+// selfReport and intent are "" when the log carried none.
 func boxRun(found bool, prov outcome.Provenance, selfReport, intent string) *dispatch.Result {
 	r := &dispatch.Result{PRIntent: intent, PRIntentFound: intent != ""}
 	if found {
@@ -57,10 +55,9 @@ func openedDraftPR(title, body string) checkFn {
 	}
 }
 
-// adoptCases are the rows where Settle, or LandRecover's relay arm,
-// adopts a finished branch it relays in and opens a PR for although the Box's
-// own outcome line did not say ready (issues #2224, #2253, #2225): the
-// fingerprint that licenses the adoption, and each leg whose absence refuses it.
+// adoptCases are the rows where Settle, or LandRecover's relay arm, adopts a
+// finished branch although the Box's outcome line did not say ready: the
+// fingerprint that licenses it, and each leg whose absence refuses it.
 func adoptCases() []prCase {
 	g := &handoffRig{}
 	failed := []string{"agent-failed"}

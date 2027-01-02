@@ -280,10 +280,9 @@ func selectionView(c config, it forge.IssueTracker, cf forge.CodeForge, caps for
 	return memoView(forge.NewRunMemo(), c, it, cf, caps)
 }
 
-// demandReport answers from the per-kind contexts and the Security read and
-// prints the record. A load site may swallow a Connector sandbox start failure
-// and answer from its fallback, so a set sandboxFailure fails the record as
-// internal.
+// demandReport answers from the per-kind contexts and the Security read. A load
+// site may swallow a Connector sandbox start failure and answer from its
+// fallback, so a set sandboxFailure fails the record as internal.
 func demandReport(work, research readContext, pwd string, includeStranded bool, security func() ([]demandUnit, error), sandboxFailure func() error, stdout, stderr io.Writer) int {
 	// One memo per run: every step shares the in-progress lists and the object
 	// reads (issues, routes, blockers, PRs) the others already made.
@@ -381,10 +380,9 @@ func securityDemandPolicy(cfg config, sources []chore.Chore) (butler.Policy, err
 	}, nil
 }
 
-// securityDemand is each enabled source's due verdict, judged as a `security`
-// run would but claiming and writing nothing. Only a Ledger read fails the
-// section. The Ledger is fetched unless the cache answers every source:
-// newPass reads the day totals.
+// securityDemand judges each enabled source as a `security` run would, claiming
+// and writing nothing. Only a Ledger read fails the section, and the cache
+// answering every source skips it (newPass reads the day totals).
 func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strategy, cache *connectorhost.AnswerCache, now func() time.Time) ([]demandUnit, error) {
 	units := make([]demandUnit, len(policy.Chores))
 	keys := make([]string, len(policy.Chores))
@@ -433,10 +431,9 @@ func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strateg
 	return units, nil
 }
 
-// securityAnswerKey names one source's not-due answer by digesting everything
-// the verdict depends on, so an edit misses instead of replaying a stale
-// instant. Token knobs are left out: a credential decides whether the read
-// succeeds, not what it says.
+// securityAnswerKey digests everything the verdict depends on, so an edit
+// misses instead of replaying a stale instant. Token knobs are left out: a
+// credential decides whether the read succeeds, not what it says.
 func securityAnswerKey(cfg config, policy butler.Policy, row backendkit.Strategy, c chore.Chore) string {
 	key := struct {
 		Chore        chore.Chore

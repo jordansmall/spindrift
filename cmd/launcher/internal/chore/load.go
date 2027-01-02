@@ -50,10 +50,9 @@ type Knobs struct {
 	MaxPatchesPerDay int
 }
 
-// Load resolves Knobs into one Chore per enabled name, in BUTLER_CHORES
-// order. With no Chore enabled it parses no other knob, and with
-// MaxPatchesPerDay == 0 it skips BUTLER_PATCH_CLASSES, so an inert knob's
-// leftover or default value is no startup error.
+// Load resolves Knobs into one Chore per enabled name, in BUTLER_CHORES order.
+// It parses no inert knob (no Chore enabled, or BUTLER_PATCH_CLASSES with
+// MaxPatchesPerDay == 0), so a leftover or default value is no startup error.
 func Load(k Knobs) ([]Chore, error) {
 	names := choreNames(k.Chores)
 	if len(names) == 0 {

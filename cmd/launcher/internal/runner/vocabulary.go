@@ -6,9 +6,8 @@ import (
 )
 
 // runtimeAliases maps an operator-facing runtime value to the CLI binary it
-// invokes, for the runtimes whose knob value differs from their binary name.
-// BinaryFor and AliasFor both resolve from this one map so the pairing cannot
-// drift in one direction (issue #2561).
+// invokes, where the two differ. BinaryFor and AliasFor both resolve from this
+// one map so the pairing cannot drift in one direction.
 var runtimeAliases = map[string]runtimeAlias{
 	"rancher": {binary: "nerdctl", missingHint: "is Rancher Desktop running in containerd mode?"},
 }

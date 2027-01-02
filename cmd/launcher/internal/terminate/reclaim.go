@@ -62,10 +62,9 @@ func (t Trigger) wording() wording {
 	}
 }
 
-// Reclaim ends num's live Dispatch (ADR 0024): it marks reg, reaps any
-// running Box, and moves the issue back to Dispatchable. Every step is
-// best-effort; only the reap's error is returned. An absent reaper or cf must
-// be a nil interface, not a typed nil.
+// Reclaim ends num's live Dispatch (ADR 0024). Every step is best-effort; only
+// the reap's error is returned. An absent reaper or cf must be a nil interface,
+// not a typed nil.
 func Reclaim(tracker forge.IssueTracker, cf forge.CodeForge, branchPrefix string, reaper Reaper, reg *Registry, num string, trigger Trigger) error {
 	reg.Mark(num)
 

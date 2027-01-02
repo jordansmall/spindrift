@@ -47,8 +47,7 @@ func cell(s string) string {
 
 // outliers lists the window's failed, blocked, and ambiguous Records, then the
 // OutlierTopK dearest of the rest. Failures lead so a byte cap trims cost
-// outliers from the tail first; a failed Record also among the dearest appears
-// once, in the failure group.
+// outliers from the tail first.
 func outliers(window []dispatchrecord.Record) section {
 	// Blocked runs arrive as Outcome=failed: settle maps them to
 	// Reason=dispatchrecord.ReasonBlocked.

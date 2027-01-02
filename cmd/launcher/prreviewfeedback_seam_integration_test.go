@@ -140,10 +140,8 @@ func review(id, state, body, submittedAt, commit string) map[string]any {
 	}
 }
 
-// TestSeamPRReviewFeedback dispatches issue #7 with an open agent PR holding
-// review threads and summaries in every state. On, the Box's environment
-// carries the unresolved threads and the fresh and stale summaries; off, the
-// backend sees no review read.
+// On, the Box's environment carries the unresolved threads and the fresh and
+// stale summaries; off, the backend sees no review read.
 func TestSeamPRReviewFeedback(t *testing.T) {
 	t.Parallel()
 	const hunk = "@@ -1,2 +1,2 @@\n-old line\n+new line"
@@ -240,10 +238,9 @@ func boxEnvText(t *testing.T, path string) string {
 	return env["PR_REVIEW_TEXT"]
 }
 
-// TestSeamThreadReplies dispatches issue #7 with a scripted Box that
-// dispositions threads and review summaries. Once the branch lands the fake
-// github holds the marked replies and one PR comment; when the bundle relay
-// fails it holds neither. No run resolves a thread.
+// Once the branch lands the fake github holds the marked replies and one PR
+// comment; when the bundle relay fails it holds neither. No run resolves a
+// thread.
 func TestSeamThreadReplies(t *testing.T) {
 	t.Parallel()
 	const marker = "<!-- spindrift-thread-reply -->"

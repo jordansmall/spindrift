@@ -38,10 +38,9 @@ func IsMergeConflict(stderr string) bool {
 	return MatchesAnyMarker(stderr, mergeConflictMarkers)
 }
 
-// sharedTransientMarkers are the transport and server faults both
-// mergeTransientMarkers and pushTransientMarkers include, so the entries cannot
-// drift between them. None may be a bare "timeout" or "eof": those match
-// branch names and unrelated rejection text.
+// sharedTransientMarkers are the faults both mergeTransientMarkers and
+// pushTransientMarkers include, so the entries cannot drift. None may be a bare
+// "timeout" or "eof": those match branch names and unrelated rejection text.
 var sharedTransientMarkers = []string{
 	"connection reset",
 	"i/o timeout",
@@ -75,10 +74,9 @@ func IsMergeTransient(stderr string) bool {
 	return MatchesAnyMarker(stderr+"\n", mergeTransientMarkers)
 }
 
-// ForcePush force-with-lease-pushes the branch checked out at dir through r,
-// appending extraArgs after --force-with-lease. A failure carrying a transport
-// or server marker, or an overrun of r's timeout, wraps
-// forge.ErrTransientPushFailure so callers know a retry is safe.
+// ForcePush force-with-lease-pushes the branch checked out at dir through r. A
+// failure carrying a transport or server marker, or an overrun of r's timeout,
+// wraps forge.ErrTransientPushFailure so callers know a retry is safe.
 func ForcePush(r gitexec.Remote, dir string, extraArgs ...string) error {
 	out, err := r.ForcePush(dir, extraArgs...)
 	if err == nil {

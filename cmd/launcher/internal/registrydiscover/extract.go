@@ -1,6 +1,5 @@
 // Package registrydiscover extracts registry declarations from a Target repo's
-// own committed config files, the ones named by the Strategies'
-// ConfigPaths (ADR 0044/0045), so `spindrift registry discover` can
+// committed config files (ADR 0044/0045), so `spindrift registry discover` can
 // propose a routes file instead of an operator transcribing hosts by hand.
 package registrydiscover
 
@@ -14,10 +13,9 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 )
 
-// Extract owns the I/O and stamping a Strategy's ConfigParser hook must not do,
-// in a deterministic order. Nested configs come from the git index, so an
-// untracked, ignored, submodule or symlinked file is never read; the root
-// probe does follow an in-tree symlink.
+// Extract owns the I/O and stamping a Strategy's ConfigParser hook must not do.
+// Nested configs come from the git index, so an untracked, ignored, submodule
+// or symlinked file is never read; the root probe follows in-tree symlinks.
 func Extract(repoDir string, rows []ecosystem.Strategy) ([]ecosystem.Declaration, []ecosystem.Note, error) {
 	var tracked []string
 	if slices.ContainsFunc(rows, func(r ecosystem.Strategy) bool { return r.NestedConfigs }) {
@@ -80,10 +78,9 @@ func extract(repoDir string, rows []ecosystem.Strategy, nestedCandidates []strin
 	return declared, notes, nil
 }
 
-// extractFile reads, parses, and stamps one config file. A file that routes
-// some declarations but names unreadable ones returns both declarations and a
-// Note, so a literal URL is never held back by a neighbour the parser could
-// not read.
+// extractFile returns both declarations and a Note for a file that routes some
+// declarations but names unreadable ones, so a literal URL is never held back
+// by a neighbour the parser could not read.
 func extractFile(repoDir, path string, row ecosystem.Strategy) ([]ecosystem.Declaration, *ecosystem.Note, error) {
 	data, err := os.ReadFile(filepath.Join(repoDir, path))
 	if err != nil {

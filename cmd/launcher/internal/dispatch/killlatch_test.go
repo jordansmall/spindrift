@@ -116,10 +116,9 @@ func TestKill_TwiceDoesNotPanic(t *testing.T) {
 	}
 }
 
-// The negative cases: a Dispatch whose own latch was never closed launches
-// normally, whether the Factory killed a different issue or an earlier claim
-// on this one — a re-pick after a Reclaim must still
-// dispatch.
+// The negative cases: a kill of a different issue, or of an earlier claim on
+// this one, leaves the Dispatch runnable. A re-pick after a Reclaim must
+// still dispatch.
 func TestKill_LeavesUnkilledClaimsRunnable(t *testing.T) {
 	tests := []struct {
 		name     string

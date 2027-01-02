@@ -36,10 +36,9 @@ func (c clauseContract) what() string {
 type renderedFragments map[string]map[string][]string
 
 // hyphenLineBreak matches a line ending in a word-internal hyphen, plus the
-// next line's indent. It runs before whitespace is collapsed, because only an
-// actual line break marks a re-wrap: a suspended hyphen like "kernel- or
-// namespace-level" keeps its space, and a bullet's "- " has no letter before
-// the hyphen.
+// next line's indent. It runs before whitespace is collapsed: only an actual
+// line break marks a re-wrap, and a suspended hyphen like "kernel- or
+// namespace-level" keeps its space.
 var hyphenLineBreak = regexp.MustCompile(`([\p{L}\p{N}_])-[ \t]*\r?\n[ \t]*`)
 
 // normalizeWhitespace lets a clause survive a harmless re-wrap of prose
@@ -49,10 +48,9 @@ func normalizeWhitespace(s string) string {
 	return strings.Join(strings.Fields(hyphenLineBreak.ReplaceAllString(s, "${1}-")), " ")
 }
 
-// splicedFragment is the clause that matches where a nested fragment whose
-// name starts with prefix was spliced into a span. promptassembly marks each
-// interruption of a fragment's render with a delimited fragment name; this
-// keeps that encoding out of the contract table.
+// splicedFragment is the clause matching where a nested fragment whose name
+// starts with prefix was spliced into a span; it keeps the gap encoding out of
+// the contract table.
 func splicedFragment(prefix string) string { return promptassembly.FragmentRenderGap + prefix }
 
 // checkClauseContract checks c against every span of c.fragment in every
@@ -121,21 +119,19 @@ func checkSpan(c clauseContract, span string) error {
 	return nil
 }
 
-// twinEdit rewrites one twin's normalized text before the pair is compared,
-// so a legitimate difference (a mechanism clause, a FILE ISSUES mention)
-// collapses to common text while any other difference still fails. count is
-// the exact number of occurrences old must have; 0 replaces every one, but at
-// least one must exist, so a stale edit cannot go vacuous.
+// twinEdit rewrites one twin's normalized text before the pair is compared, so
+// a legitimate difference collapses to common text. count is the exact number
+// of occurrences of old; 0 replaces every one, but at least one must exist, so
+// a stale edit cannot go vacuous.
 type twinEdit struct {
 	old, new string
 	count    int
 }
 
-// twinContract binds two fragments that mirror prose by hand, because the
-// carrier or tracker is chosen per dispatch and fragments share no include:
-// their rendered text, within the scope, must be equal after whitespace
-// normalization and the per-side edits. The pair is compared across every
-// cell, since twins rarely render in the same one.
+// twinContract binds two fragments that mirror prose by hand, because fragments
+// share no include: their text within the scope must be equal after
+// normalization and the per-side edits. The pair is compared across every cell,
+// since twins rarely render in the same one.
 type twinContract struct {
 	a, b, reason string
 	// from and through scope both twins: from starts the compared text

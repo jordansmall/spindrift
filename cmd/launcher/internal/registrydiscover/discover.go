@@ -126,10 +126,9 @@ type Report struct {
 	NoRegistry []ecosystem.Note
 }
 
-// Discover extracts registry declarations from repoDir and proposes a route per
-// unique host, searching stores in order for a matching credential. A store
-// outside a declaration's Strategy's CredentialStores is named in
-// StoresSearched but never queried.
+// Discover proposes a route per unique host declared in repoDir, searching
+// stores in order for a matching credential. A store outside a declaration's
+// Strategy's CredentialStores is named in StoresSearched but never queried.
 func Discover(repoDir string, rows []ecosystem.Strategy, stores []Store, lookup Lookup, probe Probe) ([]Route, Report, error) {
 	storesByEcosystem := ecosystem.CredentialStores(rows)
 	declared, notes, err := Extract(repoDir, rows)
@@ -243,10 +242,10 @@ func uncoveredNotes(notes []ecosystem.Note, covered map[string]bool) []ecosystem
 	return kept
 }
 
-// siblingAllow joins each profile sibling for a declaration's ecosystem onto
-// its registry path, dropping "/" since routes files refuse a whole-host allow.
-// A "/" subtree contributes nothing: path.Join clamps ".." there, so a sibling
-// would land outside any declared subtree.
+// siblingAllow joins each profile sibling onto its declaration's registry path,
+// dropping "/" (routes files refuse a whole-host allow). A "/" subtree
+// contributes nothing: path.Join clamps ".." there, landing the sibling outside
+// any declared subtree.
 func siblingAllow(decls []ecosystem.Declaration, profile ProfileAdvice) []string {
 	var allow []string
 	for _, d := range decls {

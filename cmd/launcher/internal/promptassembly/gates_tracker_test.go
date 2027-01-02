@@ -91,9 +91,8 @@ func TestGatesPRBodyReference(t *testing.T) {
 }
 
 // TestGatesPRBodyClosesPairs walks every tracker x forge row pair against a
-// hand-written set of the pairs that close, so a new row, or a change that
-// splits the prompt from the host's intent, fails here rather than silently
-// shipping or dropping a Closes step.
+// hand-written set of the pairs that close, so a new row fails here rather than
+// silently shipping or dropping a Closes step.
 func TestGatesPRBodyClosesPairs(t *testing.T) {
 	closing := map[[2]string]bool{
 		{"github", "github"}:   true,
@@ -198,10 +197,9 @@ func TestGatesIssueTrackerReachable(t *testing.T) {
 	}
 }
 
-// TestGatesIssueTrackerLinksReadable pins the gates that select the
-// issue-read wording: they follow the host's BOX_SIGNAL_ISSUE_READ signal
-// alone, not the carrier or the backend row; local keeps its own folder
-// fragment with or without it.
+// TestGatesIssueTrackerLinksReadable: the issue-read gates follow the host's
+// BOX_SIGNAL_ISSUE_READ signal alone, not the carrier or the backend row; local
+// keeps its own folder fragment either way.
 func TestGatesIssueTrackerLinksReadable(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -238,11 +236,9 @@ func TestGatesIssueTrackerLinksReadable(t *testing.T) {
 	}
 }
 
-// TestGatesIssueTrackerSearchable pins the gates that select the Filer's
-// dedup step: a search reaches the Box through the host's
-// BOX_SIGNAL_ISSUE_SEARCH signal (any tracker whose host searcher exists,
-// jira included) or through local's own folder search; every other
-// combination takes the no-search arm.
+// TestGatesIssueTrackerSearchable: a search reaches the Box through the host's
+// BOX_SIGNAL_ISSUE_SEARCH signal (jira included) or through local's own folder
+// search; every other combination takes the no-search arm.
 func TestGatesIssueTrackerSearchable(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -275,10 +271,9 @@ func TestGatesIssueTrackerSearchable(t *testing.T) {
 	}
 }
 
-// TestGatesIssueTrackerWritable pins the inverse pair that selects the Filer's
-// relay reason: a tracker with no in-Box client (jira) never gets the
-// writable arm's "holds no tracker credential" wording, however the Filer
-// files.
+// TestGatesIssueTrackerWritable: a tracker with no in-Box client (jira) never
+// gets the writable arm's "holds no tracker credential" wording, however the
+// Filer files.
 func TestGatesIssueTrackerWritable(t *testing.T) {
 	for _, tc := range []struct {
 		tracker, read string

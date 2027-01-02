@@ -154,10 +154,9 @@ func unreviewedCases() []prCase {
 			want:         merged, wantLabels: complete, wantNoLabels: failed, wantMerged: testPR, wantCalls: flipThenMerge,
 		},
 
-		// A crashed later pass behind a stale implement-pass ready is not
-		// adoption evidence: settle fails it as unreviewed rather than adopting
-		// the branch. The rows differ only in how the Box's run ended: a
-		// synthetic blocked backstop, or no outcome line at all.
+		// A crashed later pass behind a stale implement-pass ready is not adoption
+		// evidence. The rows differ only in how the Box's run ended: a synthetic
+		// blocked backstop, or no outcome line at all.
 		failsUnreviewed(prCase{
 			name:         "a synthetic-blocked run behind an implement-pass ready does not adopt",
 			wantStatuses: []Status{detailOnly, StatusFailed},

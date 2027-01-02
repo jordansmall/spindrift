@@ -61,10 +61,9 @@ func testLockHeldByAnother(t *testing.T, probe runnertest.Call) {
 		t.Fatalf("acquireImageLock (holder): %v", err)
 	}
 
-	// call 0: the outside-the-lock probe, which must see absent or the child
-	// would never attempt the lock; the slow case delays it (issue #7304).
-	// call 1+: the re-probe under the lock, taken only after the holder
-	// releases, scripted present to stand in for "the winner finished".
+	// call 0: the outside-the-lock probe, which must see absent or the child would
+	// never attempt the lock; the slow case delays it. call 1+: the re-probe under
+	// the lock, scripted present to stand in for "the winner finished".
 	cliScript, cliDir := runnertest.NewFakeCLI(t, probe, runnertest.Call{Exit: 0})
 
 	origExec := execCommand
@@ -81,9 +80,8 @@ func testLockHeldByAnother(t *testing.T, probe runnertest.Call) {
 	a := &ociAdapter{cli: cliScript, boxImg: imageSpec{tag: image, drv: "/nix/store/fake.drv"}}
 
 	// The hook fires only after the waiter's non-blocking acquire hit EWOULDBLOCK,
-	// so releasing after it is race-free regardless of how slow call 0 was.
-	// Swapping the process-wide hook and execCommand means neither subtest may
-	// call t.Parallel().
+	// so releasing after it is race-free however slow call 0 was. Swapping the
+	// process-wide hook and execCommand means neither subtest may be parallel.
 	waiting := make(chan struct{})
 	var once sync.Once
 	origHook := imageLockWaitHook

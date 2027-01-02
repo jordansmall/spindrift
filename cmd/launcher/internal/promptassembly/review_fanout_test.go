@@ -6,10 +6,9 @@ import (
 	"testing"
 )
 
-// TestReviewFanoutAgentFollowsProvisionedAgents covers issue #3447: the baked
-// /code-review anchor must name an agent type the run actually provisions. A
-// roster without review-axis (a pinned four-entry roster, or issue #392's
-// reviewModel="" opt-out) gets the skill's general-purpose default instead.
+// TestReviewFanoutAgentFollowsProvisionedAgents: the baked /code-review anchor
+// must name an agent type the run provisions. A roster without review-axis gets
+// the skill's general-purpose default instead.
 func TestReviewFanoutAgentFollowsProvisionedAgents(t *testing.T) {
 	reg, env0 := syntheticRegistry(t, []FragmentRow{
 		{Gate: "CODE_REVIEW_BAKED", Fragment: "fanout.md", Var: "FANOUT_STEP", ExtraSubstVars: []string{"REVIEW_FANOUT_AGENT"}},
@@ -88,11 +87,10 @@ func TestReviewFanoutAgentFollowsProvisionedAgents(t *testing.T) {
 	}
 }
 
-// TestReviewFanoutAgentMalformedAgentsJSON covers the resolver's
-// json.Unmarshal error path, which the Assemble-level table above cannot
-// reach: Assemble rejects a malformed template with an error before any
-// fragment renders. An unparseable template says nothing about what the run
-// provisions, so the resolver must fall through to the fallback.
+// TestReviewFanoutAgentMalformedAgentsJSON covers the resolver's json.Unmarshal
+// error path, which Assemble cannot reach because it rejects a malformed
+// template first. An unparseable template says nothing about what the run
+// provisions, so the resolver falls back.
 func TestReviewFanoutAgentMalformedAgentsJSON(t *testing.T) {
 	cases := []struct {
 		name     string

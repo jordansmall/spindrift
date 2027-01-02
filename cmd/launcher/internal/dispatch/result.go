@@ -18,9 +18,8 @@ import (
 // best-effort transient Classification when the box wrote no outcome line.
 type Result struct {
 	// Comment is the decoded body of the box log's last nonce-verified
-	// SPINDRIFT_COMMENT line (ADR 0032, issues #1692 and #1940). The nonce
-	// separates a line the Box wrote from one an untrusted issue or comment
-	// author echoed into the log.
+	// SPINDRIFT_COMMENT line (ADR 0032). The nonce separates a line the Box
+	// wrote from one an untrusted author echoed into the log.
 	Comment string
 	// CommentFound reports whether a nonce-verified SPINDRIFT_COMMENT line was
 	// present.
@@ -29,7 +28,6 @@ type Result struct {
 	// CommentRejected splits, by cause, the SPINDRIFT_COMMENT lines that
 	// attempted the signal grammar but failed to verify; a prose mention of
 	// the token or a one-field doc example does not count.
-	// Callers settle-log a warning from it (issue #2976, split #3670).
 	CommentRejected outcome.Rejections
 
 	// PRIntent is the decoded "title\n\nbody" payload of the box log's last
@@ -62,21 +60,17 @@ type Result struct {
 	IssueIntentsRejected outcome.Rejections
 
 	// ThreadDispositions is the Box's disposition on each PR review thread or
-	// review summary, from whichever carrier BOX_SIGNAL_CARRIER selects: the
-	// latest per target id, in first-arrival order. Under the log carrier only
-	// nonce-verified, valid SPINDRIFT_THREAD_REPLY lines count.
+	// review summary: the latest per target id, in first-arrival order. Under
+	// the log carrier only nonce-verified SPINDRIFT_THREAD_REPLY lines count.
 	ThreadDispositions []signalwire.ThreadReply
 
-	// ThreadDispositionsRejected splits, by cause, the SPINDRIFT_THREAD_REPLY
-	// lines that attempted the signal grammar but failed to verify, on
-	// CommentRejected's terms. Always zero under the socket
-	// carrier.
+	// ThreadDispositionsRejected counts failed SPINDRIFT_THREAD_REPLY lines on
+	// CommentRejected's terms. Always zero under the socket carrier.
 	ThreadDispositionsRejected outcome.Rejections
 
 	// FreshReviews is the dispatch-time PR review snapshot's fresh summaries
-	// (ADR 0080). Settle answers a summary disposition only for one of these
-	// and quotes it from here, so a stale or foreign review id is never
-	// answered. Empty when the Dispatch read no review or none was fresh.
+	// (ADR 0080). Settle answers a summary disposition only for one of these,
+	// so a stale or foreign review id is never answered.
 	FreshReviews []forge.Review
 
 	// ParseErr is non-nil when the box's log held an unparseable
@@ -90,11 +84,9 @@ type Result struct {
 	Classification driver.Classification
 	ClassifyErr    error
 
-	// KilledBySignal reports whether the box exited via an external kill signal
-	// (SIGTERM/143 or SIGKILL/137) rather than a clean or driver-decided exit.
-	// Populated only on a Terminal classification after a non-zero exit (issue
-	// #2378); settle reads it as recoverable evidence alongside a bundle
-	// sitting in the outbox.
+	// KilledBySignal reports an exit via an external kill signal (SIGTERM/143
+	// or SIGKILL/137), set only on a Terminal classification after a non-zero
+	// exit. Settle reads it as recoverable evidence alongside an outbox bundle.
 	KilledBySignal bool
 
 	// OOMKill is set only on a Failed result whose Box's final attempt failed
@@ -122,10 +114,9 @@ type Result struct {
 var ErrLimitExhausted = errors.New("limit-exhausted")
 
 // Disposition is what Run and Fix return: a Result tagged skipped, failed or
-// succeeded, reachable only through Route, which takes an arm per kind. A skip
-// means another run holds this issue: the caller must not transition dispatch
-// state, retry, or comment. The same skip also surfaces, unenforced, as
-// ResolveConflict's runner.ErrAlreadyRunning and ClaimIssue's ErrIssueClaimed.
+// succeeded, reachable only through Route. A skip means another run holds this
+// issue: the caller must not transition dispatch state, retry, or comment. It
+// also surfaces, unenforced, as runner.ErrAlreadyRunning and ErrIssueClaimed.
 type Disposition struct {
 	kind   dispositionKind
 	result Result
@@ -169,8 +160,7 @@ func Route[T any](d Disposition, onSkip func() T, onFailure func(Result) T, onSu
 
 // ReportFailureReason prints r.Err, if set, on stderr next to the terse
 // failure line a caller already printed. r.Err is set only for a box that
-// never launched or a hold cap that ran out
-// (ErrLimitExhausted, issue #8460), so this is a no-op elsewhere.
+// never launched or a hold cap that ran out (ErrLimitExhausted).
 func (r Result) ReportFailureReason(num string) {
 	if r.Err != nil {
 		fmt.Fprintf(os.Stderr, "    ?? #%s: %v\n", num, r.Err)
@@ -198,9 +188,8 @@ type Dispatcher interface {
 	// same retry policy as Run.
 	Fix(pass int, ciFailureSummary string) Disposition
 
-	// ResolveConflict dispatches a conflict-resolution box against pr. Not
-	// retried: a short-lived rebase-conflict box never runs the main agent
-	// prompt. Its error can be runner.ErrAlreadyRunning, a skip: see
+	// ResolveConflict dispatches a conflict-resolution box against pr, with
+	// no retry. Its error can be runner.ErrAlreadyRunning, a skip: see
 	// Disposition.
 	ResolveConflict(pr string) error
 
@@ -224,9 +213,8 @@ type Dispatcher interface {
 	Drivers() *driver.Set
 
 	// RecordWarnings adds a batch of scan warnings to this Dispatch's sidecar:
-	// the first call replaces an earlier run's file, later
-	// calls (fix passes) append; no warnings at all clears it. Best-effort:
-	// it never fails the settle.
+	// the first call replaces an earlier run's file, later calls append.
+	// Best-effort: it never fails the settle.
 	RecordWarnings(warnings []string)
 
 	// Close evicts this issue's driver-cache entry and releases the claim

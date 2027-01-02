@@ -21,10 +21,9 @@ func newBreaker(threshold int, window time.Duration) breaker {
 	return breaker{threshold: threshold, window: window}
 }
 
-// recordAndCheck notes a failure at now and returns the updated breaker, the
-// in-window count, and whether this call crossed threshold. Storing it back
-// under the same p.mu hold means exactly one caller sees the crossing: one
-// breaker_trip, not one per slot.
+// recordAndCheck notes a failure at now and reports the in-window count and
+// whether this call crossed threshold. Stored back under the same p.mu hold,
+// exactly one caller sees the crossing: one breaker_trip, not one per slot.
 func (b breaker) recordAndCheck(now time.Time) (breaker, int, bool) {
 	b.times = b.evict(now)
 	before := len(b.times)
@@ -34,10 +33,9 @@ func (b breaker) recordAndCheck(now time.Time) (breaker, int, bool) {
 	return b, count, crossed
 }
 
-// evict returns b.times with anything older than window dropped. It reuses
-// b.times' backing array via times[:0] — safe only because the pool stores
-// the result straight back under p.mu, the array's single owner; despite
-// the value receiver, this writes through the shared array.
+// evict drops times older than window. It reuses b.times' backing array, so
+// despite the value receiver it writes through: safe only because the pool
+// stores the result straight back under p.mu.
 func (b breaker) evict(now time.Time) []time.Time {
 	cutoff := now.Add(-b.window)
 	kept := b.times[:0]
@@ -49,10 +47,9 @@ func (b breaker) evict(now time.Time) []time.Time {
 	return kept
 }
 
-// restore seeds the breaker with the failure times a handoff carried, copied
-// so the document does not share the array evict reuses. Only the newest
-// threshold-1 are kept: recordAndCheck crosses only from below threshold, so
-// a carried count at or above a successor's lowered threshold would never trip.
+// restore seeds the breaker from a handoff, copying so the document does not
+// share the array evict reuses. It keeps only the newest threshold-1:
+// recordAndCheck crosses only from below threshold, so more would never trip.
 func (b breaker) restore(times []time.Time) breaker {
 	keep := b.threshold - 1
 	if len(times) > keep {

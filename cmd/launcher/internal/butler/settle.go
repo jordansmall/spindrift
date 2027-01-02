@@ -356,9 +356,8 @@ func (s *settleRun) adoptLandings(landings []patchLanding) {
 }
 
 // landPatch pushes pc's branch to head and opens a draft PR for it. A
-// CreateDraftPR error is ambiguous (the server may have created the PR), so an
-// open PR found for head counts as landed and only a confirmed-absent one gets
-// the pushed branch deleted.
+// CreateDraftPR error is ambiguous (the server may have created the PR), so
+// only a confirmed-absent PR gets the pushed branch deleted.
 func (s *settleRun) landPatch(chorenum string, pc PatchCommit, subject, head string, f settle.Finding, findingURL, issueNum string) (string, error) {
 	if err := s.patch.forge.PushBranch(pc.Dir, pc.Ref, head, s.patch.base); err != nil {
 		return "", err

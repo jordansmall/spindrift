@@ -26,10 +26,9 @@ const (
 	connectorHostedEnv = "SPINDRIFT_DRIVER_CONNECTOR_HOSTED"
 )
 
-// A Connector-hosted Driver's Connector, built through the production path and
-// replayed under wazero's compiler, passes the corpus and goldens that live
-// beside it. The conformance runner is core's and internal, so this tree
-// replays a corpus the Connector's module owns.
+// The conformance runner is core's and internal, so this tree replays the
+// corpus and goldens a Connector's module owns, against the Connector built
+// through the production path and run under wazero's compiler.
 func TestCorpus(t *testing.T) {
 	t.Parallel()
 	// The Connector's conformance check owns this replay and requires its PASS

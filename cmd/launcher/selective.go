@@ -15,10 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/waves"
 )
 
-// selectiveListDispatch dispatches a hand-picked list of issues, bypassing the
-// ready-for-agent label filter as an operator override. Dependency edges still
-// hold: in-list blockers are ordered ahead, and unmet external blockers evict
-// dependents.
+// selectiveListDispatch bypasses the ready-for-agent label filter as an
+// operator override. Dependency edges still hold: in-list blockers are ordered
+// ahead, and unmet external blockers evict dependents.
 func selectiveListDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, pwd string, f *dispatch.Factory, s settle.Settler, terminated *terminate.Registry, nums []string, forceYes, interactive bool, stdin io.Reader, stdout io.Writer) error {
 	// Installed once, ahead of the first fetch, as run does (#3522), so a
 	// signal that already fired wins over every pre-wave early return below.
@@ -86,10 +85,9 @@ func (f selectiveFetch) warn(w io.Writer, route string) {
 	}
 }
 
-// fetchSelectiveIssues drops a number resolving to an issue already fetched
-// and reports it as repeated, since a repeat would claim and run that issue
-// twice. With ISSUE_ROUTE set, a tracker lacking a RouteMatcher is an error,
-// not a silent pass.
+// fetchSelectiveIssues drops and reports a number resolving to an issue already
+// fetched: a repeat would claim and run it twice. With ISSUE_ROUTE set, a
+// tracker lacking a RouteMatcher is an error, not a silent pass.
 func fetchSelectiveIssues(c config, it forge.IssueTracker, caps forge.Capabilities, nums []string) (selectiveFetch, error) {
 	var out selectiveFetch
 	var matcher forge.RouteMatcher
@@ -131,10 +129,9 @@ var (
 	errExplicitNotConfirmed  = errors.New("aborted: unlabeled or off-route issue(s) not confirmed")
 )
 
-// confirmExplicit prompts once for every issue dispatched by explicit override,
-// counting one that is both unlabeled and off-route once, and returns nil when
-// confirmed. Without a terminal and without forceYes it errors without
-// reading stdin, so a piped "y" never confirms and an open pipe never blocks.
+// confirmExplicit prompts once for every issue dispatched by explicit override.
+// Without a terminal and without forceYes it errors without reading stdin, so a
+// piped "y" never confirms and an open pipe never blocks.
 func confirmExplicit(unlabeled, offRoute []string, forceYes, interactive bool, stdin io.Reader, stdout io.Writer) error {
 	notConfirmed := errExplicitNotConfirmed
 	if len(offRoute) == 0 {

@@ -56,17 +56,13 @@ type Dispatch struct {
 	// its fix passes.
 	warnings []string
 
-	// nonce is this Dispatch's per-run nonce, minted by
-	// Factory.New, forwarded into every Box as RUN_NONCE, and kept here so
-	// outcomeResult's mid-run signal-line scanners can check a log line
-	// against it.
+	// nonce is forwarded into every Box as RUN_NONCE; the signal-line
+	// scanners check a log line against it.
 	nonce string
 
-	// agentGeneration is the agent-closure generation snapshot taken at
-	// New()-time, forwarded into every Box as ClosureGeneration;
-	// nil means runner.Box's own default. Snapshotted once rather than read
-	// live so a Fix() launched minutes later (settle/pr_lander.go, after a Box
-	// idles awaiting CI) stays on the generation this Dispatch started on.
+	// agentGeneration is snapshotted at New()-time rather than read live, so
+	// a Fix() launched minutes later stays on the generation this Dispatch
+	// started on. nil means runner.Box's own default.
 	agentGeneration *runner.AgentGeneration
 
 	// killed is this issue's kill latch, minted by Factory.New and closed by
@@ -100,10 +96,9 @@ type Dispatch struct {
 	// claimed, and again after Close.
 	releaseClaim func()
 
-	// recordID and claimTime identify this Dispatch's Record, stamped into every
-	// Pass log and box report so a retry's rotated log, a fix pass and a conflict
-	// resolve land on one Record. Run mints them fresh; a Dispatch that never Ran
-	// continues the prior Record from the primary log's stamp (ensureRecordID).
+	// recordID and claimTime are stamped into every Pass log and box report so
+	// retries, fix passes and conflict resolves land on one Record. A Dispatch
+	// that never Ran continues the prior Record (ensureRecordID).
 	recordID  string
 	claimTime time.Time
 
@@ -119,10 +114,8 @@ type Dispatch struct {
 
 var _ Dispatcher = (*Dispatch)(nil)
 
-// errKilled reports that Factory.Kill landed before this attempt created its
-// container, so the attempt must not start one. It is the
-// runner's sentinel so the latch path and a runner that cancelled the launch
-// itself are one case to callers.
+// errKilled is the runner's sentinel, so the kill latch and a runner that
+// cancelled the launch itself are one case to callers.
 var errKilled = runner.ErrKilled
 
 // isKilled reports whether this issue's kill latch has closed.
@@ -138,10 +131,8 @@ func (d *Dispatch) isKilled() bool {
 	}
 }
 
-// sleepOrKilled waits out dur unless the kill latch closes first, so an abort
-// landing inside a retry backoff — or a rate-limit hold that can run an hour —
-// exits promptly. The orphaned sleeper goroutine is bounded by
-// dur, and the process is on its way out.
+// sleepOrKilled waits out dur unless the kill latch closes first: a rate-limit
+// hold can run an hour. The orphaned sleeper goroutine is bounded by dur.
 func (d *Dispatch) sleepOrKilled(dur time.Duration) {
 	if d.killed == nil {
 		d.clock.Sleep(dur)
@@ -170,11 +161,9 @@ func (d *Dispatch) conflictLogPath() string {
 	return conflictLogPathFor(d.pwd, d.number)
 }
 
-// OutboxDirFor returns the host path of number's per-issue writable outbox
-// directory (CODE_FORGE=local, ADR 0033), where the Box's code-out bundle
-// lands for the Launcher to relay into the Accumulation repo. Exported so
-// settle's bundle relay computes the identical path runOnce mounts without
-// holding the Dispatch itself.
+// OutboxDirFor returns the host path of number's writable outbox directory
+// (ADR 0033). Exported so settle's bundle relay computes the path runOnce
+// mounts without holding the Dispatch.
 func OutboxDirFor(pwd, number string) string {
 	return hostpaths.OutboxDir(pwd, number)
 }
@@ -215,8 +204,7 @@ func conflictLogPathFor(pwd, number string) string {
 
 // Run dispatches the initial Box for this issue. It claims the issue before
 // touching disk, since IsRunning cannot see another launcher's container still
-// being created, and holds the claim until Close. A Dispatch from
-// Factory.NewClaimed already holds the lock and must not flock it again.
+// being created. A Dispatch from Factory.NewClaimed must not flock it again.
 func (d *Dispatch) Run() Disposition {
 	if d.releaseClaim == nil {
 		release, err := ClaimIssue(d.pwd, d.number)
@@ -235,9 +223,7 @@ func (d *Dispatch) Run() Disposition {
 	return d.dispatchWithRetry(logPath, func(resumeAfterHold bool) error {
 		d.announce(report.PhaseInitial, logPath)
 		if !resumeAfterHold && !d.runner.IsRunning(BoxNameIn(d.boxNamespace, d.number)) {
-			// First attempt only, under the same guard as
-			// quarantinePriorRunLogs so a live run's log dir gets neither a
-			// rename nor a marker. An existing marker is no reason to skip: a
+			// First attempt only. An existing marker is no reason to skip: a
 			// fresh Run() makes any marker on disk stale.
 			if err := quarantinePriorRunLogs(d.pwd, d.boxNamespace, d.number, d.runner); err != nil {
 				return preDispatchErr{err: fmt.Errorf("quarantine prior-run logs: %w", err)}
@@ -273,11 +259,9 @@ func (d *Dispatch) Fix(pass int, ciFailureSummary string) Disposition {
 	})
 }
 
-// ResolveConflict dispatches a conflict-resolution box against pr.
-// CONFLICT_RESOLVE_PR_URL puts the Box in conflict-resolve mode: it
-// resolves the rebase conflict, publishes the branch (pushed directly, else
-// bundled to the outbox for the launcher to relay, issue #1979), and exits
-// without the main agent prompt, so it needs neither retry nor driver cache.
+// ResolveConflict dispatches a conflict-resolution box against pr. The Box
+// exits without the main agent prompt, so it needs neither retry nor driver
+// cache.
 func (d *Dispatch) ResolveConflict(pr string) error {
 	d.ensureRecordID()
 	logPath := d.conflictLogPath()
@@ -317,10 +301,9 @@ func (d *Dispatch) boxEnv(fixPass int, ciFailureSummary string) (map[string]stri
 	return env, nil
 }
 
-// announce prints the human announce line for phase (report's vocabulary) and
-// emits the matching report.Box record, so the two cannot drift apart. The
-// record's logPath is relative to the checkout and un-suffixed even when a
-// stale log is rotated aside: the name stays fixed per issue.
+// announce prints the human announce line for phase and emits the matching
+// report.Box record, so the two cannot drift apart. The record's logPath is
+// relative to the checkout and un-suffixed even when a stale log is rotated.
 func (d *Dispatch) announce(phase, logPath string) {
 	fmt.Fprint(os.Stdout, announceLine(d.number, humanPhase(phase), d.subject.title))
 	rel, err := filepath.Rel(d.pwd, logPath)
@@ -402,11 +385,8 @@ func humanPhase(phase string) string {
 	return phase
 }
 
-// announceLine builds the human announce line for a dispatched Box. phase is
-// the parenthesized suffix ("", "fix-pass-N", or "conflict-resolve"); ""
-// omits the parens. The line is operator-visible text, not a wire format: the
-// machine channel is the report record announce emits alongside it (issue
-// #3627).
+// announceLine builds the operator-visible announce line. It is not a wire
+// format: the machine channel is the report record announce emits with it.
 func announceLine(number, phase, title string) string {
 	if phase == "" {
 		return fmt.Sprintf("    -> #%s: %s\n", number, title)
@@ -424,11 +404,9 @@ func (d *Dispatch) Close() {
 	}
 }
 
-// runOnce opens logPath fresh, dispatches one box with env, and blocks until
-// it exits. A log already at logPath is rotated aside so os.Create cannot
-// truncate it away. A Box already live for this issue per
-// Runner.IsRunning owns that log, so runOnce returns
-// ErrAlreadyRunning first.
+// runOnce dispatches one box with env and blocks until it exits. A log already
+// at logPath is rotated aside, unless a live Box for this issue owns it:
+// runOnce then returns ErrAlreadyRunning first.
 func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir string) error {
 	// Reset before any listener starts: a killed or retried attempt's
 	// buffer must never leak into a later attempt's Result.
@@ -468,10 +446,8 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 	boxLog := newBoxLog(logFile)
 	defer func() { _ = boxLog.flush() }()
 
-	// A HostMediatedRemote or RelayCapable backend needs an outbox
-	// (backend.RelaysBundle; ADR 0033, issue #1918). Any other forge skips
-	// .spindrift/outbox/<num> rather than leaving an empty directory behind
-	// on every dispatch.
+	// Only a bundle-relaying forge gets an outbox (ADR 0033); any other would
+	// leave an empty directory behind on every dispatch.
 	var outboxDir string
 	if needsOutbox(d.cfg) {
 		outboxDir = OutboxDirFor(d.pwd, d.number)
@@ -490,10 +466,9 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 		mirrorDir = dir
 	}
 
-	// The per-Box registry-credential proxy (ADR 0044, issue #2849) lives
-	// exactly as long as this Run call, never shared across Boxes. An empty
-	// RegistryProxyRoutes leaves it off entirely: no directory, listener,
-	// probe, or socket.
+	// The per-Box registry-credential proxy (ADR 0044) lives exactly as long
+	// as this Run call, never shared across Boxes. An empty
+	// RegistryProxyRoutes leaves it off entirely.
 	var registryProxyLocation runner.RegistryProxyLocation
 	// Unix-verdict socket mounts for both the registry proxy and the Signal
 	// socket (ADR 0052, issue #3725), gated on the one transport probe below.
@@ -524,9 +499,8 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 		proxy = &registryproxy.Proxy{Handler: handler}
 	}
 
-	// The runner probes the transport live at most once per Dispatch (issue
-	// #3111, ADR 0052): a unix socket that cannot cross into the guest (a
-	// remote-context docker/podman, a VM-backed runtime) needs the TCP
+	// The runner probes the transport live at most once per Dispatch (ADR
+	// 0052): a unix socket that cannot cross into the guest needs the TCP
 	// fallback, so the transport can never be inferred from GOOS.
 	var transport registrymanifest.Endpoint
 	var tcpAddHost bool
@@ -544,16 +518,14 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 	}
 
 	if needRegistryProxy {
-		// manifestEndpoint is what REGISTRY_PROXY_MANIFEST carries, and is
-		// deliberately not always registryProxyLocation.Endpoint (the host-side
-		// address): under unix a Box-side reader can only dial the mount
-		// TARGET, a host path being meaningless inside the Box.
+		// manifestEndpoint is deliberately not always the host-side
+		// registryProxyLocation.Endpoint: under unix a Box-side reader can
+		// only dial the mount TARGET.
 		var manifestEndpoint registrymanifest.Endpoint
 
-		// Backstop for a TCP verdict the probe never returns, nor its
-		// cache replays, under a denying mode: on docker
-		// no-host-loopback renders as plain bridge, so the route would
-		// otherwise silently work against the operator's mode (ADR 0044).
+		// Backstop: on docker no-host-loopback renders as plain bridge, so a
+		// TCP route would silently work against the operator's mode (ADR
+		// 0044).
 		if transport.IsTCP() && d.cfg.NetworkMode.DeniesHostLoopback() {
 			return fmt.Errorf("registry proxy: unsupported under NETWORK_MODE=%s -- "+tcpFallbackBlockedReason+"; use a different NETWORK_MODE or drop REGISTRY_PROXY_ROUTES", d.cfg.NetworkMode, "registry proxy")
 		}
@@ -599,8 +571,7 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 			var err error
 			// Binds every interface, not loopback: on a plain Linux docker bridge
 			// the host name the Box dials resolves to the bridge IP. The secret is
-			// the sole access control; ADR 0044's issue #3772 amendment records why
-			// and what bounds it.
+			// the sole access control (ADR 0044's issue #3772 amendment).
 			if intercept {
 				err = proxy.ListenAndServeTCPTLS("0.0.0.0:0", secret, getCertificate)
 			} else {
@@ -745,11 +716,9 @@ const spindriftRegistryProxyDirPattern = "spindrift-registry-proxy-*"
 const signalSocketFile = "signal.sock"
 const spindriftSignalSocketDirPattern = "spindrift-signal-socket-*"
 
-// socketDirMkdirTemp and socketDirRemoveAll are swapped in tests: the
-// RemoveAll failure branch in socketDirWithFallback is reachable only through
-// an EACCES/EROFS/EBUSY-class error no test can provoke deterministically.
-// socketDirRemoveAll covers only that branch; every other removal of these
-// directories calls os.RemoveAll directly.
+// socketDirMkdirTemp and socketDirRemoveAll are swapped in tests: no test can
+// deterministically provoke the RemoveAll failure in socketDirWithFallback,
+// the only branch socketDirRemoveAll covers.
 var (
 	socketDirMkdirTemp = os.MkdirTemp
 	socketDirRemoveAll = os.RemoveAll
@@ -765,11 +734,9 @@ func mkSocketDir(base, pattern, label string) (string, error) {
 	return dir, nil
 }
 
-// socketDirWithFallback returns a fresh directory for socketFile, preferring
-// os.TempDir() but falling back to /tmp when the path would overflow the
-// AF_UNIX sun_path limit, as macOS's $TMPDIR under nix
-// develop's nix-shell.XXXXXX/ prefix does. Any other os.MkdirTemp failure is
-// returned as-is, never rerouted.
+// socketDirWithFallback returns a fresh directory for socketFile, falling back
+// from os.TempDir() to /tmp when the path would overflow the AF_UNIX sun_path
+// limit, as macOS's $TMPDIR under nix develop does.
 func socketDirWithFallback(pattern, socketFile, label string) (string, error) {
 	dir, err := mkSocketDir("", pattern, label)
 	if err != nil {
@@ -800,18 +767,15 @@ func signalSocketDir() (string, error) {
 	return socketDirWithFallback(spindriftSignalSocketDirPattern, signalSocketFile, "signal socket")
 }
 
-// needsOutbox reports whether cfg's dispatch needs a writable per-issue outbox
-// directory: the harness bundles the Box's finished branch to seam.bundle
-// post-driver for the launcher's BundleRelay to pick up, whenever
-// the forge relays a bundle (backend.RelaysBundle; issues #1918, #6898).
+// needsOutbox reports whether cfg's forge relays a bundle, which the harness
+// writes to the per-issue outbox for the launcher's BundleRelay.
 func needsOutbox(cfg Config) bool {
 	return backend.RelaysBundle(cfg.ForgeDescriptor)
 }
 
-// resetOutboxDir empties dir and recreates it: the writable outbox mount must
-// start empty every dispatch (ADR 0033), and BuildMountSpecs only produces the
-// mount when the source directory exists. The 0o777 mode lets the Box's
-// uid-1000 agent write regardless of rootless uid remapping.
+// resetOutboxDir empties dir and recreates it: the outbox mount must start
+// empty every dispatch (ADR 0033), and BuildMountSpecs skips a missing source.
+// 0o777 lets the Box's agent write regardless of rootless uid remapping.
 func resetOutboxDir(dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
@@ -829,10 +793,8 @@ func mkdirBoxWritable(dir string) error {
 	return os.Chmod(dir, 0o777)
 }
 
-// rotateStaleLog renames an existing file at logPath aside to the first
-// available logPath.N suffix, so a subsequent os.Create(logPath) starts
-// clean without destroying it. A missing logPath is a no-op; a stat failure
-// on a candidate slot is returned as an error.
+// rotateStaleLog renames an existing file at logPath aside to the first free
+// logPath.N, so a following os.Create(logPath) cannot truncate it away.
 func rotateStaleLog(logPath string) error {
 	if _, err := os.Stat(logPath); err != nil {
 		if os.IsNotExist(err) {
@@ -843,10 +805,9 @@ func rotateStaleLog(logPath string) error {
 	return renameToFirstFreeSuffix(logPath, "")
 }
 
-// renameToFirstFreeSuffix renames path to the first destination
-// "<path><stem>.<n>" that does not exist yet. A stat failure other than
-// not-found (EACCES, ENAMETOOLONG, ELOOP) is an error, not a free slot:
-// treating it as free would spin this uncapped loop.
+// renameToFirstFreeSuffix renames path to the first "<path><stem>.<n>" that
+// does not exist yet. A stat failure other than not-found is an error, not a
+// free slot: treating it as free would spin this uncapped loop.
 func renameToFirstFreeSuffix(path, stem string) error {
 	for n := 1; ; n++ {
 		dest := fmt.Sprintf("%s%s.%d", path, stem, n)
@@ -861,11 +822,9 @@ func renameToFirstFreeSuffix(path, stem string) error {
 	}
 }
 
-// preDispatchErr marks an attempt that failed before writing a log of its own
-// (Run()'s quarantine and run-lineage steps, issue #2575; runOnce's stale-log
-// rotation, issue #5444): logPath may still hold earlier content, so
-// dispatchWithRetry must not consult settledOutcome or ClassifyTransient
-// against it.
+// preDispatchErr marks an attempt that failed before writing a log of its
+// own: logPath may still hold earlier content, so dispatchWithRetry must not
+// consult settledOutcome or ClassifyTransient against it.
 type preDispatchErr struct{ err error }
 
 func (e preDispatchErr) Error() string { return e.err.Error() }
@@ -873,8 +832,7 @@ func (e preDispatchErr) Unwrap() error { return e.err }
 
 // quarantinePriorRunLogs renames this issue's attempt logs to
 // "<path>.prior-run.N", so an earlier run's spend cannot fold into this run's
-// usage comment and budget gate. IsRunning cannot see a run paused between
-// attempts.
+// usage comment and budget gate.
 func quarantinePriorRunLogs(pwd, boxNamespace, number string, r runner.Runner) error {
 	// A nil runner comes only from a test double; treat it as nothing running.
 	if r != nil && r.IsRunning(BoxNameIn(boxNamespace, number)) {
@@ -888,10 +846,9 @@ func quarantinePriorRunLogs(pwd, boxNamespace, number string, r runner.Runner) e
 	return nil
 }
 
-// runLineageMarkerPath returns the sentinel file Run drops right after
-// quarantinePriorRunLogs, so a caller that never went through Run (recovery's
-// adopt) can tell pass logs quarantined at the start of this logical run from
-// ones no Run ever quarantined. It never matches AllAttemptLogPaths' pattern.
+// runLineageMarkerPath returns the sentinel Run drops after quarantining, so
+// a caller that never went through Run (recovery's adopt) can tell whether
+// this run's logs were quarantined. It never matches AllAttemptLogPaths.
 func runLineageMarkerPath(pwd, number string) string {
 	return filepath.Join(HostLogDirFor(pwd), "issue-"+number+".run-lineage")
 }
@@ -906,19 +863,16 @@ func markRunLineage(pwd, number string) error {
 	return f.Close()
 }
 
-// warningsPath returns the per-issue sidecar holding the settle warnings of
-// the initial run plus each fix pass. It is a sibling of the
-// attempt logs, never a suffix of one: appending to issue-<n>.log would feed
-// the Box log's outcome-line rescan.
+// warningsPath returns the per-issue settle-warnings sidecar. It is a sibling
+// of the attempt logs, never a suffix of one: appending to issue-<n>.log
+// would feed the Box log's outcome-line rescan.
 func warningsPath(pwd, number string) string {
 	return filepath.Join(HostLogDirFor(pwd), "issue-"+number+".warnings")
 }
 
-// RecordWarnings appends warnings to this Dispatch's accumulated set and
-// rewrites the sidecar, one per line, so a fix pass adds to the initial run's
-// batch while the first call replaces an earlier run's file. While the set is
-// empty the sidecar is removed so a stale one never lingers. Works with no
-// report pipe (non-daemon runs).
+// RecordWarnings appends warnings to this Dispatch's set and rewrites the
+// sidecar, so a fix pass adds to the initial run's batch while the first call
+// replaces an earlier run's file. An empty set removes a stale sidecar.
 func (d *Dispatch) RecordWarnings(warnings []string) {
 	d.warnings = append(d.warnings, warnings...)
 	path := warningsPath(d.pwd, d.number)
@@ -935,11 +889,9 @@ func (d *Dispatch) RecordWarnings(warnings []string) {
 	}
 }
 
-// EnsureRunLineage gives a Dispatch that reaches Fix, CumulativeUsage, or
-// UsageReport without Run() (recover adopting an open PR or settling a
-// relayed branch) the same guarantee Run's quarantinePriorRunLogs call makes.
-// A missing marker (an orphaned PR) quarantines everything so
-// the count starts from zero.
+// EnsureRunLineage gives a Dispatch that skips Run() (recover adopting an open
+// PR or settling a relayed branch) Run's quarantine guarantee. A missing
+// marker quarantines everything so the count starts from zero.
 func (d *Dispatch) EnsureRunLineage() error {
 	if fileExists(runLineageMarkerPath(d.pwd, d.number)) {
 		return nil

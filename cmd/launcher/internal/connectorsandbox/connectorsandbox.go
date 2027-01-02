@@ -1,7 +1,6 @@
 // Package connectorsandbox is where the Launcher loads a Connector it hosts
-// into a Connector sandbox of the run. A runtime built with no sandbox fails
-// every load with ErrNoConnectorSandbox. This package imports no runner, so the
-// Box's binary does not link one.
+// into a Connector sandbox of the run. It imports no runner, so the Box's
+// binary does not link one.
 package connectorsandbox
 
 import (

@@ -14,10 +14,9 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// loadRegistryRoutesFile reads and parses file so doctorCheckSets and
-// registryProxyRoutesCheck word a read failure the same way. A
-// registryroutes.ParseFile failure passes through unwrapped: its own
-// "registryroutes: ..." message already names what is wrong.
+// loadRegistryRoutesFile gives doctorCheckSets and registryProxyRoutesCheck one
+// wording for a read failure. A registryroutes.ParseFile failure passes through
+// unwrapped: its own message already names what is wrong.
 func loadRegistryRoutesFile(file string, rows []ecosystem.Strategy) (registryroutes.File, error) {
 	data, err := os.ReadFile(file)
 	if err != nil {
@@ -60,10 +59,9 @@ func routeCredentialCheck(route registryroutes.Route) doctor.Check {
 	}
 }
 
-// routeUpstreamCheck validates a declared upstream-origin with
-// registryroutes.ValidateUpstreamOrigin, the validator Parse runs, so this row
-// cannot drift from what Parse accepts. An empty origin is not an error: the
-// route derives one from the Target repo's committed config (ADR 0047, issue #3261).
+// routeUpstreamCheck runs registryroutes.ValidateUpstreamOrigin, the validator
+// Parse runs, so the two cannot drift. An empty origin is not an error: the
+// Target repo's committed config supplies one (ADR 0047).
 func routeUpstreamCheck(route registryroutes.Route) doctor.Check {
 	return doctor.Check{
 		Name:   fmt.Sprintf("registry-route-origin[%s]", route.MatchHost),
@@ -82,9 +80,8 @@ func routeUpstreamCheck(route registryroutes.Route) doctor.Check {
 }
 
 // registryRouteRuntimeChecks reports each route's derived ecosystem runtimes
-// against Runtime trust. The rows are Advisory: the registry-proxy-routes row
-// is what blocks under Intercept. Derivation may touch a checkout, so derive
-// runs lazily and once across these rows.
+// against Runtime trust. Advisory: the registry-proxy-routes row is what blocks
+// under Intercept. derive may touch a checkout, so it runs lazily, once.
 func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registryroutes.Route, derive func() ([]registryproxy.Route, map[string]error), rows []ecosystem.Strategy) []doctor.Check {
 	var once sync.Once
 	var derived []registryproxy.Route

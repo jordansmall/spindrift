@@ -182,10 +182,9 @@ func TestReconcileAfterDispatch_NonLocalTracker_SilentNoOp(t *testing.T) {
 	}
 }
 
-// Pins issue #3064 for both reconcile entry points: the guard must read
-// caps.TrackerDescriptor, not look c.IssueTracker up again. The fixture names
-// a non-local tracker in c while forcing caps.TrackerDescriptor to "local", so
-// a guard reading c would no-op and the sweep would not run.
+// The guard must read caps.TrackerDescriptor, not look c.IssueTracker up again:
+// c names a non-local tracker while caps says "local", so a guard reading c
+// would no-op.
 func TestReconcileGuards_ReadTrackerDescriptorFromCaps(t *testing.T) {
 	reconcileFuncs := []struct {
 		name string
@@ -301,10 +300,9 @@ func TestSurfaceAfterDispatch_AllSeamsClosed_SurfacesBranch(t *testing.T) {
 	}
 }
 
-// Issue #1833: surfaceAfterDispatch must surface through the *localloop.Wired
-// it is handed. c's AccumulationRepoDir points at a decoy repo and only lw at
-// the repo carrying the Integration branch, so minting its own Wired surfaces
-// the decoy's tip and fails.
+// c's AccumulationRepoDir points at a decoy repo and only lw at the repo
+// carrying the Integration branch, so a surfaceAfterDispatch minting its own
+// Wired surfaces the decoy's tip and fails.
 func TestSurfaceAfterDispatch_UsesPassedWiredInstance(t *testing.T) {
 	setGitIdentityEnv(t)
 	const parent = "1700"
@@ -871,10 +869,9 @@ func TestRunReconcile_RecordsLateMergeForGithubTracker(t *testing.T) {
 	}
 }
 
-// brokenStatsFixture is a local tracker with a PR-capable forge holding an
-// open issue whose landing PR merged, and a pwd whose dispatch-record store
-// cannot open (a directory sits where the database belongs), so
-// settle.LateMerges fails.
+// brokenStatsFixture is a local tracker with a PR-capable forge holding an open
+// issue whose landing PR merged, and a pwd where a directory sits in the
+// dispatch-record database's place, so settle.LateMerges fails.
 func brokenStatsFixture(t *testing.T) (root string, f *forge.Fake, c config) {
 	t.Helper()
 	root = t.TempDir()

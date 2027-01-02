@@ -34,10 +34,9 @@ const registryProxyTransportCheckName = "registry-proxy-transport"
 // consume the same probe and render adjacent in one report.
 const runtimeReachableRemedy = "confirm the configured container runtime is running and reachable, then re-run `spindrift doctor`"
 
-// registryProxyTransportCheck calls the same RegistryProxyTransport a dispatch
-// calls, so the report cannot drift from real behaviour. A unix socket and a
-// TCP answer are both working outcomes (ADR 0044/0045), so the row never
-// affects doctor's exit-2 classification.
+// registryProxyTransportCheck calls the RegistryProxyTransport a dispatch
+// calls, so the report cannot drift. A unix socket and a TCP answer are both
+// working outcomes (ADR 0044/0045), so the row never classifies as exit 2.
 func registryProxyTransportCheck(c config) doctor.Check {
 	return doctor.Check{
 		Name:   registryProxyTransportCheckName,

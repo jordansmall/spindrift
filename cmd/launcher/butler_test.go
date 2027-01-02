@@ -376,10 +376,8 @@ func TestCmdButler_RejectsUnsetDispatchKind(t *testing.T) {
 	assertNoButlerLedgerClaims(t, repo)
 }
 
-// cmdButler exits exitcode.ConfigInvalid, not 1, for a malformed BUTLER_EVERY,
-// BUTLER_CLAIM_TIMEOUT, or DAEMON_AWAKE_WINDOW too: all three parse inside
-// resolveButlerSettings, which keeps a config failure out of the daemon's
-// shared breaker.
+// All three settings parse inside resolveButlerSettings, which keeps a config
+// failure out of the daemon's shared breaker.
 func TestCmdButler_RejectsMalformedButlerSettings(t *testing.T) {
 	tests := []struct {
 		name       string

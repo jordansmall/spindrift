@@ -15,9 +15,7 @@ import (
 )
 
 // isPermanentPreDispatchErr reports whether err carries an errno no retry can
-// clear: the path itself is unusable, unlike a transient I/O or permission
-// error. EACCES stays out because a log directory's mode can be fixed
-// mid-run.
+// clear. EACCES stays out: a log directory's mode can be fixed mid-run.
 func isPermanentPreDispatchErr(err error) bool {
 	return errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.ELOOP)
 }
@@ -25,8 +23,7 @@ func isPermanentPreDispatchErr(err error) bool {
 // dispatchWithRetry calls once until it exits zero, the failure is terminal, or
 // a cap is exhausted. A 429 with a known reset holds until that time, consuming
 // the cap only when the previous iteration also held; other transients back off
-// linearly. It covers Run and Fix alike. A zero-exit box printing
-// no SPINDRIFT_OUTCOME line is classified like a non-zero exit.
+// linearly. A zero-exit box with no outcome line classifies like a non-zero exit.
 func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold bool) error) Disposition {
 	holdCount := 0
 	transientCount := 0
@@ -65,10 +62,9 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 				return Skipped()
 			}
 			if errors.Is(err, errKilled) {
-				// The abort already released this issue; waves abandons it before
-				// reading its Disposition. A runner reports a
-				// kill only via Factory.Kill, which closes the kill latch before
-				// calling runner.Kill, so that release has already happened.
+				// The abort already released this issue: a runner reports a kill
+				// only via Factory.Kill, which closes the kill latch before
+				// calling runner.Kill. waves abandons it without reading this.
 				return Failed(Result{})
 			}
 
@@ -101,9 +97,8 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 
 			if result, ok := d.settledOutcome(attemptLogPath); ok {
 				// A non-zero exit still settles on a genuine outcome the box
-				// printed before dying: reclassifying it would
-				// re-spend the tokens a post-hold resume preserved. A limit-hit
-				// box prints no outcome and falls through to classification.
+				// printed before dying: reclassifying it would re-spend the
+				// tokens a post-hold resume preserved.
 				return Succeeded(result)
 			}
 
@@ -117,9 +112,8 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 			if cls.Class == driver.Terminal {
 				result := Result{KilledBySignal: runner.KilledBySignal(err), OOMKill: oomKillOf(err)}
 				if logIsEmpty(attemptLogPath, d.attemptStampLen) {
-					// A box that ran leaves something in its log, so an empty
-					// log means it never launched (a pre-Box registry-proxy or
-					// outbox-setup error, issue #3119): report that error
+					// An empty log means the box never launched (a pre-Box
+					// registry-proxy or outbox-setup error): report that error
 					// rather than a reason-free "FAILED".
 					result.Err = err
 				}
@@ -175,9 +169,8 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 }
 
 // logIsEmpty reports whether logPath is missing or holds nothing past the
-// stampLen bytes of dispatch_start stamp runOnce wrote at its head, the "box
-// never launched" signal behind Result.Err. A stat error other
-// than not-exist counts as non-empty: no evidence the box never launched.
+// stampLen bytes of dispatch_start stamp at its head. A stat error other than
+// not-exist counts as non-empty: no evidence the box never launched.
 func logIsEmpty(logPath string, stampLen int64) bool {
 	info, err := os.Stat(logPath)
 	if err != nil {
@@ -201,10 +194,8 @@ func (d *Dispatch) successResult(logPath string) Result {
 	return Result{Classification: cls, ClassifyErr: clsErr}
 }
 
-// outcomeResult builds the fully populated Result for a parsed outcome,
-// gathering the comment, PR-intent and issue-intent signals from whichever
-// carrier BOX_SIGNAL_CARRIER selects. Shared by the zero-exit
-// and non-zero-exit settled paths.
+// outcomeResult builds the Result for a parsed outcome, gathering its signals
+// from whichever carrier BOX_SIGNAL_CARRIER selects.
 func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Result {
 	var warnings []string
 	warn := func(format string, a ...any) {
@@ -228,11 +219,9 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 	if threadRepliesErr != nil {
 		warn("thread-reply scan: %v", threadRepliesErr)
 	}
-	// Under the socket carrier the log scan only warns: a marker line in the
-	// log (a Box or an untrusted echo wrote one anyway) is stale and must
-	// contribute no data, rejected lines included. A line that failed to
-	// verify still warns: it is as stale as a verifying one. d.signalBuffer
-	// is the sole source of truth here.
+	// Under the socket carrier d.signalBuffer is the sole source of truth and
+	// the log scan only warns: a marker line in the log, verifying or not, is
+	// stale and must contribute no data.
 	if d.cfg.signalCarrierSocket() {
 		warnStaleMarker := func(channel string, found bool, rejected outcome.Rejections) {
 			if !found && rejected.Total() == 0 {
@@ -267,9 +256,8 @@ func (d *Dispatch) outcomeResult(logPath string, resolved outcome.Resolved) Resu
 }
 
 // reclaimAttemptLog returns the path to settle this attempt from: logPath, or
-// wherever a rename moved the attempt's log mid-run -- e.g. another process's
-// quarantinePriorRunLogs renaming a live log, which left Settle
-// reporting "no outcome in log" though the Box printed one.
+// wherever a rename moved the attempt's log mid-run, e.g. another process's
+// quarantinePriorRunLogs renaming a live log.
 func (d *Dispatch) reclaimAttemptLog(logPath string) string {
 	if d.attemptLog == nil {
 		return logPath

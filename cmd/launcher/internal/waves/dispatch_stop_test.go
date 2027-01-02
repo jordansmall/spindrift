@@ -19,9 +19,8 @@ import (
 )
 
 // TestDispatch_StopPreClosed_NoLaunchesReturnsErrSignalledStop pins the first
-// stage of the two-stage latch: a Stop already closed before Dispatch ever
-// runs its wave means no Box launches at all, and the caller learns why
-// through ErrSignalledStop rather than a bare nil or ErrOpenNoneDispatchable.
+// stage of the two-stage latch: a Stop already closed before Dispatch runs its
+// wave launches no Box, and the caller learns why through ErrSignalledStop.
 func TestDispatch_StopPreClosed_NoLaunchesReturnsErrSignalledStop(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -65,10 +64,9 @@ func TestDispatch_StopClosedMidWave_FinishesInFlightNoFurtherLaunch(t *testing.T
 	fc.SetIssue(forge.Issue{Number: "1", Labels: []string{label}})
 	fc.SetIssue(forge.Issue{Number: "2", Labels: []string{label}})
 
-	// MaxParallel=1 admits only one of #1/#2's goroutines to Run at a time, but
-	// which one wins the race to acquire that single slot is not deterministic
-	// (both goroutines start concurrently), so the gate below is keyed on
-	// whichever issue actually starts rather than assuming it is #1.
+	// Which of #1/#2's goroutines wins MaxParallel=1's single slot is not
+	// deterministic, so the gate below is keyed on whichever issue actually
+	// starts.
 	started := make(chan string, 1)
 	release := make(chan struct{})
 	fr := runner.NewFake()
@@ -378,9 +376,8 @@ func TestDispatch_AbortClosedWithBoxInFlight_NilSession_ReclaimsNeitherFailsNorS
 }
 
 // TestDispatch_NilStopAndAbort_OrdinarySuccessUnaffected covers the
-// nil-channel, nil-Session shape: with both channels nil, the Gate is
-// inert, so ordinary dispatch must not regress for a caller that never opts
-// into the two-stage shutdown.
+// nil-channel, nil-Session shape: the Gate is inert, so ordinary dispatch must
+// not regress for a caller that never opts into the two-stage shutdown.
 func TestDispatch_NilStopAndAbort_OrdinarySuccessUnaffected(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -463,10 +460,9 @@ func TestDispatch_ClaimedUnblocked_StopPreClosed_ReleasesInheritedClaim(t *testi
 	}
 }
 
-// TestDispatch_DiscoveredStopPreClosed_ReleasesNothing is the guard against
-// over-releasing: a discovered batch's goroutines decline before they claim,
-// so no claim exists to hand back. Releasing anyway would move an issue this
-// process never owned.
+// TestDispatch_DiscoveredStopPreClosed_ReleasesNothing guards against
+// over-releasing: a discovered batch's goroutines decline before they claim, so
+// releasing would move an issue this process never owned.
 func TestDispatch_DiscoveredStopPreClosed_ReleasesNothing(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -541,10 +537,9 @@ func TestDispatch_StopAfterClaimBeforeLaunch_ReleasesOwnClaim(t *testing.T) {
 	}
 }
 
-// TestDispatch_CycleErrorWithStopPreClosed_ReportsDisplacedCause pins what the
-// boundary override owes the operator: ErrSignalledStop still wins as the
-// return value, but the cycle error it displaces must not vanish unprinted
-// -- exit 7 with no stated cause is undebuggable.
+// TestDispatch_CycleErrorWithStopPreClosed_ReportsDisplacedCause pins that
+// ErrSignalledStop still wins as the return value but the cycle error it
+// displaces is printed: exit 7 with no stated cause is undebuggable.
 func TestDispatch_CycleErrorWithStopPreClosed_ReportsDisplacedCause(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1

@@ -1,7 +1,6 @@
 // Package dispatch owns every Box launched for one issue, from claim to
-// verdict. No caller outside this package constructs a
-// runner.Box, opens an issue log file for writing, or classifies a Driver
-// exit.
+// verdict. No caller outside it constructs a runner.Box, opens an issue log
+// file for writing, or classifies a Driver exit.
 package dispatch
 
 import (
@@ -40,10 +39,9 @@ type Chore struct {
 	Branch string
 	// Scope forwards as CHORE_HEAD, CHORE_DIFF_RANGE, and CHORE_SLICE.
 	Scope chore.Scope
-	// PromotionClasses is forwarded as CHORE_CLASSES,
-	// informational only: the host re-checks a finding's class at settle
-	// regardless. Empty whenever today's promotion room is spent or off, so
-	// the Box never spends reviewer turns on candidates nothing can promote.
+	// PromotionClasses is forwarded as CHORE_CLASSES, informational only: the
+	// host re-checks a finding's class at settle. Empty when today's promotion
+	// room is spent or off, so the Box wastes no reviewer turns on candidates.
 	PromotionClasses []string
 	// ClassList is the Chore's closed finding-class list,
 	// forwarded as CHORE_CLASS_LIST whatever the promotion budget.
@@ -55,11 +53,9 @@ type Chore struct {
 	// name a metric (a tuning finding does, an alert finding has none), which
 	// driver-exec then insists on.
 	MetricRequired bool
-	// PatchClasses is forwarded as CHORE_PATCH_CLASSES (issue #4072, ADR
-	// 0057), informational for the Box's prompt only: internal/butler's
-	// patchBlocker re-checks a finding's class at settle whatever the Box was
-	// told. Empty whenever
-	// the rung is off or today's patch room is spent.
+	// PatchClasses is forwarded as CHORE_PATCH_CLASSES (ADR 0057),
+	// informational only: internal/butler's patchBlocker re-checks at settle.
+	// Empty when the rung is off or today's patch room is spent.
 	PatchClasses []string
 	// MaxFindings is this sweep's findings room (chore.Room.Findings): the
 	// most findings the Box may relay this run. Zero means no host limit.
@@ -81,9 +77,7 @@ func (c Chore) maxIssueIntents() int {
 }
 
 // subject is what a Dispatch's Box works: a tracker issue or a one-shot
-// butler Chore (ADR 0056), told apart by its Dispatch key. key and title
-// supply the Dispatch's log/lock/cache key and its human-facing title;
-// chore is set only when key.IsChore().
+// butler Chore (ADR 0056). chore is set only when key.IsChore().
 type subject struct {
 	key   dispatchkey.Key
 	title string
@@ -112,17 +106,14 @@ type Config struct {
 	// every Box (schema boxEnv=true entries).
 	BoxEnvVars string
 
-	// ResolveEnv resolves one BoxEnvVars name for the issue being dispatched
-	// (num), defaulting to os.Getenv when nil. main.go wires it to the
-	// document/flag/env chain, so a document-baked value reaches the Box even
-	// when the operator sets it nowhere (ADR 0020). num lets each issue
-	// resolve its own BASE_BRANCH under local.
+	// ResolveEnv resolves one BoxEnvVars name for issue num, defaulting to
+	// os.Getenv when nil. main.go wires it to the document/flag/env chain
+	// (ADR 0020); num lets each issue resolve its own BASE_BRANCH under local.
 	ResolveEnv func(num, name string) string
 
-	// SeedMirror, when non-nil, runs before every Pass and returns the host path
-	// of the freshly seeded mirror to mount at /repo, plus a release to run once
-	// the Pass's Box has exited; an error fails the Pass. Nil gives the Box no
-	// /repo. A hook that re-seeds one shared mirror must serialize itself.
+	// SeedMirror runs before every Pass and returns the seeded mirror to mount
+	// at /repo, plus a release to run once the Box has exited. Nil gives the
+	// Box no /repo. A hook that re-seeds one shared mirror must serialize itself.
 	SeedMirror func() (dir string, release func(), err error)
 
 	// Policy is the transient-retry tuning.
@@ -147,10 +138,8 @@ type Config struct {
 	// dispatch never reads the registry.
 	RegistryProxyRewriteRows []registryvocab.RewriteRow
 
-	// Kind is the dispatch kind, a name from dispatchkind.All. Its
-	// descriptor's axes reach the Box as DISPATCH_KEYING and
-	// DISPATCH_ANNOUNCE_VERB, the name itself as DISPATCH_KIND.
-	// Empty defaults to "work".
+	// Kind is the dispatch kind, a name from dispatchkind.All. Empty defaults
+	// to "work".
 	Kind string
 
 	// Stamp carries the deployment facts the launcher records in every Pass
@@ -164,10 +153,8 @@ type Config struct {
 	SelfContained bool
 
 	// ForgeDescriptor/TrackerDescriptor are the backend-registry rows for this
-	// run's CODE_FORGE/ISSUE_TRACKER pairing. Config carries
-	// only these plain-data rows, never the whole forge.Capabilities value,
-	// because dispatch must not hold its write-capable handles (issues #2947,
-	// #3063).
+	// run's pairing. Config carries only these plain-data rows, never
+	// forge.Capabilities: dispatch must not hold its write-capable handles.
 	ForgeDescriptor   backend.Descriptor
 	TrackerDescriptor backend.Descriptor
 
@@ -190,23 +177,19 @@ type Config struct {
 	ScoutProvisioned  bool
 
 	// ReviewModelOverride/ReviewEffortOverride carry an operator's explicit
-	// dispatch-time REVIEW_MODEL/REVIEW_EFFORT, bound over the
-	// baked roster entry. Empty forwards no var, skipping the document/schema
-	// default chain BoxEnvVars uses: a baked default would override the roster
-	// on every dispatch.
+	// REVIEW_MODEL/REVIEW_EFFORT. Empty forwards no var, skipping BoxEnvVars'
+	// default chain: a baked default would override the roster every dispatch.
 	ReviewModelOverride  string
 	ReviewEffortOverride string
 
-	// OpenPRForIssue resolves the open PR, if any, for the agent branch of a
-	// dispatch key, so a Box whose work already landed a PR is never held and
-	// retried on a transient classification, and answers BOX_HOST_OPEN_PR. It is
-	// never nil: a push-only Code Forge resolves to a not-found PR.
+	// OpenPRForIssue resolves the open PR for a dispatch key's agent branch, so
+	// a Box whose work already landed a PR is never held and retried; it also
+	// answers BOX_HOST_OPEN_PR. Never nil: a push-only forge resolves not-found.
 	OpenPRForIssue func(number string) (forge.OpenPR, error)
 
-	// IssueTextFor resolves the subject issue's body, plus its recent
-	// comments when the tracker supports them, into the Box's ISSUE_TEXT.
-	// The Factory memoizes it per Dispatch. Nil leaves
-	// ISSUE_TEXT absent; an error fails the dispatch.
+	// IssueTextFor resolves the subject issue's body and recent comments into
+	// the Box's ISSUE_TEXT, memoized per Dispatch. Nil leaves ISSUE_TEXT
+	// absent; an error fails the dispatch.
 	IssueTextFor func(number string) (string, error)
 
 	// PRReviewTextFor reads the open agent PR's unresolved review threads into
@@ -239,10 +222,8 @@ func (c Config) kindName() string {
 	return c.Kind
 }
 
-// ledgerKind is the Ledger-keyed kind a Chore Dispatch of c is keyed under: c's
-// own kind when its row has a non-empty KeyPrefix (is Ledger-keyed), else
-// dispatchkind.DefaultLedger (a Chore Dispatch under an issue-keyed kind has no
-// Ledger row of its own).
+// ledgerKind is the Ledger-keyed kind a Chore Dispatch of c is keyed under:
+// c's own kind when Ledger-keyed, else dispatchkind.DefaultLedger.
 func (c Config) ledgerKind() *dispatchkind.Descriptor {
 	if d, ok := dispatchkind.ByName(c.kindName()); ok && d.KeyPrefix != "" {
 		return d
@@ -252,8 +233,7 @@ func (c Config) ledgerKind() *dispatchkind.Descriptor {
 
 // buildBoxEnv assembles the Box env. An IssueTextFor error fails the dispatch:
 // the prompt templates promise an injected ISSUE_TEXT. A Chore subject (ADR
-// 0056) skips the issue vars and the BASE_BRANCH lookup, which would query the
-// tracker for a key that names no issue.
+// 0056) skips the issue vars and BASE_BRANCH lookup: its key names no issue.
 func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string, nonce string) (map[string]string, error) {
 	resolve := cfg.ResolveEnv
 	if resolve == nil {
@@ -322,10 +302,9 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	}
 	kind := cfg.kindName()
 	env["DISPATCH_KIND"] = kind
-	// The Box rejects an unrecognized DISPATCH_KIND (see Kind), but its env
-	// guard first requires DISPATCH_KEY, DISPATCH_KEYING and
-	// DISPATCH_ANNOUNCE_VERB. This host-side Default fallback keeps the latter
-	// two set, so an unknown kind reaches that clearer error.
+	// The Box's env guard requires DISPATCH_KEYING and DISPATCH_ANNOUNCE_VERB
+	// before it rejects an unrecognized DISPATCH_KIND. The Default fallback
+	// keeps them set, so an unknown kind reaches that clearer error.
 	d, ok := dispatchkind.ByName(kind)
 	if !ok {
 		d = dispatchkind.Default

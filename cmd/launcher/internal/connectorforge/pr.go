@@ -18,9 +18,8 @@ import (
 )
 
 // prForge is a PR-capable Code Forge composed from a Connector, with the policy
-// (URL pinning, answer validation, merge-failure classification) kept here.
-// composePR stacks one layer per declared optional surface, so a type probe
-// finds exactly the declared ones.
+// kept here. composePR stacks one layer per declared optional surface, so a
+// type probe finds exactly the declared ones.
 type prForge struct {
 	*reads
 	push      *pushOnly
@@ -474,10 +473,9 @@ func (f *prForge) BranchExists(branch string) (bool, error) { return f.push.Bran
 
 func (f *prForge) DeleteBranch(branch, base string) error { return f.push.DeleteBranch(branch, base) }
 
-// HeadOf reads the head branch of the PR at prURL and whether it lives in
-// another repository than the base. The unwrap is hand-rolled because
-// forge.AsCodeForge outside the resolver trips
-// TestNoCapabilityProbeOutsideResolver.
+// HeadOf reads the PR's head branch and whether it lives in another repository
+// than the base. The unwrap is hand-rolled because forge.AsCodeForge outside
+// the resolver trips TestNoCapabilityProbeOutsideResolver.
 func HeadOf(cf forge.CodeForge, prURL string) (head string, crossRepo bool, err error) {
 	for cf != nil {
 		if f, ok := cf.(*prForge); ok {

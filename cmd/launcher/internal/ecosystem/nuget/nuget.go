@@ -40,16 +40,14 @@ var Strategy = ecosystem.Strategy{
 // ecosystem without an initialisation cycle through Strategy.
 const nameNuGet = "nuget"
 
-// publicNuGetHost is NuGet's implicit default source. It is declared Public so
-// discovery can name it, but never routed: routing it would point a
-// credential-less public feed at the proxy, so an operator who wants it routed
-// opts in through a routes file instead.
+// publicNuGetHost is NuGet's implicit default source, declared Public so
+// discovery can name it but never routed: that would point a credential-less
+// public feed at the proxy. An operator opts in through a routes file.
 const publicNuGetHost = "api.nuget.org"
 
-// nugetConfig is the decode shape for the packageSources slice of nuget.config;
-// every other element (packageSourceMapping, credentials, ...) is none of this
-// package's business. Children decode in document order because <clear/> and
-// <remove/> act on what precedes them.
+// nugetConfig is the decode shape for nuget.config's packageSources; every
+// other element is none of this package's business. Children decode in
+// document order because <clear/> and <remove/> act on what precedes them.
 type nugetConfig struct {
 	PackageSources struct {
 		Items []struct {
@@ -114,9 +112,8 @@ func newConfigDecoder(content string) *xml.Decoder {
 
 // parseNuGetConfig is NuGet's ConfigParser. It keeps only enabled, absolute
 // http(s) v3 sources, which NuGet recognises by protocolVersion="3" or a URL
-// ending in ".json"; anything else is skipped, not an error. nuget.org is
-// declared Public. The declared URL is the service index's directory for a
-// ".json" URL and the URL itself otherwise, minus any query or fragment.
+// ending in ".json"; anything else is skipped, not an error. The declared URL
+// is a ".json" URL's directory, else the URL itself, minus query and fragment.
 func parseNuGetConfig(content string) ([]ecosystem.Declaration, bool, error) {
 	var raw nugetConfig
 	if err := newConfigDecoder(content).Decode(&raw); err != nil {

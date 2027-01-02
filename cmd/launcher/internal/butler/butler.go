@@ -527,10 +527,9 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	if promo.enabled && room.Promotions > 0 {
 		promotionClasses = c.PromotionClasses
 	}
-	// room.Patches alone stays positive with no patchForge, so
-	// patchEnabled is required too. promotionClasses must be non-empty
-	// because the relay fragment only honours CHORE_PATCH_CLASSES for a class
-	// also on CHORE_CLASSES.
+	// room.Patches stays positive with no patchForge, so patchEnabled is required
+	// too. The relay fragment only honours CHORE_PATCH_CLASSES for a class also on
+	// CHORE_CLASSES, so promotionClasses must be non-empty.
 	var patchClasses []string
 	if promo.patchEnabled && len(promotionClasses) > 0 && room.Patches > 0 {
 		patchClasses = c.PatchClasses

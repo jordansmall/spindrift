@@ -6,10 +6,9 @@ import (
 	"path/filepath"
 )
 
-// MigrateLegacyLogDir moves the contents of <pwd>/logs into HostLogDirFor(pwd),
-// a one-time relocation for issue #2138. An entry whose name already exists at
-// the destination is left under legacy rather than clobbered, so legacy can
-// still exist after a successful migration.
+// MigrateLegacyLogDir moves the contents of <pwd>/logs into HostLogDirFor(pwd)
+// once. An entry whose name already exists at the destination is left rather
+// than clobbered, so legacy can still exist after a successful migration.
 func MigrateLegacyLogDir(pwd string) error {
 	legacy := filepath.Join(pwd, "logs")
 	dest := HostLogDirFor(pwd)

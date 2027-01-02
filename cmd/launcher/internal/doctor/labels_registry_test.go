@@ -31,11 +31,9 @@ func dedupe(names []string) []string {
 	return slices.Compact(names)
 }
 
-// labelViolations collects the labels each surface writes and reports every
-// surface that yields none and every name LabelMetaFor does not resolve. It
-// takes its inputs so a test can drop one surface's labels and watch the guard
-// fail; an empty surface is a violation because a loop that stopped feeding the
-// collector would otherwise leave the others green.
+// labelViolations reports every surface that yields no label and every name
+// LabelMetaFor does not resolve. An empty surface is a violation because a loop
+// that stopped feeding the collector would otherwise leave the others green.
 func labelViolations(in surfaces) []string {
 	var kindLabels, choreLabels []string
 	for _, d := range in.kinds {

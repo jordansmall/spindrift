@@ -10,8 +10,7 @@ import (
 
 // DemoteAlreadyResolved corrects a status=already-resolved claim to
 // status=blocked when Base..Branch carries commits, which contradict it, and
-// relays them as a blocked run's would be. Any other prior line, an
-// advise-only kind, or a zero commit count writes nothing to w.
+// relays them as a blocked run's would be.
 func DemoteAlreadyResolved(cfg Config, priorOutcomeLine string, w io.Writer) error {
 	if d, ok := dispatchkind.ByName(cfg.Kind); ok && d.AdviseOnly {
 		return nil

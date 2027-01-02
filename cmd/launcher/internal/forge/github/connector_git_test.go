@@ -316,9 +316,8 @@ func (h *routedHostMediationHarness) Tracker() forge.IssueTracker { return h.tr 
 
 // UnseedableCodeForge is the production forge under a row whose gitRemote is a
 // closed host, outside the insteadOf rewrite to the local repository, so its
-// seed fails at the fetch. Its credential is the row's token. GH_HOST and the
-// decoded rows follow the remote for the rest of the test: the seed is the last
-// scenario this harness runs.
+// seed fails at the fetch. GH_HOST and the decoded rows follow the remote for
+// the rest of the test: the seed is the last scenario this harness runs.
 func (h *routedHostMediationHarness) UnseedableCodeForge() (forge.CodeForge, string) {
 	h.t.Helper()
 	srv := httptest.NewTLSServer(http.NotFoundHandler())

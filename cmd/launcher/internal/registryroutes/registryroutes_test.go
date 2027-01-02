@@ -226,10 +226,9 @@ credential = { netrc = "~/.netrc" }
 	}
 }
 
-// syntheticPathDoc is a host-rooted route whose [routes.ecosystems.synthetic]
-// block declares pathLine verbatim, so each case chooses its own TOML string
-// flavour: a literal (single-quoted) string lets a backslash reach parse
-// unescaped rather than being consumed as a TOML basic-string escape.
+// syntheticPathDoc declares pathLine verbatim so each case chooses its TOML
+// string flavour: a literal (single-quoted) string lets a backslash reach parse
+// unescaped.
 func syntheticPathDoc(pathLine string) string {
 	return `
 [[routes]]
@@ -241,9 +240,8 @@ credential = { netrc = "~/.netrc" }
 `
 }
 
-// A [routes.ecosystems.<name>] block's path key (ADR 0048) is
-// stored with every trailing slash stripped, mirroring upstream-origin's own
-// normalization. TrimSuffix would leave "/foo/" from "/foo//", which renders a
+// Every trailing slash is stripped, mirroring upstream-origin's normalization
+// (ADR 0048): TrimSuffix would leave "/foo/" from "/foo//", which renders a
 // double-slash URL strict registries 404 on.
 func TestParse_BlockPathValidIsNormalized(t *testing.T) {
 	for _, tc := range []struct {
@@ -283,10 +281,10 @@ credential = { netrc = "~/.netrc" }
 	}
 }
 
-// Every refusal below is the shared validateDeclaredPath ban, so it holds for
-// any Strategy's path key. ".", ".." and an interior doubled slash are refused
-// because the path.Clean-based consumers downstream can never match them, and
-// "//" collapses to "" and hits the whole-host check.
+// Every refusal is the shared validateDeclaredPath ban, so it holds for any
+// Strategy's path key. ".", ".." and an interior doubled slash are refused
+// because path.Clean-based consumers can never match them; "//" collapses to ""
+// and hits the whole-host check.
 func TestParse_BlockPathInvalidIsError(t *testing.T) {
 	const host = "repo.example.com"
 	const wholeHost = "whole host"
@@ -579,10 +577,9 @@ credential = { netrc = "~/.netrc" }
 	}
 }
 
-// The five keys ADR 0047 and ADR 0048 retired decode as no field at all, so a
-// Consumer's stale routes file must still fail as an unknown key, not be
-// silently ignored. Expires at 0.43.0, six minors after this deletion ships
-// in 0.37.0 (ADR 0077).
+// The keys ADR 0047 and ADR 0048 retired decode as no field, so a Consumer's
+// stale routes file must fail as an unknown key, not be ignored. Expires at
+// 0.43.0, six minors after the deletion shipped in 0.37.0 (ADR 0077).
 func TestParse_RetiredRouteKeyIsUnknownKey(t *testing.T) {
 	for _, key := range []string{"upstream-base-url", "enforce-allowlist", "cargo-registries", "gradle-path", "go-path"} {
 		t.Run(key, func(t *testing.T) {
@@ -638,11 +635,9 @@ credential = { netrc = "~/.netrc" }
 	}
 }
 
-// registrypathset.ApplyToRoute looks up each route's path set by its
-// match-host, so a second route for that host enforces the same path set under
-// another prefix with a competing credential. Both routes would stay live, so
-// the parser refuses to pick one and leaves the file's author to resolve which
-// credential serves that host.
+// registrypathset.ApplyToRoute looks up a path set by match-host, so a second
+// route for that host would enforce the same set under another prefix with a
+// competing credential. The parser refuses to pick one.
 func TestParse_DuplicateMatchHostIsErrorNamingHost(t *testing.T) {
 	const doc = `
 [[routes]]
@@ -663,9 +658,8 @@ credential = { netrc = "~/.netrc" }
 }
 
 // registryvocab.HostKey lowercases and strips the port, so "H.Example",
-// "h.example:443" and "h.example" all fold to the one key ApplyToRoute looks up
-// a path set by: the same credential ambiguity as an exact duplicate, which a
-// raw-string check here would miss.
+// "h.example:443" and "h.example" fold to one key: the same credential
+// ambiguity, which a raw-string check would miss.
 func TestParse_DuplicateMatchHostAfterNormalizationIsError(t *testing.T) {
 	const doc = `
 [[routes]]
@@ -760,10 +754,10 @@ credential = { env = "SOME_ENV", netrc = "~/.netrc" }
 	}
 }
 
-// Present-but-empty must not count as "exactly one source": credresolver.Resolve
-// on an empty source returns no credential and registryproxy.go then sends the
-// request with no auth header at all, turning an operator's typo'd or
-// unsubstituted TOML value into a silent unauthenticated pass-through.
+// Present-but-empty must not count as "exactly one source":
+// credresolver.Resolve on an empty source returns no credential and the proxy
+// then sends no auth header, turning a typo'd or unsubstituted TOML value into
+// a silent unauthenticated pass-through.
 func TestParse_CredentialSourceWithEmptyValueIsErrorNamingKey(t *testing.T) {
 	for _, doc := range []string{
 		`
@@ -799,10 +793,9 @@ credential = { cargo-credentials = "" }
 	}
 }
 
-// Two messages can fire for a wrong registry-name. When it is present but "",
-// the generic empty-value check every credential key goes through fires first,
-// not the companion-required message that fires only when registry-name is
-// absent entirely (TestParse_CargoCredentialsWithoutRegistryNameIsError).
+// A present-but-empty registry-name hits the generic empty-value check every
+// credential key goes through, not the companion-required message an absent one
+// gets (TestParse_CargoCredentialsWithoutRegistryNameIsError).
 func TestParse_CargoCredentialsRegistryNameEmptyIsGenericEmptyValueError(t *testing.T) {
 	const doc = `
 [[routes]]
@@ -1110,9 +1103,8 @@ credential = { netrc = "~/.netrc" }
 }
 
 // Two call sites share this rule: the retired-scalar-knob stanza the launch
-// gate prints, and what "spindrift registry discover" writes. A remedy telling
-// an operator what to write can never disagree with the generator that writes
-// it for them.
+// gate prints, and what "spindrift registry discover" writes, so the remedy can
+// never disagree with the generator.
 func TestUpstreamOriginFor(t *testing.T) {
 	cases := []struct {
 		name string
@@ -1280,10 +1272,10 @@ widget = "gizmo"
 	}
 }
 
-// An empty block, and an empty list under a block, are both blocks the
-// operator wrote, so each is preserved exactly as declared rather than
-// collapsing to "declared nothing". A Strategy accepting every key stands in for a
-// real one so the list shape is not at the mercy of any Strategy's own rules.
+// An empty block and an empty list under a block are both things the operator
+// wrote, so each is preserved, not collapsed to "declared nothing". The
+// accept-everything Strategy keeps the list shape free of any real Strategy's
+// rules.
 func TestParse_EcosystemsEmptyDeclarationShapes(t *testing.T) {
 	row := ecosystem.Strategy{
 		Name:             "fake",

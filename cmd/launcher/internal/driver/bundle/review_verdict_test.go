@@ -13,10 +13,9 @@ import (
 
 const blockReview = "VERDICT: BLOCK\n\n## Blocking\n- x.go:1 -- bug"
 
-// reviewPassFixtures seeds a native review-pass log per Driver whose final
-// top-level message is msg. ResultEvent cannot do it generically: claude's is a
-// {"type":"result"} event, which claude's RenderTranscript does not render. A
-// Driver registered without an entry here fails TestReviewVerdictSurvivesRenderTranscript.
+// reviewPassFixtures seeds a per-Driver review-pass log ending in msg.
+// ResultEvent cannot: claude's is a {"type":"result"} event, which its
+// RenderTranscript does not render.
 var reviewPassFixtures = map[string]func(msg string) any{
 	"claude": func(msg string) any {
 		return map[string]any{

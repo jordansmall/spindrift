@@ -47,10 +47,9 @@ func newRoutedContractEnv(t *testing.T) *routedContractEnv {
 	return &routedContractEnv{h: h, shared: s, tr: tr, cf: cf, logDir: logDir}
 }
 
-// assertSplit is the run's proof that the contract stayed on the Connector:
-// the Connector sent each wanted read and none was refused, the backend saw
-// nothing outside its API, and the Connector log holds exactly the wantFailed
-// failures the contract injected.
+// assertSplit proves the contract stayed on the Connector: it sent each wanted
+// read and none was refused, the backend saw nothing outside its API, and the
+// Connector log holds exactly the wantFailed injected failures.
 func (e *routedContractEnv) assertSplit(t *testing.T, wantFailed int, wantReads []string) {
 	t.Helper()
 
@@ -186,10 +185,9 @@ func (h routedCodeForgeHarness) Forge() forge.CodeForge { return h.cf }
 // already wraps forge.ErrRepoNotFound on an unreachable Probe.
 func (routedCodeForgeHarness) KnownFailure(string) string { return "" }
 
-// Unreachable swaps the row for one whose backend is already closed and builds
-// the Strategy's Code Forge over it, so Probe fails on the production path. The
-// swap outlives the call (the forge resolves its row per call); no contract case
-// after Probe needs the reachable backend.
+// Unreachable swaps the row for one whose backend is already closed, so Probe
+// fails on the production path. The swap outlives the call (the forge resolves
+// its row per call); no contract case after Probe needs the reachable backend.
 func (h routedCodeForgeHarness) Unreachable() forge.CodeForge {
 	h.t.Helper()
 	srv := httptest.NewTLSServer(http.NotFoundHandler())

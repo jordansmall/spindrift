@@ -31,8 +31,6 @@ type fakeAssetBody struct {
 
 // rewriteFakeAssetField classifies one absolute-URL field and, when it can be
 // repointed at the Forwarder, returns the rewritten value in the edit's To.
-// The outcome describes that one field, so each caller decides what it means
-// for the body as a whole.
 func rewriteFakeAssetField(raw string, rc registryvocab.RewriteContext) (registryvocab.RewriteEdit, registryvocab.RewriteOutcome) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
@@ -123,10 +121,8 @@ func rewriteFakeMixedAssets(body []byte, rc registryvocab.RewriteContext) regist
 	return registryvocab.RewriteResult{Body: newBody, Edits: edits, Outcome: registryvocab.RewriteApplied}
 }
 
-// rewriteFakeSkipNoEdits reports a deliberate skip carrying no edits at all.
-// A caller-supplied row may decline to touch the body without singling out any
-// one value, and that must not be reported as if nothing rewritable had been
-// found.
+// rewriteFakeSkipNoEdits reports a deliberate skip carrying no edits, which
+// must not be reported as if nothing rewritable had been found.
 func rewriteFakeSkipNoEdits(body []byte, rc registryvocab.RewriteContext) registryvocab.RewriteResult {
 	return registryvocab.RewriteResult{Body: body, Outcome: registryvocab.RewriteSkippedForeignHost}
 }
@@ -257,10 +253,9 @@ func TestFakeRewriteRow_PinnedRouteLearnsNothing(t *testing.T) {
 	}
 }
 
-// A row declared for one ecosystem tag must never match a route base tagged
-// for a different ecosystem, even when the row's method and path shape fit
-// exactly. A bug here would let a rewrite row declared for one ecosystem
-// rewrite another's response.
+// A row must never match a route base tagged for another ecosystem, even when
+// its method and path shape fit, or it would rewrite another ecosystem's
+// response.
 func TestFakeRewriteRow_EcosystemTagMismatchNeverMatches(t *testing.T) {
 	const assetBody = `{"asset":"https://widget.example.com/downloads/pkg-1.0.tar.gz"}`
 
@@ -592,10 +587,9 @@ func fakeStreamRoute(upstream string) Route {
 	}
 }
 
-// A streamed rewrite well past the buffered path's cap is rewritten whole,
-// drops the upstream Content-Length (the length changed and the response goes
-// chunked), learns only from the applied edit, and logs the declined one as a
-// skip without learning from it.
+// A streamed rewrite past the buffered path's cap drops the upstream
+// Content-Length (the length changed, so the response goes chunked) and learns
+// only from the applied edit, not the declined one.
 func TestStreamRewrite_LargeBodyRewrittenWithLearningAndNoContentLength(t *testing.T) {
 	const primary = "https://widget.example.com/primary/pkg.tar.gz"
 	const foreign = "https://cdn.example.com/mirror/pkg.tar.gz"

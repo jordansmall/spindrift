@@ -24,11 +24,10 @@ const sandboxForbiddenShort = "tevp"
 // image ID (what a loaded archive has, no registry digest) or name@digest.
 var sandboxImagePinned = regexp.MustCompile(`(^|@)sha256:[0-9a-f]{64}$`)
 
-// SandboxViolations lists how an argv for `run` of a Connector sandbox
-// departs from the isolation the sandbox promises: no env, mounts, ports or
-// network, a bounded footprint, the host's frame stream on raw stdio, and an
-// image pinned by digest and never pulled. The adapter contract and the
-// seamtest fake share it.
+// SandboxViolations lists how an argv for `run` of a Connector sandbox departs
+// from the isolation it promises: no env, mounts, ports or network, a bounded
+// footprint, the host's frame stream on raw stdio, and an image pinned by
+// digest and never pulled. The adapter contract and the seamtest fake share it.
 func SandboxViolations(argv []string) []string {
 	var bad []string
 	has := func(flag string) bool { return slices.Contains(argv, flag) }
@@ -88,11 +87,10 @@ var bwrapSandboxForbidden = []string{
 	"--args", "--tmpfs", "--dir",
 }
 
-// BwrapSandboxViolations lists how a bwrap argv for a Connector sandbox departs
-// from the isolation the sandbox promises: only host, the connector-host store
-// path, bound read-only (never the whole /nix/store), no network or env, the
-// seccomp filter on fd 3 (the one fd the adapter hands it), and connector-host
-// as the program. The bwrap adapter contract and the seamtest fake share it.
+// BwrapSandboxViolations is SandboxViolations for a bwrap argv: only host, the
+// connector-host store path, bound read-only (never the whole /nix/store), no
+// network or env, the seccomp filter on fd 3 (the one fd the adapter hands it),
+// and connector-host as the program.
 func BwrapSandboxViolations(argv []string, host string) []string {
 	var bad []string
 	hasRun := func(run ...string) bool {

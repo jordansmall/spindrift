@@ -8,8 +8,7 @@ import (
 
 // RewriteOutcome tells the caller why a RewriteRow's Rewrite did or didn't
 // rewrite a body. RewriteSkippedForeignHost is a deliberate skip of a value
-// naming a host other than the route's own; RewriteNone means nothing
-// recognizable was found.
+// naming another host; RewriteNone means nothing recognizable was found.
 type RewriteOutcome int
 
 const (
@@ -53,10 +52,9 @@ type RewriteResult struct {
 	Outcome RewriteOutcome
 }
 
-// ErrRewriteAbandoned is what a RewriteStream returns when it stopped
-// interpreting the body partway and relayed the rest byte-identical. It is
-// returned only after the whole remainder reached dst, so the client still
-// holds a complete body.
+// ErrRewriteAbandoned is returned by a RewriteStream that stopped interpreting
+// the body partway and relayed the rest unchanged, only after the whole
+// remainder reached dst, so the client holds a complete body.
 var ErrRewriteAbandoned = errors.New("rewrite abandoned; remainder relayed unchanged")
 
 // RewriteRow binds one request shape (ecosystem, HTTP method, path-shape
@@ -70,9 +68,9 @@ type RewriteRow struct {
 	// Exactly one of Rewrite and RewriteStream is set.
 	Rewrite func(body []byte, rc RewriteContext) RewriteResult
 	// RewriteStream, set instead of Rewrite, rewrites src into dst as it reads,
-	// for a document too large to buffer whole. onEdit runs for each edited
-	// value before its bytes are written to dst, so whatever the caller learns
-	// from an edit is in place before a client can read the value it admits.
+	// for a document too large to buffer. onEdit runs for each edited value before
+	// its bytes reach dst, so what the caller learns from an edit is in place
+	// before a client can read the value it admits.
 	RewriteStream func(dst io.Writer, src io.Reader, rc RewriteContext, onEdit func(RewriteEdit)) error
 }
 

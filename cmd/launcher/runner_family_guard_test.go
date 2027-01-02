@@ -132,9 +132,9 @@ func outOfScopeFile(path string) bool {
 }
 
 // runnerFamilyViolations returns one "path:line: why\n\t<source line>" per
-// violation in src. A reasoned marker exempts its own line, and the next only
-// when it stands alone. Only ==, != and case against a string literal are
-// seen, and family constants match only through the identifier runner.
+// violation. A reasoned marker exempts its own line, and the next only when it
+// stands alone. Only ==, != and case against a string literal are seen, and
+// family constants match only through the identifier runner.
 func runnerFamilyViolations(t testing.TB, path string, src []byte, names, idents map[string]bool) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -237,10 +237,9 @@ func runnerFamilyViolations(t testing.TB, path string, src []byte, names, idents
 	return out
 }
 
-// TestRunnerFamilyGuard fails on a runtime or family name compared, a family
-// constant referenced, or a family package imported, outside the family
-// packages and the Bundle: core reads the Descriptor row or the Strategy
-// instead. _test.go files are skipped: they assert per-family outcomes.
+// TestRunnerFamilyGuard fails on a compared runtime or family name, a family
+// constant, or a family package import outside the family packages and the
+// Bundle. _test.go files are skipped: they assert per-family outcomes.
 func TestRunnerFamilyGuard(t *testing.T) {
 	names := familyNames()
 	idents := familyIdents(t, familiesGen)

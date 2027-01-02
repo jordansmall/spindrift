@@ -222,11 +222,10 @@ func probeDirName() string {
 	return fmt.Sprintf("spindrift-doctor-probe-%d", os.Getpid())
 }
 
-// Real cgroup v2 auto-populates pids.max and memory.max in a fresh subtree
-// when the parent's cgroup.subtree_control enables those controllers. A tmpfs
-// test dir has no such kernel behaviour, so the test swaps
-// statCgroupControllerFile to report both present. The leftover-entries check
-// pins that the probe directory is removed before returning.
+// Real cgroup v2 populates pids.max and memory.max in a fresh subtree when the
+// parent delegates those controllers; a tmpfs dir does not, so
+// statCgroupControllerFile is swapped to report both. The leftover-entries
+// check pins that the probe directory is removed.
 func TestValidateCgroupDelegation_Delegated(t *testing.T) {
 	origSelf := readSelfCgroup
 	t.Cleanup(func() { readSelfCgroup = origSelf })
@@ -253,10 +252,9 @@ func TestValidateCgroupDelegation_Delegated(t *testing.T) {
 	}
 }
 
-// A host whose cgroup.subtree_control does not delegate pids and memory can
-// still create the subtree, and provisionCgroup's later writes would then
-// fail silently. This test keeps the real statCgroupControllerFile, so an
-// empty temp dir behaves exactly like such a host.
+// A host not delegating pids and memory can still create the subtree, and
+// provisionCgroup's later writes would fail silently. With the real
+// statCgroupControllerFile, an empty temp dir behaves like such a host.
 func TestValidateCgroupDelegation_MissingController(t *testing.T) {
 	origSelf := readSelfCgroup
 	t.Cleanup(func() { readSelfCgroup = origSelf })
@@ -321,9 +319,8 @@ func TestValidateCgroupDelegation_StaleLeftoverSelfHeals(t *testing.T) {
 }
 
 // The probe must run at the resolved anchor (user@1000.service), not the
-// launcher's own scope several levels below it, which is the #3273 fix. The
-// captured paths prove where it ran, since the seam receives the full
-// control-file path.
+// launcher's own scope below it; the captured control-file paths prove where it
+// ran.
 func TestValidateCgroupDelegation_ResolvesSystemdAnchor(t *testing.T) {
 	anchor, _ := systemdUserSessionFixture(t, "memory pids")
 

@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// c.runtime names a binary that does not exist rather than
-// minimalValidConfig()'s echo: echo always exits 0, so the real seam would also
-// return a nil-error unix Endpoint and the assertion would pass whether or not
-// TestMain's default is wired up.
+// A nonexistent binary rather than minimalValidConfig()'s echo: echo always
+// exits 0, so the real seam would return a nil-error unix Endpoint and the
+// assertion would pass whether or not TestMain's default is wired up.
 func TestRegistryProxyTransportSeam_DefaultsToScriptedProbeUnderTest(t *testing.T) {
 	c := minimalValidConfig()
 	c.runtime = "spindrift-test-nonexistent-runtime-binary"
@@ -27,10 +26,9 @@ func TestRegistryProxyTransportSeam_DefaultsToScriptedProbeUnderTest(t *testing.
 	}
 }
 
-// TestInstallStopSignalSeam_DefaultsToNoOpUnderTest proves TestMain's stub is
-// wired up: a nil Stop is the "no stop request is possible" case RunContinuous
-// already handles, so a test that never asks for the seam gets no OS-level
-// SIGTERM registration at all.
+// A nil Stop is the "no stop request is possible" case RunContinuous already
+// handles, so a test that never asks for the seam gets no OS-level SIGTERM
+// registration.
 func TestInstallStopSignalSeam_DefaultsToNoOpUnderTest(t *testing.T) {
 	ch, abortCh, cleanup := installStopSignal()
 	defer cleanup()
@@ -152,10 +150,9 @@ func TestRegistryProxyTransportCheck_ZeroEndpointWrapsErrDegraded(t *testing.T) 
 	}
 }
 
-// doctorCheckSets' report half appends the row unconditionally, unlike the
-// per-route and drift rows: it carries its own not-configured arm, so
-// `spindrift doctor` always shows one transport line (issue #3114). The
-// classify-side exclusion is pinned in doctor_checks_test.go.
+// The report half appends the row unconditionally, unlike the per-route and
+// drift rows: its own not-configured arm means doctor always shows one
+// transport line. doctor_checks_test.go pins the classify-side exclusion.
 func TestDoctorCheckSets_WiresRegistryProxyTransportCheck(t *testing.T) {
 	fake := runner.NewFake()
 	withRegistryProxyTransportFake(t, fake)

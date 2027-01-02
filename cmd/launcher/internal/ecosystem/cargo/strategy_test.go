@@ -112,11 +112,10 @@ func TestStrategy_HomeConfig(t *testing.T) {
 	}
 }
 
-// Cargo keeps a non-empty InTreeConfigPath for host-side discovery but carries
-// a non-nil RepoAwareHomeConfig, so InTreeBindings' filter must exclude it.
-// A regression would dual-write the in-tree rewrite and cargo's
-// source-replacement home config, which its 1:1 URL to source-name rule cannot
-// tolerate.
+// Cargo keeps a non-empty InTreeConfigPath for discovery but carries a
+// RepoAwareHomeConfig, so InTreeBindings must exclude it: dual-writing the
+// in-tree rewrite and the source-replacement home config would break cargo's
+// 1:1 URL to source-name rule.
 func TestInTreeBindings_ExcludesCargo(t *testing.T) {
 	for _, row := range bindregistry.InTreeBindings(strategies) {
 		if row.Name == Strategy.Name {

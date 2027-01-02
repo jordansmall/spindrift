@@ -17,8 +17,6 @@ import (
 
 // Built through routeChecksFor because registryroutes.Parse rejects a
 // userinfo-bearing upstream-origin, so no real routes file yields this Route.
-// The error must name "userinfo" while carrying neither the password nor the
-// raw URL.
 func TestRouteChecksFor_UpstreamOriginWithUserinfoFailsWithoutLeakingCredential(t *testing.T) {
 	const raw = "https://user:s3cr3t@host.example.com"
 	routes := []registryroutes.Route{{
@@ -256,10 +254,8 @@ credential = { env = "SPINDRIFT_TEST_DOCTOR_REPORT_UNRESOLVABLE_ROUTE_CREDENTIAL
 	}
 }
 
-// An unresolvable route credential fails only the per-route
-// registry-route-credential[<host>] row, not also the aggregate
-// registry-proxy-routes row over the same cause: the aggregate row does not
-// peek credentials in the doctor report path (issue #3144).
+// The aggregate registry-proxy-routes row does not peek credentials in the
+// doctor report path, so only the per-route row fails.
 func TestDoctorCheckSets_UnresolvableCredentialFailsOnlyPerRouteRow(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
@@ -286,10 +282,9 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DOCTOR_CHECKS_DEDUP_UNSET" }
 	}
 }
 
-// registryProxyRoutesCheck(c, true) is the variant wired into validate()'s
-// launch gate and validateConfig's exit-2 classification; the report-only
-// peekCredentials = false must not leak into those paths and let a launch
-// proceed with a broken route credential (issue #3144).
+// peekCredentials true is the variant wired into validate()'s launch gate and
+// validateConfig's exit-2 classification; the report-only false must not leak
+// there and let a launch proceed with a broken route credential.
 func TestRegistryProxyRoutesCheck_PeekCredentialsTrueStillFailsOnUnresolvable(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
@@ -304,10 +299,9 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DOCTOR_CHECKS_LAUNCH_GATE_UN
 	}
 }
 
-// A route omitting the credential key (ADR 0045's unauthenticated
-// pass-through) and one whose key resolves must report different details, or
-// a credential key lost to a typo looks like an intentional pass-through
-// (issue #3145).
+// A route omitting the credential key (ADR 0045's unauthenticated pass-through)
+// and one whose key resolves must report different details, or a key lost to a
+// typo looks like an intentional pass-through.
 func TestRouteChecksFor_CredentialDetailDistinguishesPassThroughFromResolved(t *testing.T) {
 	const envVar = "SPINDRIFT_TEST_REGISTRY_ROUTE_DOCTOR_CHECKS_PASSTHROUGH"
 	t.Setenv(envVar, "s3cr3t-value")

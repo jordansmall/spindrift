@@ -261,10 +261,9 @@ func readCaseConfig(dir string) (caseConfig, error) {
 	return cfg, nil
 }
 
-// resolveRows is the case's Strategies in the order the pipeline reads them. Naming
-// the primary Strategy fixes its position among the neighbours, which matters where
-// production's registration order shows in a golden; left unnamed it comes
-// first. A Strategy named twice would declare twice.
+// resolveRows is the case's Strategies in the order the pipeline reads them.
+// Naming the primary fixes its position among the neighbours, which matters
+// where registration order shows in a golden; unnamed it comes first.
 func (cfg caseConfig) resolveRows(primary ecosystem.Strategy, lookup StrategyLookup) ([]ecosystem.Strategy, error) {
 	seen := map[string]bool{}
 	var rows []ecosystem.Strategy
@@ -311,10 +310,9 @@ func (m *memo[T]) get(f func() (T, error)) (T, error) {
 // replay is one case's state across stages: later stages consume earlier
 // stages' output.
 type replay struct {
-	// row is the primary Strategy: the binding stage's renderers and in-tree gate,
-	// the bindings summary (BindHomes) and the rewrites stage's RewriteRows use
-	// it alone. allRows, which holds row, widens what the pipeline reads across
-	// Strategies, including the rewrites stage's proxy routes.
+	// row is the primary Strategy: the binding stage, the bindings summary
+	// and the rewrites stage's RewriteRows use it alone. allRows, which holds
+	// row, widens what the pipeline reads, the proxy routes included.
 	row     ecosystem.Strategy
 	allRows []ecosystem.Strategy
 	port    int
@@ -377,10 +375,9 @@ func (c *replay) parsedRoutes() ([]registryroutes.Route, error) {
 }
 
 // intercept reports whether the operator routes file selects Intercept
-// Binding, as production's does. Discovery never writes a binding key, so a
-// case with no routes.toml is always Config Binding. A routes parse error also
-// reads as Config Binding; that is safe only because a refused case skips
-// every after-routes stage.
+// Binding. Discovery never writes a binding key, so a case with no
+// routes.toml is always Config Binding. A routes parse error reads as Config
+// Binding too, safe only because a refused case skips every after-routes stage.
 func (c *replay) intercept() bool {
 	f, err := c.parsedFile()
 	return err == nil && f.Binding == registryvocab.BindingIntercept

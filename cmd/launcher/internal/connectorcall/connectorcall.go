@@ -26,10 +26,9 @@ const (
 // Call is a Connector call: connectorhost.Connector.Call's shape.
 type Call = func(ctx context.Context, method string, params, result any) error
 
-// Classify is raw made to read as core does: a method the protocol table or
-// caps lack fails with connectorhost.ErrProtocolUnsupported before reaching raw,
-// a transient failure is retried per the method's row, and the error class maps
-// onto core's sentinels. A zero clock sleeps for real.
+// Classify wraps raw to read as core does: a method the protocol table or caps
+// lack fails with connectorhost.ErrProtocolUnsupported, transient failures
+// retry per the method's row, and error classes map onto core's sentinels.
 func Classify(raw Call, clock retry.Clock, caps []string) Call {
 	clock = RealIfZero(clock)
 	b := retry.LinearBackoff{Unit: BackoffUnit, Clock: clock}

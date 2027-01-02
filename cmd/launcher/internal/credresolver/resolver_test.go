@@ -550,11 +550,9 @@ func TestNew_ExecResolvesFromTrimmedStdout(t *testing.T) {
 	}
 }
 
-// The two secrets sit where each can only leak one way. The stdout secret
-// lives in the script body, not argv, so it reaches the error only through a
-// stdout or stderr interpolation. The argv secret is an argument to the
-// script, so it reaches the error only through a full-argv interpolation
-// rather than the argv[0] rendering.
+// Each secret can leak only one way: the stdout secret lives in the script
+// body, so only a stdout or stderr interpolation reaches it; the argv secret
+// only through a full-argv interpolation rather than argv[0].
 func TestNew_ExecNonZeroExitIsErrorNamingRouteAndCommandNeverStdout(t *testing.T) {
 	const stdoutSecret = "s3kr3t-do-not-echo"
 	const argvSecret = "--token=sekrit-arg"

@@ -458,9 +458,8 @@ func (a *bwrapAdapter) snapshotDirOf(gen string) string {
 }
 
 // generationFor is the generation box launches under: its own override, else
-// the baked one (empty on the flat path). The lifetime hold uses generationOf
-// instead: it follows the swapped-in generation, which a Box dispatched before
-// the swap must not pull back.
+// the baked one. The lifetime hold uses generationOf instead: it follows the
+// swapped-in generation, which a Box dispatched before the swap must not undo.
 func (a *bwrapAdapter) generationFor(box runner.Box) string {
 	return a.generationOf(box.ClosureGeneration)
 }
@@ -580,9 +579,8 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 		args = append(args, "--ro-bind", m.Source, m.Target)
 	}
 	// With a writable /, an unsandboxed nix build could create
-	// HOME=/homeless-shelter and trip nix's "home directory exists" guard on
-	// every later build. Must stay after every op that fabricates a top-level
-	// path.
+	// HOME=/homeless-shelter and trip nix's "home directory exists" guard on every
+	// later build. Must stay after every op that fabricates a top-level path.
 	args = append(args, "--chmod", "0555", "/")
 	// No --clearenv: the OffArgvKeys subset of box.Env reaches the sandbox
 	// through resolvedRunEnv, which Run sets as cmd.Env and bwrap inherits.
@@ -946,10 +944,9 @@ func (a *bwrapAdapter) provisionCgroup(name, pidsLimit, memoryLimit string) (dir
 	return dir
 }
 
-// startInCgroup starts the command cloned straight into cgroupDir where the
-// kernel supports it, so pasta's and bwrap's forks never run outside the
-// limits. newCmd is a func because a refused CLONE_INTO_CGROUP retries on a
-// fresh Cmd.
+// startInCgroup clones the command straight into cgroupDir where the kernel
+// supports it, so pasta's and bwrap's forks never run outside the limits.
+// newCmd is a func because a refused CLONE_INTO_CGROUP retries on a fresh Cmd.
 func (a *bwrapAdapter) startInCgroup(name, cgroupDir string, newCmd func() *exec.Cmd, handOff func(*os.Process)) (*exec.Cmd, error) {
 	// The fd only needs to outlive Start.
 	var cgroupFile *os.File

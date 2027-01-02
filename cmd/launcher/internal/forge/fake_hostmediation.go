@@ -26,10 +26,9 @@ type HostMediationFake struct {
 	// #1919). Only AsGithub() reaches it.
 	CreateDraftPRURL string
 	CreateDraftPRErr error
-	// CreateDraftPRErrs, if non-empty, scripts the first len(CreateDraftPRErrs)
-	// CreateDraftPR calls one error each; later calls fall back to
-	// CreateDraftPRErr. A nil entry succeeds at once, bypassing
-	// CreateDraftPRAdoptHead, so the two knobs do not compose.
+	// CreateDraftPRErrs scripts the first CreateDraftPR calls one error each;
+	// later calls fall back to CreateDraftPRErr. A nil entry succeeds at once,
+	// bypassing CreateDraftPRAdoptHead, so the two knobs do not compose.
 	CreateDraftPRErrs []error
 	// CreateDraftPRAdoptHead, if non-empty, is the head a CreateDraftPR call
 	// adopts, returning CreateDraftPRAdoptedURL with no error. It is checked
@@ -184,10 +183,9 @@ type LandingContainedCall struct {
 	Landing, Parent string
 }
 
-// SetLandingContained scripts LandingContained's result for landing's stored
-// string form paired with scope's parent. Pass an error only for a genuine
-// failure; a malformed landing or a conflicting or unlanded merge is scripted
-// as contained=false, err=nil.
+// SetLandingContained scripts LandingContained's result for landing paired with
+// parent. Pass an error only for a genuine failure; a malformed landing or a
+// conflicting or unlanded merge is contained=false, err=nil.
 func (hm *HostMediationFake) SetLandingContained(landing, parent string, contained bool, err error) {
 	hm.mu.Lock()
 	defer hm.mu.Unlock()

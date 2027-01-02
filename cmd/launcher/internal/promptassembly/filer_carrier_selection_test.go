@@ -6,11 +6,9 @@ import (
 	"testing"
 )
 
-// relayCarrierRegistry carries every signal-carrier and Filer-relay row under
-// test with the real gate and var names and one marker body per fragment, so
-// each test reads which fragment a gate selected from the marker alone. The
-// two FILE ISSUES step bodies splice the triage recap the way the shipped
-// ones do.
+// relayCarrierRegistry carries every signal-carrier and Filer-relay row with
+// the real gate and var names and one marker body per fragment, so each test
+// reads which fragment a gate selected from the marker alone.
 func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,
@@ -64,10 +62,8 @@ func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 		})
 }
 
-// Each signal channel (research verdict comment, PR intent at
-// OPEN A PULL REQUEST and IF BLOCKED, issue intent in the coordinator's and
-// the Filer's own prompt) forks on SignalCarrier alone, to exactly one of its
-// log or socket fragments. An unset carrier is the log one.
+// Each signal channel forks on SignalCarrier alone, to exactly one of its log
+// or socket fragments. An unset carrier is the log one.
 func TestAssembleSignalCarrierSelectsLogOrSocketFragment(t *testing.T) {
 	reg, base := relayCarrierRegistry(t)
 	stageAgentRoster(&base, "filer")
@@ -151,10 +147,9 @@ func TestAssembleResearchFileFindingsRelay(t *testing.T) {
 	}
 }
 
-// The kind-agnostic FILER_FILE_RELAY gate made a research
-// dispatch render the work-worded label sentence, though the launcher's
-// research path applies a different label. Each kind takes its own
-// label-relay step.
+// A kind-agnostic gate made a research dispatch render the work-worded label
+// sentence, though the launcher's research path applies a different label. Each
+// kind takes its own label-relay step.
 func TestAssembleFilerLabelRelayStepByKind(t *testing.T) {
 	reg, base := relayCarrierRegistry(t)
 	base.FilerEnabled = true
@@ -189,10 +184,9 @@ func TestAssembleFilerLabelRelayStepByKind(t *testing.T) {
 	}
 }
 
-// The FILE ISSUES triage recap is one fragment the relay
-// and relay-socket step fragments splice in, gated on the Filer alone, so
-// whichever variant a cell picks carries it exactly once, and no Filer carries
-// none.
+// The FILE ISSUES triage recap is one fragment both step variants splice in,
+// gated on the Filer alone: whichever variant a cell picks carries it exactly
+// once, and no Filer carries none.
 func TestAssembleWorkPromptFileIssuesTriageRecapPerFilerCell(t *testing.T) {
 	reg, base := relayCarrierRegistry(t)
 

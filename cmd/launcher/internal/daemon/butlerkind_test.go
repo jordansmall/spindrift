@@ -23,11 +23,9 @@ func triKindConfig(slots, reservation int) Config {
 	return cfg
 }
 
-// TestPoolButlerStartsOnlyOnceDispatchAndResearchBothBackOff pins ADR
-// 0056's idle-tier gate: a slot picks the butler only once every other
-// configured kind has reported no work. Dispatch backing off alone must not
-// start it — research still has work to do first — and it starts only once
-// research backs off too.
+// TestPoolButlerStartsOnlyOnceDispatchAndResearchBothBackOff pins ADR 0056's
+// idle-tier gate: a slot picks the butler only once every other configured kind
+// has reported no work.
 func TestPoolButlerStartsOnlyOnceDispatchAndResearchBothBackOff(t *testing.T) {
 	const gateLimit = 20 // safety cap; the real run needs exactly 4 calls
 	ctx, cancel := context.WithCancel(context.Background())
@@ -73,11 +71,9 @@ func TestPoolButlerStartsOnlyOnceDispatchAndResearchBothBackOff(t *testing.T) {
 	}
 }
 
-// TestPoolRunningButlerChildIsNeverPreempted pins the awake-window rule
-// (ADR 0056: "gate starting, never stopping"): dispatch or research
-// regaining work must never cancel an in-flight butler child. It asserts on
-// pctx, the context that would have to be cancelled, rather than on a
-// timing-sensitive absence of a preemption event.
+// TestPoolRunningButlerChildIsNeverPreempted pins ADR 0056's "gate starting,
+// never stopping". It asserts on pctx, the context that would have to be
+// cancelled, rather than on a timing-sensitive absence of an event.
 func TestPoolRunningButlerChildIsNeverPreempted(t *testing.T) {
 	cfg := triKindConfig(1, 0)
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -131,10 +127,9 @@ func TestPoolRunningButlerChildIsNeverPreempted(t *testing.T) {
 	awaitWG(t, r, &wg)
 }
 
-// TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots extends
-// TestPoolRunningButlerChildIsNeverPreempted to two slots: the
-// awake-window rule is pool-wide, so slot 0's butler child must survive a
-// *sibling* running the regained kind to completion.
+// TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots: the rule is pool-wide,
+// so slot 0's butler child must survive a sibling running the regained kind to
+// completion.
 func TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots(t *testing.T) {
 	cfg := triKindConfig(2, 0)
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -190,10 +185,8 @@ func TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots(t *testing.T) {
 		t.Fatalf("pool ctx = %v, want nil: a sibling starting dispatch must never touch slot 0's running butler child", pctx.Err())
 	}
 
-	// The sibling's own child exits host-tainted, halting the pool. Even
-	// that must not reach into slot 0: its butler child is still running
-	// and releases below with its own result, not because cancellation
-	// unwound StartChild out from under it.
+	// The sibling's child exits host-tainted, halting the pool. Even that must
+	// not cancel slot 0's still-running butler child.
 	r.releaseSlot(t, 1, ChildResult{Exit: 5})
 	// Wait for the halt to land before releasing slot 0, or slot 0 can
 	// race it and start a third child.

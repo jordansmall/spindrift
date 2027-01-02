@@ -18,10 +18,9 @@ import (
 // write and sweepOrphanedTempFiles's glob so the two cannot drift.
 const intreebindingTempFilePattern = ".intreebinding-*"
 
-// InTreeBindings returns every Strategy of all whose registry pin lives in a
-// tracked config file rather than an env var (ADR 0044). An EveryConfigPath
-// row is left out: discovery reads every spelling, so binding one would leave
-// the rest on the upstream.
+// InTreeBindings returns the Strategies pinned by a tracked config file, not an
+// env var (ADR 0044). EveryConfigPath rows are left out: binding one spelling
+// would leave the rest on the upstream.
 func InTreeBindings(all []ecosystem.Strategy) []ecosystem.Strategy {
 	var rows []ecosystem.Strategy
 	for _, row := range all {
@@ -41,10 +40,9 @@ func discoversInTreeConfig(row ecosystem.Strategy) bool {
 	return row.InTreeConfigPath == "" && len(row.DiscoveryConfigPaths) > 0
 }
 
-// BoundInTreeRows returns the rows Apply rewrites for row, each naming one
-// InTreeConfigPath. With no regular file at the root it binds the first
-// spelling, so a not-found message names a path, unless a nested config binds.
-// Nested configs come from git-tracked regular blobs only.
+// BoundInTreeRows returns one row per config Apply rewrites for row. With no
+// config at the root or nested, it binds the first spelling so a not-found
+// message names a path. Nested configs are git-tracked regular blobs only.
 func BoundInTreeRows(repoDir string, row ecosystem.Strategy) ([]ecosystem.Strategy, error) {
 	if !discoversInTreeConfig(row) {
 		return []ecosystem.Strategy{row}, nil
@@ -80,9 +78,8 @@ func BoundInTreeRows(repoDir string, row ecosystem.Strategy) ([]ecosystem.Strate
 }
 
 // TrackedRegularFiles lists the index's regular-file paths under dir, relative
-// to dir, dropping symlinks and submodules. A dir outside any work tree lists
-// nothing; any other git failure is an error, so a broken repo never reads as
-// "nothing tracked".
+// to dir. Outside a work tree it lists nothing; any other git failure is an
+// error, so a broken repo never reads as "nothing tracked".
 func TrackedRegularFiles(dir string) ([]string, error) {
 	if err := exec.Command("git", "-C", dir, "rev-parse", "--is-inside-work-tree").Run(); err != nil {
 		if _, ok := err.(*exec.ExitError); ok {
@@ -254,10 +251,9 @@ func replaceAllFold(s, old, repl string) string {
 	return out.String()
 }
 
-// ApplyInTreeBinding rewrites row's in-tree config file, when it exists and is
-// git-tracked, so references to any rewrites' UpstreamHost point at that
-// entry's LocalURL. Tracked config would otherwise beat an env override, or
-// says what one cannot, such as a per-scope .npmrc registry (ADR 0044).
+// ApplyInTreeBinding points row's git-tracked in-tree config at each rewrite's
+// LocalURL. Tracked config beats an env override, or says what one cannot, such
+// as a per-scope .npmrc registry (ADR 0044).
 func ApplyInTreeBinding(repoDir string, row ecosystem.Strategy, rewrites []HostRewrite) (ApplyOutcome, error) {
 	if row.InTreeConfigPath == "" {
 		return 0, fmt.Errorf("bindregistry: ApplyInTreeBinding called with %s row that has no bound config path; resolve it with BoundInTreeRows first", row.Name)
@@ -469,10 +465,9 @@ func sweepOrphanedTempFiles(configDir string) {
 	}
 }
 
-// RevertInTreeBinding undoes ApplyInTreeBinding's rewrite with no sentinel of
-// its own: appliedness comes from the skip-worktree bit and working-tree
-// content, never from cross-call state. Every no-op case reports
-// reverted=false with a nil error.
+// RevertInTreeBinding undoes ApplyInTreeBinding's rewrite. Appliedness comes
+// from the skip-worktree bit and working-tree content, never cross-call state;
+// a no-op reports reverted=false with a nil error.
 func RevertInTreeBinding(repoDir string, row ecosystem.Strategy) (reverted bool, err error) {
 	configPath := filepath.Join(repoDir, row.InTreeConfigPath)
 
@@ -527,10 +522,9 @@ func RevertInTreeBinding(repoDir string, row ecosystem.Strategy) (reverted bool,
 	return true, nil
 }
 
-// RevertInTreeBindings reverts every Strategy in rows, continuing past a
-// per-Strategy error. A DiscoveryConfigPaths row is reverted at each spelling
-// whose skip-worktree bit is set, not a re-resolved one: the agent may since
-// have created an earlier spelling, and an unmarked file's content is its own.
+// RevertInTreeBindings reverts every row, continuing past a per-Strategy error.
+// A DiscoveryConfigPaths row reverts at each spelling whose skip-worktree bit
+// is set, not a re-resolved one: the agent may since have created another.
 func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, w io.Writer) (failed bool) {
 	for _, row := range rows {
 		targets, err := revertTargets(workDir, row)
@@ -554,10 +548,8 @@ func RevertInTreeBindings(workDir string, rows []ecosystem.Strategy, w io.Writer
 	return failed
 }
 
-// revertTargets returns the rows to revert for row: row itself when it names a
-// fixed InTreeConfigPath, else one per DiscoveryConfigPaths spelling carrying
-// the skip-worktree bit. Every spelling counts, not only the per-directory
-// first, as an agent may have created another mid-run.
+// revertTargets returns row itself for a fixed InTreeConfigPath, else one row
+// per DiscoveryConfigPaths spelling carrying the skip-worktree bit.
 func revertTargets(workDir string, row ecosystem.Strategy) ([]ecosystem.Strategy, error) {
 	if !discoversInTreeConfig(row) {
 		return []ecosystem.Strategy{row}, nil

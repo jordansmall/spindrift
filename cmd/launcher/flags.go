@@ -232,10 +232,9 @@ func verbSoFar(remaining []string) string {
 	return ""
 }
 
-// cliFlag is one row of the non-schema flag table generated from
-// lib/cli-flags.nix; nil verbs means any verb. mainRun acts on intercepted rows
-// before parseFlags, which rejects them, so a parser-side consumer of cliFlags
-// must skip them as lookupCliFlag does.
+// cliFlag is one row of lib/cli-flags.nix's non-schema flag table; nil verbs
+// means any verb. mainRun acts on intercepted rows before parseFlags, which
+// rejects them, so a parser-side consumer must skip them as lookupCliFlag does.
 type cliFlag struct {
 	flag, arg, short, doc string
 	verbs                 []string
@@ -270,10 +269,9 @@ type flagScan struct {
 	secretCmdTemplate     string
 }
 
-// scanFlags splits args into verb arguments, schema-flag tokens and the secret
-// --*-file/--*-cmd values. It touches nothing outside its return value, so
-// preDispatchVerb can ask which verb an invocation names. A failed scan still
-// carries the remaining tokens read before the error.
+// scanFlags has no side effects, so preDispatchVerb can ask which verb an
+// invocation names. A failed scan still carries the remaining tokens read
+// before the error.
 func scanFlags(args []string) (flagScan, error) {
 	byFileFlag := make(map[string]*inputdoc.SecretKnob, len(inputdoc.SecretKnobs))
 	byCmdFlag := make(map[string]*inputdoc.SecretKnob, len(inputdoc.SecretKnobs))
@@ -377,10 +375,9 @@ func runtimeOnlyDoctor(args []string) bool {
 	return verb == "doctor" && slices.Contains(rest, runtimeOnlyDoctorFlag)
 }
 
-// parseFlags splits args into the verb arguments and the schema-flag tokens,
-// returned in order for inputdoc.Resolve rather than written to the
-// environment (ADR 0020). Secret --*-file/--*-cmd flags are the exception:
-// they land in the environment.
+// parseFlags returns the schema-flag tokens in order for inputdoc.Resolve
+// rather than writing them to the environment (ADR 0020). Secret
+// --*-file/--*-cmd flags are the exception: they land in the environment.
 func parseFlags(args []string) (remaining, schemaArgs []string, err error) {
 	sc, err := scanFlags(args)
 	// Always overwrites the global (empty with no --secret-cmd or on a failed
@@ -486,10 +483,9 @@ func connectorInput() (connectorsetup.Input, error) {
 	}, nil
 }
 
-// applySecretCmdFallback resolves globalSecretCmdTemplate for every secret knob
-// this run needs that still has no value. mainRun must call it after
-// inputdoc.Resolve: secretRequiredThisRun reads knobs through resolvedKnob,
-// which is unresolved while parseFlags runs (ADR 0020).
+// applySecretCmdFallback fills every required secret knob still unset from
+// globalSecretCmdTemplate. mainRun must call it after inputdoc.Resolve (ADR
+// 0020): secretRequiredThisRun reads through the then-resolved resolvedKnob.
 func applySecretCmdFallback() error {
 	if globalSecretCmdTemplate == "" {
 		return nil
@@ -564,10 +560,9 @@ func credentialRuleFor(rules []driver.CredentialRule, env string) (driver.Creden
 	return driver.CredentialRule{}, false
 }
 
-// secretRequiredThisRun gates whether applySecretCmdFallback tries the global
-// template for env, so it never forces a vault lookup for an unused secret. A
-// rule's variables are tried even if no visible tier applies the rule (an
-// image-baked tier can select github-copilot invisibly).
+// secretRequiredThisRun keeps applySecretCmdFallback from forcing a vault
+// lookup for an unused secret. A rule's variables are tried even if no visible
+// tier applies the rule: an image-baked tier can select github-copilot unseen.
 func secretRequiredThisRun(env string, rules []driver.CredentialRule) bool {
 	// Any one of a rule's variables satisfies validate(), so try the template
 	// only when none already has a value. The driver warning is main's to emit.

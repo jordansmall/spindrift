@@ -52,9 +52,8 @@ func noteRouted(op string, err error) error {
 }
 
 // connectorOp runs fn over e's session on the routed row and records a failure;
-// ErrNoRoute goes unrecorded. A Connector lacking what the operation needs is
-// unsupported. A call can see connectorhost.ErrUnusable after another kills the
-// Connector; the next reloads.
+// ErrNoRoute goes unrecorded. A call can see connectorhost.ErrUnusable after
+// another kills the Connector; the next reloads.
 func (e *execClient) connectorOp(missing error, verb string, fn func(row backendrows.Row, spec connectorruntime.SessionSpec) error) error {
 	row, err := routeRow(e.connectors)
 	if err != nil {

@@ -10,10 +10,9 @@ import (
 	"testing"
 )
 
-// ast.IsGenerated recognizes a file as generated only when one whole line
-// matches the header, so a header split across two lines silently opts the
-// file out. A *_gen_test.go file must pass only when it carries a
-// "Code generated" marker: some are hand-written tests of a generated sibling.
+// ast.IsGenerated needs one whole line to match the header, so a header split
+// across two lines silently opts the file out. Some *_gen_test.go files are
+// hand-written tests of a generated sibling, so only the marker decides.
 func TestGeneratedFilesAreRecognizedByAstIsGenerated(t *testing.T) {
 	err := walkOwnSource(".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

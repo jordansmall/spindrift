@@ -65,10 +65,9 @@ func TestScanReviewLogOpencode(t *testing.T) {
 	}
 }
 
-// TestRunWithReviewPassSequenceOpencodeBlockThenApprove drives the
-// implement, review-BLOCK, fix, review-APPROVE, land loop with opencode-shaped
-// logs: the BLOCK's findings must seed the fix pass's brief and the APPROVE
-// must reach the land pass.
+// TestRunWithReviewPassSequenceOpencodeBlockThenApprove drives the review loop
+// with opencode-shaped logs: the BLOCK's findings must seed the fix pass's
+// brief and the APPROVE must reach the land pass.
 func TestRunWithReviewPassSequenceOpencodeBlockThenApprove(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	dir := t.TempDir()

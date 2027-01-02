@@ -44,10 +44,9 @@ func (f *EventsFile) open() (*os.File, error) {
 	return os.OpenFile(f.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 }
 
-// append writes one whole line, opening the file per line so it can vanish or
-// be rotated by hand under a long-running daemon. Rotation precedes the write
-// that would overflow the cap, so a line never splits across generations; an
-// oversized line into an empty file is written as is.
+// append opens the file per line, so it can vanish or be rotated by hand under
+// a running daemon. It rotates before a write that would overflow the cap, so
+// no line splits; an oversized line into an empty file is written as is.
 func (f *EventsFile) append(line []byte) error {
 	file, err := f.open()
 	if err != nil {
@@ -81,10 +80,9 @@ func (f *EventsFile) append(line []byte) error {
 // No-op in production.
 var rotateBetweenOpensHook = func() {}
 
-// ReadEvents returns the events in gitDirPath's Events file, oldest first; a
-// missing file is not an error and an undecodable line is skipped. The live
-// file is opened before `.1`, so a rotation between the opens makes `.1` alias
-// the held file and be dropped rather than a generation going unread.
+// ReadEvents returns the Events file's events, oldest first, skipping
+// undecodable lines. The live file is opened before `.1`, so a rotation between
+// the opens repeats a generation, which is dropped, rather than skipping one.
 func ReadEvents(gitDirPath string) ([]Event, error) {
 	livePath := filepath.Join(gitDirPath, eventsFileName)
 	live, err := openIfExists(livePath)

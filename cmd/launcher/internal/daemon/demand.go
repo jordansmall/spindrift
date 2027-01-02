@@ -10,9 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// Demand is a kind's tracker-side answer to "is there anything for a child
-// to start": the count of startable items. It is advisory — children still
-// discover and claim for themselves — so a stale or wrong count costs an
+// Demand is a kind's count of startable items on the tracker. It is advisory
+// (children still discover and claim for themselves), so a wrong count costs an
 // empty child or a delayed start, never a wrong claim.
 type Demand struct {
 	Ready int
@@ -37,11 +36,9 @@ const (
 	probeHalted                         // the pool halted; return
 )
 
-// probe refreshes Demand for each of kinds and reports what the slot does
-// next. A leader's error counts toward the breaker like a ResolveTip failure,
-// except a rate limit (ADR 0059): a known refusal span, which pauses the
-// tracker's kinds rather than backing off. The Awake window is re-checked
-// before every kind, since a probe can outlive it.
+// probe refreshes Demand for each of kinds. A leader's error counts toward the
+// breaker, except a rate limit (ADR 0059), which pauses the tracker's kinds.
+// Awake is re-checked before every kind, since a probe can outlive the window.
 func (p *pool) probe(ctx context.Context, slot int, kinds []Kind) probeResult {
 	for _, kind := range kinds {
 		if wait, _ := p.cfg.Awake.Until(p.clk.Now()); wait > 0 {

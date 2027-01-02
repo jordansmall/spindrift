@@ -105,10 +105,8 @@ func TestUniqueAcrossAll(t *testing.T) {
 	}
 }
 
-// TestEveryAxisSetForEveryKind guards against a future kind adding a
-// Descriptor without setting every axis: a zero value here
-// (empty string, 0 for the iota-from-1 enums, or a zero DoctorPreflight)
-// would misbehave downstream rather than fail loudly like ByName's
+// Guards against a future kind's Descriptor leaving an axis unset: a zero
+// value would misbehave downstream rather than fail loudly like ByName's
 // unknown-family panic.
 func TestEveryAxisSetForEveryKind(t *testing.T) {
 	findingLabels := make(map[string]*Descriptor, len(All))
@@ -159,10 +157,8 @@ func TestEveryAxisSetForEveryKind(t *testing.T) {
 	}
 }
 
-// TestEnablementRows pins which kinds a bare daemon always draws and which
-// wait on a Chore being enabled or on a relayed outbox (issue
-// #4656) or a Security source being enabled (ADR 0083): the butler, recover
-// and security are gated.
+// Pins which kinds a bare daemon always draws and which wait on an enabled
+// Chore, a relayed outbox, or an enabled Security source (ADR 0083).
 func TestEnablementRows(t *testing.T) {
 	want := map[*Descriptor]Enablement{
 		Work:     EnabledAlways,
@@ -509,9 +505,8 @@ func TestButlerKnobs(t *testing.T) {
 }
 
 // A Ledger-keyed kind's engine reads the units and budget knobs, so a row
-// leaving one empty would have it read a "" env name; the every, classes,
-// patch and promotion knobs belong to a row with those rungs, and an empty one
-// reads as ""/0 (config.ledgerString). An issue-keyed kind has no engine.
+// leaving one empty would have it read a "" env name. The other knobs belong
+// only to a row with those rungs. An issue-keyed kind has no engine.
 func TestKnobsFollowKeying(t *testing.T) {
 	required := map[string]bool{
 		"Units": true, "MaxSweepsPerDay": true, "MaxFindingsPerDay": true,
@@ -588,9 +583,8 @@ func TestEnablementUnitsFrom(t *testing.T) {
 	}
 }
 
-// TestLandsPR pins which kinds can land a PR on the Code Forge.
-// Security shares Butler's SettleLedger settle but has no PatchRef, so
-// settle alone cannot derive it; a new kind must be pinned here rather than
+// Security shares Butler's SettleLedger settle but has no PatchRef, so settle
+// alone cannot derive LandsPR; a new kind must be pinned here rather than
 // default silently.
 func TestLandsPR(t *testing.T) {
 	want := map[string]bool{

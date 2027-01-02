@@ -2,10 +2,9 @@ package credresolver
 
 import "slices"
 
-// StoreFacts stands in for an ecosystem.Declaration: credresolver must not
-// import ecosystem, registrydiscover (a cycle) or registryvocab, which keeps
-// it below the registry layer (importgraph_test.go). npmrc's store keys on
-// Host, gradle-properties' on HostKey (registryvocab.HostKey(host)).
+// StoreFacts stands in for an ecosystem.Declaration, which credresolver must
+// not import (importgraph_test.go). npmrc's store keys on Host,
+// gradle-properties' on HostKey (registryvocab.HostKey(host)).
 type StoreFacts struct {
 	Host            string
 	HostKey         string
@@ -51,10 +50,9 @@ type Kind struct {
 	storeSearchOrder int
 }
 
-// kindTable is the seven credential sources in canonical source-key order.
-// registryroutes takes that order from here for its "names more than one
-// source" error text and its retired-key renderer, so reordering a row here
-// is operator-visible.
+// kindTable is in canonical source-key order. registryroutes takes its "names
+// more than one source" error text and retired-key renderer order from here, so
+// reordering a row is operator-visible.
 var kindTable = []Kind{
 	{
 		SourceKey:  "env",

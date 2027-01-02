@@ -356,10 +356,9 @@ func TestReadonlyGuards_VerificationCatchesARetargetedPushurl(t *testing.T) {
 	}
 }
 
-// git lists the remote's refs before it runs a pre-push hook, so origin is an
-// unresolvable .invalid host and a guard message with no network-failure text
-// proves the block is local. The push is the dispatch's real shape: the
-// checked-out branch, with --no-verify.
+// origin is an unresolvable .invalid host: git lists the remote's refs before
+// it runs a pre-push hook, so a guard message with no network-failure text
+// proves the block is local.
 func TestReadonlyGuards_RealGitPushBlockedLocally(t *testing.T) {
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	for _, tc := range []struct {

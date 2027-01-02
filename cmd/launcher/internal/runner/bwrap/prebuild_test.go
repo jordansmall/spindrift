@@ -25,10 +25,9 @@ const (
 	prebuildDrv     = "/nix/store/aaa-checks-inbox.drv"
 )
 
-// prebuildFake answers the pre-build's host commands: `git rev-parse` prints
-// prebuildFakeRev, `nix path-info --derivation` prints prebuildDrv and
-// `nix-store --query --references` prints refs. The pre-build `nix build`
-// fails when failBuild is set.
+// prebuildFake answers the pre-build's host commands (git rev-parse, nix
+// path-info, nix-store --query); the pre-build `nix build` fails when failBuild
+// is set.
 func prebuildFake(failBuild bool, refs ...string) func(string, []string) *exec.Cmd {
 	return func(name string, args []string) *exec.Cmd {
 		switch {

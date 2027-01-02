@@ -123,8 +123,7 @@ func renderPRIntentNudge(cfg NudgeConfig) string {
 	)
 }
 
-// ShouldNudgeOutcome reports whether the SPINDRIFT_OUTCOME gate should fire
-// its corrective resume: false only when the log's last fielded outcome line
+// ShouldNudgeOutcome is false only when the log's last fielded outcome line
 // carries a work status. Field presence, not outcome.Parse validity: Parse
 // rejects an empty landing.
 func ShouldNudgeOutcome(cfg NudgeConfig) (bool, error) {
@@ -277,10 +276,9 @@ func Resolve(cfg ResolveConfig) (Resolution, error) {
 	return r, errors.Join(prIntentErr, nearMissErr)
 }
 
-// RenderVerdictRestate renders the prompt asking a reviewer to reprint
-// original, its final message, with an accepted verdict line. ok is false
-// when latest holds no rejected verdict line: a restate with no decision to
-// repair would invent one.
+// RenderVerdictRestate renders the prompt asking a reviewer to reprint original
+// with an accepted verdict line. ok is false when latest holds no rejected
+// verdict line: a restate with no decision to repair would invent one.
 func RenderVerdictRestate(latest, original string) (prompt, reason string, pinned passmachine.Verdict, ok bool) {
 	line, why, found := passmachine.RejectedVerdictLine(latest)
 	if !found {

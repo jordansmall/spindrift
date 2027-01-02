@@ -118,11 +118,10 @@ func TestValidateFilerFileRelayWarn(t *testing.T) {
 	mustContain(t, strings.Join(warnings, "\n"), "SPINDRIFT_ISSUE_INTENT")
 }
 
-// Pins the research-issue-intent row, which scans result.Prompt,
-// not the filer's. The fixture is tuned so only that row fires: filer.prompt
-// already carries SPINDRIFT_ISSUE_INTENT to keep the issue-intent row quiet,
-// and Prompt already carries SPINDRIFT_COMMENT so verdict-comment-relay does
-// not reject first.
+// Pins the research-issue-intent row, which scans result.Prompt, not the
+// filer's. Only that row fires: filer.prompt carries SPINDRIFT_ISSUE_INTENT to
+// keep the issue-intent row quiet, and Prompt carries SPINDRIFT_COMMENT so
+// verdict-comment-relay does not reject first.
 func TestValidateResearchFileRelayWarn(t *testing.T) {
 	e := Env{DispatchKind: "research", FilerEnabled: true}
 	result := Result{
@@ -141,9 +140,7 @@ func TestValidateResearchFileRelayWarn(t *testing.T) {
 }
 
 // The research-issue-intent row's no-false-positive case, with the same
-// isolating fixture as TestValidateResearchFileRelayWarn: filer.prompt carries
-// the marker so the issue-intent row stays quiet, and Prompt carries
-// SPINDRIFT_COMMENT so verdict-comment-relay does not reject first.
+// isolating fixture as TestValidateResearchFileRelayWarn.
 func TestValidateResearchFileRelayNoFalsePositiveMarkerPresent(t *testing.T) {
 	e := Env{DispatchKind: "research", FilerEnabled: true}
 	result := Result{
@@ -253,10 +250,8 @@ func TestLoadValidateMarkersFileNonexistent(t *testing.T) {
 }
 
 // Each row's pre-rendered Message must reach Validate's reject error or warn
-// entry byte for byte, with the marker already interpolated by the nix
-// registry (issue #2318; message text moved to the registry by #2405). Every
-// case is tuned so exactly one row's gate is active with its marker missing,
-// which isolates that row's message in the outcome.
+// entry byte for byte. Every case has exactly one row's gate active with its
+// marker missing, which isolates that row's message.
 func TestValidateMarkerMessageVerbatim(t *testing.T) {
 	rows := testValidateMarkerRows()
 	rowMessage := func(id string) string {
@@ -344,10 +339,9 @@ func TestValidateMarkerMessageVerbatim(t *testing.T) {
 	})
 }
 
-// Under BOX_SIGNAL_CARRIER=socket, verdict-comment-relay scans
-// for the verb (driver-exec signal comment) instead of the SPINDRIFT_COMMENT
-// marker, and log mode (empty SignalCarrier, as from an older host launcher)
-// is unaffected.
+// Under the socket carrier, verdict-comment-relay scans for the verb instead of
+// the SPINDRIFT_COMMENT marker; log mode (empty SignalCarrier, as from an older
+// host launcher) is unaffected.
 func TestValidateVerdictCommentRelaySignalCarrier(t *testing.T) {
 	rows := testValidateMarkerRows()
 	baseEnv := Env{DispatchKind: "research"}
@@ -437,11 +431,9 @@ func TestValidatePrIntentSignalCarrier(t *testing.T) {
 	})
 }
 
-// Issue-intent's socket/log split. Its haystack is the filer
-// prompt extracted from AgentsJSON, not result.Prompt, so Prompt here always
-// carries both forms of the sibling pr-intent row's requirement (boxAccessReadOnly
-// is active too under this Env) to keep that row quiet and isolate the
-// assertion to issue-intent's own warning.
+// Issue-intent's haystack is the filer prompt extracted from AgentsJSON, not
+// result.Prompt, so Prompt here always carries both forms of the sibling
+// pr-intent row's requirement to keep that row quiet.
 func TestValidateIssueIntentSignalCarrier(t *testing.T) {
 	rows := testValidateMarkerRows()
 	const promptKeepsPrIntentQuiet = "issue stub already ran driver-exec signal pr-intent and logged SPINDRIFT_PR_INTENT"
@@ -504,11 +496,9 @@ func TestValidateIssueIntentSignalCarrier(t *testing.T) {
 	})
 }
 
-// Research-issue-intent's socket/log split. Its gate
-// (researchFileRelay) forces two sibling rows active too --
-// verdict-comment-relay (readOnlyResearch) and issue-intent (filerFileRelay)
-// -- so every fixture keeps both quiet in both carrier modes by carrying both
-// their marker and their verb.
+// Research-issue-intent's gate forces two sibling rows active too,
+// verdict-comment-relay and issue-intent, so every fixture keeps both quiet in
+// both carrier modes by carrying both their marker and their verb.
 func TestValidateResearchIssueIntentSignalCarrier(t *testing.T) {
 	rows := testValidateMarkerRows()
 	const (
@@ -610,10 +600,8 @@ func TestValidateThreadReplyGatedOnPRReviewText(t *testing.T) {
 	}
 }
 
-// Reviewer-verdict carries no SocketMarker -- VERDICT: is not a
-// signal channel and never crosses the Signal socket -- so
-// SIGNAL_CARRIER_SOCKET must never change its gate: it scans for VERDICT: in
-// both carrier modes.
+// Reviewer-verdict carries no SocketMarker, since VERDICT: never crosses the
+// Signal socket, so it scans for VERDICT: in both carrier modes.
 func TestValidateReviewerVerdictCarrierBlind(t *testing.T) {
 	rows := testValidateMarkerRows()
 

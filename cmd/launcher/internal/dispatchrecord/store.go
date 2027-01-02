@@ -64,10 +64,9 @@ var migrations = []string{
 	-- The sentinel (forceReparseSize in Go) makes statSame false on that re-parse, so do not ship this
 	-- alongside a change to Record ID derivation: the stale Record would stay.
 	UPDATE ingested_files SET size = -1;`,
-	// v3: stamped Records. A Record can now draw passes from
-	// several logs, so passes are keyed by the log's segment identity too;
-	// existing rows get their Record's claim time, the segment of an inferred
-	// log.
+	// v3: stamped Records. A Record can now draw passes from several logs, so
+	// passes are keyed by the log's segment identity too; existing rows get
+	// their Record's claim time, the segment of an inferred log.
 	`ALTER TABLE records ADD COLUMN revision TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN driver TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN driver_version TEXT NOT NULL DEFAULT '';
@@ -193,17 +192,15 @@ var migrations = []string{
 	`ALTER TABLE records ADD COLUMN merge_commit TEXT NOT NULL DEFAULT '';
 	ALTER TABLE records ADD COLUMN reverted INTEGER;
 	ALTER TABLE records ADD COLUMN matured_at INTEGER;`,
-	// v9: 14-day churn, filled with reverted by FillMaturity.
-	// Records matured under v8 never had churn judged, so clearing matured_at
-	// sends them through the next pass again. reverted is kept: the pass
-	// overwrites it when it can answer, but a merge since gone from the clone
-	// would otherwise lose its v8 verdict for good.
+	// v9: 14-day churn. Records matured under v8 never had churn judged, so
+	// clearing matured_at sends them through the next pass again. reverted is
+	// kept: a merge since gone from the clone would otherwise lose its v8
+	// verdict for good.
 	`ALTER TABLE records ADD COLUMN churn_14d REAL;
 	UPDATE records SET matured_at = NULL;`,
-	// v10: settle order. The upsert assigns settled_seq once, the
-	// first time a row is written as settled, so it orders Records by settle
-	// time, which claim_time cannot (a long Dispatch claims early, settles
-	// late). Rows settled before v10 fall back to claim order.
+	// v10: settle order. The upsert assigns settled_seq once, the first time
+	// a row is written as settled; claim_time cannot order by settle time (a
+	// long Dispatch claims early, settles late). Older rows get claim order.
 	`ALTER TABLE records ADD COLUMN settled_seq INTEGER;
 	UPDATE records SET settled_seq = (
 		SELECT COUNT(*) FROM records r2
@@ -269,8 +266,7 @@ type Store struct {
 
 // write runs fn holding an exclusive flock shared by every Store handle on the
 // root: SQLite's busy handler can lose every poll under sustained contention.
-// Not re-entrant: a nested call's LOCK_UN on the shared fd would drop the
-// outer hold.
+// Not re-entrant: a nested call's LOCK_UN would drop the outer hold.
 func (s *Store) write(fn func() error) error {
 	for {
 		err := syscall.Flock(int(s.writer.Fd()), syscall.LOCK_EX)
@@ -349,8 +345,7 @@ func (s *Store) migrate() error {
 
 // enableWAL switches a fresh database to WAL. SQLite reports SQLITE_BUSY from
 // that switch without consulting busy_timeout when another connection is
-// creating the same database, so retry until busyTimeoutMs elapses. Once any
-// connection has won, the mode persists and the pragma is a no-op.
+// creating the same database, so retry until busyTimeoutMs elapses.
 func (s *Store) enableWAL() error {
 	deadline := time.Now().Add(busyTimeoutMs * time.Millisecond)
 	for {
@@ -399,8 +394,7 @@ func (s *Store) Close() error { return errors.Join(s.db.Close(), s.writer.Close(
 func (s *Store) Ingest() (parsed int, err error) { return s.ingest(false, "") }
 
 // IngestChain is Ingest restricted to the chain key of the log named logName:
-// that key's primary log, rotations, and satellites. Other keys' logs are never
-// opened and their ingested_files rows are left alone. A name logKey cannot
+// that key's primary log, rotations, and satellites. A name logKey cannot
 // classify ingests everything.
 func (s *Store) IngestChain(logName string) (parsed int, err error) {
 	key, _ := logKey(logName)
@@ -652,10 +646,9 @@ func (s *Store) forgetMissingChain(dir, chainKey string, seen []string) error {
 	})
 }
 
-// The window rule placing a satellite log on a Dispatch: the latest claim at or
-// before the log's start, ties by record_id. Shared by the join and the
-// deleted-peer re-window so they cannot drift. start and exclude are SQL
-// expressions; the dispatch key binds first.
+// windowQuery is the rule placing a satellite log on a Dispatch: the latest
+// claim at or before the log's start, ties by record_id. start and exclude are
+// SQL expressions; the dispatch key binds first.
 func windowQuery(start, exclude string) string {
 	return `SELECT record_id FROM records WHERE dispatch_key = ? AND claim_time <= ` + start +
 		` AND ` + exclude + ` ORDER BY claim_time DESC, record_id LIMIT 1`
@@ -1087,9 +1080,8 @@ func loadPromptHashes(tx *sql.Tx, recs []Record, byID map[string]int) error {
 }
 
 // detachSatellites unlinks the satellite logs joined to recordID other than
-// except: their segments go and their ingested_files rows lose the Record and
-// the stat match, so each re-parses later this ingest and rejoins by time
-// window. forceReparseSize breaks the match.
+// except: their segments go and their ingested_files rows lose the stat match
+// (forceReparseSize), so each re-parses this ingest and rejoins by time window.
 func detachSatellites(tx *sql.Tx, recordID, except string) error {
 	rows, err := tx.Query("SELECT path, log_start FROM ingested_files WHERE record_id = ? AND path <> ?", recordID, except)
 	if err != nil {
@@ -1175,9 +1167,8 @@ func deleteSegment(tx *sql.Tx, table, recordID string, start int64, name string)
 
 // renamedSegment finds, in one segment table, the segment of a renamed log of
 // the same stem as base: the key's segment at start whose name's current file
-// no longer holds it (gone, renamed, or replaced), so it cannot belong to a
-// coincident primary or peer. A legacy segment (log empty) names no file and is
-// taken as renamed.
+// no longer holds it, so it cannot belong to a coincident primary or peer. A
+// legacy segment (log empty) names no file and is taken as renamed.
 func renamedSegment(tx *sql.Tx, table, dir, base, key string, start int64) (recordID, logName string, err error) {
 	rows, err := tx.Query(
 		`SELECT record_id, log FROM `+table+` WHERE log_start = ? AND record_id IN (SELECT record_id FROM records WHERE dispatch_key = ?)
@@ -1219,10 +1210,9 @@ func renamedSegment(tx *sql.Tx, table, dir, base, key string, start int64) (reco
 	return "", "", nil
 }
 
-// nameHoldsSegment reports whether the file now at path is still the one that
-// holds recordID's segment at start: its ingested_files row names that segment
-// and still matches the file's stat. A reused name whose new file is not yet
-// re-parsed fails the stat test, leaving the old segment free to be adopted.
+// nameHoldsSegment reports whether the file now at path still holds recordID's
+// segment at start. A reused name whose new file is not yet re-parsed fails
+// the stat test, leaving the old segment free to be adopted.
 func nameHoldsSegment(tx *sql.Tx, path, recordID string, start int64) (bool, error) {
 	var id string
 	var size, mtime, rowStart int64

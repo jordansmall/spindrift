@@ -19,10 +19,9 @@ type readContext struct {
 	capabilities forge.Capabilities
 }
 
-// newReadContext loads config and wires the tracker and forge, applying kind
-// and selfContained the way bootstrap() does. It builds the adapters before
-// any validate(), so an unregistered ISSUE_TRACKER or CODE_FORGE is an error
-// here rather than a github fallback.
+// newReadContext applies kind and selfContained the way bootstrap() does. It
+// builds the adapters before any validate(), so an unregistered ISSUE_TRACKER
+// or CODE_FORGE is an error here rather than a github fallback.
 func newReadContext(connectors *connectorruntime.Runtime, kind *dispatchkind.Descriptor, selfContained bool) (rc readContext, err error) {
 	c := applyDispatchKind(loadConfig(connectors), kind)
 	c.selfContained = selfContained
@@ -55,10 +54,9 @@ func newReadContext(connectors *connectorruntime.Runtime, kind *dispatchkind.Des
 	}, nil
 }
 
-// reconcileLivenessProbe builds reconcile's LivenessProbe only for an
-// in-box-unreachable tracker (issue #2941 AC2). The runner it wraps matters
-// only for the probe's container check, which reconcile reaches for such a
-// tracker alone, so any other tracker skips building a runner entirely.
+// reconcileLivenessProbe builds a LivenessProbe, and the runner it wraps, only
+// for an in-box-unreachable tracker: reconcile reaches the probe's container
+// check for such a tracker alone.
 func (rc readContext) reconcileLivenessProbe(pwd string) (reconcile.LivenessProbe, error) {
 	if !rc.capabilities.TrackerDescriptor.InBoxUnreachableTracker {
 		return nil, nil

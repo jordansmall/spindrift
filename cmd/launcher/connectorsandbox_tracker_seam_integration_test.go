@@ -20,9 +20,7 @@ import (
 )
 
 // fakeGithub is a TLS stand-in for api.github.com holding one open issue, #7.
-// A tracker-mode run reads and settles through the compiled github Connector in
-// the sandbox, so what reaches this server is the proof its writes crossed the
-// sandbox.
+// What reaches it is the proof a tracker-mode run's writes crossed the sandbox.
 type fakeGithub struct {
 	srv *httptest.Server
 	// certFile is the PEM the launcher trusts for the server (SSL_CERT_FILE).

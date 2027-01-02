@@ -9,10 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// Record is an alias of internal/report.Record, the writing half of this wire
-// shape. The halves do not ship together: after an in-place restart (ADR 0063)
-// an inherited child can be older than the daemon, so the reader keeps
-// decoding older shapes.
+// Record is an alias of internal/report.Record, the writing half. The halves do
+// not ship together: after an in-place restart (ADR 0063) an inherited child
+// can be older than the daemon, so the reader keeps decoding older shapes.
 type Record = report.Record
 
 // maxIssueLen caps a parsed issue number's digit run: generous enough for
@@ -29,10 +28,9 @@ const maxChoreLen = 64
 // emitter regression apart from a merely malformed line.
 var ErrKindMismatch = errors.New("record key does not match child kind")
 
-// ParseRecord decodes one line of the report protocol from a child of the
-// given kind. A blank line or unknown event reports (Record{}, false, nil), so
-// the reader stays forward-compatible; a malformed line, a key shape that
-// doesn't match kind (ErrKindMismatch) or an absent required field is an error.
+// ParseRecord decodes one report-protocol line from a child of kind. A blank
+// line or unknown event reports (Record{}, false, nil), keeping the reader
+// forward-compatible; a key shape that doesn't match kind is ErrKindMismatch.
 func ParseRecord(line string, kind Kind) (Record, bool, error) {
 	if line == "" {
 		return Record{}, false, nil

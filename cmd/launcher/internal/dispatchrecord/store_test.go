@@ -1780,9 +1780,8 @@ func TestStoreProvisionalPrimaryResultRekeysJoinedSatellite(t *testing.T) {
 }
 
 // One unreadable log must not stop the logs sorted after it from landing, and
-// it is retried once it becomes readable. The retry covers logs never ingested:
-// a log ingested earlier, then made unreadable, then fixed keeps its row and is
-// skipped as unchanged (chmod moves only ctime).
+// it is retried once readable. The retry covers only logs never ingested: one
+// ingested earlier keeps its row and is skipped (chmod moves only ctime).
 func TestStoreIngestSkipsUnreadableLog(t *testing.T) {
 	t.Parallel()
 	if os.Getuid() == 0 {

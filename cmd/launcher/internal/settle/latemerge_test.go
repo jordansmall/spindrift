@@ -318,10 +318,9 @@ func (a *askedPR) PRState(u string) (forge.PRState, error) {
 	return a.PRForge.PRState(u)
 }
 
-// Only a Complete settle with a dispatchrecord.ReasonLeavesPROpen reason, a
-// usable PR URL, and a claim inside LateMergeWindow is asked about; the forge
-// must never see the rest, and a PR that merged outside the filter stays as
-// stored.
+// The forge must never be asked about a Record outside the candidate set: a
+// Complete settle with a dispatchrecord.ReasonLeavesPROpen reason, a usable PR
+// URL, and a claim inside LateMergeWindow.
 func TestLateMerges_SkipsRecordsOutsideTheCandidateSet(t *testing.T) {
 	const pr = "https://x/pull/9"
 	old := lateMergeNow.Add(-LateMergeWindow - time.Hour)

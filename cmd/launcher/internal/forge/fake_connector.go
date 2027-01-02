@@ -99,10 +99,9 @@ const (
 	pathClose        = "/tracker/close"
 )
 
-// fakeWriteRoutes are the Routes the Fake's forge and tracker writes cross.
-// RecordLanding and RecordLandingPass borrow the comment Route and FlagAbandoned
-// the editLabels Route. The rebase Route is fixture-only (a composed forge
-// rebases in core's git), kept so Rebase calls stay audited.
+// fakeWriteRoutes are the Routes the Fake's writes cross. RecordLanding and
+// RecordLandingPass borrow the comment Route and FlagAbandoned the editLabels
+// Route. The rebase Route is fixture-only, kept so Rebase calls stay audited.
 var fakeWriteRoutes = []struct{ method, path string }{
 	{http.MethodPost, pathMerge},
 	{http.MethodPost, pathRebase},
@@ -187,10 +186,9 @@ var (
 // live outside core because TestCoreFieldShape pins core's fields.
 var observers sync.Map // *core -> func(connectorhost.AuditEntry)
 
-// CountReads counts, per read kind, every GET f sends through the Connector
-// until stop is called. A kind is the audited path plus any query other than
-// the call id. stop restores the previous observer, so nested watches stop in
-// reverse order.
+// CountReads counts, per read kind (the audited path plus any query other than
+// the call id), every GET f sends through the Connector until stop is called.
+// stop restores the previous observer, so nested watches stop in reverse order.
 func (f *Fake) CountReads() (snapshot func() map[string]int, stop func()) {
 	var mu sync.Mutex
 	counts := map[string]int{}
@@ -389,10 +387,9 @@ func (c *core) read(target string, out any, serve func() (any, error)) error {
 	return c.call(http.MethodGet, target, out, serve)
 }
 
-// call sends one method request for target through the Connector, runs serve in
-// the backend, and decodes the answer into out. serve takes the Fake's lock
-// itself, so the caller must not hold it. The call fails unless the host
-// audited it as sent on a declared Route.
+// call sends one request for target through the Connector, with serve as the
+// backend, and decodes the answer into out. serve takes the Fake's lock, so the
+// caller must not hold it. It fails unless the host audited it as sent.
 func (c *core) call(method, target string, out any, serve func() (any, error)) error {
 	id := nextCallID.Add(1)
 	p := &pendingCall{serve: serve}

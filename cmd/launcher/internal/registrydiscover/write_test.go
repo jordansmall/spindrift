@@ -452,10 +452,8 @@ func TestRender_HTTPSchemeEmitsOrigin(t *testing.T) {
 	}
 }
 
-// TestRender_MixedOriginRoutesRoundTripThroughParse holds the invariant this
-// writer exists for, across whatever mix of origin-bearing and origin-less
-// routes discovery proposes: Render must never write what
-// registryroutes.Parse would reject.
+// TestRender_MixedOriginRoutesRoundTripThroughParse holds the writer's
+// invariant: Render never writes what registryroutes.Parse would reject.
 func TestRender_MixedOriginRoutesRoundTripThroughParse(t *testing.T) {
 	routes := []Route{
 		{

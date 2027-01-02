@@ -110,10 +110,9 @@ func ledgerStrategy(verb string, cfg config) (backendkit.Strategy, error) {
 	return row, nil
 }
 
-// butlerPreflight holds the guards cmdButler checks before it claims anything:
-// a fault surfacing only in the Box would leave the claim standing for the
-// full claim timeout, and without a Filer and host-side filing, settling would
-// advance the cursor past findings nobody filed.
+// butlerPreflight runs before any claim: a fault surfacing only in the Box
+// would hold the claim for the full claim timeout, and settling with no Filer
+// or host-side filing would advance the cursor past findings nobody filed.
 func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler forge.HostPostedIssueFiler, catalog choreCatalog) ([]chore.Chore, error) {
 	kind := cfg.ledgerKind()
 	names, verb := kind.Knobs, kind.Verb
@@ -318,9 +317,8 @@ func (h hostPatchForge) OpenPRForBranch(branch string) (forge.PR, bool, error) {
 	return h.pr.OpenPRForBranch(branch)
 }
 
-// butlerPatchForge builds cmdButler's butler.PatchForge, or nil to keep the
-// patch rung off when the forge or tracker lacks a leg. Tracker and forge must
-// be one backend: across a split pair "Closes #N" could close an unrelated
+// butlerPatchForge returns nil to keep the patch rung off. Tracker and forge
+// must be one backend: across a split pair "Closes #N" could close an unrelated
 // issue.
 func butlerPatchForge(caps forge.Capabilities) butler.PatchForge {
 	if !caps.HostCanOpenPR() || caps.IssueLabeler == nil ||
@@ -333,10 +331,9 @@ func butlerPatchForge(caps forge.Capabilities) butler.PatchForge {
 	return hostPatchForge{pr: caps.PRForge, BranchPusher: caps.BranchPusher, DraftPRCreator: caps.DraftPRCreator, IssueLabeler: caps.IssueLabeler, BranchDeleter: caps.BranchDeleter}
 }
 
-// cmdButler is the Ledger-keyed sweep verb (ADR 0056): it sweeps the first due
-// unit among the named one or every enabled one. A resolveButlerSettings
-// failure exits ConfigInvalid, not Failed, so the daemon's breaker never
-// counts a config problem as unclassified.
+// cmdButler is the Ledger-keyed sweep verb (ADR 0056). A resolveButlerSettings
+// failure exits ConfigInvalid, not Failed, so the daemon's breaker never counts
+// a config problem as unclassified.
 func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	defer lc.cleanup()
 

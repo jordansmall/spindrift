@@ -36,20 +36,17 @@ type Factory struct {
 	genMu           sync.RWMutex
 	agentGeneration *runner.AgentGeneration
 
-	// killMu guards killLatches, the per-claim kill latches. A
-	// reap by container name cannot match a Box whose container does not exist
-	// yet — the New-to-runner.Run window, and the transient-backoff hold — so
-	// Kill closes a latch the Dispatch checks before launching and waits on
-	// during backoff. New re-arms it, so the latch tracks the current claim.
+	// killMu guards killLatches. A reap by container name cannot match a Box
+	// whose container does not exist yet (before runner.Run, or in a backoff
+	// hold), so Kill closes a latch the Dispatch checks before launching and
+	// waits on during backoff. New re-arms it for the current claim.
 	killMu      sync.Mutex
 	killLatches map[string]chan struct{}
 }
 
-// NewFactory constructs a Factory and its driver-cache root. An empty
-// DriverSessionCacheDir means there is no in-box target to mount a cache over,
-// so the Factory skips creating one. A creation failure also degrades to a nil
-// cache (fix boxes cold-start) rather than failing construction; the returned
-// error is diagnostic only and the Factory is still usable.
+// NewFactory constructs a Factory and its driver-cache root. A cache creation
+// failure degrades to a nil cache (fix boxes cold-start): the returned error
+// is diagnostic only and the Factory is still usable.
 func NewFactory(cfg Config, pwd string, r runner.Runner, drv driver.Driver, clock Clock) (*Factory, error) {
 	if cfg.DriverSessionCacheDir == "" {
 		return &Factory{cfg: cfg, pwd: pwd, boxNamespace: BoxNamespace(pwd), runner: r, driver: drv, clock: clock, cache: nil}, nil
@@ -117,11 +114,9 @@ func (f *Factory) NewChore(c Chore) *Dispatch {
 	return d
 }
 
-// newNonce mints an unpredictable per-run nonce that lets the
-// host tell a control-signal line produced by this run's own Box from one an
-// untrusted issue or comment author echoed into the log. crypto/rand.Read
-// fails only when the OS entropy source is broken, so this panics rather than
-// threading an error.
+// newNonce mints the per-run nonce that tells a control-signal line from this
+// run's own Box apart from one an untrusted issue or comment author echoed
+// into the log. It panics: rand.Read fails only on a broken entropy source.
 func newNonce() string {
 	b := make([]byte, 16)
 	if _, err := rand.Read(b); err != nil {
@@ -137,9 +132,8 @@ func (f *Factory) Cleanup() {
 }
 
 // SetAgentGeneration overrides the agent-closure generation every Box launched
-// afterward binds (issue #2682, the store-closure staleness hot-swap). A nil
-// gen restores the runner adapter's own startup-baked default. A runner that
-// holds a lifetime lock on its generation is moved onto gen too.
+// afterward binds (the store-closure staleness hot-swap). A nil gen restores
+// the runner's startup-baked default.
 func (f *Factory) SetAgentGeneration(gen *runner.AgentGeneration) {
 	f.genMu.Lock()
 	defer f.genMu.Unlock()

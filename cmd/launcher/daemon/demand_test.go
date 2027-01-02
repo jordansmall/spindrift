@@ -347,10 +347,8 @@ func TestMainRun_BadDaemonProbeIntervalFailsStartup(t *testing.T) {
 
 var _ forge.DemandCounter = fixedInterval(0)
 
-// A knob unset in both the document and the environment resolves to its
-// schema default, as in a child: LABEL probes work for ready-for-agent,
-// LOCAL_ISSUES_DIR is .spindrift/issues under the cwd, and ISSUE_TRACKER is
-// github.
+// A knob unset in both the document and the environment resolves to its schema
+// default, as in a child.
 func TestBuildDemandSources_UnsetKnobsResolveToSchemaDefaults(t *testing.T) {
 	t.Run("LABEL", func(t *testing.T) {
 		clearKnobEnvT(t)
@@ -774,10 +772,9 @@ var daemonOnlyKnobAccessors = map[string]func(daemonOnlyRaw) string{
 	"RESEARCH_RESERVATION":     func(k daemonOnlyRaw) string { return k.researchReservation },
 }
 
-// TestResolveChildSharedKnobs pins issue #4623 for every knob a child also
-// reads: the daemon resolves the value the child gets (document first, then
-// ambient, then the schema default). Every key carries a distinct value, so a
-// key resolved from another key's slot fails the case.
+// TestResolveChildSharedKnobs pins that the daemon resolves the value the child
+// gets (document, then ambient, then schema default). Every key carries a
+// distinct value, so a key resolved from another key's slot fails the case.
 func TestResolveChildSharedKnobs(t *testing.T) {
 	const wantErr = "no value for %s (not in environment or --input document settings)"
 	required := map[string]bool{"BASE_BRANCH": true, "MAX_PARALLEL": true}
@@ -843,9 +840,8 @@ func TestResolveChildSharedKnobs_ButlerEveryDefault(t *testing.T) {
 }
 
 // TestResolveDaemonOnlyKnobs_AmbientWins pins ADR 0020 for the knobs no child
-// reads: a non-empty ambient value beats a differing document value. It walks
-// inputdoc.DaemonOnlyKnobs, so a key moved off Lookup (and out of the
-// daemon-only set) or added to it must change this test too.
+// reads. It walks inputdoc.DaemonOnlyKnobs, so a key moved into or out of the
+// daemon-only set must change this test too.
 func TestResolveDaemonOnlyKnobs_AmbientWins(t *testing.T) {
 	for _, key := range inputdoc.DaemonOnlyKnobs() {
 		if daemonOnlyKnobAccessors[key] == nil {
@@ -1149,11 +1145,9 @@ func demandRuntime(t *testing.T) *connectorruntime.Runtime {
 	return rt
 }
 
-// A tracker-axis Connector row's name is a valid ISSUE_TRACKER: the scan gets
-// past name resolution to building the tracker, which loads the row's module
-// (here not a wasm, so the build fails there and not on the name). An
-// unregistered name is still refused, and the refusal lists the row beside the
-// built-in trackers.
+// A tracker-axis Connector row's name is a valid ISSUE_TRACKER. The row's
+// module is deliberately not a wasm, so a build failure there shows name
+// resolution passed.
 func TestBuildDemandSources_ThirdPartyTrackerRow(t *testing.T) {
 	clearKnobEnvT(t)
 	module := filepath.Join(t.TempDir(), "x.wasm")
@@ -1212,9 +1206,8 @@ func TestResolveChildSharedKnobs_ChoresReadTheRowsOwnNames(t *testing.T) {
 }
 
 // TestResolveChildSharedKnobs_SecurityRowReadsItsOwnSources pins that the one
-// per-row resolver serves the Security row (ADR 0083): its units knob carries
-// the sources list, its classes knob the schema default, and its unnamed every knob "" rather
-// than a stray ambient or schema value.
+// per-row resolver serves the Security row (ADR 0083); its unnamed every knob
+// is "" rather than a stray ambient or schema value.
 func TestResolveChildSharedKnobs_SecurityRowReadsItsOwnSources(t *testing.T) {
 	got, err := resolveChildSharedKnobs(&inputdoc.Document{Settings: map[string]string{
 		"BASE_BRANCH": "main", "MAX_PARALLEL": "1", "SECURITY_SOURCES": "dependency",

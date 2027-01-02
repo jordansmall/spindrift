@@ -5,10 +5,9 @@ import (
 	"testing"
 )
 
-// trackerArmRegistry carries the tracker-axis rows the work prompt wires
-// (issue-read, IF BLOCKED comment relay, PR-body ticket reference) with the real
-// gate and var names and one marker body per backend folder, so each case
-// reads which arm a tracker selected from the markers alone.
+// trackerArmRegistry carries the tracker-axis rows the work prompt wires with
+// the real gate and var names and one marker body per backend folder, so each
+// case reads which arm a tracker selected from the markers alone.
 func trackerArmRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,

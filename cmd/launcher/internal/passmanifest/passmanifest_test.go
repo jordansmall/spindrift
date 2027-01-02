@@ -219,10 +219,9 @@ func TestReadConcurrentFIFOSwapDoesNotHang(t *testing.T) {
 				return
 			default:
 			}
-			// Both swaps go through os.Rename rather than opening path
-			// directly: an O_WRONLY open would block on whatever FIFO is
-			// there, and racing Read's own O_NONBLOCK open of it would
-			// report a broken pipe unrelated to the race under test.
+			// Rename rather than open path directly: an O_WRONLY open would
+			// block on whatever FIFO is there, and racing Read's O_NONBLOCK
+			// open would report an unrelated broken pipe.
 			regularPath := path + ".reg"
 			if err := os.WriteFile(regularPath, regular, 0o644); err != nil {
 				swapErrs <- err
@@ -259,10 +258,8 @@ func TestReadConcurrentFIFOSwapDoesNotHang(t *testing.T) {
 		select {
 		case <-done:
 			// Either outcome is fine; only prompt return is under test.
-		// The regression blocks forever, so this bound only separates
-		// "returned" from "never returns". At 500ms it tripped on loaded
-		// aarch64-darwin CI builders, where the swap goroutine starves this
-		// Read of a scheduler slot.
+		// The regression blocks forever, so this bound only separates "returned"
+		// from "never returns"; 500ms tripped on loaded aarch64-darwin CI builders.
 		case <-time.After(5 * time.Second):
 			close(stop)
 			t.Fatal("Read: did not return within 5s during a concurrent FIFO swap -- blocked opening a stale regular-file verdict")

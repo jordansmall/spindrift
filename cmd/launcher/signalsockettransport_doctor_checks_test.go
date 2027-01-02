@@ -51,10 +51,9 @@ func TestSignalSocketTransportCheck_TCPUnderPermissiveModeReportsTCPTransport(t 
 	}
 }
 
-// TCP under no-host-loopback leaves no usable transport for the socket
-// carrier -- the same condition the Dispatch-level gate in
-// internal/dispatch/signal_socket.go fails closed on, but here it must only
-// warn (Advisory), never block doctor's exit code.
+// The Dispatch-level gate in internal/dispatch/signal_socket.go fails closed on
+// this condition; here it must only warn (Advisory), never block doctor's exit
+// code.
 func TestSignalSocketTransportCheck_TCPUnderNoHostLoopbackWrapsErrDegraded(t *testing.T) {
 	fake := runner.NewFake()
 	fake.RegistryProxyTransportEndpoint = registrymanifest.NewTCPEndpoint("", "")
@@ -200,10 +199,9 @@ func TestDoctorCheckSets_SocketCarrierWiresSignalSocketTransportCheckToReportOnl
 	}
 }
 
-// The row degrades for two unrelated reasons -- a network mode that leaves
-// the socket no transport, and a probe that answered nothing usable -- and
-// Reporter.Results prints one Remedy for both, so it must name the runtime fix
-// alongside the knob fix.
+// The row degrades for two unrelated reasons (no transport under the network
+// mode, or an unusable probe answer) and Reporter.Results prints one Remedy for
+// both, so it must name the runtime fix alongside the knob fix.
 func TestSignalSocketTransportCheck_RemedyNamesBothTheKnobAndTheRuntimeFix(t *testing.T) {
 	c := minimalValidConfig()
 	c.SignalCarrier = "socket"

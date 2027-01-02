@@ -180,10 +180,9 @@ func TestAutoMergeGate_FailureStopsTheReportWalk(t *testing.T) {
 	}
 }
 
-// A forge whose Strategy declares no auto-merge remedy gets the bare abort. The
-// stub forge is a backendkit Strategy only, not a registered backend, so the
-// registry's earlier read-only-capability gate would stop the walk first; the
-// gate is walked alone.
+// The stub forge is no registered backend, so the registry's
+// read-only-capability gate would stop a full walk first: the gate is walked
+// alone.
 func TestAutoMergeGate_ForgeWithNoRemedyHookGetsABareAbort(t *testing.T) {
 	fc, c := autoMergeFixture("auto")
 	c.CodeForge = "stubforge"

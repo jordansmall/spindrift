@@ -233,8 +233,7 @@ func registerMountedArtifactRoots(rootsRoot, generation string, closureSide []st
 
 // ClosureGeneration derives the generation subdir from the artifacts' ImageTag.
 // The tag is untrusted and becomes a path reclaim RemoveAlls, hence
-// SafePathComponent. A rejected tag warns, since the flat path disables
-// reclaim.
+// SafePathComponent. A rejected tag warns: the flat path disables reclaim.
 func ClosureGeneration(imageTag string) string {
 	gen := runner.SafePathComponent(imageTag)
 	if imageTag != "" && gen == "" {

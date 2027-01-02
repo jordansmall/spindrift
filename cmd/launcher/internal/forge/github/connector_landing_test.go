@@ -20,10 +20,8 @@ import (
 // landingBranch is the agent branch the landing writes act on.
 const landingBranch = "agent/issue-9"
 
-// routedLandingWrites is every PR write and branch delete a routed row
-// routes, each driven through the production execClient. seed prepares the PR
-// and branch the write acts on and returns the PR's URL; landed reports what
-// the scripted backend then holds.
+// routedLandingWrites is every PR write and branch delete a routed row routes,
+// each driven through the production execClient.
 var routedLandingWrites = []struct {
 	name   string
 	seed   func(h *connectorHarness) string

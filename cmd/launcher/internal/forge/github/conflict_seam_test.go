@@ -16,10 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/settle"
 )
 
-// A green PR GitHub reports mergeable but not rebaseable (katabatic#722) gets
-// the conflict response over the compiled Connector: the 405 "can't be rebased"
-// demotes the PR to draft, a conflict-resolve Box lands a resolved head, and the
-// re-greened PR is restored to ready and merged, never settled merge-blocked.
+// A green PR GitHub reports mergeable but not rebaseable gets the conflict
+// response: the 405 "can't be rebased" demotes it to draft, a conflict-resolve
+// Box lands a resolved head, and the re-greened PR merges.
 func TestSeamSettle_NonRebaseablePRRespondsToConflictOverTheGithubConnector(t *testing.T) {
 	h := newComposedHarness(t)
 	const num = "722"

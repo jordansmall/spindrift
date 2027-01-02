@@ -5,11 +5,10 @@ import (
 	"fmt"
 )
 
-// selfUpdate handles a fetched tip whose daemon build differs from the running
-// one (ADR 0063): it starts a prebuild and smoke test in the background and
-// returns at once, so the pool keeps filling under the running build. The
-// build decision is made inside one mutate, so it is single-flight; a blocked
-// revision is not rebuilt until the tip moves. Only the build's goroutine halts.
+// selfUpdate starts a background prebuild of a tip whose daemon build differs
+// from the running one (ADR 0063) and returns at once, so the pool keeps
+// filling. The decision is made inside one mutate, so it is single-flight; a
+// blocked revision is not rebuilt until the tip moves.
 func (p *pool) selfUpdate(ctx context.Context, kind Kind, tip Tip) {
 	revision := tip.Revision
 	build := false

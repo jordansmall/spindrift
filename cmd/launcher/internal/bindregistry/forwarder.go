@@ -46,9 +46,8 @@ func DialProbe(port int) bool {
 	return true
 }
 
-// SpawnSocat starts socat detached, bridging a UNIX socket to a TCP listener
-// on 127.0.0.1:port. The exec.LookPath error comes back unwrapped so callers
-// can tell a missing socat from one that never became ready. It marks every
+// SpawnSocat starts a detached socat bridging socketPath to 127.0.0.1:port. A
+// missing socat returns exec.LookPath's error unwrapped. It marks every
 // inherited fd above stderr close-on-exec, process-wide.
 func SpawnSocat(socketPath string, port int) (int, error) {
 	path, err := exec.LookPath("socat")

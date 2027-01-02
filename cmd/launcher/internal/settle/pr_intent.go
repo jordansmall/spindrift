@@ -14,9 +14,8 @@ import (
 )
 
 // hostMediateDraftPR relays a read-only Box's finished branch and opens its
-// draft PR host-side; branch never comes from the Box-controlled landing=. A
-// non-nil error means no PR is open, and on errAbandoned the caller must post
-// nothing.
+// draft PR host-side; branch never comes from the Box-controlled landing=. On
+// errAbandoned the caller must post nothing.
 func (s *Settle) hostMediateDraftPR(num string, result dispatch.Result) (string, error) {
 	branch, m := s.mediationFor(num)
 
@@ -160,9 +159,8 @@ func (s *Settle) parkDraftPRFailure(num, branch string, err error) {
 
 // closingKeywords finds the nine default closing keywords, unanchored;
 // keywordBounded decides whole words. Defusing splits the keyword, not the
-// reference, whose syntaxes are open-ended; on GitHub that assumes a U+200B
-// inside the keyword stops the match. Not covered: Forgejo's configurable
-// CLOSE_KEYWORDS, and HTML character references.
+// reference, whose syntaxes are open-ended. Per-forge rules and what is not
+// covered: docs/reference.md, "Closing keywords in a host-opened PR body".
 var closingKeywords = regexp.MustCompile(`(?i)close[sd]?|fix(?:e[sd])?|resolve[sd]?`)
 
 // keywordBounded reports whether s[start:end] is a whole word: RE2 has no

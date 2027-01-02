@@ -166,10 +166,8 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// EventBox, EventSettled, EventNotDue, EventModel, EventCIWait,
-// EventImageBuild and EventLimitWait are the Record.Event values this package
-// writes. Every reader uses these names, so a typo is a compile error rather
-// than a silent parse miss.
+// The Record.Event values this package writes. Every reader uses these names,
+// so a typo is a compile error rather than a silent parse miss.
 const (
 	EventBox     = "box"
 	EventSettled = "settled"
@@ -216,11 +214,9 @@ const (
 	EventTipMoved            = "tip_moved"
 )
 
-// Events is every event name the Daemon writes to the Events file: the relayed
-// child Record events that reach it (box, settled, model, image_build) plus the
-// Daemon's own. not_due and ci_wait are Record-only: they update a flight and
-// never reach the file. TestEventStreamGuard (internal/daemon) holds this
-// equal to the emit sites.
+// Events is every event name the Daemon writes to the Events file. not_due,
+// ci_wait and limit_wait are Record-only and never reach it.
+// TestEventStreamGuard (internal/daemon) holds this equal to the emit sites.
 func Events() []string {
 	return []string{
 		EventBox, EventSettled, EventModel, EventImageBuild,

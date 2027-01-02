@@ -18,10 +18,9 @@ const (
 )
 
 // newStatefulRuntime returns a CLI path backed by this test binary re-exec'd as
-// a container runtime that remembers which image ID each name refers to, as a
-// real image store does. With loaders > 1, every load waits until that many
-// have loaded before it exits. Returns the state dir; `<name>` there holds the
-// ID the name resolves to.
+// a container runtime that remembers which image ID each name refers to. With
+// loaders > 1, every load waits until that many have loaded before it exits.
+// `<name>` in the state dir holds the ID the name resolves to.
 func newStatefulRuntime(t *testing.T, loaders int) (cli, state string) {
 	t.Helper()
 	exe, err := os.Executable()

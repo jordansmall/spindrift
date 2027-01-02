@@ -64,9 +64,7 @@ func (p *pinningForge) RebasePRHead(prURL, head string) error {
 type checkFn = func(*testing.T, *forge.Fake, *dispatch.Fake)
 
 // prCase is one PR-path row observed through Settle's public entry points: a
-// landing whatever its CI state, a no-PR hand-off, or a declined DecideRecover. It pins
-// the Settlement, the progress steps, the tracker's labels and the side effects
-// the Lander owns on the forge fake.
+// landing whatever its CI state, a no-PR hand-off, or a declined DecideRecover.
 type prCase struct {
 	name      string
 	entry     pushOnlyEntry    // which public entry reaches the landing; default Settle
@@ -660,9 +658,8 @@ func recoverOpenPR(t *testing.T, s *Settle, d dispatch.Dispatcher, num, prURL st
 }
 
 // recoverThrough is spindrift recover's sequence: decide, claim via begin only
-// when the decision is to land, then land. It returns the decision's Action; a
-// decline returns a zero Settlement before begin. No caller passes Strict, so
-// none meets RecoverNothing.
+// when the decision is to land, then land. No caller passes Strict, so none
+// meets RecoverNothing.
 func recoverThrough(s *Settle, begin func() (dispatch.Dispatcher, error), in RecoverInput) (Settlement, RecoverAction, error) {
 	dec := s.DecideRecover(in)
 	if dec.Action == RecoverUnreviewed {

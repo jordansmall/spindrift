@@ -2,10 +2,9 @@ package main
 
 import "spindrift.dev/launcher/internal/outcome"
 
-// VerdictApprove and VerdictBlock are the reviewer verdict markers passmachine.Scan
-// greps for in a pass log (ADR 0035). review-prompt.md must emit them verbatim;
-// TestPromptMarkersMatchScanner pins the prompt side. Both compose
-// outcome.ReviewVerdictToken, the shared channel source.
+// VerdictApprove and VerdictBlock are the reviewer verdict markers
+// passmachine.Scan greps for in a pass log (ADR 0035). review-prompt.md must
+// emit them verbatim; TestPromptMarkersMatchScanner pins the prompt side.
 const (
 	VerdictApprove = outcome.ReviewVerdictToken + " APPROVE"
 	VerdictBlock   = outcome.ReviewVerdictToken + " BLOCK"

@@ -8,10 +8,9 @@ import (
 )
 
 // ForbiddenMarkerRow mirrors one row of lib/prompt-contract.nix's
-// forbiddenMarkers registry (issue #2464, plus kind and enforce from issue
-// #2499), decoded from its builtins.toJSON output. Where validateMarkers
-// asserts a marker is present under an active gate, this asserts it is
-// absent. Issue #2513 left readonlyguards the only consumer.
+// forbiddenMarkers registry. Where validateMarkers asserts a marker is present
+// under an active gate, this asserts it is absent; readonlyguards is the only
+// consumer.
 type ForbiddenMarkerRow struct {
 	ID string `json:"id"`
 	// Marker is the literal text a rendered prompt must not carry as an

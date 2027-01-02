@@ -9,10 +9,8 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 )
 
-// TestHaltString_MatchesDocumentedGrammar pins one Halt.String() case per
-// HaltClass against the exact operator-facing string docs/reference.md
-// documents — a rendering change here is a documented-behaviour change, not
-// a rename.
+// TestHaltString_MatchesDocumentedGrammar pins one Halt.String() per HaltClass
+// against the operator-facing string docs/reference.md documents.
 func TestHaltString_MatchesDocumentedGrammar(t *testing.T) {
 	revision := "abc123"
 	path := "/nix/store/old-daemon"
@@ -45,10 +43,9 @@ func TestHaltString_MatchesDocumentedGrammar(t *testing.T) {
 	}
 }
 
-// TestHaltDiagnostic_BareOnlyForInstanceLock pins the daemon's stderr
-// diagnostic per class: HaltInstanceLock prints AcquireCheckoutLock's error
-// as-is (docs/reference.md **Instance lock**), every other class prints the
-// same prefixed form its halt event carries.
+// TestHaltDiagnostic_BareOnlyForInstanceLock: HaltInstanceLock prints
+// AcquireCheckoutLock's error as-is (docs/reference.md **Instance lock**);
+// every other class prints the prefixed form its halt event carries.
 func TestHaltDiagnostic_BareOnlyForInstanceLock(t *testing.T) {
 	cases := []struct {
 		name string
@@ -66,10 +63,8 @@ func TestHaltDiagnostic_BareOnlyForInstanceLock(t *testing.T) {
 	}
 }
 
-// TestHaltExitCode_PinsWireNumbers pins the literal exit code each
-// HaltClass maps to. These integers are the daemon process's contract with
-// a process supervisor, so a drift here is a wire-protocol break even
-// though it compiles clean.
+// TestHaltExitCode_PinsWireNumbers pins each HaltClass's literal exit code: the
+// daemon's contract with a process supervisor.
 func TestHaltExitCode_PinsWireNumbers(t *testing.T) {
 	cases := []struct {
 		class HaltClass

@@ -429,9 +429,8 @@ func TestStartConnectorSandbox_ImageMissingAfterRealizeFails(t *testing.T) {
 }
 
 // With BUILDER_FALLBACK off, a missing Linux builder returns Nix's own error
-// for the Box image and the Connector sandbox image alike, and the runtime
-// sees only the image inspects realizeImage runs before deciding to build: no
-// builder container starts and no "building the image inside" line prints.
+// for the Box image and the Connector sandbox image alike. The runtime sees
+// only realizeImage's pre-build image inspects: no builder container starts.
 func TestRealizeImage_FallbackOffMissingBuilder_ReturnsNixError(t *testing.T) {
 	const noBuilder = "error: a Linux system is required to build a Linux derivation"
 	cases := []struct {

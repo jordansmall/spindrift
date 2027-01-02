@@ -6,11 +6,9 @@ import (
 	"testing"
 )
 
-// ResolveFromLogs walks every pass log for an issue through the same
-// outcome.Resolve seam a live dispatch applies to one log, and a later pass
-// overrides an earlier one. Both fixture lines parse the full
+// A later pass overrides an earlier one. Both fixture lines parse the full
 // SPINDRIFT_OUTCOME grammar, so they populate the genuine tier and the
-// self-report walk that runs alongside it (issue #2268 slice 1) at once.
+// self-report walk at once.
 func TestResolveFromLogs(t *testing.T) {
 	dir := t.TempDir()
 	logDir := HostLogDirFor(dir)

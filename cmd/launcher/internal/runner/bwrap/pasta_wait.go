@@ -74,10 +74,9 @@ func parseProcStatus(text string) (nsDepth int, zombie bool) {
 }
 
 // watchPastaMainChild closes gone once pasta's main child has been continuously
-// absent (or a zombie) for pastaExitGrace after it was seen, or for
-// pastaStartGrace if it never was. Any poll that finds it, or cannot tell,
-// restarts the clock, so a host that cannot list pasta's children never fires:
-// the worst case is an unbounded wait, never a killed Box.
+// absent (or a zombie) for pastaExitGrace after it was seen, or pastaStartGrace
+// if it never was. A poll that finds it, or cannot tell, restarts the clock: a
+// host that cannot list pasta's children waits unbounded, never kills a Box.
 func watchPastaMainChild(pastaPID int, stop <-chan struct{}, gone chan<- struct{}) {
 	ticker := time.NewTicker(pastaChildPollInterval)
 	defer ticker.Stop()
@@ -126,11 +125,10 @@ func pastaHasMainChild(pastaPID int) (found, readable bool) {
 	return false, readable
 }
 
-// waitPasta waits on cmd, pasta on the pasta chain, but kills it once its main
-// child has been gone for pastaExitGrace and pasta has not exited. passt's
-// pasta_child_handler can reap that child with a blind waitid and drop its
-// status, after which pasta never exits (issue #7884). A wall-clock bound would
-// be wrong, as Boxes run for hours.
+// waitPasta waits on cmd but kills pasta once its main child has been gone for
+// pastaExitGrace: passt's pasta_child_handler can reap that child with a blind
+// waitid and drop its status, after which pasta never exits. A wall-clock bound
+// would be wrong, as Boxes run for hours.
 func waitPasta(cmd *exec.Cmd, boxName string) error {
 	waited := make(chan error, 1)
 	go func() { waited <- cmd.Wait() }()

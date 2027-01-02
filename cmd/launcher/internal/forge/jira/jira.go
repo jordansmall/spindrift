@@ -1,7 +1,6 @@
 // Package jira is the jira backend's Go half: its Strategy, generated knobs,
-// and the knob validation core runs at startup. The tracker itself is the jira
-// Connector, built through the Strategy (ADR 0068); code lands via whichever
-// Code Forge CODE_FORGE selects (ADR 0013).
+// and startup knob validation. The tracker itself is the jira Connector, built
+// through the Strategy (ADR 0068).
 package jira
 
 import (

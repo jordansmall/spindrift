@@ -15,10 +15,9 @@ import (
 )
 
 // Lives here, not in registryproxy, because only this package supplies the
-// real NuGet rows. The Forwarder attaches the route credential only to
-// requests that reach it, so one that escapes the rewrite carries none and
-// the upstream refuses it. Failing visibly is the property; succeeding with a
-// credential would be a leak.
+// real NuGet rows. A request that escapes the rewrite never reaches the
+// Forwarder, so it carries no credential and the upstream refuses it: failing
+// visibly is the property; succeeding with a credential would be a leak.
 func TestEscapingRequestCarriesNoCredential(t *testing.T) {
 	const (
 		feed  = "/api/nuget/v3/repo"

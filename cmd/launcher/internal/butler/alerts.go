@@ -43,9 +43,8 @@ type alertsSource struct {
 }
 
 // errSecuritySourceRefused marks an alerts read the forge refused for want of a
-// permission: Sweep reports that source loudly and moves on, never as
-// "nothing to decide". Its text is the published demand reason, so editing it
-// changes contracts/demand/records.jsonl.
+// permission. Its text is the published demand reason, so editing it changes
+// contracts/demand/records.jsonl.
 var errSecuritySourceRefused = errors.New("the forge refused to read the Security source's alerts for lack of permission")
 
 // newAlertsSource fetches the open alerts and each recorded finding issue's

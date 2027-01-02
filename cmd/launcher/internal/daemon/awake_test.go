@@ -111,11 +111,9 @@ func TestParseWindow_Corpus(t *testing.T) {
 	}
 }
 
-// TestWindowOpenAndUntil is a pinned-instant table. Every "now" is an
-// unambiguous UTC instant. The missing/duplicated-hour subtests pin real
-// America/New_York transitions in 2026: 2026-03-08 spring-forward (02:00
-// EST jumps to 03:00 EDT) and 2026-11-01 fall-back (01:00 happens twice).
-// Offsets were verified against Go's embedded tzdata, not memory.
+// TestWindowOpenAndUntil pins real America/New_York transitions in 2026 (03-08
+// spring-forward, 11-01 fall-back). Offsets were verified against Go's embedded
+// tzdata, not memory.
 func TestWindowOpenAndUntil(t *testing.T) {
 	mustWindow := func(t *testing.T, raw string) *Window {
 		t.Helper()
@@ -341,10 +339,9 @@ func TestWindowOpenAndUntil(t *testing.T) {
 			t.Fatalf("LoadLocation: %v", err)
 		}
 
-		// 01:00 EDT is followed by a second 01:00, now EST, an hour
-		// later. Construct 01:40 EDT by adding to a pinned pre-transition
-		// instant rather than time.Date, which would pick the first
-		// (EDT) occurrence of an ambiguous wall time.
+		// Add to 01:00 rather than build 01:40 with time.Date, which does not
+		// guarantee which occurrence of an ambiguous wall time it picks; the
+		// sanity check below pins EDT.
 		edtOpen := time.Date(2026, 11, 1, 1, 0, 0, 0, loc) // 01:00 EDT
 		now := edtOpen.Add(40 * time.Minute)               // 01:40 EDT
 		if got, want := now.Format("15:04 MST"), "01:40 EDT"; got != want {
@@ -356,10 +353,9 @@ func TestWindowOpenAndUntil(t *testing.T) {
 	})
 }
 
-// buildTZif assembles a minimal TZif v1 blob per tzfile(5), so
-// exhaustingWindow can pin an offset schedule no real IANA zone has, over two
-// types: +0 "P0" and +1 "P1" (index 1, DST). isutcnt/isstdcnt/leapcnt are 0:
-// Go's TZif reader treats those arrays as optional, so this is valid.
+// buildTZif assembles a minimal TZif v1 blob per tzfile(5) over two types, +0
+// "P0" and +1 "P1" (DST). isutcnt/isstdcnt/leapcnt are 0: Go's TZif reader
+// treats those arrays as optional.
 func buildTZif(transTimes []int32, transTypes []byte) []byte {
 	const abbrev = "P0\x00P1\x00"
 	offsets := []int32{0, 3600}
@@ -398,10 +394,9 @@ func buildTZif(transTimes []int32, transTypes []byte) []byte {
 	return buf.Bytes()
 }
 
-// exhaustingWindow builds a synthetic zone (no real IANA zone behaves this
-// way) whose daily DST skip swallows a 03:15-03:45 window, so Until must walk
-// out to untilHorizon and report exhausted rather than return a
-// plausible-looking duration. Shared with pool_test.go and status_test.go.
+// exhaustingWindow builds a synthetic zone whose daily DST skip swallows a
+// 03:15-03:45 window, so Until must walk out to untilHorizon and report
+// exhausted.
 func exhaustingWindow(t *testing.T) (w *Window, now time.Time) {
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Unix()
 	// days is well past now+untilHorizon (8d), with margin so the walk

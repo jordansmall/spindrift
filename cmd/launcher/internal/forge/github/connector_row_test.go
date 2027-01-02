@@ -440,9 +440,8 @@ func TestConnectorRow_CheckRunWithoutTheCapabilityFails(t *testing.T) {
 }
 
 // routedSandboxHarness chdirs into a scratch directory, decodes the row via
-// useRow, and returns the audit file path
-// this process would write. A non-nil seed is written there first; nil leaves
-// the file absent.
+// useRow, and returns the audit file path this process would write. A non-nil
+// seed is written there first.
 func routedSandboxHarness(t *testing.T, useRow func(*testing.T, string), seed []byte) (audit string) {
 	t.Helper()
 	dir := t.TempDir()

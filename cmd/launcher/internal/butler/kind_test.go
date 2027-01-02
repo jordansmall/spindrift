@@ -179,10 +179,9 @@ func TestDayTotals_PromotionAndPatchBudgetsAreCountedPerKind(t *testing.T) {
 	}
 }
 
-// TestDayTotals_SecurityPromotionsDoNotSpendTheButlers pins ADR 0083's
-// per-kind promotion budget both ways: the Security and Butler Ledgers share
-// a repo and a unit name, yet each kind's promoted URLs count only against
-// its own day.
+// TestDayTotals_SecurityPromotionsDoNotSpendTheButlers pins ADR 0083's per-kind
+// promotion budget: the Security and Butler Ledgers share a repo and a unit
+// name, yet each kind counts only its own promotions.
 func TestDayTotals_SecurityPromotionsDoNotSpendTheButlers(t *testing.T) {
 	repo := ledgertest.NewRepo(t)
 	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)

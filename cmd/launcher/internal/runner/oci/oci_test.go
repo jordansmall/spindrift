@@ -1375,9 +1375,9 @@ func TestRegistryProxyTransport_ScriptedExitCode125_ReturnsError(t *testing.T) {
 }
 
 // A driver-exec built without the probe verbs falls through to flag parsing and
-// exits 1, which is not a reserved verdict code, so the error names a
-// launcher/image version mismatch. callCount is 2: the control probe repeats
-// the script and the TCP probe never runs.
+// exits 1, not a reserved verdict code, so the error names a launcher/image
+// version mismatch. callCount is 2: the control probe repeats the script and
+// the TCP probe never runs.
 func TestRegistryProxyTransport_ScriptedExitCode1_OldImageDrift_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 1})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}

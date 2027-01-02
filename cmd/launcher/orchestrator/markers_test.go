@@ -10,18 +10,16 @@ import (
 	"spindrift.dev/launcher/internal/outcome"
 )
 
-// TestPromptMarkersMatchScanner is the marker-contract parity guard (ADR
-// 0035): the markers passmachine.Scan and scanPassOutcome look for are Go
-// constants, but the prompts that must emit them verbatim are free-text
-// markdown, so a reworded prompt silently loses the marker its reader acts on.
+// TestPromptMarkersMatchScanner is the marker-contract parity guard (ADR 0035):
+// the markers are Go constants but the prompts emitting them are free-text
+// markdown, so a reword silently loses the marker its reader acts on.
 func TestPromptMarkersMatchScanner(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 
 	reviewPrompt := readPromptFile(t, repoRoot, "review-prompt.md")
 	// review-prompt.md documents both markers on one alternation line, so the
-	// block marker never appears as its own contiguous substring in the file.
-	// Checking the documented shape, derived from the two constants, is what
-	// actually catches a regression to the contract line itself.
+	// block marker never appears as its own contiguous substring; check the
+	// documented shape, derived from the two constants.
 	if !strings.Contains(reviewPrompt, verdictContractShape()) {
 		t.Errorf("review-prompt.md's output contract no longer documents %q, the shape passmachine.Scan relies on covering both markers", verdictContractShape())
 	}
@@ -31,11 +29,9 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 		t.Errorf("issue-prompt.md no longer emits %q, the exact literal scanPassOutcome's outcome.ExtractOutcomeLine looks for", outcome.Token)
 	}
 
-	// The read-only PR-intent hand-off (issue #2045, the #2036 fix): unlike
-	// outcome.Token above, this marker never appears in issue-prompt.md
-	// itself. The two Conditional fragments (open-pr-create-outbox.md on the
-	// BOX_ACCESS_READ_ONLY_LOG gate, if-blocked-pr-outbox.md on PR_FORGE_READ_ONLY_LOG;
-	// lib/fragments.nix) write it, so check each one directly.
+	// Unlike outcome.Token above, the read-only PR-intent marker never appears
+	// in issue-prompt.md itself: the two Conditional fragments
+	// (lib/fragments.nix) write it, so check each one directly.
 	for _, fragment := range []string{
 		filepath.Join("fragments", "open-pr-create-outbox.md"),
 		filepath.Join("fragments", "if-blocked-pr-outbox.md"),
@@ -47,10 +43,9 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 	}
 
 	// Each caveman fragment routes narration through /caveman except the
-	// markers it names exempt, and that exempt set differs per Dispatch kind
-	// (issue #2710, widened by #2974). The loop walks
-	// outcome.MarkerChannelTokens, the registry's own token list, so adding a
-	// sixth channel fails here until this table gains an entry for it.
+	// markers it names exempt, and that exempt set differs per Dispatch kind.
+	// The loop walks outcome.MarkerChannelTokens, so a new channel fails here
+	// until this table gains an entry for it.
 	cavemanFragmentExpectedTokens := map[string]map[string]bool{
 		"caveman-default.md": {
 			outcome.Token:              true,
@@ -107,9 +102,9 @@ func TestPromptMarkersMatchScanner(t *testing.T) {
 
 // TestWorkerPromptCarriesNoOutcomeGrammar is TestPromptMarkersMatchScanner's
 // negative counterpart: a parroting worker must have no literal to echo back
-// that could be mistaken for the coordinator's own outcome or verdict line
-// (issue #2059 quarantine). worker-prompt.md already satisfies the invariant,
-// so synthetic fixtures supply the failing cases.
+// that could pass for the coordinator's outcome or verdict line.
+// worker-prompt.md already complies, so synthetic fixtures supply the failing
+// cases.
 func TestWorkerPromptCarriesNoOutcomeGrammar(t *testing.T) {
 	forbidden := []string{outcome.Token, VerdictApprove, VerdictBlock}
 
@@ -147,9 +142,8 @@ func TestWorkerPromptCarriesNoOutcomeGrammar(t *testing.T) {
 
 // TestWorkerForbiddenMarkersRegistryMatchesGoPin pins lib/prompt-contract.nix's
 // workerForbiddenMarkers registry against the forbidden slice above. Nothing
-// wires that registry into Go at runtime (issue #2059's quarantine), so nothing
-// else catches the two hand-maintained lists drifting apart. Same
-// hand-transcribed-pin convention as promptassembly/forbidden_markers_test.go.
+// wires that registry into Go at runtime, so nothing else catches the two
+// hand-maintained lists drifting apart.
 func TestWorkerForbiddenMarkersRegistryMatchesGoPin(t *testing.T) {
 	forbidden := []string{outcome.Token, VerdictApprove, VerdictBlock}
 
@@ -224,10 +218,9 @@ func commonPrefix(a, b string) string {
 	return a[:i]
 }
 
-// TestScoutBriefPathMatchesPromptProse is the parity guard for issues #3157
-// and #3449: it checks the -scout-brief-path flag default against the prompts
-// that tell the scout where to write the brief and the coordinator and worker
-// where to read it back.
+// TestScoutBriefPathMatchesPromptProse checks the -scout-brief-path flag
+// default against the prompts that tell the scout where to write the brief and
+// the coordinator and worker where to read it back.
 func TestScoutBriefPathMatchesPromptProse(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 

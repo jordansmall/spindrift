@@ -25,9 +25,8 @@ func BoxNamespace(pwd string) string {
 }
 
 // BoxNameIn returns the sandbox name a Dispatch launches issue number under
-// within namespace. runOnce, Factory.Kill and reconcile's
-// LivenessProbe all call it, and the last two have no live
-// *Dispatch to ask.
+// within namespace. Factory.Kill and reconcile's LivenessProbe call it with no
+// live *Dispatch to ask.
 func BoxNameIn(namespace, number string) string {
 	return namespace + "-issue-" + number
 }
@@ -44,16 +43,14 @@ func BoxName(pwd, number string) string {
 func (f *Factory) Kill(number string) error {
 	// Close the latch before the reap, never after: a Dispatch that saw an
 	// open latch goes on to create a container this reap has already swept
-	// past, leaving a live Box owning an issue the abort released back to the
-	// dispatchable pool.
+	// past, leaving a live Box owning an issue the abort released.
 	f.closeKillLatch(number)
 	return f.runner.Kill(BoxNameIn(f.boxNamespace, number))
 }
 
-// armKillLatch mints a fresh open latch for number, replacing any latch a
-// prior claim left closed. A kill applies to the claim that owned the issue
-// when it landed, so a re-pick after an earlier Reclaim launches
-// normally rather than inheriting that kill.
+// armKillLatch mints a fresh open latch for number. A kill applies to the
+// claim that owned the issue when it landed, so a re-pick after an earlier
+// Reclaim must not inherit it.
 func (f *Factory) armKillLatch(number string) chan struct{} {
 	f.killMu.Lock()
 	defer f.killMu.Unlock()
@@ -91,9 +88,8 @@ func (f *Factory) killLatchLocked(number string) chan struct{} {
 }
 
 // AppendTerminalLine appends note as its own line to number's most recently
-// written pass log (ADR 0024, issue #649), so a drill-in sees where a run that
-// never wrote SPINDRIFT_OUTCOME ended. It creates the initial run's log when
-// no pass ever produced one.
+// written pass log (ADR 0024), so a drill-in sees where a run that never
+// wrote SPINDRIFT_OUTCOME ended. With no pass log it creates the initial one.
 func (f *Factory) AppendTerminalLine(number, note string) error {
 	path := logPathFor(f.pwd, number)
 	if passes := LogPaths(f.pwd, number); len(passes) > 0 {

@@ -287,8 +287,7 @@ func Decode(raw json.RawMessage, lookup func(string) string, gates map[string]Ga
 // its routes still validate whole before it is dropped.
 const unsetHost = "unset.invalid"
 
-// resolveBase resolves every BaseHost route against the base URL BaseEnv
-// names, so ValidateRoutes judges the table the Connector will be held to. An
+// resolveBase resolves BaseHost routes before ValidateRoutes judges them. An
 // unusable base drops the row rather than failing: a Consumer importing every
 // Connector need not configure a tracker it does not use.
 func resolveBase(row Row, lookup func(string) string) (_ Row, unusable, _ error) {

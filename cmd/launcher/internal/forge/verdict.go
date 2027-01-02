@@ -86,9 +86,8 @@ func (v VerdictLabels) Entries() []VerdictLabel {
 func (v VerdictLabels) Empty() bool { return len(v.entries) == 0 }
 
 // ResearchDispatchLabels returns the fixed github research label family (ADR
-// 0022). The research CI workflow and prompt hardcode these names, so they are
-// not operator-configurable. Complete is blank because ResearchVerdictLabels
-// carries that transition.
+// 0022): the research CI workflow and prompt hardcode these names. Complete is
+// blank because ResearchVerdictLabels carries that transition.
 func ResearchDispatchLabels() DispatchLabels {
 	return DispatchLabels{
 		Dispatchable: "agent-research",

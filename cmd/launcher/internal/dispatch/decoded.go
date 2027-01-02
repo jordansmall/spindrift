@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 )
 
-// decodedLogs memoizes the Pass logs a Dispatch decodes on the host, so the
-// readers that follow one attempt share one decode. An entry is keyed by file
-// identity, not path: a retry rotates log X to X.1 and writes a new X, and a
-// rename keeps the inode, so X.1 still hits the entry decoded as X.
+// decodedLogs memoizes the Pass logs a Dispatch decodes on the host. An entry
+// is keyed by file identity, not path: a retry rotates log X to X.1 and writes
+// a new X, and a rename keeps the inode.
 type decodedLogs struct {
 	mu      sync.Mutex
 	entries []decodedEntry
@@ -27,10 +26,8 @@ func (e decodedEntry) matches(info os.FileInfo) bool {
 }
 
 // decoded returns the Pass log at path, decoded once while the file is
-// unchanged. A log that cannot be stat'd (e.g. missing, which may be written
-// next) is decoded uncached. The mutex is held across Decode on purpose: a
-// concurrent caller for the same log then hits the first caller's entry rather
-// than decoding it twice.
+// unchanged; a log that cannot be stat'd is decoded uncached. The mutex is
+// held across Decode on purpose, so a concurrent caller hits the first's entry.
 func (d *Dispatch) decoded(path string) (driverkit.PassLog, error) {
 	d.decodedLogs.mu.Lock()
 	defer d.decodedLogs.mu.Unlock()

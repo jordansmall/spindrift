@@ -29,20 +29,18 @@ var (
 // whose AppArmor does not restrict unprivileged user namespaces.
 const RuntimeStartRemedy = "ensure bwrap is installed and the host allows unprivileged user namespaces (e.g. the unprivileged_userns_clone sysctl on some distros)"
 
-// Prerequisites declares the runtime check and the three bwrap-capability
-// checks, in report order (issue #2671). The two LaunchGate rows are also
-// enforced at launch when Required; bwrap-cgroup-delegation has no launch gate
-// (ADR 0042) and is always Advisory. A launch-gate Probe returns the raw
-// Validate* error, which the launch path surfaces verbatim.
+// Prerequisites declares the runtime check and the bwrap-capability checks, in
+// report order. The LaunchGate rows are also enforced at launch when Required;
+// bwrap-cgroup-delegation has no launch gate (ADR 0042) and is always Advisory.
+// A launch-gate Probe returns the raw Validate* error, surfaced verbatim.
 func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLookup) []runner.Prerequisite {
 	// The overlay flags only render under this AND-gate in bwrap.go, so the
 	// check is enforced exactly when they would.
 	overlayRequired := art.NixStoreWritable.Bool() && art.NixConfigFile.String() != ""
 
-	// The Pasta decision comes from network, the same helper New renders from,
-	// so the check never fires for a Box that will not invoke pasta. A malformed
-	// knob, which New would also refuse, fails the network row rather than
-	// guess at the decision.
+	// The Pasta decision comes from network, the helper New renders from, so the
+	// check never fires for a Box that will not invoke pasta. A malformed knob,
+	// which New would also refuse, fails the network row rather than guess.
 	k, knobErr := ReadKnobs(l)
 	networkAdvisory := knobErr == nil && !network(cfg, k).Pasta
 
@@ -65,10 +63,9 @@ func Prerequisites(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.Knob
 		// RUNTIME=bwrap names the bwrap binary, which this check validates.
 		runner.RuntimePrerequisite(cfg.Runtime),
 		{
-			// Launch refuses rather than let bwrap fail deep in sandbox startup
-			// when the in-box /nix/store needs an ephemeral tmpfs overlay (ADR
-			// 0042, issue #2665) but the host kernel bars an unprivileged user
-			// namespace from mounting overlayfs.
+			// Launch refuses rather than let bwrap fail deep in sandbox startup when the
+			// in-box /nix/store needs a tmpfs overlay (ADR 0042) but the host kernel
+			// bars an unprivileged user namespace from mounting overlayfs.
 			Name: "bwrap-overlay-support",
 			// Launch checks pasta before overlay, while doctor reports
 			// overlay first.

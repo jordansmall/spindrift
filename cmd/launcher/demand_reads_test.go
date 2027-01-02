@@ -24,10 +24,8 @@ type demandReadsFixture struct {
 }
 
 // newDemandReadsFixture stages a graph covering every demand case under route
-// team-a: shared, same-tracker, off-route and cross-repo blockers; stranded,
-// live and unmarked in-progress issues; and a research family with the same
-// shapes. extraBlocked adds that many ready on-route work issues (#100...)
-// blocked by #5.
+// team-a, for work and research. extraBlocked adds that many ready on-route
+// work issues (#100...) blocked by #5.
 func newDemandReadsFixture(t *testing.T, extraBlocked int) demandReadsFixture {
 	t.Helper()
 	work, research := demandFakes()

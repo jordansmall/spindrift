@@ -74,10 +74,9 @@ func TestDriverDecodesALargeLineWithoutWedging(t *testing.T) {
 	}
 }
 
-// The guest is a Go wasip1 reactor that never finishes a GC cycle on its own,
-// so the SDK must collect between connector_calls. The guest runs with GOGC=off
-// under a cap just above what the reclaim needs, and each total runs far enough
-// past the first reclaim that a collect-once regression fails too.
+// A Go wasip1 reactor never finishes a GC cycle on its own, so the SDK must
+// collect between connector_calls. Each total runs far enough past the first
+// reclaim that a collect-once regression fails too.
 func TestDriverDecodesALongRunWithoutExhaustingMemory(t *testing.T) {
 	t.Cleanup(connectorhost.SetGuestEnv(map[string]string{"GOGC": "off"}))
 	line := strings.Repeat("a", 4<<10)

@@ -259,10 +259,9 @@ func (lt *LocalTracker) AllIssues() ([]forge.Issue, error) {
 	return lt.listIssues(func(localIssue) bool { return true })
 }
 
-// ListIssuesWithLabels implements forge.LabeledBacklogLister, newest first:
-// state scopes the scan to open or closed issue files, since a closed finding
-// is a durable triage decision the host must not refile. A set route narrows
-// it, so another route's finding at the same site never suppresses this one's.
+// ListIssuesWithLabels implements forge.LabeledBacklogLister, newest first. A
+// set route narrows it, so another route's finding at the same site never
+// suppresses this one's.
 func (lt *LocalTracker) ListIssuesWithLabels(state forge.IssueState, labels []string) ([]forge.Issue, error) {
 	var wantClosed bool
 	switch state {

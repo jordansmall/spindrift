@@ -89,10 +89,9 @@ func typeName(e ast.Expr) string {
 	return ""
 }
 
-// probedType names the capability a type expression asserts: a capability or
-// consumer interface by name (a consumer embeds capabilities, so using it
-// probes them), or an anonymous interface literal declaring a capability
-// method or embedding one. It returns "" for anything else.
+// probedType names the capability a type expression asserts, or "". A consumer
+// interface counts because it embeds capabilities, as does an anonymous
+// interface literal declaring a capability method or embedding one.
 func (c capabilitySet) probedType(e ast.Expr) string {
 	e = ast.Unparen(e)
 	if name := typeName(e); c.types[name] || c.consumers[name] {

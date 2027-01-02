@@ -22,10 +22,9 @@ import (
 // ProtocolVersion is the Connector protocol core speaks.
 const ProtocolVersion = "0.4.2"
 
-// Limits on every call into a Connector. The bases are wide multiples of what
-// a Go reactor needs in the interpreter, because Nix CI runs under load. A
-// connector_call adds an allowance per request byte (limitsFor), so a hostile
-// Connector stays bounded by what the host chose to send.
+// Limits on every call into a Connector. The bases are wide multiples of what a
+// Go reactor needs, because Nix CI runs under load; limitsFor adds an allowance
+// per request byte, so a hostile Connector stays bounded by what the host sent.
 const (
 	callBudget = 5 * time.Second
 	// initBudget covers _initialize, which boots Go's runtime inside the
@@ -59,9 +58,8 @@ const (
 	// allocates them in full at instantiation. A Go reactor declares ~6000 entries.
 	maxTableEntries = 1 << 16
 	// maxFrameSlots bounds one function's frame: parameters, locals and operand
-	// stack. The interpreter keeps them on one growing stack up to 2000 frames deep,
-	// so this many 8-byte slots stays near memoryCapBytes. The fixture Go reactors
-	// need at most 27.
+	// stack. The interpreter stacks up to 2000 frames, so this many 8-byte
+	// slots stays near memoryCapBytes. The fixture Go reactors need at most 27.
 	maxFrameSlots = 1 << 11
 	// maxModuleLocals bounds every function's declared locals together, since
 	// wazero sizes them all at compile time. The fixture Go reactors declare
@@ -124,10 +122,9 @@ var (
 	// It wraps the specific cause, which still matches its own sentinel; invalid
 	// wasm or an unlinkable import matches only this.
 	ErrHandshake = errors.New("connector handshake failed")
-	// ErrCall marks a failed connector_call. It wraps the specific cause, which
-	// still matches its own sentinel; every such guest failure but ErrExport closes
-	// the Connector. A Connector-reported error (*CallError) and ErrRequestTooLarge
-	// match only ErrCall and leave the Connector usable.
+	// ErrCall marks a failed connector_call and wraps its cause. Every guest
+	// failure but ErrExport closes the Connector; a *CallError and
+	// ErrRequestTooLarge match only ErrCall and leave it usable.
 	ErrCall = errors.New("connector call failed")
 	// ErrExport marks an export that is missing or lacks its ABI signature, and a
 	// start section, which would run unbudgeted at instantiation.
@@ -294,10 +291,9 @@ func encodeRequest(method string, params any) ([]byte, error) {
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
-// Call sends one request through connector_call and decodes the response's
-// result into result, which may be nil. A failure wraps ErrCall. A failed
-// exchange leaves the module in an unknown state, so it closes the Connector;
-// a Connector-reported error is an answer and does not.
+// Call sends one request through connector_call and decodes the result into
+// result, which may be nil. A failed exchange leaves the module in an unknown
+// state, so it closes the Connector; a Connector-reported error does not.
 func (c *Connector) Call(ctx context.Context, method string, params, result any) error {
 	req, err := encodeRequest(method, params)
 	if err != nil {
@@ -442,10 +438,9 @@ func checkGrant(n Network) error {
 	return ValidateRoutes(n.Routes)
 }
 
-// LoadCompiled is Load under wazero's compiler where the platform has one,
-// trading a slower load for much cheaper guest calls. It is for test binaries;
-// the launcher uses Load (ADR 0073). A non-empty cacheDir shares the compiled
-// module on disk across processes.
+// LoadCompiled is Load under wazero's compiler where the platform has one: a
+// slower load for much cheaper guest calls. It is for test binaries (ADR 0073).
+// A non-empty cacheDir shares the compiled module across processes.
 func LoadCompiled(ctx context.Context, wasm []byte, cacheDir string) (*Connector, error) {
 	return loadWith(ctx, wasm, compiledEngine(cacheDir), nil)
 }

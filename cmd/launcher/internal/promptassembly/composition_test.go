@@ -232,9 +232,9 @@ func TestComposeAttribution(t *testing.T) {
 			got[s.Source] = s.Bytes
 		}
 		// forge-step.md is read from the root (Shared), so its Source names the
-		// root file, not github/forge-step.md; the interpolated display name is a
-		// var source. The Inline row omits the "\n\n" separator, and its bytes stay
-		// attributed to inline.md even where the parent splices them.
+		// root file, not github/forge-step.md. The Inline row omits the "\n\n"
+		// separator, and its bytes stay attributed to inline.md even where the
+		// parent splices them.
 		want := map[Source]int{
 			{Kind: SourceFragment, Name: "inline.md"}:     len("the tracker"),
 			{Kind: SourceFragment, Name: "parent.md"}:     len("see  now") + len("\n\n"),
@@ -496,9 +496,8 @@ func TestDiffPassesHandConstructed(t *testing.T) {
 }
 
 // Pins two collisions: a carried block named the same as a substituted scalar
-// var (a different SourceKind by construction, issue #3444), and two carried
-// blocks sharing one name, which fold through sourceAggregator instead of
-// appending two rows.
+// var (a different SourceKind), and two carried blocks sharing one name, which
+// fold through sourceAggregator.
 func TestComposeCarriedNoDuplicateSources(t *testing.T) {
 	reg, base := composeRegistry(t)
 	env := base

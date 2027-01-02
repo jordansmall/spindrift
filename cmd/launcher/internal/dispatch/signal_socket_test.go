@@ -19,10 +19,8 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// TestRunOnce_SignalCarrierLog_NoOp: with SignalCarrier unset
-// or "log", no SIGNAL_SOCKET_* env key, no extra socket mount and a zero
-// Box.SignalSocket reach the Box, and -- with no registry routes -- the
-// transport probe never runs.
+// With SignalCarrier unset or "log" nothing socket-related reaches the Box
+// and, with no registry routes, the transport probe never runs.
 func TestRunOnce_SignalCarrierLog_NoOp(t *testing.T) {
 	for _, carrier := range []string{"", "log"} {
 		t.Run(fmt.Sprintf("carrier=%q", carrier), func(t *testing.T) {
@@ -68,10 +66,9 @@ func TestRunOnce_SignalCarrierLog_NoOp(t *testing.T) {
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer pins
-// that the listener is reachable before the container starts, the endpoint is
-// the in-Box target rather than the host path, and after the Dispatch returns
-// the listener is closed while the buffer still holds what was posted.
+// The listener is reachable before the container starts, the endpoint is the
+// in-Box target rather than the host path, and after the Dispatch returns the
+// listener is closed while the buffer still holds what was posted.
 func TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -136,10 +133,8 @@ func TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer(t *t
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_TCPVerdict verifies that under a TCP
-// transport verdict, SIGNAL_SOCKET_SECRET is set, differs from RUN_NONCE, and
-// box.SignalSocket carries the bound endpoint and the probe's add-host
-// verdict.
+// Under a TCP verdict SIGNAL_SOCKET_SECRET is set and differs from RUN_NONCE,
+// and box.SignalSocket carries the bound endpoint and the add-host verdict.
 func TestRunOnce_SignalCarrierSocket_TCPVerdict(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -202,10 +197,8 @@ func TestRunOnce_SignalCarrierSocket_TCPVerdict(t *testing.T) {
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_TCPVerdictUnderNoHostLoopback_Fails (issue
-// #3725): a TCP verdict under NETWORK_MODE=no-host-loopback is only known
-// after the per-Dispatch probe, so runOnce itself must reject it, naming the
-// knob and the mode, before the Box runs.
+// A TCP verdict under NETWORK_MODE=no-host-loopback is only known after the
+// per-Dispatch probe, so runOnce itself must reject it before the Box runs.
 func TestRunOnce_SignalCarrierSocket_TCPVerdictUnderNoHostLoopback_Fails(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -240,10 +233,8 @@ func TestRunOnce_SignalCarrierSocket_TCPVerdictUnderNoHostLoopback_Fails(t *test
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_TransportProbeSharedWithRegistryProxy
-// verifies ADR 0052's one-probe rule: with both a registry proxy and the
-// socket signal carrier configured, exactly one RegistryProxyTransport call
-// serves both features rather than one each.
+// ADR 0052's one-probe rule: with both a registry proxy and the socket signal
+// carrier configured, one RegistryProxyTransport call serves both.
 func TestRunOnce_SignalCarrierSocket_TransportProbeSharedWithRegistryProxy(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -266,10 +257,8 @@ func TestRunOnce_SignalCarrierSocket_TransportProbeSharedWithRegistryProxy(t *te
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_TransportProbeErrorsAbortsDispatch verifies
-// that a probe taken for the Signal socket alone -- no registry routes
-// configured -- reports as the Signal socket's own error, and never runs the
-// Box.
+// A probe taken for the Signal socket alone, with no registry routes, fails
+// as the Signal socket's own error and never runs the Box.
 func TestRunOnce_SignalCarrierSocket_TransportProbeErrorsAbortsDispatch(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -300,10 +289,9 @@ func TestRunOnce_SignalCarrierSocket_TransportProbeErrorsAbortsDispatch(t *testi
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_MirrorNeverSplicesOutcomeLine pins the one
-// interleaving that silently loses a dispatch: the Box's output copy and the
-// spindrift_op mirror share the raw log file, so a signal POST landing while
-// the SPINDRIFT_OUTCOME line is half-written must not cut it in two.
+// The one interleaving that silently loses a dispatch: the Box's output copy
+// and the spindrift_op mirror share the raw log file, so a signal POST landing
+// while the SPINDRIFT_OUTCOME line is half-written must not cut it in two.
 func TestRunOnce_SignalCarrierSocket_MirrorNeverSplicesOutcomeLine(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -382,10 +370,9 @@ func TestRunOnce_SignalCarrierSocket_MirrorNeverSplicesOutcomeLine(t *testing.T)
 	}
 }
 
-// TestSignalSocketConfig_ChoreForwardsMaxFindings pins the socket half of
-// issue #3994: a Chore Dispatch's per-sweep room (Chore.MaxFindings) reaches
-// signalsocket.Config.MaxIssueIntents, so a socket-carrier Box relaying that
-// many distinct issue intents all land, and one more is refused.
+// A Chore Dispatch's per-sweep room (Chore.MaxFindings) reaches
+// signalsocket.Config.MaxIssueIntents: that many distinct issue intents land,
+// and one more is refused.
 func TestSignalSocketConfig_ChoreForwardsMaxFindings(t *testing.T) {
 	dir := tempLogDir(t)
 	f, err := NewFactory(Config{}, dir, nil, fakeDriver{}, RealClock())
@@ -552,10 +539,9 @@ func (f *fakeIssueSearcher) SearchIssues(text string, _ forge.IssueState, _ stri
 	return signalwire.IssueSearchReply{Issues: []signalwire.IssueSearchResult{{Number: "9", Title: "from the host searcher", State: "open"}}}, nil
 }
 
-// TestRunOnce_ReadOnlyBoxStillAnswersIssueVerbs pins issue
-// #6900's read-only Box: no forge token name reaches its env, yet the
-// issue and issue-search verbs still answer over the Signal socket, because
-// the host-side reader and searcher hold the credential, not the Box.
+// The read-only Box: no forge token name reaches its env, yet the issue and
+// issue-search verbs still answer over the Signal socket, because the
+// host-side reader and searcher hold the credential.
 func TestRunOnce_ReadOnlyBoxStillAnswersIssueVerbs(t *testing.T) {
 	tokenNames := []string{"GH_TOKEN", "FORGEJO_TOKEN"}
 	for _, n := range tokenNames {

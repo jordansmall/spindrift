@@ -55,11 +55,10 @@ type Status struct {
 
 // SelfUpdate is the prebuild of the daemon build a newer tip would load.
 type SelfUpdate struct {
-	// Phase is SelfUpdateBuilding while the prebuild runs, SelfUpdateBuilt once
-	// it passed its smoke test, SelfUpdateBlocked when it failed and the pool
-	// kept its running build, and, in the in-place mode, SelfUpdateWaiting for
-	// a clean moment to hand off, then SelfUpdateRestarting. A stop while
-	// waiting drops the phase back to SelfUpdateBuilt.
+	// Phase is SelfUpdateBuilding, then SelfUpdateBuilt or SelfUpdateBlocked
+	// (the pool kept its running build); in-place, SelfUpdateWaiting then
+	// SelfUpdateRestarting. A stop while waiting drops it back to
+	// SelfUpdateBuilt.
 	Phase SelfUpdatePhase `json:"phase"`
 	// Revision is the tip the build was made at; a blocked Revision is not
 	// retried until the tip moves past it.
@@ -129,10 +128,9 @@ type SlotStatus struct {
 	// running child's latest model record since its latest box record.
 	Model     string `json:"model,omitempty"`
 	ModelRole string `json:"model_role,omitempty"`
-	// CIWait is set while the running child waits on its PR's CI, and PRURL
-	// names that PR, from the child's latest ci_wait record; CIRunURL is that
-	// record's CI run URL, empty until the run is known. The next box or
-	// settled record clears all three.
+	// CIWait, PRURL and CIRunURL come from the running child's latest ci_wait
+	// record; CIRunURL is empty until the run is known. The next box or settled
+	// record clears all three.
 	CIWait   bool   `json:"ci_wait,omitempty"`
 	PRURL    string `json:"pr_url,omitempty"`
 	CIRunURL string `json:"ci_run_url,omitempty"`
@@ -173,20 +171,18 @@ const (
 // KindCheck is one configured kind's next-poll status.
 type KindCheck struct {
 	Kind Kind `json:"kind"`
-	// NextCheck is RFC3339 UTC; empty means runnable now, or waiting only on
-	// a tip move (NextDue "on_tip_move"). It is floored on a shut Awake
-	// window's reopening, so an asleep daemon never reports a kind runnable
-	// now; in the walk-exhausted case (Status.Reason) that is only a re-check.
+	// NextCheck is RFC3339 UTC; empty means runnable now, or waiting only on a
+	// tip move. It is floored on a shut Awake window's reopening, which in the
+	// walk-exhausted case (Status.Reason) is only a re-check.
 	NextCheck string `json:"nextCheck,omitempty"`
 	// Jammed is true when this kind's last check found open issues none of
 	// which were dispatchable (exit 3) and it is still gated on that result.
 	// State alone cannot say which kind is jammed.
 	Jammed bool `json:"jammed,omitempty"`
 
-	// The fields below describe the kind's Demand probe (ADR
-	// 0059) and are set only for a probed kind that has been probed and has not
-	// since had a child exit 0 or 4; an exit-driven kind never carries them.
-	// Ready is a *int so a real 0 survives omitempty.
+	// The fields below describe the kind's Demand probe (ADR 0059), set only
+	// for a probed kind that has been probed and has not since had a child exit
+	// 0 or 4. Ready is a *int so a real 0 survives omitempty.
 	Ready *int `json:"ready,omitempty"`
 	// ProbedAt and NextProbe are RFC3339 UTC.
 	ProbedAt  string `json:"probed_at,omitempty"`
@@ -267,10 +263,9 @@ func (w *StatusWriter) Write(s Status) error {
 	return w.Publish(0, s)
 }
 
-// Publish writes s unless seq is older than the last seq written, when it
-// returns nil and leaves the file untouched. The caller must allocate seq in
-// the critical section that took the snapshot (pool.mutate); w.mu only
-// serializes this compare-and-write.
+// Publish writes s unless seq is older than the last seq written. The caller
+// must allocate seq in the critical section that took the snapshot
+// (pool.mutate); w.mu only serializes this compare-and-write.
 func (w *StatusWriter) Publish(seq uint64, s Status) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -333,16 +328,14 @@ type StatusReport struct {
 	Live   bool    `json:"live"`
 	Stale  bool    `json:"stale"`
 	Status *Status `json:"status,omitempty"`
-	// HolderPidGone is set when the lock holder's line is on this host, its pid
-	// is gone, and the status file matches that line: ordinarily a fresh daemon
-	// that has not yet rewritten the identity line, but an observation, not a
-	// claim that one is starting.
+	// HolderPidGone: the holder's line is on this host, its pid is gone, and
+	// the status file matches it. Ordinarily a fresh daemon that has not yet
+	// rewritten the identity line, but not a claim that one is starting.
 	HolderPidGone bool `json:"holderPidGone,omitempty"`
 }
 
-// ReadStatus reads dir's status file and probes dir's lock to tell a live
-// publisher from a dead one's leftover file. The lock is the liveness truth;
-// the status file can only corroborate it. The lock probe runs first, so on a
+// ReadStatus reads dir's status file and probes dir's lock, the liveness truth
+// the status file can only corroborate. The lock probe runs first, so on a
 // status parse error the report still carries LockHeld/Holder.
 func ReadStatus(dir string) (StatusReport, error) {
 	var report StatusReport
@@ -362,10 +355,9 @@ func ReadStatus(dir string) (StatusReport, error) {
 	report.Stale = status != nil
 
 	// holderPid > 0: an unparseable holder line and a "{}" status file both
-	// zero their pid, and 0 == 0 would read as live. The host comparison keeps
-	// a coincidental pid match on another host from reading as live. Between a
-	// new daemon's Flock and its identity truncate both files are the dead
-	// predecessor's and agree, so a same-host holder pid is also probed.
+	// zero their pid, and 0 == 0 would read as live. Between a new daemon's
+	// Flock and its identity truncate both files are the dead predecessor's and
+	// agree, so a same-host holder pid is also probed.
 	correlated := held && status != nil && holderPid > 0 && status.Pid == holderPid && status.Host == holderHost
 	if correlated {
 		if holderIsLocal(holderHost) && pidGone(holderPid) {
@@ -412,10 +404,9 @@ func readStatusFile(path string) (*Status, error) {
 	return &s, nil
 }
 
-// probeCheckoutLock reports whether the checkout lock at path is held. It
-// never creates the file (that would conjure one into a checkout no daemon ran
-// in), and takes LOCK_SH, which conflicts with the holder's LOCK_EX while two
-// probes never refuse each other.
+// probeCheckoutLock never creates the file, which would conjure one into a
+// checkout no daemon ran in, and takes LOCK_SH, which conflicts with the
+// holder's LOCK_EX while two probes never refuse each other.
 func probeCheckoutLock(path string) (held bool, holder string, holderPid int, holderHost string, err error) {
 	file, err := os.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {
@@ -589,11 +580,10 @@ func projectStatus(st *state, cfg Config, now time.Time) Status {
 		checks = append(checks, kc)
 	}
 
-	// Precedence, most urgent first: halted; working, since a child started
-	// before the window closed is still running; asleep; then jammed vs waiting
-	// once every kind is gated; checking otherwise. Asleep keys off
-	// windowOpensAt, not the edge-triggered st.awakeShut, which a snapshot taken
-	// before any slot parks would read false.
+	// Precedence: halted; working, since a child started before the window
+	// closed still runs; asleep; jammed vs waiting once every kind is gated;
+	// else checking. Asleep keys off windowOpensAt, not the edge-triggered
+	// st.awakeShut, which a snapshot taken before any slot parks reads false.
 	computedState := StateChecking
 	reason := ""
 	switch {

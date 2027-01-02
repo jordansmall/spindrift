@@ -16,10 +16,9 @@ import (
 // forgejoVersionGateName names the gate in gateRegistry.
 const forgejoVersionGateName = "forgejo-version"
 
-// forgejoReviewFloor is the oldest Forgejo major whose review-thread reply
-// route PR_REVIEW_FEEDBACK needs (ADR 0081). The floor is a fact about the
-// server, not the backend row, so it is checked against the live version. Keep
-// it in step with connectors/forgejo's minReplyMajor.
+// forgejoReviewFloor is the oldest Forgejo major with the review-thread reply
+// route PR_REVIEW_FEEDBACK needs (ADR 0081), checked against the live server
+// version. Keep it in step with connectors/forgejo's minReplyMajor.
 const forgejoReviewFloor = 15
 
 // forgejoVersionGate refuses a launch whose Forgejo server is too old to reply

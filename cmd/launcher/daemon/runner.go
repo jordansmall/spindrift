@@ -75,9 +75,9 @@ type hostRunner struct {
 	prebuilt daemon.Tip
 
 	// handles are children whose report pipe this image holds but no pool
-	// supervises: an abandoned Wait's handle, or a successor's inherited
-	// one. Keyed by report fd. It keeps each *os.File referenced, since its
-	// finalizer would close the descriptor before an exec could carry it on.
+	// supervises (an abandoned Wait's, or a successor's inherited one), keyed
+	// by report fd. Holding each *os.File stops its finalizer closing the
+	// descriptor before an exec could carry it on.
 	handlesMu sync.Mutex
 	handles   map[int]*hostChildHandle
 }
@@ -139,10 +139,9 @@ func newHostRunner(cfg hostRunnerConfig) (*hostRunner, error) {
 	return r, nil
 }
 
-// tipRemote is fetchRevision's view of the git remote, so a test can skip a
-// real one, count calls, or block inside the leader's call. Its network steps
-// are gitexec.Remote's, so each is bounded and group-killed; the interface has
-// no way to build a command of its own.
+// tipRemote is fetchRevision's view of the git remote, so a test can fake it.
+// Its network steps are gitexec.Remote's, so each is bounded and group-killed;
+// the interface has no way to build a command of its own.
 type tipRemote interface {
 	Fetch(op, dir, refspec string, shape gitexec.FetchShape) error
 	LsRemote(op string, heads bool, patterns ...string) ([]byte, error)
@@ -221,11 +220,10 @@ func tipError(step string, err error) error {
 	return fmt.Errorf("git %s: %w", step, re.Detail())
 }
 
-// fetchRevision fetches baseBranch and returns FETCH_HEAD, under ctx so a
-// stop tears the fetch down instead of hanging. It has no lock:
-// startupPreflight calls it strictly before Loop starts, and after that
-// ResolveTip's single flight is the only caller, so two fetches never race
-// on FETCH_HEAD. It also confirms r.featureBranch still exists on the remote.
+// fetchRevision fetches baseBranch and returns FETCH_HEAD, also confirming
+// r.featureBranch still exists on the remote. It has no lock: startupPreflight
+// calls it strictly before Loop starts, and after that ResolveTip's single
+// flight is the only caller, so two fetches never race on FETCH_HEAD.
 func (r *hostRunner) fetchRevision(ctx context.Context) (string, error) {
 	git := runnerTipRemote(ctx, r.repoPath)
 	// dir "." because the Remote's own -C already roots every command at
@@ -300,10 +298,9 @@ func (r *hostRunner) evalSelfPath(ctx context.Context, revision string) (string,
 // coalescing instead of sleeping.
 var runnerFlightJoined func()
 
-// ResolveTip coalesces concurrent callers onto one leader's resolveTipOnce,
-// each receiving its exact Tip/error. There is no TTL: once the flight
-// clears the next caller starts a fresh one, so no slot gets a revision
-// older than the moment it asked.
+// ResolveTip coalesces concurrent callers onto one leader's resolveTipOnce.
+// There is no TTL: once the flight clears the next caller starts a fresh one,
+// so no slot gets a revision older than the moment it asked.
 func (r *hostRunner) ResolveTip(ctx context.Context) (daemon.Tip, error) {
 	r.flightMu.Lock()
 	if flight := r.flight; flight != nil {
@@ -385,8 +382,7 @@ func (r *hostRunner) resolveTipOnce(ctx context.Context) (daemon.Tip, error) {
 
 // Demand counts a kind's ready issues in-process: by name from the source's
 // ReadyIDs when it has one (the host outbox, which leaves out the inFlight
-// keys), else from its tracker counter. A kind with no source is an error:
-// the pool only asks for kinds probeIntervals derived from the same map.
+// keys), else from its tracker counter.
 func (r *hostRunner) Demand(ctx context.Context, kind daemon.Kind, fresh bool, inFlight dispatchkey.Set) (daemon.Demand, error) {
 	c, ok := r.demand[kind]
 	if !ok {
@@ -436,8 +432,7 @@ func storeRootOf(program string) (root string, ok bool) {
 }
 
 // rootSelf pins this image's own build at currentGCRoot once its startup has
-// succeeded, then drops prebuildGCRoot: that link is now this build, the build a
-// rollback refused, or stale. A failed rooting only warns and leaves
+// succeeded, then drops prebuildGCRoot. A failed rooting only warns and leaves
 // prebuildGCRoot, which may be the only root of the running build.
 func (r *hostRunner) rootSelf(ctx context.Context, program string, warn io.Writer) {
 	root, ok := storeRootOf(program)
@@ -459,10 +454,9 @@ func (r *hostRunner) rootSelf(ctx context.Context, program string, warn io.Write
 // the error lands in the event stream and status file.
 const prebuildStderrTail = 2000
 
-// prebuildSmokeTimeout bounds the successor's --check-only run. It only loads
-// input and config, so a run past this is a hang; unbounded, it would hold the
-// pool in `building` instead of reaching `blocked`. A var so a test can shrink
-// it.
+// prebuildSmokeTimeout bounds the successor's --check-only run, which only
+// loads input and config: unbounded, a hang would hold the pool in `building`
+// instead of reaching `blocked`. A var so a test can shrink it.
 var prebuildSmokeTimeout = 2 * time.Minute
 
 // prebuildBuildTimeout bounds `nix eval` and `nix build` together: generous
@@ -510,10 +504,9 @@ func annotateTimeout(parent, child context.Context, d time.Duration, err error) 
 	return err
 }
 
-// Prebuild realises tip.SelfPath under a GC root in the state directory and
-// smoke-tests it, so a self-change halts the pool only for a daemon that is
-// known to build and to accept the operator's own arguments. The single
-// root (prebuildGCRoot) is overwritten by each prebuild.
+// Prebuild realises tip.SelfPath under a GC root and smoke-tests it, so a
+// self-change halts the pool only for a daemon known to build and to accept the
+// operator's own arguments. Each prebuild overwrites the one root.
 func (r *hostRunner) Prebuild(ctx context.Context, tip daemon.Tip) error {
 	build := func(err error) error { return &daemon.PrebuildError{Stage: daemon.PrebuildStageBuild, Err: err} }
 
@@ -569,10 +562,10 @@ func (r *hostRunner) Prebuild(ctx context.Context, tip daemon.Tip) error {
 }
 
 // InheritChild re-attaches a child an earlier image handed off, trusting
-// nothing in st until it checks out. A standard stream is refused untouched;
-// any other report descriptor is re-marked close-on-exec before any other
-// check, so even a refused one cannot leak into a later child, but is never
-// closed: a forged entry may name one this process holds for something else.
+// nothing in st until it checks out. A non-standard report descriptor is
+// re-marked close-on-exec before any other check, so even a refused one cannot
+// leak into a later child, but is never closed: a forged entry may name one
+// this process holds for something else.
 func (r *hostRunner) InheritChild(_ context.Context, req daemon.ChildRequest, st daemon.ChildState) (daemon.ChildHandle, error) {
 	h := r.takeHandle(st)
 	if h == nil {
@@ -590,9 +583,8 @@ func (r *hostRunner) InheritChild(_ context.Context, req daemon.ChildRequest, st
 }
 
 // inheritHandle is InheritChild's validation: it turns st into a handle with no
-// pool wiring yet (kind, record callback and stop channels are the caller's).
-// A successor runs it before reading its input document, so a failure is
-// reported later by the pool's own InheritChild on the same st.
+// pool wiring yet. A successor runs it before reading its input document, so a
+// failure is reported later by the pool's own InheritChild on the same st.
 func inheritHandle(st daemon.ChildState) (*hostChildHandle, error) {
 	fd := st.ReportFD
 	if fd <= syscall.Stderr {
@@ -721,17 +713,14 @@ func (r *hostRunner) StartChild(ctx context.Context, req daemon.ChildRequest) (d
 	// Knob-stripped env (withoutKeys), not the raw environment. It already
 	// sets SPINDRIFT_REPORT_FD=3; the pipe below makes that true.
 	cmd.Env = childCmd.Env
-	// Without its own group, a terminal Ctrl-C would reach the child twice:
-	// the group SIGINT plus forwardSignals' SIGTERM. The child's
-	// stopsignal.Relay counts deliveries, so it would escalate past the drain
-	// to abort a running Box. See "Background realize process isolation" in
-	// docs/reference.md.
+	// Without its own group a Ctrl-C would reach the child twice: the group
+	// SIGINT plus forwardSignals' SIGTERM. Its stopsignal.Relay counts
+	// deliveries, so it would escalate past the drain to abort a running Box.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	// The daemon's stdout is the event stream, so child output goes straight
-	// to a file (the Child log, else the daemon's stderr) with no pipe: a
-	// child can neither stall nor die of SIGPIPE when the daemon stops
-	// reading. One O_APPEND log for both streams keeps write order. A log
-	// that cannot be created never fails the Dispatch.
+	// The daemon's stdout is the event stream, so child output goes straight to
+	// a file with no pipe: a child can neither stall nor die of SIGPIPE when
+	// the daemon stops reading. One O_APPEND log for both streams keeps write
+	// order. A log that cannot be created never fails the Dispatch.
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 	// The child holds its own copy of the Child log once started, so the
@@ -783,10 +772,8 @@ func (r *hostRunner) StartChild(ctx context.Context, req daemon.ChildRequest) (d
 }
 
 // hostChildHandle is a started host child: Wait reads its report pipe to EOF,
-// then reaps it. A Wait can instead be abandoned (daemon.ChildHandle), which
-// leaves the child running and the pipe open; a later Wait resumes the read.
-// Abandon applies while the report pipe is open; a child closes it only on its
-// way out.
+// then reaps it. An abandoned Wait (daemon.ChildHandle) leaves the child
+// running and the pipe open, and a later Wait resumes the read.
 type hostChildHandle struct {
 	// proc, not an *exec.Cmd: a child a previous daemon image started has no
 	// Cmd here, only a pid.
@@ -951,10 +938,9 @@ func openChildLog(path string) (*os.File, error) {
 }
 
 // readReports feeds each report line daemon.ParseRecord accepts to onRecord
-// until a read fails, returning that error so a caller can tell a deadline
-// from EOF. ReadSlice over a report.MaxLine buffer bounds memory: an over-long
-// line is discarded to its newline, never accumulated. A kind mismatch is
-// reported apart from a malformed line, which would otherwise hide it.
+// until a read fails, returning that error so a caller can tell a deadline from
+// EOF. ReadSlice over a report.MaxLine buffer bounds memory: an over-long line
+// is discarded to its newline, never accumulated.
 func readReports(r *os.File, kind daemon.Kind, onRecord func(daemon.Record), st *reportState) error {
 	reader := bufio.NewReaderSize(r, report.MaxLine)
 	reportOnce := func(err error) {
@@ -1017,10 +1003,9 @@ func readReports(r *os.File, kind daemon.Kind, onRecord func(daemon.Record), st 
 // runnerDoctorCommand is RunDoctor's exec seam.
 var runnerDoctorCommand = exec.CommandContext
 
-// RunDoctor runs the pinned child's `doctor` as the startup preflight, under
-// ctx so a stop tears it down. labelsLine is doctor's last
-// doctor.ErrRequiredLabelsMissing line, or "", so the halt can name the
-// missing labels.
+// RunDoctor runs the pinned child's `doctor` as the startup preflight.
+// labelsLine is doctor's last doctor.ErrRequiredLabelsMissing line, or "", so
+// the halt can name the missing labels.
 func (r *hostRunner) RunDoctor(ctx context.Context, revision string) (exit int, labelsLine string, err error) {
 	doctorCmd, err := daemon.DoctorCommand(daemon.DoctorSpec{RepoPath: r.repoPath, AppAttr: r.appAttr, Revision: revision, Env: r.env, Knobs: r.knobs, FeatureBranch: r.featureBranch, Flags: r.doctorFlags})
 	if err != nil {
@@ -1057,9 +1042,8 @@ func (r *hostRunner) RunDoctor(ctx context.Context, revision string) (exit int, 
 var runnerSweepCommand = exec.CommandContext
 
 // SweepLateMerges shells out to the pinned launcher's hidden late-merge sweep
-// verb, so the forge reads run outside every pool slot. Its output goes to
-// the daemon's stderr (stdout is the JSON event stream), and a non-zero exit
-// is an error carrying the exit, which the caller only warns about.
+// verb, so the forge reads run outside every pool slot. Its output goes to the
+// daemon's stderr: stdout is the JSON event stream.
 func (r *hostRunner) SweepLateMerges(ctx context.Context, revision string) error {
 	sweepCmd, err := daemon.LateMergeSweepCommand(daemon.LateMergeSweepSpec{RepoPath: r.repoPath, AppAttr: r.appAttr, Revision: revision, Env: r.env, Knobs: r.knobs, FeatureBranch: r.featureBranch})
 	if err != nil {
@@ -1120,11 +1104,10 @@ func (m *markerLineWriter) line() string {
 	return m.last
 }
 
-// forwardSignals relays stop as SIGTERM and abort as SIGINT onto p for the
-// life of one Wait. Two distinct signals, because two of the same kind can
-// coalesce into one pending delivery, and the child counts deliveries
-// (stopsignal.Relay). stopForwarding joins the goroutine, which could
-// otherwise signal a child that already exited; sent thus needs no lock.
+// forwardSignals relays stop as SIGTERM and abort as SIGINT onto p: two
+// distinct signals, because two of a kind can coalesce into one pending
+// delivery and the child counts deliveries (stopsignal.Relay). stopForwarding
+// joins the goroutine, which could otherwise signal an exited child.
 func forwardSignals(p *os.Process, stop, abort <-chan struct{}, sent *signalsSent) (stopForwarding func()) {
 	done := make(chan struct{})
 	gone := make(chan struct{})
@@ -1158,10 +1141,9 @@ func forwardSignals(p *os.Process, stop, abort <-chan struct{}, sent *signalsSen
 // the caller re-enters the pool, which halts and drains its children.
 var errStopBeforeExec = errors.New("stop latched before exec")
 
-// execTarget returns the prebuilt daemon an in-place restart may switch to. The
-// path must be a clean store path and the one evaluated at the latest fetched
-// base-branch tip (ResolveTip evaluates baseBranch even with featureBranch
-// set), so a tip that moved on again, or whose eval failed, is not exec'd.
+// execTarget returns the prebuilt daemon an in-place restart may switch to: a
+// clean store path, and the one evaluated at the latest fetched base-branch
+// tip, so a tip that moved on again, or whose eval failed, is not exec'd.
 func (r *hostRunner) execTarget() (daemon.Tip, error) {
 	r.flightMu.Lock()
 	defer r.flightMu.Unlock()
@@ -1188,10 +1170,9 @@ func (r *hostRunner) prebuiltRevision() string {
 }
 
 // stopSignals are ignored across the exec window. A stop landing there must be
-// dropped, not left pending: the Go runtime unblocks SIGTERM/SIGINT/SIGHUP
-// before it installs handlers, so one pending at the exec would kill the
-// successor with the default action before its main runs. SIG_IGN survives
-// execve; handlers do not.
+// dropped, not left pending: the Go runtime unblocks these before it installs
+// handlers, so one pending at the exec would kill the successor before its main
+// runs. SIG_IGN survives execve; handlers do not.
 var stopSignals = []syscall.Signal{syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP}
 
 // signalSettle is how long execSuccessor waits after ignoring the stop
@@ -1223,10 +1204,9 @@ func validStorePath(what, p string) error {
 	return nil
 }
 
-// execSuccessor replaces this image with the prebuilt daemon, handing h to it
-// on a pipe named by --handoff-fd. fromPath is this image's own program,
-// recorded in the document for the successor. A nil return means the exec
-// happened (only a test seam returns).
+// execSuccessor replaces this image with the prebuilt daemon, recording
+// fromPath, this image's own program, in the handoff for the successor. A nil
+// return means the exec happened (only a test seam returns).
 func (r *hostRunner) execSuccessor(h daemon.Handoff, lock *os.File, stop <-chan struct{}, fromPath string) error {
 	target, err := r.execTarget()
 	if err != nil {
@@ -1259,11 +1239,10 @@ func (r *hostRunner) forgetHandles() {
 	r.handlesMu.Unlock()
 }
 
-// execHandoff replaces this image with h.ToPath, handing h over on a pipe
-// named by --handoff-fd, for both the forward handoff and the rollback. Only
-// dups of the lock and report pipes survive the exec, so on a failed exec
-// this image carries on untouched. A nil return means the exec happened (only
-// a test seam returns).
+// execHandoff replaces this image with h.ToPath, handing h over on a pipe, for
+// both the forward handoff and the rollback. Only dups of the lock and report
+// pipes survive the exec, so a failed exec leaves this image untouched. A nil
+// return means the exec happened (only a test seam returns).
 func execHandoff(h daemon.Handoff, lock *os.File, stop <-chan struct{}, env, selfArgs []string) error {
 	select {
 	case <-stop:

@@ -16,10 +16,9 @@ const ReportFD = 3
 // child; not exported, since only ChildCommand ever sets it.
 const reportFDEnv = "SPINDRIFT_REPORT_FD"
 
-// PoolChildEnv marks a daemon pool child's environment. The child's
-// reconcileAfterDispatch skips the late-merge sweep when it is set, because the
-// daemon runs that sweep itself (LateMergeSweepVerb). Launcher-internal, not a
-// knob: the launcher rejects knob names in its environment.
+// PoolChildEnv marks a daemon pool child, which skips the late-merge sweep the
+// daemon runs itself (LateMergeSweepVerb). Launcher-internal, not a knob: the
+// launcher rejects knob names in its environment.
 const PoolChildEnv = "SPINDRIFT_DAEMON_POOL_CHILD"
 
 // InPoolChild reads the PoolChildEnv marker here, not inline at callers, so the
@@ -66,10 +65,9 @@ func appendFeatureBranch(argv []string, featureBranch string) []string {
 // both literals to lib/env-schema.nix's signalCarrier row.
 const signalCarrierEnv = "BOX_SIGNAL_CARRIER"
 
-// liftSignalCarrier strips signalCarrierEnv from env and, when its value is
-// non-empty, appends "--box-signal-carrier <value>" to argv: the launcher exits
-// config-invalid on any non-secret knob in its environment, so the value must
-// travel as a flag.
+// liftSignalCarrier moves a non-empty signalCarrierEnv from env to a
+// "--box-signal-carrier <value>" flag: the launcher exits config-invalid on any
+// non-secret knob in its environment.
 func liftSignalCarrier(argv, env []string) ([]string, []string) {
 	prefix := signalCarrierEnv + "="
 	for _, e := range env {
@@ -80,10 +78,9 @@ func liftSignalCarrier(argv, env []string) ([]string, []string) {
 	return argv, withoutKeys(env, []string{signalCarrierEnv})
 }
 
-// ChildCommand builds the Command for one pinned child launcher invocation.
-// The child's environment is the daemon's minus every key in Knobs, since a
-// leaked daemon value would shadow the child's own resolution of its settings.
-// A spec wrong both ways reports the flakeref (pin) error first.
+// ChildCommand builds the Command for one pinned child launcher invocation. Its
+// environment is the daemon's minus every key in Knobs: a leaked daemon value
+// would shadow the child's own resolution of its settings.
 func ChildCommand(s ChildSpec) (Command, error) {
 	flakeref, err := appFlakeref(s.RepoPath, s.AppAttr, s.Revision, "a child must always be pinned")
 	if err != nil {
@@ -171,10 +168,9 @@ func validateRepoPathAndRevision(repoPath, revision, unpinnedMsg string) error {
 	return nil
 }
 
-// pinnedFlakeref builds a git flakeref pinned to revision at repoPath.
-// git+file:// because only a git flakeref accepts ?rev=, and the daemon must
-// never evaluate a moving working tree. allRefs=1 because the resolved tip
-// lives on a remote-tracking ref the local branch may lag behind.
+// pinnedFlakeref pins a git flakeref to revision: git+file:// because only a
+// git flakeref accepts ?rev=, and allRefs=1 because the resolved tip lives on a
+// remote-tracking ref the local branch may lag behind.
 func pinnedFlakeref(repoPath, revision, frag string) string {
 	flakeref := fmt.Sprintf("git+file://%s?rev=%s&allRefs=1", repoPath, revision)
 	if frag != "" {
@@ -302,9 +298,8 @@ func LateMergeSweepCommand(s LateMergeSweepSpec) (Command, error) {
 }
 
 // pinnedHostCommand is the shared tail of the host-side pinned commands
-// (doctor, late-merge sweep): the signal carrier lifted onto argv, and an env
-// stripped of the Knobs plus the pool-child keys, which a command that is no
-// pool child and reports no records must never inherit.
+// (doctor, late-merge sweep). It also strips the pool-child keys: these
+// commands are no pool child and report no records.
 func pinnedHostCommand(argv, env, knobs []string) Command {
 	argv, env = liftSignalCarrier(argv, env)
 	return Command{Argv: argv, Env: withoutKeys(withoutKeys(env, knobs), []string{reportFDEnv, PoolChildEnv})}

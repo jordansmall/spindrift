@@ -560,10 +560,9 @@ func (h *connectorHarness) SeedComments(num string, comments []forge.Comment) {
 	h.jiraHarness.SeedComments(num, wire)
 }
 
-// A state mapped to a native status lists through the compiled Connector by
-// that status, not only by its label: the scripted backend matches an issue on
-// the status OR the label, so the status-only issue appearing proves the
-// status selector reached the backend's JQL.
+// A state mapped to a native status lists by that status, not only by its
+// label: the scripted backend matches an issue on the status OR the label, so
+// the status-only issue appearing proves the status selector reached the JQL.
 func TestConnector_ListIssuesSelectsByStatus(t *testing.T) {
 	t.Parallel()
 	for _, fl := range connectorFlavours {

@@ -23,11 +23,10 @@ func stagedBases() map[string]string {
 	}
 }
 
-// The kind picks the base template (a research kind's own base prompt before
-// FixPass, SelfContained only within a kind that has a sub-mode), and
-// the base alone fixes the session mode: ResumeAfterHold moves only the
-// default work cell. Only a fresh work dispatch populates the review prompt,
-// while the reviewer's model is extracted from the roster for every cell.
+// The kind picks the base template and the base alone fixes the session mode:
+// ResumeAfterHold moves only the default work cell. Only a fresh work dispatch
+// populates the review prompt, while the reviewer's model is extracted for
+// every cell.
 func TestAssembleBaseTemplateSelection(t *testing.T) {
 	reg, env := syntheticRegistry(t, nil, stagedBases())
 	env.AgentsJSONTemplate = `{"reviewer":{"model":"review-model-x"}}`
@@ -132,10 +131,9 @@ func TestAssembleRejectsUnsupportedCells(t *testing.T) {
 	}
 }
 
-// Axis resolution lives in nix and upstream validation, so
-// checkCoveredCell accepts a bogus tracker or forge and every
-// CodeForge cell renders. Re-adding allowlist validation here must be a
-// deliberate edit to this test.
+// Axis resolution lives in nix and upstream validation, so checkCoveredCell
+// accepts a bogus tracker or forge. Re-adding allowlist validation here must be
+// a deliberate edit to this test.
 func TestAssembleAxisValuesAreNotRejected(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -159,10 +157,9 @@ func TestAssembleAxisValuesAreNotRejected(t *testing.T) {
 	}
 }
 
-// Each of the four skills is baked independently, matching
-// Gates() and lib/image.nix's per-skill baking, so a real Consumer can bake
-// any subset: a partial combination renders exactly the arms its own flags
-// select, and the skill preamble follows SkillsFound alone.
+// Each skill is baked independently, matching Gates() and lib/image.nix, so a
+// partial combination renders exactly the arms its own flags select, and the
+// skill preamble follows SkillsFound alone.
 func TestAssembleSkillArmsAreIndependent(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{

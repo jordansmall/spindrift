@@ -9,10 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/backend/backendrows"
 )
 
-// cmdConnectorsAccept is `connectors accept [<baseline-file>]`: it writes every
-// Connector's current declaration into the baseline file. rows is the input
-// document's raw backend rows, never the runtime's, whose {base} hosts Decode
-// has rewritten to resolved ones.
+// cmdConnectorsAccept is `connectors accept [<baseline-file>]`. rows is the
+// input document's raw backend rows, never the runtime's, whose {base} hosts
+// Decode has rewritten to resolved ones.
 func cmdConnectorsAccept(rows json.RawMessage, args []string, stdout, stderr io.Writer) int {
 	path := backendrows.BaselineFile
 	switch {

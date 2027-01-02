@@ -22,11 +22,10 @@ func issueTextValue(t *testing.T, env []string) string {
 	return ""
 }
 
-// AssertIssueTextReachesPrompt is the end-to-end half of issue #3470: the env
-// a runner hands its Box (runEnv) carries ISSUE_TEXT through
-// promptassembly.EnvFromEnviron into the assembled prompt's "# ISSUE TEXT"
-// section. Every other Box env var is blanked first, so only ISSUE_TEXT can
-// affect the claim.
+// AssertIssueTextReachesPrompt checks that the env a runner hands its Box
+// (runEnv) carries ISSUE_TEXT through promptassembly.EnvFromEnviron into the
+// assembled prompt's "# ISSUE TEXT" section. Every other Box env var is blanked
+// first, so only ISSUE_TEXT can affect the claim.
 func AssertIssueTextReachesPrompt(t *testing.T, name string, runEnv func(boxEnv map[string]string) []string) {
 	t.Helper()
 	const issueText = "issue-3470 title line\n\nA multi-line private issue body,\nwith a second paragraph and a trailing note."

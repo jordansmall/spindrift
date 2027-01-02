@@ -305,10 +305,9 @@ func TestRegistryProbeCache_StoreRenameFailureLeavesNoTempFile(t *testing.T) {
 	}
 }
 
-// A plain os.WriteFile truncates at open and writes the bytes as a separate
-// step, so a concurrent reader can see an empty, unparseable file. The store
-// writes a temp file and renames it instead, and this test pins that: the
-// reader goroutine fails if it ever parses a torn file.
+// os.WriteFile truncates at open and writes as a separate step, so a concurrent
+// reader can see an empty, unparseable file; the store must write a temp file
+// and rename it. The reader goroutine fails if it ever parses a torn file.
 func TestRegistryProbeCache_StoreIsAtomicUnderConcurrentWrites(t *testing.T) {
 	dir := t.TempDir()
 	path := registryProbeCachePath(dir)

@@ -93,9 +93,7 @@ func TestDispatchWithRetry_SuccessOnFirstRun(t *testing.T) {
 }
 
 // A single-line, nonce-guarded SPINDRIFT_COMMENT is the host-mediated write
-// channel for a local Dispatch's verdict or blocked comment (ADR 0032, issue
-// #1692), carried as one base64 line instead of a multi-line block (issue
-// #1940).
+// channel for a local Dispatch's verdict or blocked comment (ADR 0032).
 func TestDispatchWithRetry_SuccessWithCommentLinePopulatesResult(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -172,9 +170,7 @@ func TestDispatchWithRetry_CommentLineWithWrongNoncePopulatesRejectedCount(t *te
 }
 
 // SPINDRIFT_PR_INTENT is the host-mediated draft-PR-create channel a
-// read-only github Box uses in place of its own gh pr create,
-// carried as one base64-encoded line instead of a multi-line block (issue
-// #1938).
+// read-only github Box uses in place of its own gh pr create.
 func TestDispatchWithRetry_SuccessWithPRIntentLinePopulatesResult(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -202,10 +198,8 @@ func TestDispatchWithRetry_SuccessWithPRIntentLinePopulatesResult(t *testing.T) 
 }
 
 // A synthetic backstop line (ADR 0036) wins the authoritative outcome by
-// last-line-wins, but the driver's own near-miss self-report must still
-// survive on Result.Resolved.SelfReport.
-// outcome.Resolve takes the backstop line as authoritative with no nonce
-// check (ADR 0055).
+// last-line-wins, with no nonce check (ADR 0055), but the driver's own
+// near-miss self-report must still survive on Result.Resolved.SelfReport.
 func TestDispatchWithRetry_SelfReportSurvivesSyntheticBackstop(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -239,10 +233,9 @@ func TestDispatchWithRetry_SelfReportSurvivesSyntheticBackstop(t *testing.T) {
 	}
 }
 
-// outcomeResult must print resolved.SelfReportError to stderr with the
-// "self-report scan" message. One log file cannot make the
-// outcome tier succeed while the self-report tier hits an I/O error, so this
-// calls outcomeResult directly with an injected Resolved.
+// One log file cannot make the outcome tier succeed while the self-report
+// tier hits an I/O error, so this calls outcomeResult directly with an
+// injected Resolved.
 func TestDispatchOutcomeResult_SelfReportErrorLoggedToStderr(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -619,11 +612,9 @@ func TestDispatchWithRetry_HoldReDispatchSetsResumeAfterHold(t *testing.T) {
 	}
 }
 
-// The held first attempt burns real tokens before dying, and that content
-// must still reach AllAttemptLogPaths and CumulativeUsage after the resumed
-// attempt runs: Run's !resumeAfterHold guard on quarantinePriorRunLogs
-// (box.go) stops the second dispatch from renaming the first attempt's
-// rotated .1 log out of scanning range (issue #2575 AC3/AC4).
+// The held first attempt burns real tokens before dying, and they must still
+// count after the resume: Run's !resumeAfterHold guard stops the second
+// dispatch from quarantining the first attempt's rotated .1 log.
 func TestDispatchWithRetry_HoldResumeCountsBothAttemptsUsage(t *testing.T) {
 	fixedNow := time.Unix(1_000_000, 0).UTC()
 	resetAt := fixedNow.Add(2 * time.Hour)
@@ -1095,10 +1086,9 @@ func TestDispatchWithRetry_HoldWithPastResetUsesJitterOnly(t *testing.T) {
 	}
 }
 
-// Dispatch holds and re-dispatches a box that exits zero and writes no
-// SPINDRIFT_OUTCOME line when its log classifies as a rate limit with a known
-// resetsAt, the same as a non-zero 429 exit, instead of dead-ending as
-// status=missing.
+// A zero-exit box with no SPINDRIFT_OUTCOME line whose log classifies as a
+// rate limit holds and re-dispatches like a non-zero 429 exit, instead of
+// dead-ending as status=missing.
 func TestDispatchWithRetry_ZeroExitRateLimitHoldsAndRedispatches(t *testing.T) {
 	fixedNow := time.Unix(1_000_000, 0).UTC()
 	resetAt := fixedNow.Add(2 * time.Hour)
@@ -1203,11 +1193,9 @@ func TestDispatchWithRetry_ZeroExitConsecutiveHoldsConsumeCapAndFail(t *testing.
 	}
 }
 
-// Issue #565's safety guard: Dispatch does not re-dispatch a zero-exit,
-// no-outcome box that classifies as transient when OpenPRForIssue reports an
-// open PR for the branch, because the box's work already landed and a retry
-// would duplicate it. The Result passes through unchanged so settle's own PR
-// lookup routes it.
+// The safety guard: a zero-exit, no-outcome transient box is not
+// re-dispatched when its branch has an open PR, because the work already
+// landed and a retry would duplicate it. Settle's own PR lookup routes it.
 func TestDispatchWithRetry_ZeroExitTransientSkipsRetryWhenPRExists(t *testing.T) {
 	fixedNow := time.Unix(1_000_000, 0).UTC()
 	resetAt := fixedNow.Add(2 * time.Hour)
@@ -1299,10 +1287,8 @@ func TestDispatchWithRetry_ParsesPassManifestFromOutbox(t *testing.T) {
 	}
 }
 
-// The pass-blind degrade contract (issue #2983 AC2): when no manifest.json
-// lands in the outbox, the ordinary case for every other test here,
-// Result.Passes is nil and every other field behaves as it did before Passes
-// existed.
+// The pass-blind degrade contract: with no manifest.json in the outbox,
+// Result.Passes is nil and every other field is unaffected.
 func TestDispatchWithRetry_MissingPassManifestDegradesToNil(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{}
@@ -1344,9 +1330,8 @@ func captureStderr(t *testing.T, fn func()) string {
 }
 
 // A quarantinePriorRunLogs run elsewhere in the fleet can rename a still-live
-// attempt's log to "<path>.prior-run.N" while this Box is writing it (issue
-// #3886): the canonical path goes missing mid-run, so Settle must find the
-// file the Box actually wrote by identity, not by name, and restore it.
+// attempt's log while this Box is writing it, so Settle must find the file
+// by identity, not by name, and restore it.
 func TestDispatchWithRetry_LogRenamedMidRunRestoresCanonicalPath(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -1404,10 +1389,9 @@ func TestDispatchWithRetry_LogRenamedMidRunRestoresCanonicalPath(t *testing.T) {
 	}
 }
 
-// If the canonical path is occupied by something else by the time Settle
-// looks -- another process already recreated it -- restoring by rename would
-// clobber that file, so this settles from the moved-aside copy instead and
-// leaves both files in place.
+// If another process already recreated the canonical path, restoring by
+// rename would clobber that file, so this settles from the moved-aside copy
+// and leaves both files in place.
 func TestDispatchWithRetry_LogRenamedMidRunAndCanonicalReoccupiedSettlesFromMoved(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {

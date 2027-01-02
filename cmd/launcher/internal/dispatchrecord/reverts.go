@@ -20,8 +20,7 @@ var fullSHA = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
 // FillMaturity stamps reverted, churn_14d and matured_at on every Record with a
 // merge commit and no verdict yet. A Record the clone cannot yet answer for
-// stays unfilled without error: a stale clone must never record a false "not
-// reverted". Per-Record failures come back joined.
+// stays unfilled: a stale clone must never record a false "not reverted".
 func (s *Store) FillMaturity(clone string, now time.Time) error {
 	rows, err := s.db.Query(`SELECT record_id, merge_commit FROM records WHERE merge_commit <> '' AND matured_at IS NULL ORDER BY record_id`)
 	if err != nil {
@@ -184,9 +183,8 @@ func revertedWithinWindow(clone, merge, tip string, end time.Time) (reverted, ma
 	}
 
 	// A hand-made or squashed revert has no trailer, but its patch is still the
-	// merge's diff inverted. The merge's first parent is the base it landed on.
-	// For a rebase merge the recorded commit is only the last rebased commit, so
-	// a squashed revert of a multi-commit PR goes unseen.
+	// merge's diff inverted. For a rebase merge the recorded commit is only the
+	// last rebased commit, so a squashed revert of a multi-commit PR goes unseen.
 	hasParent, err := hasFirstParent(clone, merge)
 	if err != nil || !hasParent {
 		// A shallow clone's boundary commit cannot answer.

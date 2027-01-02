@@ -22,9 +22,8 @@ type Harness interface {
 }
 
 // SideEffectObserver is an optional Harness extension counting the claim
-// transitions and Discover calls that happen below the Queue interface. Only a
-// harness that wires in the counting can catch an implementation bypassing
-// Queue.Claim or Queue.Discover, so Harness itself cannot require it.
+// transitions and Discover calls below the Queue interface, which catch an
+// implementation bypassing Queue.Claim or Queue.Discover.
 type SideEffectObserver interface {
 	ClaimTransitions() int
 	DiscoverCalls() int

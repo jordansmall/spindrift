@@ -1,9 +1,7 @@
 // Package record holds what recover keeps on disk: the attempt record of failed
 // landings for one issue's outbox bundle, the release record counting an
-// issue's consecutive strands, and Eligible, the Daemon's upper bound on what
-// a recover pass would act on (issues #4655, #4657). The Daemon's scheduler
-// reads it and cannot import package main, so it stays a leaf: it must never
-// import settle or forge, or the Daemon's graph grows with it.
+// issue's consecutive strands, and Eligible. The Daemon reads it, so it stays a
+// leaf: it must never import settle or forge, or the Daemon's graph grows too.
 package record
 
 import (
@@ -36,15 +34,14 @@ type Record struct {
 	// later pass with no settle can still name it.
 	LastError string `json:"last_error,omitempty"`
 	// WorkflowPermissionDenied records that the last failure was a Workflows
-	// permission refusal, so a give-up posted on a later pass with no settle
-	// still carries the remedy rather than the generic attempts body.
+	// permission refusal, so a later pass's give-up still carries the remedy.
 	WorkflowPermissionDenied bool `json:"workflow_permission_denied,omitempty"`
 	// Set only when loaded, and where Save writes: a literal Record{} cannot be
 	// saved.
 	path string
 }
 
-// AttemptPath is where num's record lives.
+// AttemptPath is where num's attempt record lives.
 func AttemptPath(pwd, num string) string {
 	return filepath.Join(hostpaths.LogDir(pwd), "issue-"+num+".recover.json")
 }
@@ -113,10 +110,9 @@ func (r Record) Save() error {
 	return nil
 }
 
-// Exhausted reports whether no further recover attempt will run: the give-up
-// was posted, or Count reached maxAttempts. A gave-up record stays exhausted
-// even if the bound is later raised. An unposted give-up comment is still
-// retried (see Due).
+// Exhausted reports whether no further recover attempt will run. A gave-up
+// record stays exhausted even if the bound is later raised; an unposted give-up
+// comment is still retried (see Due).
 func (r Record) Exhausted(maxAttempts int) bool {
 	return r.GaveUp || r.Count >= maxAttempts
 }
@@ -129,11 +125,9 @@ func (r Record) BackingOff(now time.Time, unit time.Duration) bool {
 }
 
 // Due reports whether a recover pass would act on the bundle now: attempt it,
-// or retry a give-up comment that never posted (Count at the bound, GaveUp
-// still false); backoff gates only attempts. The child posts the give-up only
-// when the bundle passes its other checks (failed label, ready self-report),
-// so a record failing them stays Due indefinitely, which DAEMON_IDLE_CAP
-// bounds to about one child per cap.
+// or retry a give-up comment that never posted; backoff gates only attempts.
+// The child posts the give-up only for a bundle passing its other checks, so a
+// record failing them stays Due, which DAEMON_IDLE_CAP bounds to a child per cap.
 func (r Record) Due(now time.Time, maxAttempts int, unit time.Duration) bool {
 	if r.GaveUp {
 		return false
@@ -141,11 +135,9 @@ func (r Record) Due(now time.Time, maxAttempts int, unit time.Duration) bool {
 	return r.Count >= maxAttempts || !r.BackingOff(now, unit)
 }
 
-// Eligible names the outbox bundles a recover pass would act on now: a bundle
-// is present and its record is Due. Each is named key@BundleID, so a re-run's
-// new bundle under the same key reads as a new item (issue #4705). Chore-keyed
-// (butler) outboxes and keys in inFlight are skipped. The result is an upper
-// bound; the recover child re-checks the rest (self-report, open PR, claim).
+// Eligible names the outbox bundles a recover pass would act on now, as
+// key@BundleID so a re-run's new bundle under the same key reads as a new item.
+// It is an upper bound: the recover child re-checks the rest.
 func Eligible(pwd string, maxAttempts int, unit time.Duration, now time.Time, inFlight dispatchkey.Set) ([]string, error) {
 	entries, err := os.ReadDir(hostpaths.OutboxRoot(pwd))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -165,8 +157,8 @@ func Eligible(pwd string, maxAttempts int, unit time.Duration, now time.Time, in
 			continue
 		}
 		if err != nil {
-			// Unreadable but present: name it by key alone rather than hide work from the daemon.
-			// Once readable it becomes key@id, a new identity that lifts the daemon's gate once more.
+			// Unreadable but present: name it by key alone rather than hide work from
+			// the Daemon. Once readable it becomes key@id, which reads as a new item.
 			ids = append(ids, key)
 			continue
 		}

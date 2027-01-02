@@ -1,7 +1,7 @@
-// Package rowcredential resolves a backend row's credential: the one
-// implementation the Launcher and the Daemon share. It is value-free
-// like secretcmd; each caller supplies its runner and decides what an unset
-// credential means. It never writes the process environment.
+// Package rowcredential is the backend-row credential resolution the Launcher
+// and the Daemon share. It is value-free like secretcmd: each caller supplies
+// its runner and decides what an unset credential means. It never writes the
+// process environment.
 package rowcredential
 
 import (
@@ -88,10 +88,10 @@ func (s Sourced) Refresh(warn func(env string, err error)) {
 	}
 }
 
-// Sources chooses the credential source of every row this run reads: `_CMD`
-// wins over a plain value, which wins over the SECRET_CMD template. A command
-// failure returns at once; unset rows join under ErrUnset. A refresh file
-// wraps the chosen source, so such a row is never unset.
+// Sources chooses each row's credential source: `_CMD` wins over a plain value,
+// which wins over the SECRET_CMD template. A command failure returns at once;
+// unset rows join under ErrUnset. A refresh file wraps the chosen source, so
+// such a row is never unset.
 func (r Resolution) Sources(rows []backendrows.Row) (Sourced, error) {
 	out := Sourced{Rows: map[string]credsource.Row{}}
 	byEnv := map[string]credsource.Source{}

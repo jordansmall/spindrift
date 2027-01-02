@@ -10,10 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/rowcredential"
 )
 
-// connectorRoutesChecks builds two Advisory rows per network Connector row the
-// run reads through: its Route table, and its grant's diff against the
-// Consumer's accepted baseline (ADR 0073). A widening is for the operator to
-// review, never a configuration fault, so the rows reach the report half only.
+// connectorRoutesChecks builds Advisory rows only (ADR 0073): a widening is for
+// the operator to review, never a configuration fault.
 func connectorRoutesChecks(c config) []doctor.Check {
 	var checks []doctor.Check
 	for _, row := range c.connectors.Rows() {

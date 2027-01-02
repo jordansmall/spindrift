@@ -32,11 +32,10 @@ type pattern struct {
 	valid func(match []byte) bool
 }
 
-// patterns is the single source of truth for what the guard rejects. No
-// pattern is anchored (\b) or fixed-length, and every unbounded body class is
-// greedy, so a neighbouring credential can never hide one, and over-redacting
-// trailing text is the safe error. Overlapping matches merge under the
-// earliest-starting one's name; table order only breaks same-start ties.
+// patterns is what the guard rejects. No pattern is anchored (\b) or
+// fixed-length and every unbounded body class is greedy, so a neighbouring
+// credential cannot hide one; over-redacting trailing text is the safe error.
+// Overlapping matches merge under the earliest-starting one's name.
 var patterns = []pattern{
 	{name: "github-token", re: regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{36,}`)},
 	{name: "github-fine-grained", re: regexp.MustCompile(`github_pat_[A-Za-z0-9_]{22,}`)},

@@ -1,7 +1,6 @@
 // Package runner manages agent sandbox life-cycles. It holds the Runner
 // contract, the shared Box and Config, and the mount plan; the oci and bwrap
-// subpackages implement Runner, so the orchestration loop never branches on
-// runtime.
+// subpackages implement Runner, so orchestration never branches on runtime.
 package runner
 
 import (
@@ -44,10 +43,9 @@ type Box struct {
 	// shadows the baked skills dir.
 	DriverCacheDir string
 
-	// OutboxDir is a host path mounted writable at /outbox: a Box with no
-	// writable remote writes its finished branch here as a git bundle for the
-	// launcher to relay. Dispatch's needsOutbox alone decides whether it is
-	// set.
+	// OutboxDir is a host path mounted writable at /outbox: a Box with no writable
+	// remote writes its finished branch here as a git bundle for the launcher to
+	// relay. Dispatch's needsOutbox alone decides whether it is set.
 	OutboxDir string
 
 	// MirrorDir is the host path of the bare repo mounted read-only at /repo,
@@ -77,16 +75,15 @@ type Box struct {
 	ClosureGeneration *AgentGeneration
 
 	// OnOOMKill, when non-nil, is called after the Box exits if the kernel
-	// OOM-killed a process inside its cgroup, even on a clean exit. Only the
-	// bwrap runner calls it: OCI runtimes report an OOM kill only for the main
-	// process.
+	// OOM-killed a process inside its cgroup, even on a clean exit. Only the bwrap
+	// runner calls it: OCI runtimes report an OOM kill only for the main process.
 	OnOOMKill func(OOMKill)
 }
 
-// RegistryProxyLocation describes where the launcher-side registry-credential
-// proxy (ADR 0044) is reachable from inside this Box: a unix Endpoint where the
-// runtime can carry a connectable socket into the guest, else TCP. The zero
-// value means the feature is off.
+// RegistryProxyLocation describes where the launcher-side registry proxy (ADR
+// 0044) is reachable from inside this Box: a unix Endpoint where the runtime
+// can carry a connectable socket into the guest, else TCP. The zero value means
+// off.
 type RegistryProxyLocation struct {
 	// Endpoint is the unix-socket or TCP host the proxy is reachable at (ADR
 	// 0045). It is not the mount source: the mount layer reads the minted host

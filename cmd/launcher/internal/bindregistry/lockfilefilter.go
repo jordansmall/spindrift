@@ -75,10 +75,9 @@ func ParseLockfileFilterDirection(s string) (LockfileFilterDirection, error) {
 	return "", fmt.Errorf("lockfile filter: direction %q, want clean or smudge", s)
 }
 
-// RunLockfileFilter is git's clean or smudge filter over a yarn v1 lockfile:
-// smudge swaps each upstream base URL for its Forwarder's, clean swaps back,
-// byte-exact. A missing or malformed map is an error, never a silent
-// pass-through: the filter is git-required.
+// RunLockfileFilter is git's clean/smudge filter over a yarn v1 lockfile:
+// smudge swaps upstream base URLs for the Forwarder's, clean swaps back. A
+// missing or malformed map errors, as the filter is required.
 func RunLockfileFilter(direction LockfileFilterDirection, mapPath string, in io.Reader, out io.Writer) error {
 	raw, err := os.ReadFile(mapPath)
 	if err != nil {

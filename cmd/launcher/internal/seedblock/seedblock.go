@@ -104,9 +104,8 @@ func Handoff(state runstate.RunState) string {
 }
 
 // ThreadDispositions returns the "### Thread dispositions so far" section,
-// or "" when the record is unset, unreadable, or blank. The review prompt
-// reads an absent block as "no disposition was recorded", so every review
-// pass must carry it.
+// or "" with nothing recorded. The review prompt reads an absent block as "no
+// disposition was recorded", so every review pass must carry it.
 func ThreadDispositions(state runstate.RunState) string {
 	if state.ThreadDispositionsPath == "" {
 		return ""

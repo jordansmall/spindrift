@@ -63,10 +63,9 @@ func TestInternalSeam_RetryingDraftPR_NilInnerStaysNil(t *testing.T) {
 	}
 }
 
-// A real relay that fails every attempt after `git bundle verify` passes and
-// the fetch starts must give up after the bound and leave the Box's bundle in
-// the outbox untouched, so a human can re-run the relay by hand. Settle's
-// tables drive the Fake relay; only this seam runs the real git adapter.
+// A real relay failing every attempt must give up after the bound and leave the
+// Box's bundle in the outbox, so a human can re-run it by hand. Settle's tables
+// drive the Fake relay; only this seam runs the real git adapter.
 func TestInternalSeam_RetryingRelay_RealRelayFailingEveryAttemptLeavesBundleUntouched(t *testing.T) {
 	_, clock := recordingClock()
 	const branch = "agent/issue-7"

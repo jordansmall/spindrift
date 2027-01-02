@@ -72,10 +72,9 @@ func TestEmitterEmit(t *testing.T) {
 	}
 }
 
-// TestEventMarshalJSONProjectsKeyOntoIssueOrChore pins the wire shape:
-// Key never appears as "key" on the wire, only as the
-// "issue"/"chore" pair report.Record's own MarshalJSON already documents,
-// and a keyless event (e.g. shutdown) carries neither.
+// TestEventMarshalJSONProjectsKeyOntoIssueOrChore: Key never appears as "key"
+// on the wire, only as report.Record's "issue"/"chore" pair, and a keyless
+// event carries neither.
 func TestEventMarshalJSONProjectsKeyOntoIssueOrChore(t *testing.T) {
 	issueLine, err := json.Marshal(Event{Event: "box", Key: dispatchkey.Issue("42")})
 	if err != nil {
@@ -166,10 +165,8 @@ func TestNewEmitterNilErrWDoesNotPanicOnWriteFailure(t *testing.T) {
 	e.Emit(Event{Event: "child_start"}) // must not panic: nil errW defaults to io.Discard
 }
 
-// eventDiff renders wantEvents' mismatch report as its own function so a
-// self-test can inspect it without failing the suite. It reports the first diverging index ("<missing>" past
-// got's end, "<none>" past want's end), both full sequences, then msg.
-// Returns "" when the sequences match exactly.
+// eventDiff renders wantEvents' mismatch report, "" on a match, as its own
+// function so a self-test can inspect it without failing the suite.
 func eventDiff(got, want []string, msg string) string {
 	longest := len(got)
 	if len(want) > longest {
@@ -204,10 +201,7 @@ func wantEvents(t *testing.T, buf *bytes.Buffer, want []string, msg string) []Ev
 	return events
 }
 
-// wantEventPrefix is wantEvents for a test that pins only how the stream
-// opens and leaves whatever follows it unconstrained. It renders a
-// mismatch through the same eventDiff, so a prefix assertion reads the
-// same as a whole-sequence one.
+// wantEventPrefix is wantEvents for a test that pins only how the stream opens.
 func wantEventPrefix(t *testing.T, buf *bytes.Buffer, want []string, msg string) []Event {
 	t.Helper()
 	events := decodeEvents(t, buf)
@@ -301,10 +295,9 @@ func TestEventHandoffFieldsRoundTrip(t *testing.T) {
 	}
 }
 
-// TestEmitterPublishHalted pins the shared pre-pool halt publisher: it lands a
-// StateHalted status naming the caller's reason and kinds, warns on errW when
-// the write fails, and is a silent no-op for a nil writer (the instance-lock
-// refusal must never touch the live holder's file).
+// TestEmitterPublishHalted pins the pre-pool halt publisher. A nil writer is a
+// silent no-op: the instance-lock refusal must never touch the live holder's
+// file.
 func TestEmitterPublishHalted(t *testing.T) {
 	clock := func() time.Time { return time.Unix(0, 0).UTC() }
 	kinds := []Kind{KindOf(dispatchkind.Work)}
@@ -364,11 +357,9 @@ func TestEmitterPublishHalted(t *testing.T) {
 	})
 }
 
-// The default Ledger kind's key stays on the wire's unchanged "chore" field
-// with no key_kind, which reads back as that kind; an explicit key_kind is
-// honoured and an unknown one refused rather than mapped onto the default.
-// Only the real kind table is reachable here, so the synthetic-kind round trip
-// lives in the dispatchkey tests.
+// The default Ledger kind's key stays on the wire's "chore" field with no
+// key_kind; an explicit key_kind is honoured and an unknown one refused, not
+// mapped onto the default. Synthetic kinds round-trip in the dispatchkey tests.
 func TestEventKeyKindWire(t *testing.T) {
 	key := dispatchkey.Chore("bugs")
 	line, err := json.Marshal(Event{Event: "box", Key: key})

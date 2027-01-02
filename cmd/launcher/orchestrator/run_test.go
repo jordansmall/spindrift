@@ -121,8 +121,7 @@ func TestAgentUsagePayloadDegradesOnMissingLog(t *testing.T) {
 
 // TestAgentUsagePayloadSumsAgentRows pins agentUsagePayload's totals to the sum
 // of SummedByAgent's rows, not Report.Totals. The result's 999 output tokens
-// are far from the per-message placeholders (5, 8) and their sum, so
-// per-message output cannot pass as result-sourced.
+// are far from the per-message placeholders, so one cannot pass as the other.
 func TestAgentUsagePayloadSumsAgentRows(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "stream.log")
@@ -1417,9 +1416,8 @@ func TestRunEmitsDecisionMarkerOnStdout(t *testing.T) {
 }
 
 // TestRunAdvisoryReviewerDiscardsInlineReviewerVerdict pins that, under
-// cfg.advisoryReviewer, an inline reviewer subagent's "-> [reviewer] VERDICT:
-// ..." tool result is advisory prose inside the pass, not a pass-level
-// verdict: a pass with no outcome must stop "no verdict" on pass 1.
+// cfg.advisoryReviewer, an inline reviewer subagent's verdict tool result is
+// advisory prose inside the pass, not a pass-level verdict.
 func TestRunAdvisoryReviewerDiscardsInlineReviewerVerdict(t *testing.T) {
 	for _, verdict := range []string{"BLOCK", "APPROVE"} {
 		t.Run(verdict, func(t *testing.T) {
@@ -1676,7 +1674,7 @@ exit 0
 // fakeReviewDriverBody scripts the review-pass loop: implement/fix passes (odd
 // calls) emit nothing, review passes (even calls) BLOCK then APPROVE, and call
 // 5 emits the only outcome. The finding text varies per round so a test can
-// tell both rounds' text from one round's twice; call3Body is the fix pass's.
+// tell both rounds' text from one round's twice.
 func fakeReviewDriverBody(callLog, blockFinding, round1NonBlocking, round2NonBlocking, call3Body string) string {
 	return reviewLoopDriverBody(callLog, streamJSONOutcomeLine, streamJSONFinalResult, blockFinding, round1NonBlocking, round2NonBlocking, call3Body)
 }
@@ -1755,9 +1753,8 @@ exit 0
 }
 
 // TestRunWithReviewPassSequenceOnBlockThenApprove verifies the implement,
-// review, fix, review, land loop end to end: each review pass a fresh session
-// against cfg.reviewPromptFile, round 2 seeded with round 1's verdict, and the
-// outcome reached only after an APPROVE.
+// review, fix, review, land loop end to end: each review pass is a fresh
+// session, and the outcome is reached only after an APPROVE.
 func TestRunWithReviewPassSequenceOnBlockThenApprove(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -2047,9 +2044,8 @@ func TestRunWithReviewPassLandDeltaNonZero(t *testing.T) {
 		t.Fatalf("unmarshal manifest: %v (content: %s)", err, b)
 	}
 	// 6, not 5: landed-file.txt lands outside round 2's APPROVE findings, so
-	// issue #3246's bounded gate fires a 6th, delta-review pass. The fixture
-	// has no case for that invocation, so it produces no verdict and the gate
-	// settles through deltaReviewTransition's fail-open "no verdict" path.
+	// the delta-review gate fires a 6th pass. The fixture has no case for it,
+	// so the gate settles through the fail-open "no verdict" path.
 	if len(manifest) != 6 {
 		t.Fatalf("manifest entry count = %d, want 6 (manifest: %+v)", len(manifest), manifest)
 	}
@@ -2335,9 +2331,8 @@ exit 0
 }
 
 // TestRunWithReviewPassNudgeResumeContinuesManifestNumbering verifies every
-// pass-numbering site in runWithReviewPass and runDeltaReviewGate uses the
-// manifest-anchored number. The 2-entry pre-seed makes it differ from the
-// process-local one.
+// pass-numbering site uses the manifest-anchored number; the 2-entry pre-seed
+// makes it differ from the process-local one.
 func TestRunWithReviewPassNudgeResumeContinuesManifestNumbering(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	dir := t.TempDir()
@@ -2787,8 +2782,8 @@ func TestRunWithReviewPassSeedsRoundTwoWithDispositions(t *testing.T) {
 
 // decisionsFakeDriverBodyRoundOne is reviewPassFakeDriverBody whose implement
 // pass (call 1) writes decisionsContent and whose call 3 copies its
-// --prompt-file to fixPromptCopyPath, since a later pass's seeding deletes it.
-// decisionsContent must hold no literal "'": it is shell-quoted raw.
+// --prompt-file out, since a later pass's seeding deletes it. decisionsContent
+// must hold no literal "'": it is shell-quoted raw.
 func decisionsFakeDriverBodyRoundOne(callLog, decisionsPath, decisionsContent, fixPromptCopyPath string) string {
 	return fmt.Sprintf(`: > "$DRIVER_LOG_PATH"
 n=$(wc -l < "%s")
@@ -2875,11 +2870,9 @@ func TestRunWithReviewPassSeedsPassThreeWithDecisionsRecord(t *testing.T) {
 		t.Errorf("pass 3 (fix) seeded prompt = %q, want it to carry the implement pass's own decisions content %q", fixSeeded, decisionsContent)
 	}
 
-	// DecisionsPath is deliberately not asserted non-empty here: recordDecisions
-	// clears it once a later pass runs without rewriting the file
-	// (recordArtifactPath's unchanged-since-preStat rule), and this fixture's
-	// land pass never does. The case where it stays non-empty is pinned by
-	// TestRunWithReviewPassPersistsDecisionsPathWhenTheFinalPassWritesIt below.
+	// DecisionsPath is deliberately not asserted non-empty: recordDecisions
+	// clears it once a later pass runs without rewriting the file, and this
+	// fixture's land pass never does.
 	got, err := runstate.ReadRunState(stateFile)
 	if err != nil {
 		t.Fatalf("ReadRunState: %v", err)
@@ -2982,10 +2975,9 @@ func TestRunWithReviewPassPersistsDecisionsPathWhenTheFinalPassWritesIt(t *testi
 	}
 }
 
-// twoRoundDecisionsFakeDriverBody is twoRoundDispositionsFakeDriverBody's
-// shape for decisions, written at call 1 (implement) and call 3 (fix). Call 5
-// copies its --prompt-file to pass5PromptCopyPath before later seeding
-// deletes it.
+// twoRoundDecisionsFakeDriverBody is twoRoundDispositionsFakeDriverBody's shape
+// for decisions, written at call 1 (implement) and call 3 (fix). Call 5 copies
+// its --prompt-file out before later seeding deletes it.
 func twoRoundDecisionsFakeDriverBody(callLog, decisionsPath, round1Decisions, round2Decisions, pass5PromptCopyPath string) string {
 	return fmt.Sprintf(`: > "$DRIVER_LOG_PATH"
 n=$(wc -l < "%s")
@@ -3047,11 +3039,9 @@ func TestRunWithReviewPassAccumulatesDecisionsAcrossRoundsInDecisionsLog(t *test
 		t.Errorf("decisions log = %q, want both rounds' own entries present", logContent)
 	}
 
-	// AC7's observable effect: the accumulated log must reach a later
-	// implement/fix pass's seeded prompt, not just sit on disk. Call 5 is the
-	// second fix pass, seeded after both rounds appended; its fake driver-exec
-	// branch copied the prompt out to pass5PromptCopyPath, since seeding by a
-	// later pass deletes the original.
+	// The accumulated log must reach a later implement/fix pass's seeded
+	// prompt, not just sit on disk. Call 5 is the second fix pass, seeded after
+	// both rounds appended.
 	pass3Seeded, err := os.ReadFile(pass5PromptCopyPath)
 	if err != nil {
 		t.Fatalf("read pass-5 prompt copy: %v", err)
@@ -3188,10 +3178,9 @@ func TestRunWithReviewPassRemovesPriorRoundSeededReviewPromptButKeepsTheLast(t *
 	}
 }
 
-// TestRunWithReviewPassAccumulatesDispositionsAcrossRoundsInDispositionsLog
-// verifies each fix pass's dispositions are appended to
-// state.DispositionsLogPath: round 3's seeded review prompt carries both
-// rounds, in order.
+// TestRunWithReviewPassAccumulatesDispositionsAcrossRoundsInDispositionsLog:
+// round 3's seeded review prompt must carry both rounds' dispositions, in
+// order.
 func TestRunWithReviewPassAccumulatesDispositionsAcrossRoundsInDispositionsLog(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -3712,9 +3701,8 @@ exit 0
 }
 
 // TestRunWithReviewPassStopsWhenLandPassProducesNoOutcomeAfterApprove verifies
-// the land pass after an APPROVE runs exactly once: cut off before its outcome,
-// the loop stops instead of re-entering review-then-land, which would
-// re-invoke the Filer on every lap.
+// the land pass after an APPROVE runs exactly once: re-entering
+// review-then-land would re-invoke the Filer on every lap.
 func TestRunWithReviewPassStopsWhenLandPassProducesNoOutcomeAfterApprove(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -3784,10 +3772,9 @@ func TestRunWithReviewPassStopsWhenLandPassProducesNoOutcomeAfterApprove(t *test
 	}
 }
 
-// TestRunWithReviewPassSeedsFixPassWithReviewFindings verifies the fix pass
-// after a BLOCK is seeded with the review's findings text, not the bare
-// verdict. The fix pass emits the outcome itself, so its seeded prompt stays
-// on disk to inspect.
+// TestRunWithReviewPassSeedsFixPassWithReviewFindings verifies the fix pass is
+// seeded with the review's findings text, not the bare verdict. The fix pass
+// emits the outcome itself, so its seeded prompt stays on disk to inspect.
 func TestRunWithReviewPassSeedsFixPassWithReviewFindings(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -4296,11 +4283,9 @@ exit 0
 		t.Fatalf("read callLog: %v", err)
 	}
 	lines := strings.Split(strings.TrimRight(string(calls), "\n"), "\n")
-	// caps.go's minSlices formula for this loop is 2*maxReviewRounds+3, which
-	// at defaultMaxReviewRounds == 3 is exactly defaultMaxSlices: the shipped
-	// defaults sit right on validateCaps's coherence boundary. The sequence is
-	// implement1, review1, fix2, review2, fix3, review3, fix4, review4 (cap
-	// hit), land5: 9 invocations.
+	// caps.go's minSlices for this loop is 2*maxReviewRounds+3, which at the
+	// shipped defaults is exactly defaultMaxSlices: they sit right on
+	// validateCaps's coherence boundary.
 	wantInvocations := 2*defaultMaxReviewRounds + 3
 	if wantInvocations != defaultMaxSlices {
 		t.Fatalf("wantInvocations = %d, defaultMaxSlices = %d -- shipped defaults no longer sit at the reachability boundary this test assumes", wantInvocations, defaultMaxSlices)
@@ -4457,10 +4442,9 @@ exit 0
 	}
 }
 
-// TestRunWithReviewPassRunsTerminalLandPassWhenMaxSlicesCapHitsImplementPass
-// verifies that when maxSlices fires on an implement/fix pass the loop runs
-// exactly one more land pass, skipping the review. maxSlices is 1, so the cap
-// fires before any review pass.
+// TestRunWithReviewPassRunsTerminalLandPassWhenMaxSlicesCapHitsImplementPass:
+// maxSlices is 1, so the cap fires before any review pass and the loop runs
+// exactly one more pass, the land.
 func TestRunWithReviewPassRunsTerminalLandPassWhenMaxSlicesCapHitsImplementPass(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -5185,19 +5169,17 @@ func TestSeedReviewPromptFromStateDeltaFocusRedirectsDiffToFile(t *testing.T) {
 		t.Errorf("seeded review prompt = %q, want the delta diff redirected to its own file, distinct from /tmp/review-diff.patch", gotStr)
 	}
 	// /tmp/review-diff.patch is owned by review-prompt.md, a customizable
-	// template (SPINDRIFT_PROMPT_DIR), so Go must name neither a colliding
-	// redirect nor the path itself: a Consumer's own review prompt may never
-	// write that file. The stub prompt file above holds none of the template's
-	// own text, so this scan sees only Go's seeded prose.
+	// template (SPINDRIFT_PROMPT_DIR), so Go must not name it: a Consumer's own
+	// review prompt may never write that file. The stub prompt file holds none
+	// of the template's text, so this scan sees only Go's seeded prose.
 	if strings.Contains(gotStr, "/tmp/review-diff.patch") {
 		t.Errorf("seeded review prompt = %q, must not hardcode template-owned path /tmp/review-diff.patch", gotStr)
 	}
 }
 
-// TestSeedPromptFromStateIncludesFindingsLog verifies the seeded prompt
-// carries state.FindingsLogPath with the instruction to triage the union of
-// every round's non-blocking findings, and that the path alone triggers
-// seeding.
+// TestSeedPromptFromStateIncludesFindingsLog verifies the seeded prompt carries
+// state.FindingsLogPath with the instruction to triage the union of every
+// round's non-blocking findings, and that the path alone triggers seeding.
 func TestSeedPromptFromStateIncludesFindingsLog(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")
@@ -5254,9 +5236,8 @@ func TestSeedPromptFromStateIncludesDispositionsLog(t *testing.T) {
 	}
 
 	// DispositionsLogPath alone never occurs in practice: a fix pass writes it
-	// only once it has also set LastVerdict (RunState.IsEmpty()'s check is
-	// unchanged by this fix, per issue #4108). Set LastVerdict here so this
-	// state triggers seeding the way a real fix/land handoff would.
+	// only once it has also set LastVerdict, so set that for this state to
+	// trigger seeding the way a real fix/land handoff would.
 	state := runstate.RunState{
 		LastVerdict:         "BLOCK",
 		DispositionsLogPath: logPath,
@@ -5491,8 +5472,7 @@ func TestSeedPromptFromStateIncludesDecisionsRecord(t *testing.T) {
 
 // TestSeedPromptFromStateFencesDecisionsRecordContainingBackticks verifies a
 // decisions payload carrying its own triple-backtick fence cannot close the
-// quoted block early. A containment check alone cannot tell fenced from
-// unfenced content.
+// quoted block early.
 func TestSeedPromptFromStateFencesDecisionsRecordContainingBackticks(t *testing.T) {
 	dir := t.TempDir()
 	promptFile := filepath.Join(dir, "prompt.txt")

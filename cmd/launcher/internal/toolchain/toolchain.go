@@ -150,9 +150,8 @@ func (d Decision) Hint(prefetch string) string {
 }
 
 // PrefetchCmd is the command running the prefetch hook in workDir, nil when
-// hook is empty. The hook runs in a child bash so a cd, exit or
-// set inside it cannot leak. Inside a devShell, harnessPath (the PATH at
-// probe time) is prepended because nix develop rewrites PATH.
+// hook is empty. A child bash keeps a cd, exit or set inside it from leaking.
+// Inside a devShell harnessPath is prepended: nix develop rewrites PATH.
 func (d Decision) PrefetchCmd(hook, workDir, harnessPath string) *exec.Cmd {
 	if hook == "" {
 		return nil

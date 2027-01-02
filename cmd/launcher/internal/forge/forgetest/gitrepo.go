@@ -44,10 +44,9 @@ func NewGitRepoFixture(t *testing.T, base string) *GitRepoFixture {
 	return g
 }
 
-// clone disables auto-gc in the clone's config for the same RemoveAll race
-// NewGitRepoFixture guards on the bare side. The knobs differ: a clone
-// receives no pushes, but commit and fetch trigger `git maintenance`'s
-// auto-run, which gc.auto alone does not cover.
+// clone disables auto-gc for the same RemoveAll race NewGitRepoFixture guards
+// on the bare side. A clone receives no pushes, but commit and fetch trigger
+// `git maintenance`'s auto-run, which gc.auto alone does not cover.
 func (g *GitRepoFixture) clone(work string) {
 	g.t.Helper()
 	g.run("", append(append([]string{"clone"}, gitexec.NoAutoMaintenance("--config")...), g.Bare, work)...)
@@ -82,10 +81,9 @@ func (g *GitRepoFixture) SeedBranch(branch, num string) {
 	g.run(work, "push", "-u", "origin", branch)
 }
 
-// SeedRebaseOnlyConflict creates branch with two commits that rewrite
-// base.txt (base -> middle -> final), then moves the base branch to the same
-// final content: the trees merge cleanly, but the branch's first commit
-// conflicts when replayed, so a rebase fails where a merge does not.
+// SeedRebaseOnlyConflict creates branch with two commits rewriting base.txt
+// (base -> middle -> final), then moves the base branch to the same final
+// content: the trees merge cleanly but the first commit conflicts on replay.
 func (g *GitRepoFixture) SeedRebaseOnlyConflict(branch string) {
 	g.t.Helper()
 	work := g.t.TempDir()

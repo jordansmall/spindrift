@@ -9,10 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// closeCases are the rows for who closes the issue after a landing: a
-// confirmed immediate merge closes it through forge.MergeCloser, a backstop to
-// the forge's own merged-PR auto-close (issues #1892, #2259), and nothing
-// else does.
+// closeCases are the rows for who closes the issue after a landing: only a
+// confirmed immediate merge, through forge.MergeCloser, a backstop to the
+// forge's own merged-PR auto-close.
 func closeCases() []prCase {
 	flipThenMerge := []string{"MarkReady:" + testPR, "Merge:" + testPR}
 	flipOnly := []string{"MarkReady:" + testPR}

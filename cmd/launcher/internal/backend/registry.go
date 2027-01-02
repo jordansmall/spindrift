@@ -108,10 +108,9 @@ func RelaysBundle(d Descriptor) bool {
 	return d.HostMediatedRemote || d.RelayCapable
 }
 
-// ThirdPartyTracker is the one descriptor core gives a tracker Connector no
-// first-party row owns, mirroring lib/connector-names.nix's
-// thirdPartyTrackerRow. IssuesWearLabels stays false: body markers still
-// count, so a labelless read errs safe.
+// ThirdPartyTracker describes a tracker Connector no first-party row owns,
+// mirroring lib/connector-names.nix's thirdPartyTrackerRow. IssuesWearLabels
+// stays false: body markers still count, so a labelless read errs safe.
 func ThirdPartyTracker(name, displayName string) Descriptor {
 	s := ThirdPartySignal(name)
 	return Descriptor{

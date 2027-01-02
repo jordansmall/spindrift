@@ -894,10 +894,9 @@ func TestLocalTracker_DepsOf_EmptyBlockedBySection(t *testing.T) {
 	}
 }
 
-// The frontmatter keeps state and labels as separate fields on disk, but
-// waves.Readiness.Status (via blockerStatus) checks fi.Labels for
-// cfg.FailedLabel generically across adapters, so Issue has to fold the
-// state marker into Labels the way the GitHub adapter does.
+// The frontmatter keeps state and labels as separate fields, but
+// waves.Readiness.Status checks fi.Labels for cfg.FailedLabel across adapters,
+// so Issue has to fold the state marker into Labels as the GitHub adapter does.
 func TestLocalTracker_Issue_LabelsIncludeDispatchState(t *testing.T) {
 	dir := t.TempDir()
 	labels := testLabels
@@ -1402,8 +1401,7 @@ func TestLocalTracker_PostIssue_WriteFileFails_ReturnsError(t *testing.T) {
 
 // 0o000 makes the dir unsearchable, so uniqueSlug's stat fails with a
 // permission error instead of the IsNotExist that means "no collision".
-// PostIssue must propagate it rather than loop past it. Root bypasses
-// permission checks, hence the skip.
+// PostIssue must propagate it rather than loop past it.
 func TestLocalTracker_PostIssue_UniqueSlugStatFails_ReturnsError(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: permission checks are bypassed, so this test can't force a stat failure")
@@ -1594,11 +1592,10 @@ func TestLocalTracker_CreateLabel_NoOp(t *testing.T) {
 	}
 }
 
-// slugPath must reject more than ids that escape the tracker dir: also ids
-// that land back inside it under a different filename ("a/../b" rewriting to
-// "b.md"), and the empty, "." and ".." ids that would collide with a literal
-// ".md", "..md" or "...md" file. The "../issues/x" case runs against a dir
-// named "issues" so the traversal re-enters without ever escaping.
+// slugPath must reject more than ids that escape the tracker dir: also ids that
+// land back inside it under a different filename ("a/../b" rewriting to
+// "b.md"), and the empty, "." and ".." ids. The "../issues/x" case runs against
+// a dir named "issues" so the traversal re-enters without ever escaping.
 var pathTraversalCases = []struct {
 	name string
 	id   string
@@ -1803,9 +1800,8 @@ func TestLocalTracker_TouchesAndDepsOf_IgnoreCommentSection(t *testing.T) {
 }
 
 // The tuning cooldown (settle.notPlannedExpired) needs the close reason and
-// time (issue #5028). They are human-edited frontmatter, so a malformed
-// closedat reads as zero rather than failing the list, and an unrecognised or
-// absent closedreason is a completed close.
+// time. They are human-edited frontmatter, so a malformed closedat reads as
+// zero and an unrecognised or absent closedreason is a completed close.
 func TestLocalTracker_ReportsClosedNotPlannedAndClosedAt(t *testing.T) {
 	closed := time.Date(2026, 8, 15, 10, 30, 0, 0, time.UTC)
 	cases := []struct {

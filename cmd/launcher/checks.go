@@ -11,10 +11,8 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// The launcher*Checks adapters in this file wrap internal/launcherchecks,
-// which owns the Required-tier rows shared with Quickstart: both
-// are package main binaries and Go forbids a main-to-main import, so the
-// shared rows cannot live in either.
+// The launcher*Checks adapters wrap internal/launcherchecks, which owns the
+// Required-tier rows shared with Quickstart: Go forbids a main-to-main import.
 
 // launcherRequiredKnobChecks builds the Required-tier rows that run before
 // validate()'s validateChoice calls: the knob rows, then the active runner

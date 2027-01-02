@@ -16,10 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// cargoRouteBlock builds the ecosystems block a routes file's
-// [routes.ecosystems.cargo] table projects into. Names go through
-// registryvocab.StringsValue, so a hand-built block is identical to one a
-// TOML decode or a manifest JSON round trip produces.
+// cargoRouteBlock builds the block a routes file's [routes.ecosystems.cargo]
+// table projects into. Names go through registryvocab.StringsValue, so it is
+// identical to one a TOML decode or a manifest JSON round trip produces.
 func cargoRouteBlock(names ...string) registryvocab.RouteEcosystems {
 	return registryvocab.RouteEcosystems{
 		nameCargo: registryvocab.RouteDeclaration{
@@ -66,10 +65,9 @@ index = "sparse+https://cargo.example.test/index/"
 	}
 }
 
-// A naive quote-trim keeps a legal-TOML trailing comment inside the value,
-// which still host-matches its route and renders verbatim into the
-// [source....] registry stanza, so cargo sees a URL that matches nothing and
-// the replacement silently never binds.
+// A naive quote-trim keeps a legal trailing comment inside the value, which
+// still host-matches its route but renders a registry URL matching nothing,
+// so the replacement silently never binds.
 func TestParseCargoRegistryDecls_TrailingComment(t *testing.T) {
 	content := `[registries.othercorp]
 index = "sparse+https://cargo.example.test/index/" # note
@@ -303,10 +301,9 @@ index = "sparse+https://cargo.example.test/index/"
 	}
 }
 
-// The repo config's own [source.artifactory-remote] already claims the
-// registries decl's index URL, so the upstream stanza must reuse that name
-// instead of minting spindrift-upstream-artifactory-remote: a second
-// [source.…] stanza on the same URL is a hard cargo error.
+// The repo's own [source.artifactory-remote] already claims the decl's index
+// URL, so the upstream stanza must reuse that name: a second [source.…]
+// stanza on the same URL is a hard cargo error.
 func TestCargoSourceReplacements_ReusesClaimingSourceName(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -340,11 +337,10 @@ registry = "sparse+https://artifactory.example.test/artifactory/api/cargo/remote
 	}
 }
 
-// Spelling variants of the same SourceId: an index and the
-// [source.*].registry claiming it may differ by trailing slash, host case or
-// both, and the claiming name must still be reused. "sparse+" must NOT be
-// normalized away: sparse and git indexes at one URL are different SourceIds,
-// so a stanza differing only there keeps the freshly minted name.
+// An index and the [source.*].registry claiming it may differ by trailing
+// slash, host case or both, and the claiming name must still be reused.
+// "sparse+" must NOT be normalized away: sparse and git indexes at one URL
+// are different SourceIds, so such a stanza keeps the minted name.
 func TestCargoSourceReplacements_ReusesClaimingSourceName_AcrossSpellingVariants(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -479,10 +475,9 @@ index = "sparse+https://cargo.example.test/index/"
 }
 
 // Reusing a source name the home render already owns (crates-io,
-// spindrift-registry-proxy, or a per-route
-// spindrift-registry-proxy-<prefix>-<name>) would emit a duplicate TOML table
-// within one file, so the minting site falls back to the pre-existing minted
-// name, its pre-existing collision included, rather than drop the upstream.
+// spindrift-registry-proxy, or spindrift-registry-proxy-<prefix>-<name>)
+// would emit a duplicate TOML table in one file, so the minting site falls
+// back to the minted name rather than drop the upstream.
 func TestCargoSourceReplacements_GuardedNamesFallBackToMinted(t *testing.T) {
 	const port = 27182
 	for _, guarded := range []string{"crates-io", "spindrift-registry-proxy", "spindrift-registry-proxy-r1-othercorp"} {
@@ -507,11 +502,10 @@ registry = "sparse+https://cargo.example.test/index/"
 	}
 }
 
-// The third class of home-owned name is a minted spindrift-upstream-<name>
-// the render might itself emit. Unguarded, a repo [source.spindrift-upstream-b]
-// claiming decl a's index URL would make decl a adopt that name, which decl b
-// mints by default too, rendering the same [source.…] table twice in one file.
-// Guarding every minted name up front falls back to decl a's own mint.
+// Unguarded, a repo [source.spindrift-upstream-b] claiming decl a's index URL
+// would make decl a adopt the name decl b mints by default, rendering the
+// same [source.…] table twice in one file. Guarding every minted name up
+// front falls back to decl a's own mint.
 func TestCargoSourceReplacements_RepoSourceNamedAfterMintedUpstreamIsGuarded(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -544,10 +538,9 @@ registry = "sparse+https://cargo.example.test/a/"
 	}
 
 	// Merged, the repo's [source.spindrift-upstream-b] still collides on decl
-	// a's URL with home's [source.spindrift-upstream-a], which
-	// assertNoDuplicateCargoSourceTables would flag; that is not the guard's
-	// target, so this pins only that the home file alone never carries a
-	// [source.…] name twice.
+	// a's URL with home's [source.spindrift-upstream-a]; that is not the
+	// guard's target, so this pins only that the home file alone never
+	// carries a [source.…] name twice.
 	rendered, _, warnings := cargoRepoAwareConfig(port, "r0", routes, repoConfig)
 	if len(warnings) != 0 {
 		t.Errorf("cargoRepoAwareConfig() warnings = %v, want none", warnings)
@@ -855,11 +848,10 @@ index = "sparse+https://cargo.example.test/index/"
 	}
 }
 
-// Two [registries.*] decls on the same host spell the same index two ways (a
-// trailing slash differs), so cargo sees one SourceId. The dedupe must
-// canonicalize too, not just the claiming-name lookup: both declared names
-// must count as bound (no "declared-but-unbound" warning) even though only
-// one matchedDecl survives.
+// Two decls on one host spell the same index two ways (a trailing slash), so
+// cargo sees one SourceId. The dedupe must canonicalize too, not just the
+// claiming-name lookup: both names must count as bound even though only one
+// matchedDecl survives.
 func TestCargoSourceReplacements_DedupeSameIndexURL_CanonicalizedAcrossTrailingSlash(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -889,11 +881,9 @@ registry = "sparse+https://cargo.example.test/index/"
 	}
 }
 
-// The same collapse with no [source.*] claiming the index:
-// cargo maps one canonical URL to one source name either way. The survivor
-// keeps the first decl's index spelling and mints
-// spindrift-upstream-<first-name>, and the second declared name still counts
-// as bound through the survivor's stanza.
+// The same collapse with no [source.*] claiming the index. The survivor keeps
+// the first decl's index spelling and mints spindrift-upstream-<first-name>,
+// and the second name still counts as bound through the survivor's stanza.
 func TestCargoSourceReplacements_DedupeSameIndexURL_CanonicalizedAcrossTrailingSlash_NoClaim(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -1158,10 +1148,9 @@ index = "sparse+https://` + tc.indexHost + `/index/"
 	}
 }
 
-// The minted-name reservation must use the same host compare as the binding
-// loop: a case-variant binding still reserves
-// spindrift-registry-proxy-<prefix>-<name>, so a repo [source.*] table by
-// that name is not reused.
+// The minted-name reservation must use the binding loop's host compare, so a
+// case-variant binding still reserves spindrift-registry-proxy-<prefix>-<name>
+// against reuse by a same-named repo [source.*] table.
 func TestCargoSourceReplacements_GuardedNamesFallBackToMintedAcrossHostCase(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -1392,10 +1381,9 @@ func TestCargoReplacementPlaceholders_DedupesReusedProxySource(t *testing.T) {
 }
 
 // cargoSourceIDCollisionKey is assertNoDuplicateCargoSourceTables's oracle for
-// "same SourceId to cargo", deliberately wider than cargoCanonicalSourceURLKey:
-// keyed on the production function, the guard could only catch collisions it
-// already recognizes. It also folds the default port, which production leaves
-// unfolded. "sparse+" stays significant: a different source kind to cargo.
+// "same SourceId to cargo", deliberately wider than cargoCanonicalSourceURLKey
+// (it also folds the default port): keyed on the production function, the
+// guard could only catch collisions it already recognizes.
 func cargoSourceIDCollisionKey(value string) string {
 	sparse := strings.HasPrefix(value, "sparse+")
 	raw := strings.TrimPrefix(value, "sparse+")
@@ -1423,10 +1411,9 @@ func cargoSourceIDCollisionKey(value string) string {
 	return key
 }
 
-// decodeCargoSourceRegistries decodes content's [source.*] tables with go-toml
-// into cargoSourceConfig, as sorted name/registry decls. A decode failure is a
-// test error: go-toml rejects a table declared twice, which is the same-file
-// duplicate these helpers exist to catch.
+// decodeCargoSourceRegistries decodes content's [source.*] tables as sorted
+// decls. A decode failure is a test error: go-toml rejects a table declared
+// twice, which is the same-file duplicate these helpers exist to catch.
 func decodeCargoSourceRegistries(t *testing.T, label, content string) []cargoSourceDecl {
 	t.Helper()
 
@@ -1443,10 +1430,9 @@ func decodeCargoSourceRegistries(t *testing.T, label, content string) []cargoSou
 }
 
 // assertNoDuplicateCargoSourceTables pins that homeConfig alone never declares
-// a [source.…] table name twice (a TOML error), and that merged with
-// repoConfig no two table names claim URLs cargo treats as one SourceId, keyed
-// by cargoSourceIDCollisionKey. A stanza with no registry key claims no URL
-// and is exempt from that second check.
+// a [source.…] table twice (a TOML error), and that merged with repoConfig no
+// two tables claim URLs cargo treats as one SourceId. A stanza with no
+// registry key claims no URL and is exempt from the second check.
 func assertNoDuplicateCargoSourceTables(t *testing.T, repoConfig, homeConfig string) {
 	t.Helper()
 
@@ -1484,10 +1470,9 @@ replace-with = "artifactory-remote"
 registry = "sparse+https://artifactory.example.test/artifactory/api/cargo/remote/index/"
 `
 
-// On a route whose UpstreamHost matches the repo-claimed registry, on a prefix
-// other than the crates-io prefix, the render must reuse the repo's own
-// [source.artifactory-remote] name rather than mint a second stanza on the
-// same URL, which cargo rejects.
+// On a route matching the repo-claimed registry, off the crates-io prefix,
+// the render must reuse the repo's own [source.artifactory-remote] name
+// rather than mint a second stanza on the same URL, which cargo rejects.
 func TestCargoRepoAwareConfig_RepoClaimingSourceNameRendersMergeableConfig(t *testing.T) {
 	routes := []registrymanifest.Route{
 		{Prefix: "r0", UpstreamHost: "crates.io"},
@@ -1530,11 +1515,10 @@ index = "sparse+http://127.0.0.1:27182/r1/artifactory/api/cargo/remote/index/"
 	}
 }
 
-// Two declared registries whose index URLs differ only in scheme resolve to
-// the same local index URL, so the second (by name order) reuses the proxy
-// source the first minted and the shared [source....]/[registries....] pair renders once.
-// Emitting it per replacement would declare the same table name twice in one
-// file, a TOML error cargo refuses to parse at all.
+// Two registries whose index URLs differ only in scheme resolve to one local
+// index URL, so the second (by name order) reuses the first's proxy source
+// and the shared [source....]/[registries....] pair renders once: the same
+// table twice in one file is a TOML error cargo refuses to parse.
 func TestCargoRepoAwareConfig_TwoRegistriesOnOneIndexPath(t *testing.T) {
 	repoConfig := `[registries.first]
 index = "http://cargo.example.test/other-index/"
@@ -1594,10 +1578,9 @@ index = "sparse+https://cargo.example.test/index/"
 	})
 }
 
-// The repo's [source.artifactory-remote] spells the index with one extra
-// trailing slash, still one SourceId to cargo. A byte-for-byte
-// claiming-name lookup would mint a second stanza on the same canonical URL,
-// which assertNoDuplicateCargoSourceTables catches.
+// The repo's [source.artifactory-remote] spells the index with an extra
+// trailing slash, still one SourceId to cargo. A byte-for-byte claiming-name
+// lookup would mint a second stanza on the same canonical URL.
 func TestCargoRepoAwareConfig_ReusesClaimingSourceName_TrailingSlashDiffers(t *testing.T) {
 	repoConfig := `[registries.artifactory-remote]
 index = "sparse+https://artifactory.example.test/artifactory/api/cargo/remote/index"
@@ -1654,18 +1637,16 @@ func TestCargoRepoAwareConfig_RepoCratesIOReplaceWithChainsToTheNamedRegistryRou
 	}
 
 	// Link 3: the r1 proxy source's registry is r1's own Forwarder URL, not
-	// r0's (the crates-io route's prefix passed in as this render's prefix
-	// argument). The bypass landing on the named-registry route's prefix is
-	// exactly the contract being pinned here.
+	// r0's (this render's prefix argument). The bypass landing on the
+	// named-registry route's prefix is the contract being pinned.
 	if !strings.Contains(got, "[source.spindrift-registry-proxy-r1-artifactory-remote]\nregistry = \"sparse+http://127.0.0.1:27182/r1/artifactory/api/cargo/remote/index/\"\n") {
 		t.Errorf("cargoRepoAwareConfig() content = %q, want spindrift-registry-proxy-r1-artifactory-remote to terminate at the r1 Forwarder URL", got)
 	}
 }
 
-// A repo with only [registries.*] tables and no claiming [source.*] must
-// render the minted spindrift-upstream-<name> output byte-for-byte through the
-// full cargoRepoAwareConfig entry point; other tests pin the plan and the
-// bytes from a hand-built plan.
+// The full cargoRepoAwareConfig entry point must render the minted
+// spindrift-upstream-<name> output byte-for-byte; other tests pin the plan
+// and the bytes from a hand-built plan.
 func TestCargoRepoAwareConfig_NoSourceClaimMintsUnchanged(t *testing.T) {
 	routes := []registrymanifest.Route{
 		{Prefix: "r0", UpstreamHost: "crates.io"},
@@ -1705,10 +1686,9 @@ index = "sparse+http://127.0.0.1:27182/r1/index/"
 	}
 }
 
-// A route with two registries on its host must not fold them onto one local
-// index URL. Each registry's own upstream index path carries into its own
-// local URL and minted proxy source, so the Forwarder's per-registry enforced
-// subtree has a URL to key off of.
+// Two registries on one route's host must not fold onto one local index URL:
+// each one's upstream index path carries into its own local URL and proxy
+// source, so the Forwarder's per-registry subtree has a URL to key off.
 func TestCargoSourceReplacements_TwoRegistriesDistinctLocalURLs(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{
@@ -1783,11 +1763,10 @@ index = "sparse+https://cargo.example.test"
 	}
 }
 
-// The one case a host-rooted registry's minted local URL can still collide
-// with the crates-io replacement's own: a pathless index on a route sharing
-// the crates-io render's own prefix. Cargo's URL to source-name 1:1 rule then
-// requires reusing spindrift-registry-proxy rather than minting a second
-// [source.…] stanza against the same URL.
+// A host-rooted registry's local URL can still collide with the crates-io
+// replacement's: a pathless index on a route sharing the crates-io render's
+// prefix. Cargo's 1:1 rule then requires reusing spindrift-registry-proxy
+// rather than minting a second [source.…] stanza on that URL.
 func TestCargoSourceReplacements_ReusesCratesIOSourceWhenLocalURLsCoincide(t *testing.T) {
 	const port = 27182
 	routes := []registrymanifest.Route{

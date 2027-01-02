@@ -15,9 +15,8 @@ import (
 )
 
 // ADR 0039: an already-resolved claim with commits must not close the issue.
-// Here the harness's backstop rewrote the outcome to a synthetic
-// status=blocked while the Driver's last self-report still says
-// already-resolved; with no outbox relay, settle posts the note itself.
+// The harness's backstop rewrote the outcome to a synthetic status=blocked;
+// with no outbox relay, settle posts the note itself.
 func TestSettle_SyntheticBlockedDemotedFromAlreadyResolved_PostsCommentFailsNotCloses(t *testing.T) {
 	const issNum = "4016"
 	const note = "agent reported already-resolved but 2 commits exist on agent/issue-4016; treating as blocked"
@@ -69,10 +68,9 @@ func TestSettle_SyntheticBlockedDemotedFromAlreadyResolved_PostsCommentFailsNotC
 	}
 }
 
-// Host-side counterpart to the in-box demotion above: the Driver's genuine
-// outcome line says already-resolved, but the harness left a seam bundle in
-// the outbox. Read-only, so the blocked arm's relay also fires and must
-// preserve the bundle.
+// Host-side counterpart to the in-box demotion above: the outcome line says
+// already-resolved but the harness left a seam bundle in the outbox. Read-only,
+// so the blocked arm's relay also fires and must preserve the bundle.
 func TestSettle_GenuineAlreadyResolvedWithBundlePresent_DemotesRelaysNotCloses(t *testing.T) {
 	const issNum = "4016"
 

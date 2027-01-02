@@ -11,9 +11,8 @@ import (
 )
 
 // dispatchStamp is the deployment facts every Pass log's dispatch_start
-// carries. Knobs holds every non-secret schema knob with any URL userinfo
-// stripped; the explicit inputdoc.SecretKnobs skip holds even if the
-// generator changes.
+// carries. Knobs holds every non-secret schema knob with URL userinfo stripped;
+// the explicit inputdoc.SecretKnobs skip holds even if the generator changes.
 func dispatchStamp(reviewModel string) hostop.DispatchStart {
 	secret := make(map[string]bool, len(inputdoc.SecretKnobs))
 	for _, s := range inputdoc.SecretKnobs {
@@ -33,10 +32,9 @@ func dispatchStamp(reviewModel string) hostop.DispatchStart {
 	}
 }
 
-// redactUserinfo strips the userinfo of a URL-shaped value entirely rather than
-// using Redacted(), which keeps a bare username -- and in https://<token>@host
-// that username is the credential. .spindrift/logs/ is uploaded as an Actions
-// artifact, so a non-secret knob like CODE_FORGE_REMOTE_URL must not carry it.
+// redactUserinfo strips a URL's userinfo entirely: Redacted() keeps a bare
+// username, and in https://<token>@host that username is the credential, while
+// .spindrift/logs/ is uploaded as an Actions artifact.
 func redactUserinfo(v string) string {
 	if u, err := url.Parse(v); err == nil && u.User != nil {
 		u.User = nil
@@ -45,10 +43,9 @@ func redactUserinfo(v string) string {
 	return v
 }
 
-// stampRoleModels starts from the baked roster (ROLE_MODELS) and overlays the
-// two models that are runtime switches: the main model comes from the
-// effective MODEL knob, and reviewModel replaces the reviewer, mirroring
-// ReviewModelOverride.
+// stampRoleModels overlays the baked roster (ROLE_MODELS) with the two runtime
+// switches: the effective MODEL knob, and reviewModel for the reviewer,
+// mirroring ReviewModelOverride.
 func stampRoleModels(reviewModel string) map[string]string {
 	models := map[string]string{}
 	if raw := docArtifacts().Shared.RoleModels.String(); raw != "" {

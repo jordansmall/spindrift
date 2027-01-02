@@ -31,9 +31,8 @@ type Event struct {
 	// wire's "issue"/"chore" fields, never as "key".
 	Key dispatchkey.Key `json:"-"`
 	// Phase is the box event's Pass label ("initial", "fix-pass-N",
-	// "conflict-resolve" or "recover"), carried straight from the child's
-	// report.Record, and the self_update event's "built", "blocked", "handoff"
-	// or "rolled-back". No other event sets it.
+	// "conflict-resolve" or "recover") and the self_update event's "built",
+	// "blocked", "handoff" or "rolled-back".
 	Phase    string `json:"phase,omitempty"`
 	Revision string `json:"revision,omitempty"`
 	// FromPath, ToPath and Slots are the self_update handoff and rolled-back
@@ -61,9 +60,8 @@ type Event struct {
 	Reason    string `json:"reason,omitempty"`
 	Wait      string `json:"wait,omitempty"`
 	// State and Note are the settled event's terminal outcome
-	// (complete/failed/recoverable/ambiguous) and free-text detail, from the
-	// child's report.Record. State is also the keyless image_build event's:
-	// "started" or "finished".
+	// (complete/failed/recoverable/ambiguous) and free-text detail. State is
+	// also the keyless image_build event's "started" or "finished".
 	State string `json:"state,omitempty"`
 	Note  string `json:"note,omitempty"`
 	// PRURL is the settled event's PR link when the issue opened one, carried

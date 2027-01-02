@@ -27,11 +27,10 @@ const chorePromptVar = "CHORE_PROMPT"
 // choreInputVar names the var carrying the host-rendered Chore input section.
 const choreInputVar = "CHORE_INPUT"
 
-// operatorAuthored reports whether a segment's bytes come from text an
-// operator controls: a template, fragment, or contract file, or the
-// Consumer-overridable chore prompt. Every other var value (issue title and
-// text, CI failure summary, ...) is untrusted input that may legitimately
-// quote a removed token, so it must never fail the run.
+// operatorAuthored reports whether a segment's bytes come from text an operator
+// controls: a template, fragment, or contract file, or the chore prompt. Every
+// other var value is untrusted input that may legitimately quote a removed
+// token, so it must never fail the run.
 func operatorAuthored(src Source) bool {
 	switch src.Kind {
 	case SourceTemplate, SourceFragment, SourceContract:
@@ -89,11 +88,9 @@ func (s *removedVarScan) check(label string, b body) {
 	}
 }
 
-// CheckRemovedVars errors when operator-authored text references a removed
-// (not merely deprecated) fragment variable as a braced ${NAME}. Callers must
-// pass only template, fragment, or contract bytes, never a substituted value.
-// The removed-fragment-var-registry check scans the shipped templates clean,
-// so a hit always means an override.
+// CheckRemovedVars errors when operator-authored text references a removed (not
+// merely deprecated) fragment variable as a braced ${NAME}. Callers must pass
+// only template, fragment, or contract bytes, never a substituted value.
 func CheckRemovedVars(label, text string) error {
 	for _, r := range removedFragmentVars {
 		if r.severity != severityRemoved {

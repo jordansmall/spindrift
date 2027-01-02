@@ -4,10 +4,9 @@ package bwrap
 
 import "os/exec"
 
-// setDeathSignal is a no-op off Linux: syscall.SysProcAttr has no Pdeathsig
-// field there, and bubblewrap itself only ever runs on Linux -- this exists
-// solely so the launcher binary still cross-compiles for darwin
-// (nix/checks/go.nix's launcher-cross-build, issue #2669).
+// setDeathSignal is a no-op off Linux, where syscall.SysProcAttr has no
+// Pdeathsig field; it exists so the launcher still cross-compiles for darwin
+// (nix/checks/go.nix's launcher-cross-build).
 func setDeathSignal(cmd *exec.Cmd) {}
 
 // cgroupCloneSupported is false off Linux: CLONE_INTO_CGROUP has no

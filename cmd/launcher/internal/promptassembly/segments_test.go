@@ -54,10 +54,9 @@ func TestRenderSegmentsMatchesSubstituteVarEndsInNewlines(t *testing.T) {
 	assertRenderMatchesSubstitute(t, "head ${TRAILING} tail\n\n", map[string]string{"TRAILING": "value\n\n\n"})
 }
 
-// The var's body is deliberately multi-segment, as a fragment that itself
-// substituted a carried scalar would be: renderSegments must splice those
-// segments in with their own sources, not flatten them into the referencing
-// template's ownership.
+// The var's body is deliberately multi-segment: renderSegments must splice
+// those segments in with their own sources, not flatten them into the
+// referencing template's ownership.
 func TestRenderSegmentsNestedAttribution(t *testing.T) {
 	fragmentOwner := Source{Kind: SourceFragment, Name: "frag.md"}
 	nested := body{

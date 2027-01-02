@@ -1,7 +1,6 @@
-// Command orchestrator owns the implementor loop's control flow (ADR 0007). It
+// Command orchestrator owns the implementor loop's control flow (ADR 0007): it
 // loops driver-exec for as many passes as the review verdicts and numeric caps
-// call for, forwarding the shared handoff file that carries every
-// driver/model/effort/devshell/argv fact.
+// call for, forwarding the shared handoff file.
 package main
 
 import (
@@ -77,20 +76,19 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	// handoff.ReviewPromptFile both dispatches run() into runWithReviewPass and
 	// tells validateCaps to simulate the review-pass loop, not the legacy one.
 	reviewPassEnabled := handoff.ReviewPromptFile != ""
-	// An incoherent cap pair warns rather than fails: the run proceeds with
-	// maxSlices shadowing the review-round cap. Under AdvisoryReviewer the loop
-	// reads no verdict, so that cap never fires whatever maxSlices is, and the
-	// warning's advice would be wrong.
+	// An incoherent cap pair warns rather than fails. Under AdvisoryReviewer
+	// the loop reads no verdict, so the review-round cap never fires whatever
+	// maxSlices is, and the warning's advice would be wrong.
 	if !handoff.AdvisoryReviewer {
 		if err := validateCaps(handoff.Caps.MaxReviewRounds, handoff.Caps.MaxSlices, reviewPassEnabled); err != nil {
 			fmt.Fprintln(stderr, err)
 		}
 	}
 
-	// Every handoff producer rejects a negative budget before writing the JSON, so
-	// this clamp only guards a hand-edited or corrupted handoff file. It still
-	// prints one stderr line, because the Box has no other way to tell an
-	// operator why a run landed earlier than the cap should allow.
+	// Every handoff producer rejects a negative budget, so this clamp only
+	// guards a hand-edited or corrupted handoff file. It still prints one
+	// stderr line: the Box has no other way to tell an operator why a run
+	// landed earlier than the cap should allow.
 	maxBudgetTokens := handoff.Caps.MaxBudgetTokens
 	if maxBudgetTokens < 0 {
 		fmt.Fprintf(stderr, "orchestrator: max-budget-tokens=%d is negative, treating as 0 (disabled)\n", maxBudgetTokens)
@@ -144,9 +142,8 @@ func main() {
 }
 
 // resultTextPathFor is where the last decoded Pass log's result text is
-// published: the Box reads the same <stream-log>.result path (box
-// resultTextPath). It is a convention, not a flag, because the
-// Box-to-orchestrator argv is pinned by the driver-invocation goldens.
+// published for the Box (box resultTextPath). It is a convention, not a flag:
+// the Box-to-orchestrator argv is pinned by the driver-invocation goldens.
 func resultTextPathFor(logPath string) string {
 	if logPath == "" {
 		return ""

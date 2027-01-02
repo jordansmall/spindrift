@@ -18,9 +18,8 @@ type CodeForgeHarness interface {
 	// issue number.
 	BranchPrefix() string
 	// SeedLandable creates a landable artifact for issue num, one commit ahead
-	// of the current base tip and carrying a marker unique to num, and returns
-	// whatever ref Merge and Rebase expect for it (a branch name for git and
-	// the Fake, a PR URL for github and forgejo).
+	// of the base tip with a marker unique to num, and returns the ref Merge
+	// and Rebase expect for it (a branch name or a PR URL).
 	SeedLandable(num string) string
 	// AdvanceBase adds a commit to the base branch so every already-seeded ref
 	// falls behind it, which is the state Rebase exists to fix.
@@ -46,9 +45,8 @@ type PushOnly interface {
 }
 
 // KnownFailure marks a harness whose adapter fails a named contract case. The
-// case skips with that failure named rather than being weakened for every
-// adapter, and fails once the adapter passes, so the skip cannot outlive its
-// bug.
+// case skips with the failure named, and fails once the adapter passes, so the
+// skip cannot outlive its bug.
 type KnownFailure interface {
 	// KnownFailure returns why the named case fails for this adapter, or ""
 	// when it should run.
@@ -78,9 +76,8 @@ func checkKnownFailure(t *testing.T, h any, name string, passed bool) bool {
 const probeUnreachableCase = "ProbeUnreachableIsRepoNotFound"
 
 // ConnectorForgeKnownFailures is the KnownFailure answer for every harness over
-// a connectorforge-composed Code Forge; embed it. Each fails
-// ProbeUnreachableIsRepoNotFound until connectorforge's probeRepo wraps
-// forge.ErrRepoNotFound, as connectortracker's probeLayer does.
+// a connectorforge-composed Code Forge; embed it. Its one case fails until
+// probeRepo there wraps forge.ErrRepoNotFound.
 type ConnectorForgeKnownFailures struct{}
 
 func (ConnectorForgeKnownFailures) KnownFailure(name string) string {

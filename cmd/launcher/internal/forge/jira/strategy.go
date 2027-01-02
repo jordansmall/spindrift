@@ -97,9 +97,8 @@ type WorkLifecycleConfig struct {
 }
 
 // WorkLifecycle builds the WorkLifecycleConfig for tracker instance t. Research
-// gets the zero config (it stays on labels, decided from the kind row's
-// Tracker axis). An unparseable mapping is an error; callers validate it at
-// startup.
+// gets the zero config: it stays on labels, decided from the kind row's Tracker
+// axis.
 func WorkLifecycle(t dispatchkind.Tracker, mapping, lifecycle string) (WorkLifecycleConfig, error) {
 	var cfg WorkLifecycleConfig
 	targets, err := ParseStatusMapping(statusMappingFor(t, mapping))

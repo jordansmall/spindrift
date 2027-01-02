@@ -34,11 +34,9 @@ func captureStderr(t *testing.T, fn func()) string {
 	return string(captured)
 }
 
-// Pins issue #1946: gate.go's blocked path gated the relay on s.pr != nil,
-// which is always nil for local's push-only forge, so a read-only
-// CODE_FORGE=local Box never got its bundle relayed. local implements no
-// DraftPRCreator, so no draft PR is attempted even though the box printed a
-// PR-intent line.
+// A read-only CODE_FORGE=local Box's blocked bundle is relayed even though s.pr
+// is nil for local's push-only forge. local implements no DraftPRCreator, so no
+// draft PR is attempted despite the PR-intent line.
 func TestSettle_LocalReadOnly_BlockedRelaysBundleWithoutDraftPR(t *testing.T) {
 	const issNum = "1946"
 
@@ -115,10 +113,8 @@ func TestSettle_LocalReadOnly_BlockedRelayFailureStaysBlocked(t *testing.T) {
 	}
 }
 
-// Issue #2096 under CODE_FORGE=local: an absent bundle logs an informational
-// ".." line, not an alarming "??" one, and leaves the recorded
-// blocked/agent-failed outcome untouched. The benign log lives at the shared
-// relayBlockedWork call site, so this covers the push-only forge shape.
+// Under CODE_FORGE=local an absent bundle logs an informational ".." line, not
+// an alarming "??" one, and leaves the blocked outcome untouched.
 func TestSettle_LocalReadOnly_BlockedRelayAbsentBundleLogsBenign(t *testing.T) {
 	const issNum = "1946"
 

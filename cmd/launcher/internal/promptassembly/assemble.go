@@ -33,23 +33,21 @@ type Result struct {
 	// not Handoff, because Handoff serializes paths, not text.
 	ReviewPromptText string
 	Handoff          Handoff
-	// Fragments is the sorted, de-duplicated set of lib/fragments.nix
-	// fragment names whose bytes reach Prompt, ReviewPromptText, or an agent
-	// prompt in AgentsJSON. It is the per-cell coverage record the
-	// prompt-assembly golden suite pins.
+	// Fragments is the sorted, de-duplicated set of lib/fragments.nix fragment
+	// names whose bytes reach Prompt, ReviewPromptText, or an agent prompt in
+	// AgentsJSON; the golden suite pins it per cell.
 	Fragments []string
 
 	// fragmentRenders maps each Fragments name to its own rendered prose in
-	// every body it reached: its literal text and the vars substituted directly
-	// into it, with nested fragments and intervening text left out.
-	// Tests read it through FragmentRenders to check a clause against one
-	// fragment's own prose rather than the whole prompt.
+	// every body it reached: its literal text and directly substituted vars,
+	// with nested fragments and intervening text left out. Tests read it
+	// through FragmentRenders.
 	fragmentRenders map[string][]string
 
-	// removedVarErr is the first removed fragment variable Assemble found in
-	// an operator-authored segment of a rendered prompt; Validate reports it.
-	// Deferred rather than returned so it surfaces as a *ValidateError via
-	// WriteAssembly (printed bare as operator prose); skipping Validate drops it.
+	// removedVarErr is the first removed fragment variable found in an
+	// operator-authored segment. Deferred rather than returned so it surfaces
+	// as a *ValidateError via WriteAssembly (printed bare as operator prose);
+	// skipping Validate drops it.
 	removedVarErr error
 
 	// deprecatedVarWarnings holds one message per deprecated fragment variable
@@ -57,11 +55,9 @@ type Result struct {
 	deprecatedVarWarnings []string
 }
 
-// ArgvShape describes how the CLI wrapper assembles the Driver's argv: which
-// flag spells each input, whether the model flag is omitted when Model is
-// empty (some Drivers reject an empty --model rather than defaulting), and
-// the flag order the Driver's parser requires. Assemble never populates this;
-// the wrapper fills it from per-Driver static configuration.
+// ArgvShape describes how the CLI wrapper assembles the Driver's argv. Assemble
+// never populates it; the wrapper fills it from per-Driver static
+// configuration.
 type ArgvShape struct {
 	PromptStyle    string   // "flag" or "positional"
 	PromptFlag     string   // meaningful only when PromptStyle == "flag"
@@ -134,19 +130,16 @@ type Handoff struct {
 }
 
 // checkCoveredCell validates DispatchKind, which has no schema entry to guard
-// it, plus SelfContained against the kind's Prompts. IssueTracker and
-// CodeForge are validated upstream by mkHarness's choicesCheckOk and main.go's
-// validate(); no other axis combination is rejected.
+// it, plus SelfContained against the kind's Prompts. IssueTracker and CodeForge
+// are validated upstream.
 func checkCoveredCell(e Env) error {
 	d, ok := dispatchkind.ByName(e.kind())
 	if !ok {
 		return fmt.Errorf("dispatch kind %q: %w", e.DispatchKind, ErrUnsupportedCell)
 	}
 
-	// A kind with its own base prompt but no SelfContainedBase has nothing to
-	// render under SelfContained=true; main.go's validate() rejects this
-	// combination on the CLI path, but the box env path calls Assemble
-	// directly, so it needs its own gate here too.
+	// main.go's validate() rejects this combination on the CLI path, but the
+	// box env path calls Assemble directly.
 	if e.SelfContained && d.Prompts.Base != "" && d.Prompts.SelfContainedBase == "" {
 		return fmt.Errorf("dispatch kind %q: self-contained not supported: %w", d.Name, ErrUnsupportedCell)
 	}
@@ -165,10 +158,9 @@ var substTokenRe = regexp.MustCompile(`\$\{(` + identPattern + `)\}`)
 // identifier: $BRANCHX is the name BRANCHX, not BRANCH followed by X.
 var bareTokenRe = regexp.MustCompile(`\$(?:\{(` + identPattern + `)\}|(` + identPattern + `))`)
 
-// substituteWith replaces every token re matches whose name is a key of vars;
-// anything else passes through untouched. The single ReplaceAllStringFunc
-// pass, rather than sequential per-name replacement, keeps a substituted value
-// that itself contains $NAME-shaped text from being re-expanded.
+// substituteWith replaces every token re matches whose name is a key of vars.
+// One ReplaceAllStringFunc pass, not per-name replacement, keeps a substituted
+// value containing $NAME-shaped text from being re-expanded.
 func substituteWith(re *regexp.Regexp, text string, vars map[string]string) string {
 	return re.ReplaceAllStringFunc(text, func(tok string) string {
 		if v, ok := vars[tokenName(tok)]; ok {
@@ -199,11 +191,9 @@ func RenderText(text string, vars map[string]string, bare bool) string {
 	return strings.TrimRight(substituteWith(re, text, vars), "\n")
 }
 
-// injectSharedBlockSegments appends the rendered contract file to prompt,
-// separated by a blank line. An empty contractPath is a silent no-op: a cell
-// only populates the contract-file Env fields it needs. The block's first
-// line is the marker each contract file is pre-sliced to start with, e.g.
-// "# COMMS"; if prompt already contains it, injection is skipped.
+// injectSharedBlockSegments appends the rendered contract file to prompt after
+// a blank line. It skips when prompt already contains the block's first line,
+// the marker each contract file is pre-sliced to start with.
 func injectSharedBlockSegments(prompt body, contractPath string, vars map[string]body) (body, error) {
 	if contractPath == "" {
 		return prompt, nil
@@ -233,9 +223,9 @@ func injectSharedBlockSegments(prompt body, contractPath string, vars map[string
 }
 
 // renderFileSegments reads path, substitutes it through vars, and trims the
-// trailing newlines a $(...) command substitution would strip; every call
-// site relies on this one trim. It trims segments, not the joined string, to
-// keep per-segment attribution.
+// trailing newlines a $(...) command substitution would strip; every call site
+// relies on that. It trims segments, not the joined string, to keep per-segment
+// attribution.
 func renderFileSegments(path string, owner Source, vars map[string]body) (body, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -265,10 +255,10 @@ type promptBodies struct {
 	kind        *dispatchkind.Descriptor
 }
 
-// assemblePromptBodies renders Assemble's prompt and review-prompt bodies in
-// attributed segment form. It also returns vars, gates, and kind, so the
-// agent-prompt renders substitute through the same attributed vars and their
-// fragment sources reach Result.Fragments.
+// assemblePromptBodies renders the prompt and review-prompt bodies as
+// attributed segments. It also returns vars, gates, and kind, so the
+// agent-prompt renders substitute through the same vars and their fragment
+// sources reach Result.Fragments.
 func assemblePromptBodies(e Env, reg Registry) (promptBodies, error) {
 	return assemblePromptBodiesMasked(e, reg, false)
 }
@@ -283,10 +273,9 @@ var perDispatchVars = []string{
 	choreInputVar,
 }
 
-// setupVars are the complement of perDispatchVars: substitution vars whose
-// value is a fact of the harness setup. Declared explicitly so a new var's
-// author must pick a list; only TestSubstitutionVarsAreClassified reads it,
-// and it enforces that every substitution var is in exactly one list.
+// setupVars are the complement of perDispatchVars: vars whose value is a fact
+// of the harness setup. Declared explicitly so a new var's author must pick a
+// list; TestSubstitutionVarsAreClassified enforces exactly one.
 var setupVars = []string{
 	"BASE_BRANCH", "IN_PROGRESS_LABEL", "COMPLETE_LABEL", "RESEARCH_MARKER",
 	"CHORE_NAME", "CHORE_CLASS_LIST", chorePromptVar,
@@ -314,9 +303,8 @@ func rowDisplayName(row FragmentRow, e Env) (string, error) {
 }
 
 // folderDisplayName is the DisplayName of the backend named folder, or folder
-// itself when none is registered. A third-party folder takes the display name
-// the host forwarded for its tracker or forge, when there is one; the
-// tracker's wins when both share the name.
+// itself. A third-party folder takes the display name the host forwarded for
+// its tracker or forge; the tracker's wins when both share the name.
 func folderDisplayName(folder string, e Env) string {
 	if d, ok := backend.ByName(folder); ok && d.DisplayName != "" {
 		return d.DisplayName
@@ -338,10 +326,9 @@ func trackerReadDisplayName(e Env) string {
 	return folderDisplayName(backendFolder(e.IssueTracker, read), e)
 }
 
-// extraSubstRaw is the raw source of each extraSubstVars substitution var.
+// extraSubstRaw is the raw source of each extraSubstVars var.
 // CI_FAILURE_SUMMARY's field also drives its own gate, since its presence is
-// the gate. REVIEW_FANOUT_AGENT is resolved from the run's
-// provisioned agents.
+// the gate.
 func extraSubstRaw(e Env) map[string]string {
 	return map[string]string{
 		"SKILLS_FOUND":        e.SkillsFound,
@@ -354,10 +341,9 @@ func extraSubstRaw(e Env) map[string]string {
 // maskPlaceholder is the fixed stand-in for a masked per-Dispatch var.
 func maskPlaceholder(name string) string { return "${" + name + "}" }
 
-// assemblePromptBodiesMasked is assemblePromptBodies with an optional mask:
-// when mask is set every perDispatchVars value is replaced by its placeholder
-// before any fragment renders. Masking acts on vars, never on Env, because
-// Env drives the gates and ChoreName is a lookup key.
+// assemblePromptBodiesMasked replaces every perDispatchVars value by its
+// placeholder when mask is set. Masking acts on vars, never on Env, because Env
+// drives the gates and ChoreName is a lookup key.
 func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, error) {
 	gates := Gates(e)
 	// SKILLS_FOUND is a filesystem-derived presence gate Gates never computes,
@@ -417,8 +403,6 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	}
 	vars[prReviewVar] = varBody(prReviewVar, prReviewSection)
 
-	// CHORE_INPUT is the host-rendered Chore input (the tuning digest), the
-	// fenced section butler-prompt.md splices in right after ${CHORE_PROMPT}.
 	// choreInputSection carries its own leading separator, so a code Chore
 	// (empty input) renders byte-identically to a template without the token.
 	inputSection := choreInputSection(e)
@@ -468,10 +452,10 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		}
 	}
 
-	// The "\n\n" separator is appended here, not baked into the fragment
-	// file, because command substitution strips trailing newlines. Rows with
-	// exclusive gates may share one var, so an off or empty row
-	// must not clobber a binding an on-gate row already made.
+	// The "\n\n" separator is appended here, not baked into the fragment file,
+	// because command substitution strips trailing newlines. Rows with
+	// exclusive gates may share one var, so an off or empty row must not
+	// clobber an on-gate row's binding.
 	bound := map[string]bool{}
 	for _, row := range reg.Rows {
 		fragName, err := row.resolvedFragment(e)
@@ -528,21 +512,19 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	// The last row's binding must not leak into the base templates.
 	vars[forgeDisplayNameVar] = varBody(forgeDisplayNameVar, initialDisplayName(e))
 
-	// CHORE_PROMPT (ADR 0056, issue #3875) is embedded into butler-prompt.md's
-	// body rather than appended like ISSUE_TEXT: it is host-authored, not
-	// untrusted issue prose. It renders after the fragment rows so the chore
-	// body can splice their vars. A missing chores/<name>.md fails assembly,
-	// unlike ISSUE_TEXT's silent-empty default.
+	// CHORE_PROMPT (ADR 0056) is embedded into butler-prompt.md's body rather
+	// than appended like ISSUE_TEXT: it is host-authored, not untrusted issue
+	// prose. It renders after the fragment rows so the chore body can splice
+	// their vars.
 	chorePrompt, err := choreSection(e, vars)
 	if err != nil {
 		return promptBodies{}, err
 	}
 	vars[chorePromptVar] = chorePrompt
 
-	// Base template selection and session mode, in precedence order: research
-	// first regardless of FixPass, then a warm fix pass, then the default
-	// work cell. Result.Prompt must carry no trailing newline, because the
-	// writer prints it raw and nothing re-adds one downstream.
+	// Precedence: research first regardless of FixPass, then a warm fix pass,
+	// then the default work cell. Result.Prompt must carry no trailing newline,
+	// because the writer prints it raw and nothing re-adds one downstream.
 	d := e.descriptor()
 
 	var baseName, sessionMode string
@@ -574,10 +556,9 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	if err != nil {
 		return promptBodies{}, fmt.Errorf("read %s: %w", baseName, err)
 	}
-	// A prompt-dir override ships the raw research markers the baked prompt
-	// has rendered at nix eval time. Parsing only when a
-	// target is present keeps a malformed RESEARCH_VERDICTS from failing a
-	// work or butler assembly, which never reads it.
+	// A prompt-dir override ships the raw research markers the baked prompt has
+	// rendered at nix eval time. Parsing only when a target is present keeps a
+	// malformed RESEARCH_VERDICTS from failing a work or butler assembly.
 	if forge.HasVerdictTargets(string(baseText)) {
 		researchVerdicts, err := forge.ParseResearchVerdicts(e.ResearchVerdicts)
 		if err != nil {
@@ -590,8 +571,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	// ContractInline (butler) injects nothing: its OUTCOME section is
 	// self-contained, and the comms/check blocks assume a landing branch the
 	// butler never cuts (ADR 0056). For issue-prompt.md the landing injection
-	// is a no-op, since those blocks are sliced from it and the marker guard
-	// fires. The code-comments policy is inlined in the templates.
+	// is a no-op: those blocks are sliced from it, so the marker guard fires.
 	switch d.Contract {
 	case dispatchkind.ContractVerdict:
 		base, err = injectSharedBlockSegments(base, e.ResearchOutcomeContractFile, vars)
@@ -610,10 +590,9 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		return promptBodies{}, fmt.Errorf("kind %q: unknown prompt contract %d", d.Name, d.Contract)
 	}
 
-	// Issue-text section: appended after every other base-body
-	// transformation, so the block layered on later lands on a stable prefix.
-	// Skipped rather than emitted empty, to keep a stray separator or
-	// zero-byte source out of Compose's report.
+	// Appended after every other base-body transformation, so the block layered
+	// on later lands on a stable prefix. Skipped when empty, to keep a stray
+	// separator or zero-byte source out of Compose's report.
 	if issueSection != "" {
 		base = append(base, segment{src: Source{Kind: SourceVar, Name: "ISSUE_TEXT"}, text: "\n\n" + issueSection})
 	}
@@ -745,11 +724,9 @@ func Assemble(e Env, reg Registry) (Result, error) {
 	result.removedVarErr = removed.err
 	result.deprecatedVarWarnings = removed.warnings
 
-	// Dispatch-time overrides bind last, over both extraction
-	// paths above: dispatch env beats a baked roster entry beats the
-	// coordinator-model fallback. They apply even when the roster opted the
-	// reviewer out, because the review pass always runs. WriteAssembly then
-	// lets a REVIEW_MODEL level suffix fill ReviewEffort.
+	// Dispatch-time overrides bind last: dispatch env beats a baked roster
+	// entry beats the coordinator-model fallback. They apply even when the
+	// roster opted the reviewer out, because the review pass always runs.
 	if e.ReviewModelOverride != "" {
 		result.Handoff.ReviewModel = e.ReviewModelOverride
 	}
@@ -771,11 +748,10 @@ const reviewFanoutAgent = "review-axis"
 // axis agent at all.
 const reviewFanoutFallbackAgent = "general-purpose"
 
-// reviewFanoutAgentFor resolves code-review-baked.md's REVIEW_FANOUT_AGENT
-// from what this run provisions: a template key for an --agents JSON Driver,
-// a <name>.md for an on-disk agent-file Driver. A roster can omit the entry
-// (issue #392's reviewModel="" opt-out), and naming an agent the session never
-// defines errors after burning turns.
+// reviewFanoutAgentFor resolves the fan-out agent from what this run
+// provisions: a template key for an --agents JSON Driver, a <name>.md for an
+// agent-file Driver. A roster can omit the entry, and naming an agent the
+// session never defines errors after burning turns.
 func reviewFanoutAgentFor(e Env) string {
 	if e.AgentsJSONTemplate != "" {
 		var keys map[string]json.RawMessage
@@ -795,11 +771,10 @@ func reviewFanoutAgentFor(e Env) string {
 	return reviewFanoutFallbackAgent
 }
 
-// reviewerPromptOverride swaps in the kind's own reviewer prompt (butler,
-// ADR 0056) for the roster's review-prompt.md, since its reviewer judges a
-// delegation-message finding rather than a branch diff. A roster with no
-// "reviewer" entry stays without one: nothing reads promptFiles["reviewer"]
-// when the agents template carries no "reviewer" key.
+// reviewerPromptOverride swaps in the kind's own reviewer prompt (butler, ADR
+// 0056) for the roster's, since its reviewer judges a delegation-message
+// finding rather than a branch diff. A roster with no "reviewer" entry stays
+// without one.
 func reviewerPromptOverride(reviewerPrompt string, promptFiles map[string]string) map[string]string {
 	if reviewerPrompt == "" {
 		return promptFiles
@@ -811,18 +786,15 @@ func reviewerPromptOverride(reviewerPrompt string, promptFiles map[string]string
 	return promptFiles
 }
 
-// fragmentRenderGap marks, in a fragment's render, where something else
-// interrupted it. It is NUL, which is not whitespace, so a clause normalised
-// with strings.Fields cannot match across it. Each nested fragment in the
-// interrupting run follows as name + gap, letting a contract pin where a child
-// is spliced; template text alone leaves a bare gap.
+// fragmentRenderGap marks where something interrupted a fragment's render. It
+// is NUL, not whitespace, so a clause normalised with strings.Fields cannot
+// match across it. Each nested fragment in the interrupting run follows as name
+// + gap; template text alone leaves a bare gap.
 const fragmentRenderGap = "\x00"
 
-// addFragmentRenders records, for each lib/fragments.nix fragment b's
-// segments carry, that fragment's own rendered prose: its literal segments and
-// the plain vars substituted directly into it. Text of a nested fragment, or
-// of anything between two renders of the fragment, is left out and replaced by
-// a gap naming the fragments that interrupted it.
+// addFragmentRenders records each fragment's own rendered prose: its literal
+// segments and the plain vars substituted directly into it. Anything else is
+// replaced by a gap naming the fragments that interrupted it.
 func addFragmentRenders(renders map[string][]string, b body) {
 	builders := map[string]*strings.Builder{}
 	var order []string
@@ -870,11 +842,9 @@ func addFragmentRenders(renders map[string][]string, b body) {
 	}
 }
 
-// renderAgentsJSON sets .{name}.prompt for every key in agentsTemplate whose
-// AgentsPromptFiles entry names a file that exists under PromptsDir.
-// agentsTemplate is a parameter so the caller can pass the reviewer-stripped
-// template. Every fragment reaching an agent prompt is added to
-// frags.
+// renderAgentsJSON sets .{name}.prompt for every agentsTemplate key whose
+// AgentsPromptFiles entry names a file under PromptsDir. agentsTemplate is a
+// parameter so the caller can pass the reviewer-stripped template.
 func renderAgentsJSON(e Env, agentsTemplate string, vars map[string]body, frags map[string][]string,
 	removed *removedVarScan, reviewerPrompt string) (string, error) {
 	var template map[string]json.RawMessage
@@ -935,10 +905,9 @@ func renderAgentsJSON(e Env, agentsTemplate string, vars map[string]body, frags 
 	return string(out), nil
 }
 
-// frontmatterOf returns every line of data up to and including the second
-// "---" fence. A file missing a second fence, never true for a real baked
-// agent file, falls through to the whole file with trailing newlines
-// stripped, matching the bash original's command substitution.
+// frontmatterOf returns every line of data up to and including the second "---"
+// fence. Without a second fence it returns the whole file with trailing
+// newlines stripped, as the bash original's command substitution did.
 func frontmatterOf(data []byte) string {
 	lines := strings.Split(string(data), "\n")
 	fences := 0
@@ -968,8 +937,7 @@ func frontmatterScalar(frontmatter, key string) string {
 
 // rewriteAgentFiles is renderAgentsJSON's twin for a Driver with on-disk agent
 // files. reviewer.md's model and effort overwrite the caller's and the file is
-// removed, unless the kind has its own reviewer prompt. Sorted order keeps
-// results deterministic.
+// removed, unless the kind has its own reviewer prompt.
 func rewriteAgentFiles(e Env, vars map[string]body, removed *removedVarScan, reviewModel, reviewEffort *string, reviewerPrompt string) error {
 	if reviewerPrompt == "" {
 		reviewerPath := filepath.Join(e.DriverAgentFilesDir, "reviewer.md")

@@ -2,10 +2,9 @@ package dispatch
 
 import "sync"
 
-// memoize resolves a Dispatch's injected text at most once: every Box the
-// Dispatch builds must see byte-identical text in the prompt's stable prefix.
-// It must not widen to the Factory, which is reused across dispatches of one
-// issue.
+// memoize resolves a Dispatch's injected text at most once: every Box it
+// builds must see byte-identical text in the prompt's stable prefix. It must
+// not widen to the Factory, which is reused across dispatches of one issue.
 func memoize[K, T any](resolve func(K) (T, error)) func(K) (T, error) {
 	var (
 		mu  sync.Mutex

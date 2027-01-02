@@ -6,9 +6,8 @@ import (
 )
 
 // Library tests never import the driver bundle (ADR 0066 decision 8), so these
-// stand in for the bundled backends under their real names, keeping only the
-// web URL the mirror clone's "forge" remote reads; the real URL logic is
-// tested in each backend's own package.
+// stand in for the bundled backends, keeping only the web URL the "forge"
+// remote reads.
 func init() {
 	stub := func(name string, web func(backendkit.Shared, backendkit.Lookup) string) {
 		backendkit.Register(backendkit.Strategy{Descriptor: backend.Descriptor{Name: name}, WebURL: web})

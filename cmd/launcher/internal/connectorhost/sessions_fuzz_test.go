@@ -62,9 +62,8 @@ func httpRequestChunk(id uint32) []byte {
 }
 
 // FuzzSessionsDemux feeds arbitrary bytes to the Launcher as a hostile host's
-// stream, with two sessions open: the demux must end, fail the host and leave
-// no session blocked. A chunk for a session the pipe never issued must fail it,
-// and no byte may reach a handler of another session.
+// stream with two sessions open: the demux must end, fail the host and leave no
+// session blocked, and no byte may reach another session's handler.
 func FuzzSessionsDemux(f *testing.F) {
 	chunk := func(id uint32, body string) []byte {
 		return chunkOf(id, []byte(body))

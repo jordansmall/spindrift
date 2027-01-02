@@ -83,10 +83,9 @@ func warnConnectorWriteUndetermined(w io.Writer, c config, env, reason string) {
 	fmt.Fprintf(w, "WARNING: the github Connector's write capability on %s could not be determined (%s); it needs %s.\n", env, reason, connectorWritePermissions(c))
 }
 
-// checkConnectorWriteGate refuses a launch whose github Connector credential
-// cannot write, which would otherwise fail only after the claim. An unreadable
-// capability warns rather than refuses, and an unset credential passes: the
-// Required backend-credential row refuses it first.
+// checkConnectorWriteGate refuses, before the claim, a launch whose github
+// Connector credential cannot write. An unreadable capability only warns, and
+// an unset credential is the Required backend-credential row's to refuse.
 func checkConnectorWriteGate(c config, w io.Writer) error {
 	row, ok := c.connectors.Row(backend.GitHub.Name)
 	if !ok {

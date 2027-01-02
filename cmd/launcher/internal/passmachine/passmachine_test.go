@@ -18,11 +18,8 @@ func TestRoleIsReview(t *testing.T) {
 	}
 }
 
-// transitionTestCases is TestTransition's table, covering every decision point
-// the orchestrator's two loops make. Each case names the exact
-// Reason and CapFired strings the source switches emit, because other tests
-// pin that op stream byte for byte. TestTransitionNeverReturnsEmptyReason
-// deliberately does not reuse this table; see its own comment for why.
+// transitionTestCases names the exact Reason and CapFired strings the source
+// switches emit, because other tests pin that op stream byte for byte.
 var transitionTestCases = []struct {
 	name string
 	in   Input
@@ -703,9 +700,8 @@ var transitionTestCases = []struct {
 }
 
 // TestTransitionTerminalStatusesStopAfterImplementFix pins that only a
-// premature status=ready is waved through to review: every other
-// terminal status, and an outcome line with an empty or unknown status, still
-// stops the loop.
+// premature status=ready is waved through to review: every other status, empty
+// and unknown included, still stops the loop.
 func TestTransitionTerminalStatusesStopAfterImplementFix(t *testing.T) {
 	statuses := []string{outcome.StatusBlocked, outcome.StatusAmbiguous, outcome.StatusAlreadyResolved, "", "bogus"}
 	for _, pk := range []PassKind{KindImplement, KindFix} {
@@ -733,11 +729,10 @@ func TestTransition(t *testing.T) {
 	}
 }
 
-// TestTransitionNeverReturnsEmptyReason guards issue #2655 acceptance criterion
-// 3: a decision op must never reach stdout with an empty reason. It sweeps
-// Input's own field values rather than replaying transitionTestCases, because
-// a replay can only fail when TestTransition already fails; the sweep also
-// catches a new fallthrough case that nobody has added a table entry for yet.
+// TestTransitionNeverReturnsEmptyReason sweeps Input's own field values rather
+// than replaying transitionTestCases: a replay can only fail when
+// TestTransition already fails, and the sweep catches a fallthrough nobody has
+// added a table entry for.
 func TestTransitionNeverReturnsEmptyReason(t *testing.T) {
 	verdicts := []Verdict{VerdictNone, VerdictBlock, VerdictApprove}
 	hasOutcomes := []bool{true, false}
@@ -832,10 +827,9 @@ func TestPassKindString(t *testing.T) {
 	}
 }
 
-// TestPassKindManifestKind pins the pass-manifest entry's Kind field for every
-// PassKind. KindLegacy is the one that differs: String() returns
-// "", which is right for the pass_start Role field but wrong for a manifest
-// field that must always name the pass shape.
+// TestPassKindManifestKind: only KindLegacy differs from String(), whose "" is
+// right for the pass_start Role field but wrong for a manifest field that must
+// always name the pass shape.
 func TestPassKindManifestKind(t *testing.T) {
 	tests := []struct {
 		kind PassKind
@@ -858,11 +852,9 @@ func TestPassKindManifestKind(t *testing.T) {
 	}
 }
 
-// TestRoleConstantsAreNamedType pins the Role constants to the named Role type.
-// The field is any, not Role: a []Role literal would implicitly
-// convert an untyped string constant, so the check would pass either way. An
-// any-valued field keeps an untyped constant's default type (string) and a
-// declared one's type (Role), so reflect.TypeOf tells the two apart.
+// TestRoleConstantsAreNamedType's field is any, not Role: a []Role literal
+// would implicitly convert an untyped string constant, so the check would pass
+// either way. An any keeps the constant's own type for reflect.TypeOf.
 func TestRoleConstantsAreNamedType(t *testing.T) {
 	tests := []struct {
 		name string

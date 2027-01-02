@@ -1,7 +1,6 @@
-// Package dedupmarker is the grammar of the hidden dedup marker line a filed
+// Package dedupmarker is the grammar of the hidden marker line a filed
 // finding's body ends with: "<!-- spindrift-dedup: t1, t2 -->". It owns only
-// the line shape, so connectortracker, which only moves the line (ADR 0072),
-// shares the grammar without importing settle.
+// the line shape, so connectortracker (ADR 0072) need not import settle.
 package dedupmarker
 
 import "strings"

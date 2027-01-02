@@ -12,7 +12,7 @@ import (
 // ApplyToRoute projects the HostPathSet matching route's match-host onto route.
 // A host absent from sets with no upstream-origin of its own is an error, never
 // a route left unenforced. A Declared-path route enforces its own allow list
-// alone (ADR 0079), so the Target repo's registries never widen it.
+// alone (ADR 0079).
 func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows []ecosystem.Strategy) (registryproxy.Route, error) {
 	if route.DeclaredPathSet {
 		return applyDeclaredPathSet(route, sets[registryvocab.HostKey(route.MatchHost)]), nil
@@ -47,10 +47,10 @@ func ApplyToRoute(route registryproxy.Route, sets map[string]HostPathSet, rows [
 		derived[allow] = true
 		paths = append(paths, allow)
 	}
-	// EnforcedPaths dedupes, EnforcedSubtrees does not: a declared path keeps
-	// its own tagged entry even when it duplicates a derived or allow path,
-	// because the Registry proxy keys a rewrite row's bases off that tag (see
-	// routeState.basesByEcosystem in registryproxy), not off EnforcedPaths.
+	// EnforcedPaths dedupes, EnforcedSubtrees does not: the Registry proxy keys a
+	// rewrite row's bases off a declared path's ecosystem tag
+	// (routeState.basesByEcosystem in registryproxy), so it keeps its own entry
+	// even when it duplicates a derived or allow path.
 	for _, d := range declaredPaths(route, rows) {
 		subtrees = append(subtrees, registryvocab.Subtree{Ecosystem: d.ecosystem, Path: d.path})
 		if !derived[d.path] {

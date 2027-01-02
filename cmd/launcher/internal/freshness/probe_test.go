@@ -916,7 +916,6 @@ func TestProbe_StalledFetchIsBoundedAndKillsTheWholeProcessGroup(t *testing.T) {
 	testutil.RequireChildKilled(t, pidFile)
 }
 
-// A credential in git's stderr never reaches the operator-visible message.
 // Real git strips a URL's password itself, so a shim echoes one unredacted.
 //
 // Serial: it puts a git shim on PATH via t.Setenv.

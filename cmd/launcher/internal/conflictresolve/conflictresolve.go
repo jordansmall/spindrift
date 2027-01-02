@@ -101,9 +101,8 @@ func SubstNames(reg promptassembly.Registry) []string {
 }
 
 // RenderPrompt renders conflict-resolve-prompt.md under promptsDir with
-// envsubst semantics over SubstNames(reg); any other token passes through.
-// The skill variables come from skillsDir and override lookup. A baked skill
-// whose fragment is missing is an error.
+// envsubst semantics over SubstNames(reg). A baked skill whose fragment is
+// missing is an error.
 func RenderPrompt(promptsDir, skillsDir string, reg promptassembly.Registry, lookup func(string) string) (string, error) {
 	rows := []struct{ skill, fragment, stepVar string }{
 		{"caveman", "caveman-default.md", "CAVEMAN_STEP"},

@@ -82,9 +82,8 @@ func callsConformanceRun(path string) (bool, error) {
 }
 
 // corpusProblems lists how the Driver packages under root fail to carry a
-// corpus. It is a static scan, so it imports no Driver and stays clear of the
-// closure rule above. A filesystem or parse error is reported as itself
-// rather than as the missing piece it hides.
+// corpus. It scans statically, importing no Driver, to stay clear of the
+// closure rule above.
 func corpusProblems(root string, names []string) []string {
 	var problems []string
 	for _, name := range names {
@@ -125,10 +124,8 @@ func corpusProblems(root string, names []string) []string {
 	return problems
 }
 
-// TestEveryDriverRunsItsCorpus pins that registering a Driver without a corpus
-// and the test that replays it fails, and so does a corpus no registered
-// Driver owns. A Connector-only Driver keeps its corpus beside its Connector
-// and is replayed by driverrows's TestCorpus.
+// A Connector-only Driver keeps its corpus beside its Connector and is
+// replayed by driverrows's TestCorpus.
 func TestEveryDriverRunsItsCorpus(t *testing.T) {
 	t.Parallel()
 	names := driver.DescriptorNames()

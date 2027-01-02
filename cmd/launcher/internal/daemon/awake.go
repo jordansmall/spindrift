@@ -120,10 +120,9 @@ func minutesSinceMidnight(t time.Time) int {
 // signals a bug in the walk rather than an operator input.
 const untilHorizon = 8 * 24 * time.Hour
 
-// Until reports how long until the window next opens, 0 while it is open. It
-// walks one zone period at a time, checking Open at each boundary, since every
-// DST skip or repeat lies on one. exhausted means the walk passed untilHorizon;
-// wait is then untilHorizon, a re-check interval.
+// Until reports how long until the window next opens, 0 while it is open.
+// exhausted means the walk passed untilHorizon; wait is then untilHorizon, a
+// re-check interval.
 func (w *Window) Until(now time.Time) (wait time.Duration, exhausted bool) {
 	if w == nil || w.Open(now) {
 		return 0, false

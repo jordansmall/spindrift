@@ -1,7 +1,6 @@
-// Package lockeddir creates and sweeps per-process dirs under a shared root
-// that a SIGKILLed launcher would otherwise leak. Each dir has a flock'd .lock
-// file beside it (not inside: the dir may be a Box mount), held for the
-// owner's life.
+// Package lockeddir creates and sweeps per-process dirs that a SIGKILLed
+// launcher would otherwise leak. Each dir has a flock'd .lock file beside it
+// (not inside: the dir may be a Box mount), held for the owner's life.
 package lockeddir
 
 import (

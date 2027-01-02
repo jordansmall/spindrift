@@ -72,10 +72,9 @@ func (a AssemblyFlags) ApplyTo(env *Env) {
 	env.ResearchOutcomeContractFile = a.ResearchOutcomeContractFile
 }
 
-// omitEmptyValue accepts both the bare --argv-model-omit-empty and box's
-// shim form --argv-model-omit-empty="${DRIVER_ARGV_MODEL_OMIT_EMPTY:-}", whose
-// value may be empty (meaning false). As a bool flag, a value must use the =
-// form; a space-separated value is left as a positional argument.
+// omitEmptyValue accepts both the bare --argv-model-omit-empty and box's shim
+// form --argv-model-omit-empty="${DRIVER_ARGV_MODEL_OMIT_EMPTY:-}", whose value
+// may be empty (meaning false). A bool flag's value must use the = form.
 type omitEmptyValue bool
 
 func (v *omitEmptyValue) IsBoolFlag() bool { return true }

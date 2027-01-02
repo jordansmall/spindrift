@@ -8,9 +8,8 @@ import "spindrift.dev/launcher/internal/runner"
 const signalSocketNoneModeReason = "BOX_SIGNAL_CARRIER=socket is unsupported under NETWORK_MODE=%s -- the socket transport needs loopback, which this mode tears down"
 
 // checkSignalCarrierNetworkModeGate fails BOX_SIGNAL_CARRIER=socket closed
-// under NETWORK_MODE=none, which tears down loopback, rather than silently
-// falling back to the log carrier. The no-host-loopback case depends on the
-// live transport verdict, so internal/dispatch/signal_socket.go gates it.
+// under NETWORK_MODE=none, which tears down loopback. no-host-loopback needs
+// the live transport verdict, so internal/dispatch/signal_socket.go gates it.
 func checkSignalCarrierNetworkModeGate(c config) error {
 	if c.SignalCarrier != "socket" {
 		return nil

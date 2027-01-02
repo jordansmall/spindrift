@@ -195,9 +195,8 @@ func renderReviewSummary(rv Review, fresh bool) string {
 }
 
 // renderReviewThread renders one thread with its original hunk when outdated.
-// A thread whose outdated state the forge does not report always carries its
-// hunk, and its line is anchored to its commit because N may not count lines
-// in the PR head.
+// If the forge does not report outdated state the hunk is always shown, its
+// line anchored to its commit because N may not count lines in the PR head.
 func renderReviewThread(th ReviewThread, awaiting, botOnly bool) string {
 	var b strings.Builder
 	unknown := th.Outdated == nil

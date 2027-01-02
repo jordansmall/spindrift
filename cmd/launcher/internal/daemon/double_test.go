@@ -38,10 +38,9 @@ type scriptedRunner struct {
 	// tip_moved follows the flag, never a revision diff.
 	moved []bool
 
-	// coalesceResolve, when set, makes resolveCount() count resolutions rather
-	// than callers. Not hostRunner.ResolveTip's single-flight, which
-	// cmd/launcher/daemon/runner_test.go pins. Never flip it on for an existing
-	// test: it changes which call index each caller lands on.
+	// coalesceResolve makes resolveCount() count resolutions rather than
+	// callers. Never flip it on for an existing test: it changes which call
+	// index each caller lands on.
 	coalesceResolve bool
 	resolveFlight   *scriptedResolveFlight // guarded by mu
 
@@ -141,9 +140,8 @@ type scriptedResolveFlight struct {
 }
 
 // holdResolve parks a coalesced flight's leader on resolveHold until
-// releaseResolve, giving joiners a real window to arrive. It enforces
-// coalesceResolve: on an uncoalesced runner awaitResolveJoins would hang
-// instead of failing at the setup mistake.
+// releaseResolve, so joiners can arrive. It panics without coalesceResolve,
+// where awaitResolveJoins would hang instead.
 func (r *scriptedRunner) holdResolve(n int) {
 	if !r.coalesceResolve {
 		panic("scriptedRunner: holdResolve requires coalesceResolve")
@@ -511,10 +509,9 @@ func (r *scriptedRunner) scriptedDone(req ChildRequest, total, kindIdx int, end 
 	return &scriptedHandle{end: end, res: pickScripted(r.results, total-1), done: true, err: waitErr, state: r.newChildState()}
 }
 
-// InheritChild rebuilds the handle of a child an earlier daemon image started,
-// picked by pid: exited[pid] is a child that finished while the handoff was in
-// flight; otherwise a held slot gets a held handle and anything else the next
-// scripted result.
+// InheritChild rebuilds the handle of a child an earlier daemon image started:
+// exited[pid] finished while the handoff was in flight, a held slot gets a held
+// handle, and anything else the next scripted result.
 func (r *scriptedRunner) InheritChild(ctx context.Context, req ChildRequest, child ChildState) (ChildHandle, error) {
 	total, kindIdx, release, started, end := r.beginChild(req, func() int {
 		r.inherits = append(r.inherits, inheritCall{Kind: req.Kind, Revision: req.Revision, Slot: req.Slot, PID: child.PID, Stop: req.Stop, Abort: req.Abort, CtxErr: ctx.Err()})
@@ -604,10 +601,9 @@ func (h *scriptedHandle) Wait(abandon <-chan struct{}) (ChildResult, error) {
 	return h.res, nil
 }
 
-// testClock is the package's one scriptable Clock double: an instant default
-// advance, a parked mode that blocks until woken or cancelled, and a step
-// mode that releases every sleeper over a fresh barrier so concurrent sleeps
-// never stack.
+// testClock is the package's one scriptable Clock double: instant advance by
+// default, a parked mode that blocks until woken or cancelled, and a step mode
+// that releases every sleeper over a fresh barrier so sleeps never stack.
 type testClock struct {
 	mu       sync.Mutex
 	now      time.Time
@@ -736,10 +732,8 @@ func (c *testClock) awaitSleep(t *testing.T, n int) {
 	}
 }
 
-// awaitSleepers waits until exactly n Sleep calls are parked, then discards
-// the buffered sleep-entry signals so a later awaitSleep counts only newer
-// parks. It observes the parked set itself, so a signal from a park a wake
-// has since ended does not fool it.
+// awaitSleepers waits until exactly n Sleep calls are parked, then discards the
+// buffered sleep-entry signals so a later awaitSleep counts only newer parks.
 func (c *testClock) awaitSleepers(t *testing.T, n int) {
 	t.Helper()
 	pollUntil(t, func() bool {
@@ -1357,10 +1351,9 @@ func (r *scriptedRunner) awaitDemandInFlight(t *testing.T, kind Kind, key dispat
 	}, fmt.Sprintf("a %v Demand call with %v in flight", kind, key))
 }
 
-// awaitClaimedSiblingParked waits out the claim of key (of kind) in a
-// two-slot pool whose other slot was parked: the claim wakes that slot,
-// whose re-probe holds the key before it parks again. Waiting on both leaves
-// no stale park signal for a later awaitSleep to mistake for a fresh park.
+// awaitClaimedSiblingParked waits out the claim of key in a two-slot pool whose
+// other slot was parked: the claim wakes that slot, which re-probes and parks
+// again. Waiting on both leaves no stale park signal for a later awaitSleep.
 func (r *scriptedRunner) awaitClaimedSiblingParked(t *testing.T, clk *testClock, kind Kind, key dispatchkey.Key) {
 	t.Helper()
 	r.awaitDemandInFlight(t, kind, key)

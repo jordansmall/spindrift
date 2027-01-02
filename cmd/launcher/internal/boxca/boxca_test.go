@@ -221,10 +221,9 @@ func TestForgedLeafForOtherNameRejected(t *testing.T) {
 	}
 }
 
-// Known limitation: RFC 5280 dNSName constraints admit a host's subdomains. A
-// ".host" exclusion would close that on Go, OpenSSL and JDK 21+, but JDK 8
-// inverts it and rejects the route host itself. GetCertificate still refuses
-// such names, so only a stolen intermediate key can forge them.
+// RFC 5280 dNSName constraints admit a host's subdomains. A ".host" exclusion
+// would close that, but JDK 8 inverts it and rejects the route host itself.
+// GetCertificate refuses such names, so forging one takes the intermediate key.
 func TestForgedLeafForRouteHostSubdomainVerifies(t *testing.T) {
 	ca := newCA(t, time.Hour)
 	for _, name := range []string{"x.registry.example.com", "*.cache.example.com"} {

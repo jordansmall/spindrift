@@ -220,10 +220,8 @@ credential = { netrc = "`+netrcPath+`" }
 	}
 }
 
-// The cargo-credentials sibling of the netrc test above: the credential comes
-// from the [registries.NAME] table matching the route's registry-name. An
-// unrelated table sits first, and the token differs from the netrc test's so a
-// copy-paste between the two fails.
+// An unrelated [registries.NAME] table sits first, and the token differs from
+// the netrc test's so a copy-paste between the two fails.
 func TestBootstrap_RegistryProxyRoutesFile_CargoCredential_ResolvesByRegistryName(t *testing.T) {
 	stubPastaOnPath(t)
 	checkout := mustSeedableCheckout(t)
@@ -278,10 +276,8 @@ func TestBootstrap_NoRoutesFile_EmptyRoutes(t *testing.T) {
 	}
 }
 
-// An unresolvable route credential aborts bootstrap() naming that route's
-// match-host, wrapped in errConfigInvalid. It fails at the routes row's Peek
-// probe, which validate(c) runs before buildRegistryProxyRoutes, so this
-// asserts the Peek wrap, not the Resolve wrap.
+// Fails at the routes row's Peek probe, which validate(c) runs before
+// buildRegistryProxyRoutes: this asserts the Peek wrap, not the Resolve wrap.
 func TestBootstrap_RegistryProxyRoutesFile_ResolveFailure_ChecksGateNamesRoute(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
@@ -490,10 +486,8 @@ func TestSeedAccumulationRepoIfHostSeeded_SeedFailure_ReleasesLock(t *testing.T)
 	t.Cleanup(func() { _ = reacquired.Release() })
 }
 
-// Every step after seedAccumulationRepoIfHostSeeded hands back a held lock
-// must release it on an early return. BOX_FORGE_AND_ISSUE_ACCESS=read-only
-// against the github tracker fails checkReadOnlyCapabilityGate offline, inside
-// that window.
+// BOX_FORGE_AND_ISSUE_ACCESS=read-only against the github tracker fails
+// checkReadOnlyCapabilityGate offline, after the seed hands back the held lock.
 func TestBootstrap_EarlyErrorAfterAccumLockAcquired_ReleasesLock(t *testing.T) {
 	checkout := mustSeedableCheckout(t)
 	repoPath := filepath.Join(t.TempDir(), "accum.git")
@@ -754,10 +748,8 @@ body
 	t.Cleanup(lc.cleanup)
 }
 
-// The mirror of the test above: RUNNER_KIND=oci routes to the OCI adapter even
-// with RUNTIME=bwrap. The stub bwrap keeps ValidateRuntime from
-// short-circuiting before selection runs, and asserting the adapter's own
-// "image absent" message is what pins the OCI branch.
+// The stub bwrap keeps ValidateRuntime from short-circuiting before selection
+// runs; the adapter's own "image absent" message pins the OCI branch.
 func TestBootstrap_RunnerKindOCI_OverridesMatchingRuntime(t *testing.T) {
 	stubExecutableOnPath(t, "bwrap")
 	checkout := mustSeedableCheckout(t)

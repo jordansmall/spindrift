@@ -7,9 +7,8 @@ import (
 )
 
 // RelayBundle imports ref from the bundle in outboxDir into a fresh clone and
-// force-pushes it to origin. A missing bundle returns forge.ErrBundleNotFound,
-// the benign "Box wrote nothing" case; an unreadable or unverifiable one is an
-// error, so a broken hand-off blocks the seam.
+// force-pushes it. A missing bundle is the benign forge.ErrBundleNotFound; an
+// unreadable one is an error, so a broken hand-off blocks the seam.
 func (c *execClient) RelayBundle(outboxDir, ref string) error {
 	return c.forgeWrite("relay a bundle", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.BundleRelay == nil {

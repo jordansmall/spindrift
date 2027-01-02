@@ -10,9 +10,8 @@ import (
 )
 
 // deltaFallbackCases are the rows where the delta review BLOCKed the
-// post-approval land delta (issue #8549). The ready the orchestrator appends
-// settles as any approved run, and its note carries the findings, which only
-// settle can post: the Box has no write token.
+// post-approval land delta. The ready settles as any approved run, and its note
+// carries the findings, which only settle can post: the Box has no write token.
 func deltaFallbackCases() []prCase {
 	flipThenMerge := []string{"MarkReady:" + testPR, "Merge:" + testPR}
 	const note = "bounded delta review blocked the post-approval land delta, so it was dropped and the approved commit abc123def456 landed (rebased as 0123456789ab) onto the base: the delta adds a debug flag"

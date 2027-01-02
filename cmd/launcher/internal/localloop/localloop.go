@@ -159,10 +159,9 @@ type seamGroup struct {
 	title      string
 }
 
-// Surface surfaces every completed broad ticket's Integration branch into pwd
-// as a local branch, once all of its seam issues are closed (ADR 0033),
-// printing one Verdict line per ticket touched. stuck maps an issue number to
-// its stuck branch name.
+// Surface creates a local branch in pwd for each broad ticket's Integration
+// branch once all of its seam issues are closed (ADR 0033), printing one
+// Verdict line per ticket. stuck maps an issue number to its stuck branch name.
 func (w *Wired) Surface(pwd string, out io.Writer, stuck map[string]string, caps forge.Capabilities) error {
 	if caps.SeamLister == nil {
 		return nil

@@ -85,11 +85,9 @@ type config struct {
 	// markerFormatRetries caps how many formatting-only restates a rejected
 	// reviewer VERDICT line earns; zero disables them.
 	markerFormatRetries int
-	// reviewPromptFile is the code-owned review pass's prompt file (issue
-	// #2037), scanned by scanReviewLog rather than scanPassLog. Empty selects
-	// the single-loop path, which advise-only (research, butler) dispatches and
-	// warm fix passes take, so the handoff carries it only on fresh work
-	// dispatches.
+	// reviewPromptFile is the code-owned review pass's prompt file, scanned by
+	// scanReviewLog rather than scanPassLog. Empty selects the single-loop
+	// path, which advise-only dispatches and warm fix passes take.
 	reviewPromptFile string
 	// topLevelRole is forwarded as driver-exec's --top-level-role (issue
 	// #2092). Empty, as on the single-loop path, omits the flag.
@@ -124,10 +122,9 @@ type passOutcome struct {
 	// best-effort extraction finds nothing or a resumed session booked no
 	// increment over its baseline.
 	usage usage.Usage
-	// landDelta is the terminal land pass's post-approval tree delta (issue
-	// #3244), nil on every non-land pass. On a land pass it is always
-	// non-nil: an unknown delta (Known: false) is still a value applyDecision
-	// must emit, never a silently dropped one.
+	// landDelta is the terminal land pass's post-approval tree delta, nil on
+	// every non-land pass. On a land pass it is always non-nil: an unknown
+	// delta (Known: false) is still a value applyDecision must emit.
 	landDelta *landdelta.Delta
 	// approvedCommitLanded marks a delta-review pass whose BLOCK dropped the
 	// land delta and landed the approved commit; applyDecision
@@ -147,10 +144,9 @@ func landPhase(terminalLand bool) passmachine.LandPhase {
 	return passmachine.LandPhaseActive
 }
 
-// applyDecision is the shared persist/emit helper: it emits the pass's ops,
-// writes state, computes the Decision, then applies any LandPhase/CapFired
-// mutation for the next pass's write. The state write deliberately precedes
-// that mutation.
+// applyDecision emits the pass's ops, writes state, computes the Decision, then
+// applies any LandPhase/CapFired mutation for the next pass's write. The state
+// write deliberately precedes that mutation.
 func applyDecision(stateFile string, state *runstate.RunState, stdout io.Writer, out passOutcome, in passmachine.Input, manifestPath string, manifest *[]passmanifest.Entry) passmachine.Decision {
 	if out.emitVerdictOp {
 		fmt.Fprint(stdout, hostop.EncodeSpindriftOp(hostop.SpindriftOp{Op: hostop.OpVerdict, Verdict: string(out.verdict)}))
@@ -468,10 +464,9 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 			LastVerdict:      passmachine.Verdict(state.LastVerdict),
 		}, cfg.manifestPath, &manifest)
 		if !d.Continue {
-			// Issue #3246: only a land pass that reached a ready outcome can
-			// owe the run a delta review. An implement/fix stop has landed
-			// nothing for a delta to exist against, and a land pass that
-			// already blocked is not settling as ready.
+			// Only a land pass that reached a ready outcome can owe a delta
+			// review: an implement/fix stop landed nothing for a delta to exist
+			// against, and a land pass that blocked is not settling as ready.
 			if passKind == passmachine.KindLand && hasOutcome && passLandDelta != nil {
 				if err := runDeltaReviewGate(cfg, &state, passLandDelta, passLog, &pc, &cumulativeTokens, &cumulativeUSD, &manifest, &findingsLogRounds, stdout); err != nil {
 					return 0, err
@@ -556,10 +551,9 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 		findingsLogRounds++
 		findingsRoundLog.appendFresh(&state.FindingsLogPath, findingsLogRounds, fmt.Sprintf("## Round %d (verdict: %s)", findingsLogRounds, reviewVerdict), findings, stdout)
 
-		// An APPROVE verdict continues into the land pass exactly once. A
-		// verdict-less review, maxSlices, and maxReviewRounds each commit the
-		// run to that one terminal land pass instead of stopping outright, so
-		// an exhausted run still reports an honest outcome.
+		// A verdict-less review, maxSlices, and maxReviewRounds each commit the
+		// run to the one terminal land pass an APPROVE leads to, rather than
+		// stopping, so an exhausted run still reports an honest outcome.
 		d = applyDecision(cfg.stateFile, &state, stdout, passOutcome{
 			verdict:       passmachine.Verdict(reviewVerdict),
 			emitVerdictOp: reviewVerdict != "",
@@ -589,8 +583,8 @@ func runWithReviewPass(cfg config, stdout io.Writer) (int, error) {
 // restateReviewVerdict re-asks a review pass whose final message carried a
 // rejected verdict line, up to cfg.markerFormatRetries times, for the same
 // message with the verdict on its own first line. A message with no
-// verdict-shaped line is not restated: a fresh session has no review context
-// to decide with. A restate's usage is reported, but it is not a pass.
+// verdict-shaped line is not restated: a fresh session has no review context to
+// decide with. A restate's usage is reported, but it is not a pass.
 func restateReviewVerdict(reviewCfg config, log decodedPass, report usage.Report, stdout io.Writer) (verdict, findings string, merged usage.Report, err error) {
 	merged = report
 	// pin is the original review's own verdict, kept across attempts so a
@@ -1034,10 +1028,9 @@ func decodePassLog(drivers *driver.Set, logPath, driverName string) decodedPass 
 	return decodedPass{log: log, ok: true}
 }
 
-// scanPassLog scans one pass's Driver log for the reviewer's verdict line and
-// whether the pass reached a terminal outcome. The verdict is scanned in the
-// RenderTranscript rendering (ADR 0009), since the raw log buries it inside
-// JSON string fields; the outcome comes from scanPassOutcome instead.
+// scanPassLog scans one pass's Driver log for the reviewer's verdict line and a
+// terminal outcome. The verdict is scanned in the RenderTranscript rendering
+// (ADR 0009): the raw log buries it inside JSON strings.
 func scanPassLog(p decodedPass, kind passmachine.PassKind) (verdict string, hasOutcome bool) {
 	if !p.ok {
 		return "", false
@@ -1052,10 +1045,9 @@ func scanPassLog(p decodedPass, kind passmachine.PassKind) (verdict string, hasO
 	return string(res.Verdict), hasOutcome
 }
 
-// scanPassOutcome returns the pass's terminal outcome using the Box's rule
-// (box.go): only the Driver's final result text counts, and only a line that
-// leads with the outcome token. Outcome-shaped text in tool inputs, tool
-// results, subagent prompts, or mid-pass assistant turns never ends the run.
+// scanPassOutcome returns the pass's terminal outcome by the Box's rule
+// (box.go): only a line of the Driver's final result text that leads with the
+// outcome token counts; outcome-shaped text elsewhere never ends the run.
 func scanPassOutcome(p decodedPass) (outcome.Outcome, bool) {
 	if !p.ok {
 		return outcome.Outcome{}, false
@@ -1093,9 +1085,8 @@ func scanPassRejection(p decodedPass, hasOutcome bool) (line, reason string) {
 }
 
 // scanReviewLog scans a code-owned review pass's rendered log for its verdict
-// and the findings text that message carries, sliced out of the same rendering
-// at the winning block passmachine.Scan reports (see verdictscan.go for the
-// KindReview match rule). Returns ("", "") when Scan finds no verdict.
+// and the findings text that message carries, sliced out at the winning block
+// passmachine.Scan reports (see verdictscan.go for the KindReview match rule).
 func scanReviewLog(p decodedPass) (verdict, findings string) {
 	if !p.ok {
 		return "", ""
@@ -1128,10 +1119,9 @@ func scanReviewLog(p decodedPass) (verdict, findings string) {
 	return string(res.Verdict), findings
 }
 
-// passReport extracts p's usage.Report, best-effort: an undecodable log or one
-// with no result event gives the zero Report rather than aborting the run.
-// Call it once per pass: it advances cfg.usageBaselineFile, so that a resumed
-// session's pass books only its increment.
+// passReport extracts p's usage.Report; an undecodable log gives the zero
+// Report rather than aborting the run. Call it once per pass: it advances
+// cfg.usageBaselineFile so a resumed session's pass books only its increment.
 func (cfg config) passReport(p decodedPass) usage.Report {
 	if !p.ok {
 		return usage.Report{}
@@ -1205,8 +1195,7 @@ func writeUsageBaselines(path string, base driverkit.SessionBaselines) error {
 
 // agentUsagePayload turns r into the pass_usage op's payload. The totals sum
 // r.SummedByAgent's rows, not r.Totals: the result-event header sum does not
-// reconcile with the per-message sums, and the op wants a total matching
-// billed usage after dedup.
+// reconcile with the per-message sums the billed usage matches.
 func agentUsagePayload(r usage.Report) hostop.PassUsage {
 	p := hostop.PassUsage{Agents: r.SummedByAgent}
 	for _, a := range r.SummedByAgent {
@@ -1362,9 +1351,8 @@ func recordDecisions(decisionsPath string, state *runstate.RunState, preStat *ar
 }
 
 // seedAndInvokePass seeds cfg.promptFile from state, pins cfg.sessionFile for
-// pass 1 only, and invokes driver-exec. It removes each handoff artifact only
-// when its state field is empty going in (a set field means the prompt told
-// the agent to read it) and snapshots it otherwise.
+// pass 1 only, and invokes driver-exec. It removes a handoff artifact only when
+// its state field is empty: a set field means the prompt named it.
 func seedAndInvokePass(cfg config, state runstate.RunState, prevSeededPromptFile string, pass int, stdout io.Writer) (rc int, seededPromptFile string, preStat *passSummarySnapshot, dispositionsPreSnapshot *artifactSnapshot, decisionsPreSnapshot *artifactSnapshot, err error) {
 	seededPromptFile, err = seedPromptFromState(cfg.promptFile, state)
 	if err != nil {

@@ -46,15 +46,13 @@ type IssueTrackerFake struct {
 	Foreign    map[string]Issue
 	ForeignErr map[string]error
 	// PullRequests and PullRequestErr, keyed by number, script
-	// PullRequestState: the state of a pull request served under an issue
-	// number, or the error reading it. Issue refuses a number in PullRequests,
-	// as a Connector does.
+	// PullRequestState. Issue refuses a number in PullRequests, as a Connector
+	// does.
 	PullRequests   map[string]PRState
 	PullRequestErr map[string]error
 
-	// IssueErrByNum, keyed by issue number, is returned by Issue for that
-	// number alone, scripting a failed raw issue read. Per-number, because one
-	// overlap-gate check reads both issues and a blanket IssueErr hides which
+	// IssueErrByNum is returned by Issue for that number alone: one
+	// overlap-gate check reads both issues, and a blanket IssueErr hides which
 	// side failed.
 	IssueErrByNum map[string]error
 
@@ -136,9 +134,8 @@ type IssueTrackerFake struct {
 	CommentsErr map[string]error
 
 	// PriorClaimStates, keyed by issue number, scripts the terminal label a
-	// claim stripped immediately before, ahead of the claims TransitionState
-	// itself observed. An absent key with no observed claim means not found
-	// (ok=false), like a fresh dispatch carrying no prior terminal label.
+	// claim stripped, ahead of the claims TransitionState itself observed. An
+	// absent key with no observed claim is not found, like a fresh dispatch.
 	PriorClaimStates   map[string]DispatchState
 	PriorClaimStateErr error
 	// priorClaims is the terminal state the latest claim that stripped one
@@ -276,10 +273,9 @@ func (tf *IssueTrackerFake) ListOpenIssues() ([]Issue, error) {
 	return out, err
 }
 
-// listIssuesWithLabels returns the issues in state carrying at least one of
-// labels, newest first. It stays lowercase so a bare *IssueTrackerFake never
-// satisfies LabeledBacklogLister. Unlike listState it ignores Route, as the
-// real listers do.
+// listIssuesWithLabels is lowercase so a bare *IssueTrackerFake never satisfies
+// LabeledBacklogLister. Unlike listState it ignores Route, as the real listers
+// do.
 func (tf *IssueTrackerFake) listIssuesWithLabels(state IssueState, labels []string) ([]Issue, error) {
 	var out []Issue
 	err := tf.read(pathLabeledIssues, &out, func() (any, error) {
@@ -346,10 +342,9 @@ func (tf *IssueTrackerFake) Issue(num string) (Issue, error) {
 	return out, err
 }
 
-// TransitionState swaps the from-state label for the to-state label on issue
-// num, wrapping ErrNotFound for a missing issue. It runs core's claim policy,
-// as for every Connector-backed tracker, and refuses a target state with no
-// label.
+// TransitionState swaps the from-state label for the to-state label on num. It
+// runs core's claim policy, as every Connector-backed tracker does, and refuses
+// a target state with no label.
 func (tf *IssueTrackerFake) TransitionState(num string, from, to DispatchState) error {
 	tf.Fire("TransitionState")
 	// The transition primitive is a no-op carrying only the spy and scripted

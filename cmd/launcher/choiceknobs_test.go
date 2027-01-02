@@ -153,10 +153,8 @@ func TestValidateChoiceKnobsErrors_CollectsAll(t *testing.T) {
 	}
 }
 
-// A row appended to choiceKnobRegistry reaches both validate() and
-// validateConfig() with no edits to either. It uses CODE_FORGE, a real schema
-// env not already in the registry: validateChoice returns nil for a made-up
-// name, which could never prove the row was walked.
+// Uses CODE_FORGE, a real schema env not in the registry: validateChoice
+// returns nil for a made-up name, which could never prove the row was walked.
 func TestChoiceKnobRegistry_InjectedRowReachesBothValidators(t *testing.T) {
 	withChoiceKnobRegistry(t, append(append([]choiceKnobRow{}, choiceKnobRegistry...), choiceKnobRow{
 		Env:   "CODE_FORGE",

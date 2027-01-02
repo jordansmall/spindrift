@@ -84,8 +84,7 @@ func TestSelectiveListDispatchSelectionReadsEachObjectOnce(t *testing.T) {
 
 	// #1 and #2 are evicted behind the open #5; #4 waits on #3, which the fake
 	// runner never completes, so #3 and #6 run. The 10 issue reads are the 6
-	// distinct selection reads plus 4 the two claims make live; prsForBranch
-	// reads the distinct blockers #5 and #3.
+	// distinct selection reads plus 4 the two claims make live.
 	t.Run("claims two", func(t *testing.T) {
 		got, reads := selectiveReads(t, "1", "2", "3", "4", "6")
 		want := map[string]int{
@@ -128,10 +127,9 @@ func drainReads(t *testing.T, only ...string) ([]string, map[string]int) {
 
 // The one-shot drain reads each distinct object once while it chooses.
 func TestRunDrainSelectionReadsEachObjectOnce(t *testing.T) {
-	// Nothing dispatches, so every read is selection's:
-	//   issue 1, prsForBranch 1: the blocker #5, shared by #1 and #2
-	//   nativeDeps 2: the candidates #1 and #2
-	//   the dispatchable list 1
+	// Nothing dispatches, so every read is selection's: one issue read and one
+	// prsForBranch for the blocker #5 (shared by #1 and #2), two nativeDeps for
+	// the candidates, and the one dispatchable list.
 	t.Run("all held", func(t *testing.T) {
 		got, reads := drainReads(t, "1", "2")
 		want := map[string]int{

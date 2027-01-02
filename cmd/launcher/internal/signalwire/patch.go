@@ -9,10 +9,9 @@ import (
 
 var hunkHeaderRE = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
 
-// diffGitHeaderRE needs the default a/ b/ prefixes; a --no-prefix diff fails
-// to match and becomes a path fault, not a structural one. When it matches, it
-// is the path source for a git section with no "--- "/"+++ " pair (a pure
-// rename or mode change).
+// diffGitHeaderRE needs the default a/ b/ prefixes: a --no-prefix diff becomes
+// a path fault, not a structural one. It is the path source for a git section
+// with no "--- "/"+++ " pair (a pure rename or mode change).
 var diffGitHeaderRE = regexp.MustCompile(`^diff --git a/(.+) b/(.+)$`)
 
 const devNull = "/dev/null"

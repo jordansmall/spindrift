@@ -20,8 +20,8 @@ import (
 
 // clauseContracts binds spindrift's own prompt fragments and, through the
 // nixRenderedSources pseudo-cell, its Nix-rendered templates; a Consumer
-// override of a fragment keeps free wording. A clause several fragments carry
-// alike is in sharedClauses; twinContracts also pins a hand-mirrored pair equal.
+// override of a fragment keeps free wording. Clauses several fragments share
+// are in sharedClauses.
 var clauseContracts = []clauseContract{
 	// scout-prompt.md (a base template, raw source in the nix-rendered-sources pseudo-cell)
 	{
@@ -870,10 +870,9 @@ var clauseContracts = []clauseContract{
 		reason:   "the proof runs wherever the check actually ran; a Box-only failure is still real (issue #2714).",
 	},
 
-	// review-loop-orchestrator-filer.md and review-loop-orchestrator-no-filer.md:
-	// the twins differ only in the FILE ISSUES mentions and
-	// twinContracts pins the pair equal, so this table holds only what each must
-	// say.
+	// review-loop-orchestrator-filer.md and
+	// review-loop-orchestrator-no-filer.md: twinContracts pins the pair equal,
+	// so this table holds only what each must say.
 	{
 		fragment: "review-loop-orchestrator-filer.md",
 		clause:   "Do not run FILE ISSUES, LAND THE CHANGE",
@@ -4067,10 +4066,8 @@ var sharedClauses = []sharedClause{
 	},
 }
 
-// sourceSweep is a contract on every nixRenderedSources key its match
-// accepts, where a fixed fragment list would lose the coverage of a file added
-// later. TestClauseContracts expands it over the sorted matching keys, and a
-// sweep matching none fails.
+// sourceSweep is a contract on every nixRenderedSources key its match accepts,
+// so a file added later is covered. A sweep matching none fails.
 type sourceSweep struct {
 	match func(key string) bool
 	clauseContract
@@ -4165,10 +4162,9 @@ var sourceSweeps = []sourceSweep{
 	},
 }
 
-// reviewInlineClauses are the review-prompt.md obligations that render on
-// every run and must not regrow in the gated code-review arms: a regrown copy
-// would defeat the move to the always-rendered tier while leaving the
-// presence pin green. One list feeds both sides so they cannot drift apart.
+// reviewInlineClauses are the review-prompt.md obligations that render on every
+// run and must not regrow in the gated code-review arms. One list feeds both
+// the presence and absence pins so they cannot drift apart.
 var reviewInlineClauses = []struct {
 	clauses []string
 	reason  string
@@ -4202,10 +4198,9 @@ var reviewInlineClauses = []struct {
 // reviewGatedArms are the golden fragment names of the code-review arms.
 var reviewGatedArms = []string{"code-review-baked.md", "code-review-unbaked.md"}
 
-// landPassForbiddenMarkers are the code-out actions the land-pass-order
-// fragment must never carry: the land pass is reachable on a read-only Box,
-// where any of them would be an ungated code-out action. `gh api` is listed
-// although its read-only uses are legitimate.
+// landPassForbiddenMarkers are code-out actions the land-pass-order fragment
+// must never carry: the land pass is reachable on a read-only Box. `gh api` is
+// listed although its read-only uses are legitimate.
 var landPassForbiddenMarkers = []string{
 	"git push",
 	"git bundle create",
@@ -4473,10 +4468,10 @@ func TestClauseContracts(t *testing.T) {
 // name the rule in sentence case.
 var tddUnbakedOnlyMarkers = regexp.MustCompile(`(?i:hard rule)|RED:|GREEN:|REFACTOR`)
 
-// TestTDDUnbakedVocabularyStaysOutOfBakedCells scans the whole prompt of every
-// golden cell, not one fragment, so a future fragment growing the dangling
-// Hard rule reference is caught too. The unbaked cells must
-// still show every marker, so renaming one cannot pass vacuously.
+// TestTDDUnbakedVocabularyStaysOutOfBakedCells scans every golden cell's whole
+// prompt, so a future fragment growing the dangling Hard rule reference is
+// caught too. The unbaked cells must still show every marker, so a rename
+// cannot pass vacuously.
 func TestTDDUnbakedVocabularyStaysOutOfBakedCells(t *testing.T) {
 	unbakedSeen := map[string]bool{}
 	for _, cell := range goldenCells() {
@@ -4501,10 +4496,10 @@ func TestTDDUnbakedVocabularyStaysOutOfBakedCells(t *testing.T) {
 	}
 }
 
-// relaySendParagraphMarker opens the send paragraph the relay-socket
-// summaries share. relaySendParagraphEnd is the opening words of the paragraph
-// after it, which all three summaries begin alike; ending the compared span
-// there (inclusive) catches text appended to the send paragraph in only one.
+// relaySendParagraphMarker opens the send paragraph the relay-socket summaries
+// share; relaySendParagraphEnd opens the paragraph after it. Ending the
+// compared span there (inclusive) catches text appended to the send paragraph
+// in only one.
 const (
 	relaySendParagraphMarker = "The filer sends each in one call"
 	relaySendParagraphEnd    = "Best-effort: filing must never block"

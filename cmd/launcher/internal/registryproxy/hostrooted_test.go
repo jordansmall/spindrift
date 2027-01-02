@@ -206,11 +206,9 @@ func TestHostRooted_RootSubtreeAdmitsWholeHost(t *testing.T) {
 	}
 }
 
-// A host-rooted route with two index bases rewrites the
-// index.json served under either base, even where download is a sibling of the
-// index base rather than nested under it (the Artifactory layout). The row
-// matches per declared index base, not just the bare "/index.json" literal a
-// single-index route matches.
+// The index.json row matches per declared index base, not only the bare
+// "/index.json" a single-index route matches, even where download is a sibling
+// of the index base (the Artifactory layout).
 func TestHostRooted_IndexJSONRewrittenPerIndexBase(t *testing.T) {
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -255,10 +253,8 @@ func TestHostRooted_IndexJSONRewrittenPerIndexBase(t *testing.T) {
 	}
 }
 
-// The same per-base row match as TestHostRooted_IndexJSONRewrittenPerIndexBase,
-// for a layout where download nests under the index base. The match rule is
-// layout-agnostic; rewriteSyntheticDownload's host check, not the row match,
-// decides whether a given download is rewritable.
+// The match rule is layout-agnostic: rewriteSyntheticDownload's host check, not
+// the row match, decides whether a download is rewritable.
 func TestHostRooted_IndexJSONRewrittenWithDownloadNestedUnderIndexBase(t *testing.T) {
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -329,10 +325,6 @@ func TestHostRooted_PathResemblingIndexJSONNotMatchedAsRow(t *testing.T) {
 	}
 }
 
-// The inbound client's own Authorization header never
-// reaches upstream, whether an authenticated route replaces it, an
-// unauthenticated pass-through route deletes it, or the route attaches its
-// credential to another header (AuthScheme "header:<Name>").
 func TestNew_StripsInboundAuthorization(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -388,10 +380,9 @@ func TestNew_StripsInboundAuthorization(t *testing.T) {
 	}
 }
 
-// Once an index.json rewrite learns a same-host download
-// subtree sitting beside the index base rather than under it (the
-// Artifactory layout), a later download into that subtree is admitted even
-// though it was never in the route's static EnforcedPaths.
+// A download subtree learned from an index.json rewrite is admitted even though
+// it sits beside the index base (the Artifactory layout) and was never in the
+// route's static EnforcedPaths.
 func TestHostRooted_LearnedDownloadBaseAdmitsDownloadSiblingShape(t *testing.T) {
 	var downloadRequests int
 	var downloadHeaders http.Header
@@ -518,10 +509,8 @@ func TestHostRooted_DownloadRefusedBeforeIndexJSONFetched(t *testing.T) {
 	}
 }
 
-// An index.json response naming a download on a host other than
-// the route's match-host is relayed unrewritten, and the route learns nothing
-// from it, so a later request to what would have been the download's path is still
-// refused.
+// A download on another host is relayed unrewritten and teaches the route
+// nothing, so its path stays refused.
 func TestHostRooted_CrossHostDownloadNeverLearned(t *testing.T) {
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/base-a/index.json" {
@@ -639,11 +628,9 @@ func TestRouteLogHandler_LearnRewriteBaseDedups(t *testing.T) {
 	}
 }
 
-// Rows are caller input, so one handing back an empty LearnedPath (an edit
-// whose target sits at the upstream's own root) must not be stored verbatim:
-// it would then admit through PathSet.Admits' HasPrefix(cleaned, sub+"/")
-// branch instead of the "/" whole-host sentinel the synthetic row's own rewriter
-// normalizes to.
+// Rows are caller input: an empty LearnedPath stored verbatim would admit
+// through PathSet.Admits' HasPrefix(cleaned, sub+"/") branch instead of the "/"
+// whole-host sentinel.
 func TestRouteLogHandler_LearnEmptyPathNormalizesToRoot(t *testing.T) {
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -673,10 +660,9 @@ func TestRouteLogHandler_LearnEmptyPathNormalizesToRoot(t *testing.T) {
 	}
 }
 
-// Drives the download rewrite through a real bindregistry.NewTCPForwarder in
-// front of the gated TCP listener rather than setting req.Host by hand, then
-// asserts the same download sent straight to the listener, without the
-// Forwarder, is refused with 401.
+// Goes through a real bindregistry.NewTCPForwarder in front of the gated TCP
+// listener rather than setting req.Host by hand; the same download sent
+// straight to the listener must get 401.
 func TestHostRooted_IndexJSONDownloadNamesForwarderThroughGatedTCPListener(t *testing.T) {
 	const secret = "s3kr1t-e2e-secret"
 	const blobBody = "crate-bytes-for-foo"
@@ -774,10 +760,8 @@ func TestHostRooted_IndexJSONDownloadNamesForwarderThroughGatedTCPListener(t *te
 	}
 }
 
-// A request naming exactly the route prefix and nothing else ("/r0", no
-// trailing slash) has no remainder to join, and the origin contributes no path
-// of its own, so the upstream sees the root path with the route's credential
-// attached.
+// A bare "/r0" has no remainder to join and the origin has no path of its own,
+// so upstream sees the root path.
 func TestHostRooted_BarePrefixForwardsRootToOrigin(t *testing.T) {
 	var gotPath, gotRequestURI, gotAuth string
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {

@@ -300,10 +300,9 @@ func TestBuildBoxEnvForwardsIssueRouted(t *testing.T) {
 	}
 }
 
-// Absence is the load-bearing half, because these vars carry
-// only an operator's explicit dispatch-time REVIEW_MODEL/REVIEW_EFFORT, so a
-// forwarded schema default or document value would silently override the
-// baked roster on every dispatch.
+// Absence is the load-bearing half: these vars carry only an operator's
+// explicit override, so a forwarded schema default would silently override
+// the baked roster on every dispatch.
 func TestBuildBoxEnvForwardsReviewOverrides(t *testing.T) {
 	env := mustBuildBoxEnv(t, Config{
 		ReviewModelOverride:  "claude-sonnet-5",
@@ -324,10 +323,9 @@ func TestBuildBoxEnvForwardsReviewOverrides(t *testing.T) {
 	}
 }
 
-// A failing closure errors rather than silently dropping the
-// var: every issue-prompt.md-family prompt tells the Box its body lives in
-// the injected ISSUE_TEXT section and not to fetch it from the tracker, so a
-// Box launched without it has no recourse.
+// A failing closure errors rather than dropping the var: the prompts tell the
+// Box not to fetch its body from the tracker, so a Box launched without
+// ISSUE_TEXT has no recourse.
 func TestBuildBoxEnvForwardsIssueText(t *testing.T) {
 	env, err := buildBoxEnv(Config{}, issueSubject("3", "T"), 0, "", "")
 	if err != nil {
@@ -510,10 +508,9 @@ func TestBuildBoxEnv_ChoreOmitsEmptyPatchClasses(t *testing.T) {
 	}
 }
 
-// CHORE_MAX_FINDINGS forwards the sweep's own room, falling
-// back to signalsocket.DefaultMaxIssueIntents when MaxFindings is zero -- the
-// same fallback startSignalSocket applies to the socket carrier's cap, so a
-// log-carrier Box is told the number a socket-carrier listener enforces.
+// A zero MaxFindings falls back to signalsocket.DefaultMaxIssueIntents, as
+// startSignalSocket does for the socket carrier's cap, so a log-carrier Box
+// is told the number a socket-carrier listener enforces.
 func TestBuildBoxEnv_ChoreForwardsMaxFindings(t *testing.T) {
 	cases := []struct {
 		name        string

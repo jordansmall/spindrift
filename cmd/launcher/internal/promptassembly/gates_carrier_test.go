@@ -2,11 +2,10 @@ package promptassembly
 
 import "testing"
 
-// TestGatesSignalCarrierBase covers SIGNAL_CARRIER_SOCKET: exactly the
-// literal "socket" selects it, and an empty or unrecognized SignalCarrier
-// leaves it off on the log arm. Empty is kept on log deliberately (issue
-// #4376): it only arrives from an older host launcher, even though the schema
-// default is now socket.
+// TestGatesSignalCarrierBase: only the literal "socket" selects
+// SIGNAL_CARRIER_SOCKET. Empty stays on the log arm deliberately: it only
+// arrives from an older host launcher, even though the schema default is now
+// socket.
 func TestGatesSignalCarrierBase(t *testing.T) {
 	cases := []struct {
 		name          string
@@ -29,10 +28,8 @@ func TestGatesSignalCarrierBase(t *testing.T) {
 	}
 }
 
-// TestGatesSignalCarrierConjunctions covers the base-gate x carrier
-// conjunction pairs: each pair is on exactly when its base
-// gate is on and the carrier matches, and both members are off whenever the
-// base gate itself is off, regardless of carrier.
+// TestGatesSignalCarrierConjunctions: each pair member is on exactly when its
+// base gate is on and the carrier matches.
 func TestGatesSignalCarrierConjunctions(t *testing.T) {
 	cases := []struct {
 		base string

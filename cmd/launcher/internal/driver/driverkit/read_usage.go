@@ -8,11 +8,10 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// usageByModel returns per-model breakdowns from the KindUsage events, summed
-// and deduped by non-empty MessageID: claude-code re-emits a multi-block
-// message once per block with identical usage. Under SessionTotals the
-// per-call output is a placeholder, so a row's OutputTokens is its model's
-// figure summed over the results, or OutputUnavailable when any result lacks one.
+// usageByModel sums the KindUsage events per model, deduped by non-empty
+// MessageID: claude-code re-emits a multi-block message once per block. Under
+// SessionTotals the per-call output is a placeholder, so OutputTokens is the
+// results' per-model figure, or OutputUnavailable when any result lacks one.
 func (l *Log) usageByModel(family ModelFamily, src TotalsSource) []usage.ModelUsage {
 	buckets := make(map[string]*usage.ModelUsage)
 	seenIDs := make(map[string]bool)
@@ -97,9 +96,8 @@ const (
 
 	// SessionTotals sums the KindResult events: the CLI's per-session summary
 	// is the only ground truth for output tokens, cost, turns and durations
-	// (claude), and per-call KindUsage events feed the breakdowns only. A
-	// result's cost, API time and per-model output are session-cumulative, so
-	// the readers must be fed through Log.Rebased first.
+	// (claude). Cost, API time and per-model output are session-cumulative,
+	// so the readers must be fed through Log.Rebased first.
 	SessionTotals
 )
 
@@ -113,11 +111,10 @@ type EventSpan struct {
 // DurationMs is the span length in milliseconds.
 func (s EventSpan) DurationMs() int64 { return s.Latest - s.Earliest }
 
-// sumTotals returns the run totals of the log at path from src, the event
-// span, and whether the log carries any totals at all; a missing log, or one
-// with none, reports found=false and no error. It also returns the subagent
-// residual already folded into u.OutputTokens (always 0 under PerCallTotals),
-// so extractUsage can tell it from the main loop's output.
+// sumTotals returns the run totals from src, the event span, and whether the
+// log carries any totals. The last result is the subagent residual already
+// folded into OutputTokens (0 under PerCallTotals), so extractUsage can tell
+// it from the main loop's output.
 func sumTotals(l *Log, src TotalsSource) (usage.Usage, EventSpan, bool, int) {
 	if src == SessionTotals {
 		return sumSession(l)
@@ -150,10 +147,9 @@ func (a spanAnchor) span(lastUsage int64) (EventSpan, bool) {
 	return EventSpan{Earliest: a.first, Latest: lastUsage, Have: true}, true
 }
 
-// sumPerCall counts every KindUsage as one turn with no MessageID
-// deduplication (only the breakdowns dedup), leaves DurationApiMs zero, and
-// spans the earliest event Timestamp to the last KindUsage; with no timestamp
-// the span and DurationMs stay unset.
+// sumPerCall counts every KindUsage as one turn, with no MessageID dedup
+// (only the breakdowns dedup), and spans the earliest event Timestamp to the
+// last KindUsage.
 func sumPerCall(l *Log) (usage.Usage, EventSpan, bool) {
 	var u usage.Usage
 	var anchor spanAnchor
@@ -176,11 +172,10 @@ func sumPerCall(l *Log) (usage.Usage, EventSpan, bool) {
 	return u, span, true
 }
 
-// sumSession reports found only for a log with a KindResult that has totals.
-// Each result's subagent residual is added to OutputTokens and returned apart.
-// Wall time is not additive across sessions, which can overlap or idle between
-// runs, so with several results DurationMs is the event Timestamp span floored
-// by the longest session's own DurationMs.
+// sumSession adds each result's subagent residual to OutputTokens and returns
+// it apart. Wall time is not additive across sessions, which can overlap or
+// idle between runs, so with several results DurationMs is the Timestamp span
+// floored by the longest session's own DurationMs.
 func sumSession(l *Log) (usage.Usage, EventSpan, bool, int) {
 	var u usage.Usage
 	var span EventSpan
@@ -215,9 +210,8 @@ func sumSession(l *Log) (usage.Usage, EventSpan, bool, int) {
 }
 
 // resultResidual is the output a session result reports beyond its main loop:
-// the modelUsage outputTokens sum (subagents included) less usage.output_tokens,
-// 0 without per-model figures. The max floor keeps the main row non-negative
-// when the modelUsage sum falls short, so agent rows still sum to Totals.
+// the per-model output sum (subagents included) less the result's own output.
+// The max floor keeps the main row non-negative when that sum falls short.
 func resultResidual(ev Event) int {
 	if len(ev.ModelOutput) == 0 {
 		return 0
@@ -246,11 +240,10 @@ func addTokens(u *usage.Usage, t Tokens) {
 	u.TotalCostUSD += t.CostUSD
 }
 
-// usageByAgent returns per-agent breakdowns from the KindUsage events in the
-// log. A non-empty MessageID counts once. An InSubagent event's row is its
-// Role; any other is the main loop (usage.MainLoopAgent, not ImplementorRole)
-// whatever pass Role it carries. Under SessionTotals OutputTokens stay 0 for
-// extractUsage to patch from the session totals.
+// usageByAgent sums the KindUsage events per agent, a non-empty MessageID
+// counting once. A non-InSubagent event is the main loop (usage.MainLoopAgent,
+// not ImplementorRole) whatever Role it carries. Under SessionTotals
+// OutputTokens stay 0 for extractUsage to patch.
 func (l *Log) usageByAgent(src TotalsSource) []usage.AgentUsage {
 	agents := make(map[string]*usage.AgentUsage)
 	seenIDs := make(map[string]bool)
@@ -285,8 +278,7 @@ func addAgentCall(agents map[string]*usage.AgentUsage, ev Event, src TotalsSourc
 	a.CacheCreationInputTokens += ev.Tokens.CacheWrite5m + ev.Tokens.CacheWrite1h
 }
 
-// extractUsage returns the log's totals with its per-model and per-agent
-// breakdowns as one usage.Report; Found is false when the log has no totals.
+// extractUsage returns the log's totals and breakdowns as one usage.Report.
 // An error from byModel or byAgent degrades only that section to nil with a
 // stderr WARNING. Under SessionTotals a run whose main-loop lines were all
 // oversized arrives with subagent rows only, so the main row is synthesized.
@@ -325,9 +317,8 @@ func (l *Log) extractUsage(
 }
 
 // withSessionOutput patches the main-loop row to total less residual,
-// synthesizing it when absent, and appends the usage.SubagentsAgent row for the
-// residual. A nil agents slice stays nil, so its output, residual included,
-// reaches no row.
+// synthesizing it when absent, and appends the usage.SubagentsAgent row. A
+// nil agents slice stays nil, so its output reaches no row.
 func withSessionOutput(agents []usage.AgentUsage, total, residual int) []usage.AgentUsage {
 	if len(agents) == 0 {
 		return agents

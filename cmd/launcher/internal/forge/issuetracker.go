@@ -164,9 +164,8 @@ type RouteMatcher interface {
 // query syntax that could widen the search past this repo.
 type IssueSearcher interface {
 	// SearchIssues returns at most limit issues in state whose title or body
-	// contains any whitespace-separated term of text, so it finds
-	// near-duplicates. An implementation MAY return an error for text it cannot
-	// search verbatim.
+	// contains any whitespace-separated term of text. An implementation MAY
+	// return an error for text it cannot search verbatim.
 	SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error)
 }
 
@@ -211,9 +210,8 @@ type HostPostedCommenter interface {
 }
 
 // HostPostedIssueFiler is the optional IssueTracker capability for host-side
-// issue filing on behalf of a read-only Box (ADR 0034). Labels always come from
-// the caller and the destination repo from the tracker instance, never from the
-// Box's payload.
+// issue filing for a read-only Box (ADR 0034). Labels come from the caller and
+// the destination repo from the tracker instance, never from the Box's payload.
 type HostPostedIssueFiler interface {
 	// PostIssue files a new issue and returns its reference.  An error wrapping
 	// ErrFiledUnusableURL means the issue WAS filed, only its URL was unusable:

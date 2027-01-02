@@ -35,10 +35,9 @@ const (
 	connectorRepo      = "owner/repo"
 )
 
-// connectorHarness drives the compiled forgejo Connector, through the
-// Connector host, against the scripted backend. cf and caps are the Code Forge
-// composed from the Connector alone, whose PRForge is caps.PRForge; the fake's
-// seeders are promoted, so the harnesses below script the backend directly.
+// connectorHarness drives the compiled forgejo Connector, through the Connector
+// host, against the scripted backend. cf and caps are composed from the
+// Connector alone; the fake's seeders are promoted for the harnesses below.
 type connectorHarness struct {
 	*fakeForgejo
 	t     *testing.T
@@ -53,9 +52,8 @@ type connectorHarness struct {
 }
 
 // loadForgejoConnector loads the compiled forgejo Connector with its declared
-// Route table bound to host and to the repository, the way core resolves a
-// Connector row's `{base}` and `{repo}`. It skips the test when no Connector was
-// built.
+// Route table bound to host and the repository, as core resolves a row's
+// `{base}` and `{repo}`. It skips the test when no Connector was built.
 func loadForgejoConnector(t *testing.T, host string, client *http.Client, audit *bytes.Buffer) (*connectorhost.Connector, []connectorhost.Route) {
 	t.Helper()
 	path, table := declaredRoutes(t)
@@ -123,8 +121,7 @@ func composeForge(conn *connectorhost.Connector, api string) (forge.CodeForge, f
 
 // newConnectorHarness loads the Connector and composes the Code Forge over it.
 // The fake serves over TLS, since core refuses a non-https remote, and git
-// reaches its bare repository through the environment: production git is
-// https-only.
+// reaches its bare repository through the environment.
 func newConnectorHarness(t *testing.T, production bool) *connectorHarness {
 	t.Helper()
 	return newConnectorHarnessAt(t, production, "")

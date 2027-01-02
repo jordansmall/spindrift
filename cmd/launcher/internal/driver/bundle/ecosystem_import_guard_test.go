@@ -14,11 +14,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// ecosystemImportViolations lists every package directory under moduleRoot
-// that imports a package directly beneath internal/ecosystem (ecosystemkit
-// aside) without being the Bundle or that package itself, which keeps an
-// ecosystem's code out of any binary that does not link the Bundle. permitted
-// tells a walk that found nothing from one that found nothing wrong.
+// ecosystemImportViolations lists each package, other than the Bundle, that
+// imports another ecosystem package (ecosystemkit aside). permitted tells a
+// walk that found nothing from one that found nothing wrong.
 func ecosystemImportViolations(t *testing.T, moduleRoot, moduleName, bundleDir string) (violations []string, permitted int) {
 	t.Helper()
 	prefix := moduleName + "/internal/ecosystem/"

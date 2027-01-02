@@ -10,9 +10,8 @@ import (
 var blockScalarIndicator = regexp.MustCompile(`^[>|][-+]?$`)
 
 // ParseWorkflowRemoveLabelSet returns the label set on the first "<key>:" line
-// of the workflow YAML at path, plus the raw matched value. A block scalar
-// (">-", "|") yields its continuation lines: those indented deeper than the
-// key, up to the first blank or shallower line.
+// of the workflow YAML at path, plus the raw value. A block scalar yields the
+// lines indented deeper than the key, up to the first blank or shallower one.
 func ParseWorkflowRemoveLabelSet(t *testing.T, path, key string) (map[string]bool, string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
