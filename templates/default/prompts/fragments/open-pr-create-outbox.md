@@ -1,6 +1,6 @@
-2. Your token is read-only — do NOT `gh pr create`. Print your intended draft
-   PR's title and body as a single line on stdout instead — the launcher
-   finds it by this run's nonce, decodes it, and opens the draft PR
+2. This Box holds no forge credential — do NOT `gh pr create`. Print your
+   intended draft PR's title and body as a single line on stdout instead — the
+   launcher finds it by this run's nonce, decodes it, and opens the draft PR
    host-side, once you exit:
 
    SPINDRIFT_PR_INTENT ${RUN_NONCE} <base64-encoded title, a blank line,

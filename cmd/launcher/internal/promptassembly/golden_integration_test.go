@@ -328,16 +328,16 @@ func goldenCells() []goldenCell {
 			c.forgejoTracker()
 		}},
 		{name: "jira-tracker", mode: modeInitial, setup: func(c *cellInputs) {
-			// The Box never holds a Jira token, so the blocked-comment relay
+			// The Box never holds a Jira credential, so the blocked-comment relay
 			// step comes from jira's own folder, not the shared root body that
-			// names ${FORGE_DISPLAY_NAME}'s token (issue #6857).
+			// says the Box holds no ${FORGE_DISPLAY_NAME} credential (issue #6857).
 			c.export("ISSUE_TRACKER", "jira")
 		}, check: func(t *testing.T, prompt string) {
 			if !strings.Contains(prompt, "You have no client that can post a comment to this tracker") {
 				t.Error("jira prompt lacks the no-comment-client blocked step")
 			}
-			if strings.Contains(prompt, "token is read-only here") {
-				t.Error("jira prompt claims a Jira token the Box never holds")
+			if strings.Contains(prompt, "credential — you cannot comment on the issue") {
+				t.Error("jira prompt claims a Jira credential the Box never holds")
 			}
 		}},
 		{name: "jira-tracker-filer", mode: modeInitial, review: true, setup: func(c *cellInputs) {

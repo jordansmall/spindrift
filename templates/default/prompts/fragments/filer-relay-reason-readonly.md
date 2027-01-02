@@ -1,1 +1,1 @@
-Your token is read-only
+This Box holds no tracker credential

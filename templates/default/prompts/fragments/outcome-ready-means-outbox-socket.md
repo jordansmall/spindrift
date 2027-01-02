@@ -6,5 +6,5 @@ there as OPEN A PULL REQUEST above describes. If the command never exited
 zero, no intent is queued: follow IF BLOCKED below instead, which ends in
 `status=blocked` with a `note=` naming the rejection. You never run
 `gh pr create`, `gh pr ready`,
-`gh issue edit ... --add-label ${COMPLETE_LABEL}`, or `gh pr merge` — your
-token cannot.
+`gh issue edit ... --add-label ${COMPLETE_LABEL}`, or `gh pr merge` — the
+launcher owns each of those.

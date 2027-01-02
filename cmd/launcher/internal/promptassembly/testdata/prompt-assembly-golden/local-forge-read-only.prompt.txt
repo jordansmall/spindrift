@@ -562,14 +562,14 @@ OPEN A PULL REQUEST below.
 
 # OPEN A PULL REQUEST
 
-1. Your token is read-only and you take no code-out action yourself — do NOT
-   `git push` and do NOT run `git bundle create`. Leave your work committed on
-   the branch: after you exit the harness relays your committed branch out and
-   the launcher pushes it host-side with its own token.
+1. This Box holds no forge credential and you take no code-out action yourself —
+   do NOT `git push` and do NOT run `git bundle create`. Leave your work
+   committed on the branch: after you exit the harness relays your committed
+   branch out and the launcher pushes it host-side with its own token.
 
-2. Your token is read-only — do NOT `gh pr create`. Print your intended draft
-   PR's title and body as a single line on stdout instead — the launcher
-   finds it by this run's nonce, decodes it, and opens the draft PR
+2. This Box holds no forge credential — do NOT `gh pr create`. Print your
+   intended draft PR's title and body as a single line on stdout instead — the
+   launcher finds it by this run's nonce, decodes it, and opens the draft PR
    host-side, once you exit:
 
    SPINDRIFT_PR_INTENT test-run-nonce-0001 <base64-encoded title, a blank line,
@@ -624,10 +624,10 @@ backticks, a code fence, or any other markdown formatting:
 
 SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=ready note=<short reason>
 
-landing is your branch name here, not a PR URL — your token is read-only, so
-you never open the PR and never learn its URL. The launcher opens the draft
-PR host-side from your PR-intent line above and records the real PR URL as
-this seam's landing itself.
+landing is your branch name here, not a PR URL — this Box holds no forge
+credential, so you never open the PR and never learn its URL. The launcher
+opens the draft PR host-side from your PR-intent line above and records the
+real PR URL as this seam's landing itself.
 
 Grammar: `SPINDRIFT_OUTCOME issue=7 landing=<landing-ref> status=<status> note=<text>`
 — one line, space-delimited fields, `note` last (`note` may itself contain
@@ -664,8 +664,8 @@ line above is ready to open — not that a PR already exists. The launcher
 relays your branch, opens the draft PR from your PR-intent line, then takes
 it from there as OPEN A PULL REQUEST above describes. You never run
 `gh pr create`, `gh pr ready`,
-`gh issue edit ... --add-label agent-complete`, or `gh pr merge` — your
-token cannot.
+`gh issue edit ... --add-label agent-complete`, or `gh pr merge` — the
+launcher owns each of those.
 
 
 # IF BLOCKED

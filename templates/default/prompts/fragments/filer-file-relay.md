@@ -1,7 +1,6 @@
-3. Never file issues yourself, even if your token can. Instead print
-   one `${ISSUE_INTENT_MARKER_LINE}` line per issue
-   to file — the launcher finds each line by this run's nonce, decodes it,
-   and files the issue host-side once you exit. Build each payload by
+3. Never file issues yourself. Instead print one `${ISSUE_INTENT_MARKER_LINE}`
+   line per issue to file — the launcher finds each line by this run's nonce,
+   decodes it, and files the issue host-side once you exit. Build each payload by
    JSON-encoding `{"title": <title>, "body": <body>, "dedupTerms":
    [<site key>]}` and base64-encoding the result into one unbroken token
    with no embedded newlines or spaces (e.g. `printf '%s'

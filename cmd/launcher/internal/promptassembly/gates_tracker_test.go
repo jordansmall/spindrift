@@ -276,8 +276,9 @@ func TestGatesIssueTrackerSearchable(t *testing.T) {
 }
 
 // TestGatesIssueTrackerWritable pins the inverse pair that selects the Filer's
-// relay reason: a tracker with no in-Box client (jira) never claims a
-// read-only token, however the Filer files (issue #6354).
+// relay reason: a tracker with no in-Box client (jira) never gets the
+// writable arm's "holds no tracker credential" wording, however the Filer
+// files (issues #6354, #7289).
 func TestGatesIssueTrackerWritable(t *testing.T) {
 	for _, tc := range []struct {
 		tracker, read string
