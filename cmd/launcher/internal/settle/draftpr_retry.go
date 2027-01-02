@@ -11,12 +11,12 @@ import (
 // retry-with-backoff seam. A nil dpc stays nil, so callers' nil checks keep
 // meaning "no creator". A non-nil dpc comes with a non-nil prs: every real
 // DraftPRCreator adapter is also a PRForge (see forge.DraftPRCreator).
-func (s *Settle) retryingDraftPR(num string, gen uint64, dpc forge.DraftPRCreator, prs forge.PRForge, onAdoptOwn func()) forge.DraftPRCreator {
+func (s *Settle) retryingDraftPR(num string, dpc forge.DraftPRCreator, prs forge.PRForge, onAdoptOwn func()) forge.DraftPRCreator {
 	if dpc == nil {
 		return nil
 	}
 	return &retryingDraftPRCreator{
-		retryLoop:  s.newRetryLoop(num, gen),
+		retryLoop:  s.newRetryLoop(num),
 		inner:      dpc,
 		prs:        prs,
 		onAdoptOwn: onAdoptOwn,

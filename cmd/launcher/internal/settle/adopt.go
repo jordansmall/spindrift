@@ -15,7 +15,7 @@ import (
 // (issue #1654). The head SHA may not be this process's, so the gate waits
 // for evidence the rollup registered (issue #1652), bounded by
 // registrationWindowPolls (#2475).
-func (s *Settle) settleAdopted(d dispatch.Dispatcher, num string, gen uint64, prURL string) (st Settlement) {
+func (s *Settle) settleAdopted(d dispatch.Dispatcher, num, prURL string) (st Settlement) {
 	defer func() { st = s.flushSettled(d, num) }()
 	// Host-discovered, so it names the record even if the gate never gets a
 	// CheckState answer.
@@ -26,7 +26,7 @@ func (s *Settle) settleAdopted(d dispatch.Dispatcher, num string, gen uint64, pr
 		note = "host-opened patch PR"
 	}
 	s.cfg.Progress.Step(Step{Key: num, Landing: prURL, Status: StatusAdopted, Detail: "note=" + note})
-	landing, reason, err := s.selfHealAdopted(d, num, gen, prURL)
+	landing, reason, err := s.selfHealAdopted(d, num, prURL)
 	if errors.Is(err, errAbandoned) {
 		// Another actor owns the issue's comment and state.
 		return
@@ -49,7 +49,7 @@ func (s *Settle) SettlePatch(owner dispatchkey.Key, num, prURL string) Settlemen
 	}
 	s.reportKey[num] = owner
 	s.settledMu.Unlock()
-	return s.settleAdopted(nil, num, 0, prURL)
+	return s.settleAdopted(nil, num, prURL)
 }
 
 // postUsageComment posts d's aggregate usage-statistics comment to the issue.

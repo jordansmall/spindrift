@@ -21,16 +21,16 @@ import (
 var errAbandoned = errors.New("settle: abandoned (terminated, or a live run owns the issue)")
 
 // selfHeal lands num through the Lander New chose.
-func (s *Settle) selfHeal(d dispatch.Dispatcher, num string, gen uint64, pr string, passes []passmanifest.Entry) (landingResult, string, error) {
-	return s.lander.land(d, num, gen, pr, false, passes)
+func (s *Settle) selfHeal(d dispatch.Dispatcher, num, pr string, passes []passmanifest.Entry) (landingResult, string, error) {
+	return s.lander.land(d, num, pr, false, passes)
 }
 
 // selfHealAdopted is selfHeal's counterpart for a landing discovered
 // independently of this process's own push (settleAdopted's resume path); the
 // PR Lander's registration-evidence requirement (see selfHealGate) applies
 // only there.
-func (s *Settle) selfHealAdopted(d dispatch.Dispatcher, num string, gen uint64, pr string) (landingResult, string, error) {
-	return s.lander.land(d, num, gen, pr, true, nil)
+func (s *Settle) selfHealAdopted(d dispatch.Dispatcher, num, pr string) (landingResult, string, error) {
+	return s.lander.land(d, num, pr, true, nil)
 }
 
 // completeLanding is the single Complete-commit gate for the gateGreen arm and
@@ -39,8 +39,8 @@ func (s *Settle) selfHealAdopted(d dispatch.Dispatcher, num string, gen uint64, 
 // applying the merge mode): Reclaim already moved num to Dispatchable, and a
 // Complete commit on top would leave agent-complete that Reconcile's
 // InProgress-only sweep never clears (issue #3523).
-func (s *Settle) completeLanding(num string, gen uint64, landed landingResult, reason string) (landingResult, error) {
-	if s.terminated(num, gen) {
+func (s *Settle) completeLanding(num string, landed landingResult, reason string) (landingResult, error) {
+	if s.terminated(num) {
 		return landingFailed, errAbandoned
 	}
 	// An unclaimed issue (issue #4076) has no InProgress state to leave, so
@@ -80,14 +80,14 @@ type rebaseBudget struct{ attempts, pushRetries int }
 // failure. A rebase that itself conflicts runs resolve when non-nil and
 // reports resolved. A clean rebase leaves the caller to wait out whatever the
 // force-push reset.
-func (s *Settle) rebaseOnConflict(num string, gen uint64, ref string, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, resolve func() error) (resolved bool, err error) {
+func (s *Settle) rebaseOnConflict(num, ref string, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, resolve func() error) (resolved bool, err error) {
 	if budget.attempts >= s.cfg.MaxRebaseAttempts {
 		return false, conflictErr
 	}
 	budget.attempts++
 	s.cfg.Progress.Step(Step{Key: num, Landing: ref, Status: StatusRebaseRetry, Detail: fmt.Sprintf("attempt=%d/%d", budget.attempts, s.cfg.MaxRebaseAttempts)})
 	var rbErr error
-	budget.pushRetries, rbErr = s.rebaseRetryingPush(num, gen, ref, cf, budget.pushRetries)
+	budget.pushRetries, rbErr = s.rebaseRetryingPush(num, ref, cf, budget.pushRetries)
 	if errors.Is(rbErr, errAbandoned) {
 		return false, rbErr
 	}
@@ -112,8 +112,8 @@ func (s *Settle) rebaseOnConflict(num string, gen uint64, ref string, cf forge.C
 // with spent retries already used, and returns the retries used after. An
 // errAbandoned result still wraps forge.ErrTransientPushFailure, so callers
 // test errAbandoned first.
-func (s *Settle) rebaseRetryingPush(num string, gen uint64, ref string, cf forge.CodeForge, spent int) (spentAfter int, err error) {
-	pushes := s.newRetryLoop(num, gen)
+func (s *Settle) rebaseRetryingPush(num, ref string, cf forge.CodeForge, spent int) (spentAfter int, err error) {
+	pushes := s.newRetryLoop(num)
 	pushes.maxRetries = s.cfg.MaxRebaseAttempts
 	pushes.failed = spent
 	err = pushes.run(StatusRebasePushRetry, "", ref,
@@ -129,11 +129,11 @@ func (s *Settle) rebaseRetryingPush(num string, gen uint64, ref string, cf forge
 // forge.ErrMergeConflict: nil retries the merge, an error ends the loop with
 // it. cf is num's own parent-keyed instance when Config.CodeForgeForIssue is
 // set (CODE_FORGE=local, issue #1734), otherwise New's cf unchanged.
-func (s *Settle) mergeLoop(num string, gen uint64, ref string, cf forge.CodeForge, onConflict func(conflictErr error) error) error {
+func (s *Settle) mergeLoop(num, ref string, cf forge.CodeForge, onConflict func(conflictErr error) error) error {
 	checksBlockedAttempts := 0
-	transients := s.newRetryLoop(num, gen) // one loop: the transient budget spans every Merge below
+	transients := s.newRetryLoop(num) // one loop: the transient budget spans every Merge below
 	for {
-		if s.terminated(num, gen) {
+		if s.terminated(num) {
 			return errAbandoned
 		}
 		err := transients.run(StatusMergeTransientRetry, "", ref,
@@ -172,7 +172,7 @@ func (s *Settle) transientBackoff() retry.LinearBackoff {
 // forge.BundleRelay hook (issue #1919), for callers whose Box may have bundled
 // instead of pushing. ref is the branch it relays, empty (and a no-op) when the
 // Code Forge is not a BundleRelay.
-func (s *Settle) relayBoxBundle(num string, gen uint64) (ref string, err error) {
+func (s *Settle) relayBoxBundle(num string) (ref string, err error) {
 	cf := s.cfForNum(num)
 	br := forge.ResolveCodeForge(cf).BundleRelay
 	if br == nil {
@@ -182,7 +182,7 @@ func (s *Settle) relayBoxBundle(num string, gen uint64) (ref string, err error) 
 	if s.cfg.OutboxDir == nil {
 		return ref, fmt.Errorf("settle: Config.OutboxDir is unset but the Code Forge implements forge.BundleRelay — every CODE_FORGE=local construction site must supply an OutboxDir resolver")
 	}
-	if err := s.retryingRelay(num, gen, br).RelayBundle(s.cfg.OutboxDir(num), ref); err != nil {
+	if err := s.retryingRelay(num, br).RelayBundle(s.cfg.OutboxDir(num), ref); err != nil {
 		return ref, fmt.Errorf("%w: %w", errRelayBundle, err)
 	}
 	return ref, nil

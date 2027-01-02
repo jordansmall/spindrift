@@ -4178,7 +4178,7 @@ func TestNewSettle_ResearchReadOnly_RelaysVerdictComment(t *testing.T) {
 		Comment:      "**Verdict** — recommend",
 		CommentFound: true,
 	}
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment relayed for a github-shaped tracker under read-only, got %d: %+v", len(fc.CommentCalls), fc.CommentCalls)
@@ -4240,7 +4240,7 @@ func TestNewSettle_Research_FilesFindingWithResearchLabel(t *testing.T) {
 				IssueIntentsFound: true,
 				IssueIntents:      []string{`{"title":"first bug","body":"first body"}`},
 			}
-			s.Settle(dispatch.NewFake(), "42", 0, result)
+			s.Settle(dispatch.NewFake(), "42", result)
 
 			if len(fc.PostIssueCalls) != 1 {
 				t.Fatalf("PostIssueCalls = %+v, want 1", fc.PostIssueCalls)
@@ -4266,7 +4266,7 @@ func TestNewSettle_ResearchJiraFilerOff_MissingCommentFails(t *testing.T) {
 	fc.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-research-in-progress"}})
 
 	_, s := testSettlers(t, c, fc.AsNoLandingRecorder(), nil, nil, forge.Capabilities{})
-	s.Settle(dispatch.NewFake(), "42", 0, dispatch.Result{
+	s.Settle(dispatch.NewFake(), "42", dispatch.Result{
 		Resolved: outcome.Resolved{
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "42", Landing: "none", Status: "recommend", Note: "grounded in code"},

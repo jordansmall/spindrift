@@ -23,7 +23,7 @@ import (
 // Settle interprets result and drives num to its terminal label, routing a
 // parsed "ready" outcome to the self-heal merge gate. Called immediately after
 // a Box exits so each issue settles independently of its wave siblings.
-func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) (st Settlement) {
+func (s *Settle) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) (st Settlement) {
 	defer func() { st = s.flushSettled(d, num) }()
 	RecordSettleWarnings(d, num, "", result)
 	if result.ParseErr != nil {
@@ -50,7 +50,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// a push-only forge with a BundleRelay (ADR 0039) promotes to Recoverable
 		// on a tracker that holds it as a state (local), else parks Failed for
 		// `spindrift recover`; either fails an unreviewed run.
-		if s.lander.salvage(d, num, gen, result) {
+		if s.lander.salvage(d, num, result) {
 			return
 		}
 		s.settleUnresolved(num, clsNote, "no outcome in log")
@@ -62,7 +62,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 	// so it dedups and tallies as any land-pass finding. A blocked outcome
 	// landed nothing, and an unreviewed ready is rejected below, so both file none.
 	if o.Status == outcome.StatusReady && !passmanifest.UnreviewedReady(result.Passes) {
-		if raw, ok := droppedLandDeltaIntent(num, s.agentBranch(num), gen, o.Landing, result.Passes); ok {
+		if raw, ok := droppedLandDeltaIntent(num, s.agentBranch(num), o.Landing, result.Passes); ok {
 			result.IssueIntents = append(slices.Clone(result.IssueIntents), raw)
 			result.IssueIntentsFound = true
 		}
@@ -89,7 +89,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// short before its final print (issue #2224), so the Lander salvages
 		// from the driver's last genuine self-report (issue #2223). A genuine
 		// status=blocked is authoritative and still parks Failed below.
-		if result.Resolved.Provenance == outcome.ProvenanceSynthetic && s.lander.salvage(d, num, gen, result) {
+		if result.Resolved.Provenance == outcome.ProvenanceSynthetic && s.lander.salvage(d, num, result) {
 			return
 		}
 		s.cfg.Progress.Step(Step{Key: num, Landing: o.Landing, Status: Status(o.Status), Detail: "!! " + o.Note})
@@ -97,7 +97,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// A read-only Box never pushes in-box (issue #1933), so its outbox
 		// bundle and PR intent would be stranded without this relay, on any
 		// forge (issue #1946). Best-effort: it never changes the outcome above.
-		if errors.Is(s.relayBlockedWork(num, gen, result), errAbandoned) {
+		if errors.Is(s.relayBlockedWork(num, result), errAbandoned) {
 			return
 		}
 		s.postNoteComment(num, noteKindBlocked, o.Note)
@@ -114,11 +114,11 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		if passmanifest.ApprovedCommitLanded(result.Passes) {
 			s.postNoteComment(num, noteKindDeltaFindings, o.Note)
 		}
-		pr, ok := s.lander.landingRef(d, num, gen, result)
+		pr, ok := s.lander.landingRef(d, num, result)
 		if !ok {
 			return
 		}
-		landing, reason, err := s.selfHeal(d, num, gen, pr, result.Passes)
+		landing, reason, err := s.selfHeal(d, num, pr, result.Passes)
 		if errors.Is(err, errAbandoned) {
 			// Another actor owns the issue, so a usage comment would be noise.
 			return
@@ -132,7 +132,7 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// no legitimate provenance and settleReportedMerge ignores it. It is
 		// absent from lib/prompt-contract.nix's outcomeStatusSets (issue
 		// #2504), hence the literal.
-		if errors.Is(s.lander.settleReportedMerge(num, gen), errAbandoned) {
+		if errors.Is(s.lander.settleReportedMerge(num), errAbandoned) {
 			return
 		}
 		s.postUsageComment(num, d)

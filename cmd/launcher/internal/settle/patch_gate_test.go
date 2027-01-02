@@ -246,7 +246,7 @@ func TestInternalSeam_SettleAdoptedNilDispatcherUnownedEmitsIssueKeyedSettled(t 
 	fc.SetCheckStates(testPR, []forge.RollupState{forge.StateFailure})
 	s := newTestSettle(c, fc, fc)
 
-	s.settleAdopted(nil, "1", 0, testPR)
+	s.settleAdopted(nil, "1", testPR)
 
 	want := dispatchkey.Issue("1")
 	for _, r := range readRecords() {

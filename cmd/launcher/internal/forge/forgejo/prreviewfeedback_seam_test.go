@@ -94,7 +94,7 @@ func seamPRReviewFeedback(t *testing.T, version string, pushLands bool) {
 		Clock:        dispatch.Clock{Now: time.Now, Sleep: func(time.Duration) {}},
 		Capabilities: forge.ResolveCapabilities(h.cf, it, backend.Descriptor{}, backend.Descriptor{}),
 	}, it, h.cf)
-	s.Settle(dispatch.NewFake(), "7", 0, dispatch.Result{
+	s.Settle(dispatch.NewFake(), "7", dispatch.Result{
 		Resolved: outcome.Resolved{Found: true, Outcome: outcome.Outcome{
 			Issue: "7", Landing: branch, Status: "ready", Note: "ok",
 		}},

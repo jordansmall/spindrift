@@ -63,14 +63,14 @@ func TestSettleEntryPoints_EnsureFilingLabelPerKind(t *testing.T) {
 			func(fc *forge.Fake, label string) {
 				cfg := baseConfig()
 				cfg.FindingLabel = label
-				newTestSettle(cfg, fc.AsIssueFiler(), fc).Settle(dispatch.NewFake(), "1", 0, withIntents(resolved("blocked")))
+				newTestSettle(cfg, fc.AsIssueFiler(), fc).Settle(dispatch.NewFake(), "1", withIntents(resolved("blocked")))
 			},
 		},
 		{
 			"research", dispatchkind.Research.FindingLabel, doctor.TriageLabelMeta[dispatchkind.Research.FindingLabel],
 			func() *forge.Fake { return newResearchFake("1") },
 			func(fc *forge.Fake, label string) {
-				NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, label).Settle(dispatch.NewFake(), "1", 0, withIntents(resolved("recommend")))
+				NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, label).Settle(dispatch.NewFake(), "1", withIntents(resolved("recommend")))
 			},
 		},
 		{

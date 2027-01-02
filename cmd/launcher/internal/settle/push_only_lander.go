@@ -22,10 +22,10 @@ type pushOnlyLander struct{ *Settle }
 // in the outbox parks Failed (issue #4651) and returns landingFailed with the
 // transition and comment already done. An actual merge drops the landed
 // bundle here, since only the PR Lander runs verifyMerged.
-func (s pushOnlyLander) land(_ dispatch.Dispatcher, num string, gen uint64, branch string, _ bool, passes []passmanifest.Entry) (landingResult, string, error) {
+func (s pushOnlyLander) land(_ dispatch.Dispatcher, num, branch string, _ bool, passes []passmanifest.Entry) (landingResult, string, error) {
 	// No CI watch here, so this is the only checkpoint before landing —
 	// an aborted run must not merge or commit Complete (issue #3523).
-	if s.terminated(num, gen) {
+	if s.terminated(num) {
 		return landingFailed, "", errAbandoned
 	}
 	// Merge needs the branch, which the read-only Box bundled instead of
@@ -33,7 +33,7 @@ func (s pushOnlyLander) land(_ dispatch.Dispatcher, num string, gen uint64, bran
 	// stop in its backoff (issue #4649) has already released num (issue #3523).
 	// The ref is re-derived, never taken from the Agent-controlled outcome line
 	// (#1949).
-	relayedRef, relayErr := s.relayBoxBundle(num, gen)
+	relayedRef, relayErr := s.relayBoxBundle(num)
 	if relayedRef != "" {
 		branch = relayedRef
 		// Host-derived placeholder the post-merge LandingRef upgrades, so
@@ -50,13 +50,13 @@ func (s pushOnlyLander) land(_ dispatch.Dispatcher, num string, gen uint64, bran
 	err := relayErr
 	mergeReason := dispatchrecord.ReasonMergeBlocked
 	if err == nil {
-		mergeReason, err = s.applyMode(num, gen, branch)
+		mergeReason, err = s.applyMode(num, branch)
 	}
 	if errors.Is(err, errAbandoned) {
 		return landingFailed, "", errAbandoned
 	}
 	if err != nil {
-		if _, cerr := s.completeLanding(num, gen, landingManual, dispatchrecord.ReasonMergeBlocked); cerr != nil {
+		if _, cerr := s.completeLanding(num, landingManual, dispatchrecord.ReasonMergeBlocked); cerr != nil {
 			return landingFailed, "", cerr
 		}
 		s.cfg.Progress.Step(Step{Key: num, Landing: branch, Status: StatusMergeBlocked, Detail: fmt.Sprintf("!! %v", err)})
@@ -65,13 +65,13 @@ func (s pushOnlyLander) land(_ dispatch.Dispatcher, num string, gen uint64, bran
 	}
 	landed := mergedLanding(mergeReason)
 	if landed != landingMerged {
-		landing, err := s.completeLanding(num, gen, landed, mergeReason)
+		landing, err := s.completeLanding(num, landed, mergeReason)
 		return landing, "", err
 	}
 	// Ahead of the re-check: the merge happened and the outbox bundle is
 	// not tracker state, so an abandoned landing must still drop it.
 	s.removeLandedBundle(num)
-	if _, cerr := s.completeLanding(num, gen, landed, mergeReason); cerr != nil {
+	if _, cerr := s.completeLanding(num, landed, mergeReason); cerr != nil {
 		return landingFailed, "", cerr
 	}
 	// CODE_FORGE=local records the resolved Integration ref and sha (ADR
@@ -92,10 +92,10 @@ func (s pushOnlyLander) land(_ dispatch.Dispatcher, num string, gen uint64, bran
 // applyMode is applyMergeMode for a push-only forge. It has no auto arm: there
 // is no PR to enqueue, and `spindrift recover` skips the startup preflight that
 // rejects MERGE_MODE=auto off a PR forge, so the error is raised here too.
-func (s pushOnlyLander) applyMode(num string, gen uint64, branch string) (string, error) {
+func (s pushOnlyLander) applyMode(num, branch string) (string, error) {
 	switch s.cfg.MergeMode {
 	case "immediate":
-		if err := s.merge(num, gen, branch); err != nil {
+		if err := s.merge(num, branch); err != nil {
 			return "", err
 		}
 		return dispatchrecord.ReasonMerged, nil
@@ -111,41 +111,41 @@ func (s pushOnlyLander) applyMode(num string, gen uint64, branch string) (string
 
 // merge merges branch, rebasing on conflict. No Dispatcher reaches a push-only
 // landing, so a rebase that conflicts fails outright.
-func (s pushOnlyLander) merge(num string, gen uint64, branch string) error {
+func (s pushOnlyLander) merge(num, branch string) error {
 	var budget rebaseBudget
 	cf := s.cfForNum(num)
-	return s.mergeLoop(num, gen, branch, cf, func(conflictErr error) error {
-		_, err := s.rebaseOnConflict(num, gen, branch, cf, conflictErr, &budget, nil)
+	return s.mergeLoop(num, branch, cf, func(conflictErr error) error {
+		_, err := s.rebaseOnConflict(num, branch, cf, conflictErr, &budget, nil)
 		return err
 	})
 }
 
 // landingRef returns the outcome's landing as is: land re-derives the branch
 // itself, and a read-only Box's bundle is relayed there (ADR 0033).
-func (s pushOnlyLander) landingRef(_ dispatch.Dispatcher, _ string, _ uint64, result dispatch.Result) (string, bool) {
+func (s pushOnlyLander) landingRef(_ dispatch.Dispatcher, _ string, result dispatch.Result) (string, bool) {
 	return result.Resolved.Outcome.Landing, true
 }
 
 // settleReportedMerge has no PR state to verify. It prints the host-derived
 // branch, never the Agent-controlled o.Landing, so landing= carries the same
 // provenance as the PR arm.
-func (s pushOnlyLander) settleReportedMerge(num string, _ uint64) error {
+func (s pushOnlyLander) settleReportedMerge(num string) error {
 	s.cfg.Progress.Step(Step{Key: num, Landing: s.agentBranch(num), Status: Status("merged")})
 	return nil
 }
 
 // landRelayed lands a relayed branch from a bundle alone (ADR 0039, #2254,
 // #2378). A forge without forge.BundleRelay has no relayed branch to land.
-func (s pushOnlyLander) landRelayed(d dispatch.Dispatcher, num string, gen uint64, sit Situation, result dispatch.Result) (bool, error) {
+func (s pushOnlyLander) landRelayed(d dispatch.Dispatcher, num string, sit Situation, result dispatch.Result) (bool, error) {
 	if forge.ResolveCodeForge(s.cfForNum(num)).BundleRelay == nil {
 		return false, nil
 	}
 	if sit.SelfReportSuccess {
-		s.landRelayedBranch(d, num, gen, "genuine success self-report; relayed branch landed", result.Passes)
+		s.landRelayedBranch(d, num, "genuine success self-report; relayed branch landed", result.Passes)
 		return true, nil
 	}
 	if sit.BundlePresent {
-		s.landRelayedBranch(d, num, gen, "bundle present in outbox; relayed branch landed", result.Passes)
+		s.landRelayedBranch(d, num, "bundle present in outbox; relayed branch landed", result.Passes)
 		return true, nil
 	}
 	return false, nil
@@ -155,8 +155,8 @@ func (s pushOnlyLander) landRelayed(d dispatch.Dispatcher, num string, gen uint6
 // the PR Lander's adoptAndGate. The branch comes from the issue's own
 // derived agent branch, never an outcome-line field (issue #1949): there may
 // be no parsed outcome line at all on this path. note is printed verbatim.
-func (s pushOnlyLander) landRelayedBranch(d dispatch.Dispatcher, num string, gen uint64, note string, passes []passmanifest.Entry) {
-	s.gateAdopted(d, num, gen, s.agentBranch(num), note, passes)
+func (s pushOnlyLander) landRelayedBranch(d dispatch.Dispatcher, num, note string, passes []passmanifest.Entry) {
+	s.gateAdopted(d, num, s.agentBranch(num), note, passes)
 }
 
 // salvage settles a push-only issue when a genuine success self-report or a
@@ -167,7 +167,7 @@ func (s pushOnlyLander) landRelayedBranch(d dispatch.Dispatcher, num string, gen
 // Recoverable label there is never stripped (issue #8010). An unreviewed run
 // fails instead, since recover would decline its bundle (issues #5973,
 // #5984). True means the issue is settled.
-func (s pushOnlyLander) salvage(d dispatch.Dispatcher, num string, _ uint64, result dispatch.Result) bool {
+func (s pushOnlyLander) salvage(d dispatch.Dispatcher, num string, result dispatch.Result) bool {
 	cf := s.cfForNum(num)
 	selfReportOK := result.Resolved.SelfReportFound && isSuccessSelfReport(result.Resolved.SelfReport.Status)
 	if forge.ResolveCodeForge(cf).BundleRelay == nil ||

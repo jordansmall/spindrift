@@ -33,7 +33,7 @@ func routeFinished(d *dispatch.Dispatch, disp dispatch.Disposition, iss Issue, s
 		},
 		func(result dispatch.Result) struct{} {
 			fmt.Printf("    <- #%s done  (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
-			session.record(iss.Number, s.Settle(d, iss.Number, settle.RecoverGen, result))
+			session.record(iss.Number, s.Settle(d, iss.Number, result))
 			return struct{}{}
 		})
 }

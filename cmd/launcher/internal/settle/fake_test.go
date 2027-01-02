@@ -19,10 +19,10 @@ func TestFake_RecordsCalls(t *testing.T) {
 	d := dispatch.NewFake()
 	result := dispatch.Result{}
 
-	f.Settle(d, "1", 7, result)
+	f.Settle(d, "1", result)
 
-	if len(f.SettleCalls) != 1 || f.SettleCalls[0].Num != "1" || f.SettleCalls[0].Gen != 7 {
-		t.Errorf("SettleCalls = %+v, want one call for num=1, gen=7", f.SettleCalls)
+	if len(f.SettleCalls) != 1 || f.SettleCalls[0].Num != "1" {
+		t.Errorf("SettleCalls = %+v, want one call for num=1", f.SettleCalls)
 	}
 }
 

@@ -26,10 +26,6 @@ type RecoverInput struct {
 	Strict bool
 }
 
-// RecoverGen is the single terminate.Registry generation: Mark records only
-// it, so every Settle, Marked and recover caller passes it.
-const RecoverGen uint64 = 0
-
 // RecoverAction is what DecideRecover found to do with an issue.
 type RecoverAction int
 
@@ -110,7 +106,7 @@ func (s *Settle) LandRecover(d dispatch.Dispatcher, dec RecoverDecision) (Settle
 	s.recovering[dec.in.Num] = struct{}{}
 	s.settledMu.Unlock()
 	if dec.Action == RecoverAdopt {
-		return s.settleAdopted(d, dec.in.Num, RecoverGen, dec.in.OpenPR), nil
+		return s.settleAdopted(d, dec.in.Num, dec.in.OpenPR), nil
 	}
 	return s.recoverRelay(d, dec.in.Num, dec.sit, dec.in.Resolved)
 }
@@ -120,7 +116,7 @@ func (s *Settle) LandRecover(d dispatch.Dispatcher, dec RecoverDecision) (Settle
 // inheriting the run's (they feed only the Situation).
 func (s *Settle) recoverRelay(d dispatch.Dispatcher, num string, sit Situation, resolved outcome.Resolved) (st Settlement, err error) {
 	defer func() { st = s.flushSettled(d, num) }()
-	relayed, err := s.lander.landRelayed(d, num, RecoverGen, sit, dispatch.Result{Resolved: resolved})
+	relayed, err := s.lander.landRelayed(d, num, sit, dispatch.Result{Resolved: resolved})
 	if err == nil && !relayed {
 		err = ErrNothingRelayed
 	}

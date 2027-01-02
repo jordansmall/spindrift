@@ -8,12 +8,12 @@ import (
 
 // retryingRelay wraps br so every bundle relay shares one retry-with-backoff
 // seam. A nil br stays nil, so callers' nil checks keep meaning "no relay".
-func (s *Settle) retryingRelay(num string, gen uint64, br forge.BundleRelay) forge.BundleRelay {
+func (s *Settle) retryingRelay(num string, br forge.BundleRelay) forge.BundleRelay {
 	if br == nil {
 		return nil
 	}
 	return &retryingBundleRelay{
-		retryLoop: s.newRetryLoop(num, gen),
+		retryLoop: s.newRetryLoop(num),
 		inner:     br,
 	}
 }

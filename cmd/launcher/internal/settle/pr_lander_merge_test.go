@@ -614,7 +614,7 @@ func TestInternalSeam_RebaseConflictWithoutDispatcherIsTerminal(t *testing.T) {
 			fc.SetIssue(forge.Issue{Number: "1", Labels: []string{"agent-complete"}})
 			s := newTestSettle(c, fc, fc)
 
-			err := prLander{s}.mergeImmediate("1", 0, testPR, nil)
+			err := prLander{s}.mergeImmediate("1", testPR, nil)
 
 			if err == nil {
 				t.Fatal("mergeImmediate: want an error when no Dispatcher can resolve the conflict, got nil")

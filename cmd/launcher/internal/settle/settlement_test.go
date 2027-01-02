@@ -31,7 +31,7 @@ func TestSettle_BlockHandoffReturnsInProgressHandoffBlockedWithoutPR(t *testing.
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc, fc.AsGithub())
 
-	got := s.Settle(dispatch.NewFake(), num, 0, settleReadyResult(num, "agent/issue-1919"))
+	got := s.Settle(dispatch.NewFake(), num, settleReadyResult(num, "agent/issue-1919"))
 
 	want := Settlement{Verdict: ForReason(dispatchrecord.ReasonHandoffBlocked)}
 	if got != want {
@@ -52,7 +52,7 @@ func TestSettle_OffScriptStatusReturnsInProgressOffScript(t *testing.T) {
 	}}
 	s := newTestSettle(baseConfig(), fc, fc)
 
-	got := s.Settle(dispatch.NewFake(), num, 0, res)
+	got := s.Settle(dispatch.NewFake(), num, res)
 
 	if got.State() != forge.InProgress || got.Reason() != dispatchrecord.ReasonOffScript || got.PRURL != "" || got.Delivered() {
 		t.Fatalf("Settle = %+v, want in-progress off-script, no PR, not delivered", got)
@@ -87,7 +87,7 @@ func TestSettle_NothingLatchedReturnsZeroSettlement(t *testing.T) {
 		Outcome: outcome.Outcome{Issue: "9", Landing: "agent/issue-9", Status: "blocked", Note: "x"},
 	}}
 
-	got := s.Settle(dispatch.NewFake(), "9", 0, res)
+	got := s.Settle(dispatch.NewFake(), "9", res)
 
 	if got != (Settlement{}) || got.State() != forge.Dispatchable {
 		t.Fatalf("Settle = %+v, want the zero Settlement (dispatchable)", got)
@@ -127,7 +127,7 @@ func TestResearchSettle_ReturnsVerdictSettlement(t *testing.T) {
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 
 	var got Settlement
-	testutil.CaptureStdout(t, func() { got = s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result)) })
+	testutil.CaptureStdout(t, func() { got = s.Settle(dispatch.NewFake(), "42", relayedVerdict(result)) })
 
 	want := Settlement{Verdict: ForReason(dispatchrecord.ReasonVerdict), Note: "verdict recommend"}
 	if got != want {
@@ -140,7 +140,7 @@ func TestResearchSettle_MissingOutcomeReturnsResearchFailed(t *testing.T) {
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 
 	var got Settlement
-	testutil.CaptureStdout(t, func() { got = s.Settle(dispatch.NewFake(), "42", 0, dispatch.Result{}) })
+	testutil.CaptureStdout(t, func() { got = s.Settle(dispatch.NewFake(), "42", dispatch.Result{}) })
 
 	if got.Verdict != ForReason(dispatchrecord.ReasonResearchFailed) {
 		t.Fatalf("Settle verdict = %+v, want research-failed", got.Verdict)

@@ -2212,8 +2212,8 @@ type settleSignal struct {
 	settled chan string
 }
 
-func (s *settleSignal) Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) settle.Settlement {
-	st := s.Fake.Settle(d, num, gen, result)
+func (s *settleSignal) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) settle.Settlement {
+	st := s.Fake.Settle(d, num, result)
 	s.settled <- num
 	return st
 }
@@ -2900,18 +2900,18 @@ const awaitingSettleSpinDeadline = 3 * hangGuard
 // receive because terminate.Registry exposes no notification seam
 // (Mark/Marked only), and adding one would be production code grown
 // solely for this test's need.
-func (a *awaitingSettle) Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) settle.Settlement {
+func (a *awaitingSettle) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) settle.Settlement {
 	a.started <- num
 	deadline := time.Now().Add(awaitingSettleSpinDeadline)
 	for {
 		if a.reg.Marked(num) {
 			a.recordOutcome(num, "marked")
-			return a.Fake.Settle(d, num, gen, result)
+			return a.Fake.Settle(d, num, result)
 		}
 		select {
 		case <-a.release:
 			a.recordOutcome(num, "released")
-			return a.Fake.Settle(d, num, gen, result)
+			return a.Fake.Settle(d, num, result)
 		default:
 			if time.Now().After(deadline) {
 				a.recordOutcome(num, "spin-deadline-exceeded")

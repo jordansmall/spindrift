@@ -450,9 +450,6 @@ func TestSettle_PRLander(t *testing.T) {
 			if tc.forgeRow.Name != "" {
 				s.cfg.Capabilities.ForgeDescriptor = tc.forgeRow
 			}
-			// LandRecover settles at RecoverGen, so every entry stops at the same
-			// generation.
-			const gen = RecoverGen
 			begins := 0
 			begin := func() (dispatch.Dispatcher, error) { begins++; return d, nil }
 
@@ -495,7 +492,7 @@ func TestSettle_PRLander(t *testing.T) {
 						}
 					}
 				default:
-					got = s.Settle(d, "1", gen, result)
+					got = s.Settle(d, "1", result)
 				}
 			}
 			var stderr string

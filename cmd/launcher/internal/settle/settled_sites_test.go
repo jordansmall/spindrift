@@ -46,7 +46,7 @@ func TestResearchSettle_VerdictAppendsSettled(t *testing.T) {
 	d, path := stampedFake(t, "research:42@x")
 	result := dispatch.Result{Resolved: outcome.Resolved{Found: true, Outcome: outcome.Outcome{Issue: "42", Status: "recommend"}}}
 
-	NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel).Settle(d, "42", 0, relayedVerdict(result))
+	NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel).Settle(d, "42", relayedVerdict(result))
 
 	assertOneSettled(t, path, "research:42@x", "complete", "verdict", read())
 }
@@ -56,7 +56,7 @@ func TestResearchSettle_FailAppendsSettled(t *testing.T) {
 	fc := newResearchFake("42")
 	d, path := stampedFake(t, "research:42@x")
 
-	NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel).Settle(d, "42", 0, dispatch.Result{})
+	NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel).Settle(d, "42", dispatch.Result{})
 
 	assertOneSettled(t, path, "research:42@x", "failed", "research-failed", read())
 }

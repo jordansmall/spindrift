@@ -19,8 +19,8 @@ import (
 // Box-controlled landing= (issue #1949). A non-nil error means no PR is open
 // and the caller skips the CI watch; errAbandoned also means a stop landed
 // during the relay's backoff, so the caller must post nothing (issue #3523).
-func (s *Settle) hostMediateDraftPR(num string, gen uint64, result dispatch.Result) (string, error) {
-	branch, m := s.mediationFor(num, gen)
+func (s *Settle) hostMediateDraftPR(num string, result dispatch.Result) (string, error) {
+	branch, m := s.mediationFor(num)
 
 	// The startup gate (issue #1916) guarantees BundleRelay and
 	// DraftPRCreator here, so Open's nil checks only catch test doubles.
@@ -64,8 +64,8 @@ func (s *Settle) hostMediateDraftPR(num string, gen uint64, result dispatch.Resu
 // caller posts nothing (issue #3523); any other failure only logs, since the
 // caller's blocked transition already recorded the outcome. It posts no thread
 // replies: blocked work has not done what its dispositions describe.
-func (s *Settle) relayBlockedWork(num string, gen uint64, result dispatch.Result) error {
-	branch, m := s.mediationFor(num, gen)
+func (s *Settle) relayBlockedWork(num string, result dispatch.Result) error {
+	branch, m := s.mediationFor(num)
 	if m.br == nil || s.cfg.OutboxDir == nil {
 		return nil
 	}

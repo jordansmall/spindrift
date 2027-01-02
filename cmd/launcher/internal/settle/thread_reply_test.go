@@ -62,7 +62,7 @@ func settleThreadReplies(t *testing.T, fc *forge.Fake, outbox string, result dis
 	c.OutboxDir = func(string) string { return outbox }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(dispatch.NewFake(), threadReplyIssue, 0, result)
+	s.Settle(dispatch.NewFake(), threadReplyIssue, result)
 }
 
 // Salvage and landRelayed adopt a relayed branch through adoptAndGate, a

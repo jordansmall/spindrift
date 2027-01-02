@@ -59,10 +59,10 @@ func isSuccessSelfReport(status string) bool {
 // gateAdopted is the tail shared by both Landers' relayed-branch landings:
 // print status=adopted for landing, record it with the run's passes, drive the
 // merge gate, and post the usage comment.
-func (s *Settle) gateAdopted(d dispatch.Dispatcher, num string, gen uint64, landing, note string, passes []passmanifest.Entry) {
+func (s *Settle) gateAdopted(d dispatch.Dispatcher, num, landing, note string, passes []passmanifest.Entry) {
 	s.cfg.Progress.Step(Step{Key: num, Landing: landing, Status: StatusAdopted, Detail: "note=" + note})
 	s.recordLanding(num, landing, passes)
-	result, reason, err := s.selfHeal(d, num, gen, landing, passes)
+	result, reason, err := s.selfHeal(d, num, landing, passes)
 	if errors.Is(err, errAbandoned) {
 		// Another actor owns the issue, so a usage comment here would be noise.
 		return

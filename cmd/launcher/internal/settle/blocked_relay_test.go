@@ -60,7 +60,7 @@ func TestSettle_LocalReadOnly_BlockedRelaysBundleWithoutDraftPR(t *testing.T) {
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 || fc.RelayBundleCalls[0] != (forge.RelayBundleCall{OutboxDir: "/outbox/1946", Ref: branch}) {
 		t.Fatalf("RelayBundleCalls = %+v, want one call with outbox=/outbox/1946 ref=%s", fc.RelayBundleCalls, branch)
@@ -107,7 +107,7 @@ func TestSettle_LocalReadOnly_BlockedRelayFailureStaysBlocked(t *testing.T) {
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -140,7 +140,7 @@ func TestSettle_LocalReadOnly_BlockedRelayAbsentBundleLogsBenign(t *testing.T) {
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc, fc.AsLocal())
 
-	stderr := captureStderr(t, func() { s.Settle(d, issNum, 0, result) })
+	stderr := captureStderr(t, func() { s.Settle(d, issNum, result) })
 
 	if strings.Contains(stderr, "could not relay blocked-hand-off bundle") {
 		t.Errorf("stderr must not contain the alarming relay-failure phrase, got: %s", stderr)

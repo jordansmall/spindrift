@@ -202,7 +202,7 @@ func TestSettle_SettleUnresolved_NoOutcomeNote_ReachesSettledRecord(t *testing.T
 		Resolved:    outcome.Resolved{Found: false},
 		ClassifyErr: errors.New("classify boom"),
 	}
-	s.Settle(dispatch.NewFake(), "9", 0, result)
+	s.Settle(dispatch.NewFake(), "9", result)
 
 	recs := withoutCIWait(readRecords())
 	if len(recs) != 1 {
@@ -222,7 +222,7 @@ func TestResearchSettle_Fail_CarriesNoteIntoSettledRecord(t *testing.T) {
 	result := dispatch.Result{Resolved: outcome.Resolved{Found: false}}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	recs := readRecords()
 	if len(recs) != 1 {
@@ -248,7 +248,7 @@ func TestResearchSettle_Recommend_EmitsSettledRecordWithVerdictNote(t *testing.T
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result))
+	s.Settle(dispatch.NewFake(), "42", relayedVerdict(result))
 
 	recs := readRecords()
 	if len(recs) != 1 {
@@ -332,7 +332,7 @@ func noRelayRecords(t *testing.T, status, landing string, setup func(fc *forge.F
 	setup(fc)
 	s := newTestSettle(baseConfig(), fc, fc)
 
-	s.Settle(dispatch.NewFake(), "77", 0, dispatch.Result{
+	s.Settle(dispatch.NewFake(), "77", dispatch.Result{
 		Resolved: outcome.Resolved{
 			Found:   true,
 			Outcome: outcome.Outcome{Issue: "77", Landing: landing, Status: status, Note: "ok"},
@@ -366,7 +366,7 @@ func TestSettle_GithubReadOnly_ReadyOpenedPR_LatchedDespiteCheckStateError(t *te
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc, fc.AsGithub())
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	recs := withoutCIWait(readRecords())
 	if len(recs) != 1 || recs[0].PRURL != prURL || recs[0].State != "failed" {
@@ -461,7 +461,7 @@ func TestSettle_GithubReadOnly_BlockedDraftPR_SettledRecordCarriesPR(t *testing.
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc, fc.AsGithub())
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	recs := withoutCIWait(readRecords())
 	if len(recs) != 1 || recs[0].PRURL != prURL || recs[0].State != "failed" {

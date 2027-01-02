@@ -33,7 +33,7 @@ func TestSettle_PostsUsageComment_Blocked(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsNoLandingRecorder(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted, got %d", len(fc.CommentCalls))
@@ -62,7 +62,7 @@ func TestSettle_BlockedOutcome_DemotesToFailed(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -93,7 +93,7 @@ func TestSettle_UsageMissing_NoCrash(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsNoLandingRecorder(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted even without usage data, got %d", len(fc.CommentCalls))
@@ -127,7 +127,7 @@ func TestSettle_PostsUsageComment_Ready(t *testing.T) {
 
 	c := baseConfig()
 	s := newTestSettle(c, fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted, got %d", len(fc.CommentCalls))
@@ -147,7 +147,7 @@ func TestSettle_MalformedOutcome_NoPRDemotesToFailed(t *testing.T) {
 	result := dispatch.Result{ParseErr: errFake}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(dispatch.NewFake(), "9", 0, result)
+	s.Settle(dispatch.NewFake(), "9", result)
 
 	if len(fc.CommentCalls) != 0 {
 		t.Errorf("malformed outcome must not post a usage comment; got %+v", fc.CommentCalls)
@@ -177,7 +177,7 @@ func TestSettle_GitForge_MergedStatusSkipsVerify(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc.AsPushOnly())
-	s.Settle(d, "1", 0, result)
+	s.Settle(d, "1", result)
 
 	iss, _ := fc.Issue("1")
 	if containsLabel(iss.Labels, "agent-failed") {
@@ -197,7 +197,7 @@ func TestSettle_NoOutcome_NonDraftPRBlocked(t *testing.T) {
 
 	c := baseConfig()
 	s := newTestSettle(c, fc, fc)
-	s.Settle(dispatch.NewFake(), "3", 0, dispatch.Result{})
+	s.Settle(dispatch.NewFake(), "3", dispatch.Result{})
 
 	if fc.Merged != "" {
 		t.Errorf("non-draft PR must not be merged off draft-ness; fc.Merged=%q", fc.Merged)
@@ -216,7 +216,7 @@ func TestSettle_NoOutcome_NoPRFound(t *testing.T) {
 
 	c := baseConfig()
 	s := newTestSettle(c, fc, fc)
-	s.Settle(dispatch.NewFake(), "4", 0, dispatch.Result{})
+	s.Settle(dispatch.NewFake(), "4", dispatch.Result{})
 
 	iss, _ := fc.Issue("4")
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -236,7 +236,7 @@ func TestSettle_GitForge_NoOutcome_DemotesToFailed(t *testing.T) {
 
 	c := baseConfig()
 	s := newTestSettle(c, fc, fc.AsPushOnly())
-	s.Settle(dispatch.NewFake(), "8", 0, dispatch.Result{})
+	s.Settle(dispatch.NewFake(), "8", dispatch.Result{})
 
 	iss, _ := fc.Issue("8")
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -268,7 +268,7 @@ func TestSettle_DoesNotRecordBoxLanding_OnNonLandedOutcome(t *testing.T) {
 			}
 
 			s := newTestSettle(baseConfig(), fc, fc)
-			s.Settle(dispatch.NewFake(), issNum, 0, result)
+			s.Settle(dispatch.NewFake(), issNum, result)
 
 			if len(fc.RecordLandingCalls) != 0 {
 				t.Errorf("want no RecordLanding calls, got %+v", fc.RecordLandingCalls)
@@ -295,7 +295,7 @@ func TestSettle_DoesNotRecordBoxLanding_OnReadyOutcome(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	if got := fc.RecordLandingCalls; len(got) != 0 {
 		t.Errorf("RecordLandingCalls = %+v, want none (the Box's landing= is never recorded)", got)
@@ -319,7 +319,7 @@ func TestSettle_RecordLanding_NoOpWhenTrackerDoesNotImplementIt(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsNoLandingRecorder(), fc)
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	if len(fc.RecordLandingCalls) != 0 {
 		t.Errorf("want no RecordLanding calls against a tracker that doesn't implement it, got %+v", fc.RecordLandingCalls)
@@ -370,7 +370,7 @@ func settleHostLanded(t *testing.T, passes []passmanifest.Entry) *forge.Fake {
 	t.Helper()
 	fc := forge.NewFake(testDispatchLabels)
 	s, result := hostLandedPassFixture(t, fc, passes)
-	s.Settle(dispatch.NewFake(), hostLandedIssue, 0, result)
+	s.Settle(dispatch.NewFake(), hostLandedIssue, result)
 	if len(fc.RecordLandingCalls) == 0 {
 		t.Fatal("fixture must record a host-derived landing")
 	}
@@ -446,7 +446,7 @@ func TestSettle_RecordLandingPass_LogsErrorOnFailure(t *testing.T) {
 	})
 
 	stderr := captureStderr(t, func() {
-		s.Settle(dispatch.NewFake(), hostLandedIssue, 0, result)
+		s.Settle(dispatch.NewFake(), hostLandedIssue, result)
 	})
 
 	if len(fc.RecordLandingPassCalls) != 1 {
@@ -472,7 +472,7 @@ func TestSettle_RecordLandingPass_SkippedWhenRecordLandingFails(t *testing.T) {
 	})
 
 	stderr := captureStderr(t, func() {
-		s.Settle(dispatch.NewFake(), hostLandedIssue, 0, result)
+		s.Settle(dispatch.NewFake(), hostLandedIssue, result)
 	})
 
 	if len(fc.RecordLandingCalls) == 0 {
@@ -517,7 +517,7 @@ func TestSettle_RecordLandingPass_NoOpWhenNoHostLanding(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	if len(fc.RecordLandingPassCalls) != 0 || len(fc.RecordLandingCalls) != 0 {
 		t.Errorf("want no landing or pass writes, got landing=%+v pass=%+v", fc.RecordLandingCalls, fc.RecordLandingPassCalls)
@@ -530,7 +530,7 @@ func TestSettle_RecordLandingPass_NoOpWhenNoHostLanding(t *testing.T) {
 func TestSettle_RecordLandingPass_LaterBlockedRunDoesNotOverwriteLandedPass(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	s, landed := hostLandedPassFixture(t, fc, implementThenLandPasses())
-	captureStdout(t, func() { s.Settle(dispatch.NewFake(), hostLandedIssue, 0, landed) })
+	captureStdout(t, func() { s.Settle(dispatch.NewFake(), hostLandedIssue, landed) })
 	landings, passWrites := len(fc.RecordLandingCalls), len(fc.RecordLandingPassCalls)
 	if landings == 0 {
 		t.Fatal("fixture must record the push-only placeholder landing")
@@ -545,7 +545,7 @@ func TestSettle_RecordLandingPass_LaterBlockedRunDoesNotOverwriteLandedPass(t *t
 			{Pass: 1, Kind: "implement", OutcomeFound: true},
 		},
 	}
-	s.Settle(dispatch.NewFake(), hostLandedIssue, 0, result)
+	s.Settle(dispatch.NewFake(), hostLandedIssue, result)
 
 	if len(fc.RecordLandingPassCalls) != passWrites {
 		t.Errorf("blocked run must not write a pass, got %+v", fc.RecordLandingPassCalls)
@@ -578,7 +578,7 @@ func TestSettle_RecordLandingPass_NoOpWhenTrackerDoesNotImplementIt(t *testing.T
 		{Pass: 1, Kind: "land", OutcomeFound: true},
 	})
 
-	s.Settle(dispatch.NewFake(), hostLandedIssue, 0, result)
+	s.Settle(dispatch.NewFake(), hostLandedIssue, result)
 
 	if len(fc.RecordLandingCalls) == 0 {
 		t.Error("want the host-derived landing recorded")
@@ -609,7 +609,7 @@ func TestSettle_NonceRejectedIssueIntent_LogsWarning(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc, fc)
 	stderr := testutil.CaptureStderr(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	want := fmt.Sprintf("#%s: 1 nonce-mismatched issue-intent line(s) rejected", issNum)
@@ -644,7 +644,7 @@ func TestSettle_NonceRejectedComment_FoundSuppressesDuplicate(t *testing.T) {
 
 		s := newTestSettle(baseConfig(), fc, fc)
 		stderr := testutil.CaptureStderr(t, func() {
-			s.Settle(dispatch.NewFake(), issNum, 0, baseResult(false))
+			s.Settle(dispatch.NewFake(), issNum, baseResult(false))
 		})
 
 		if strings.Contains(stderr, "nonce-mismatched comment") {
@@ -658,7 +658,7 @@ func TestSettle_NonceRejectedComment_FoundSuppressesDuplicate(t *testing.T) {
 
 		s := newTestSettle(baseConfig(), fc, fc)
 		stderr := testutil.CaptureStderr(t, func() {
-			s.Settle(dispatch.NewFake(), issNum, 0, baseResult(true))
+			s.Settle(dispatch.NewFake(), issNum, baseResult(true))
 		})
 
 		want := fmt.Sprintf("#%s: 1 nonce-mismatched comment line(s) rejected", issNum)
@@ -702,7 +702,7 @@ func TestSettle_RecordSettleWarnings_CausePinned(t *testing.T) {
 
 			s := newTestSettle(baseConfig(), fc, fc)
 			stderr := testutil.CaptureStderr(t, func() {
-				s.Settle(dispatch.NewFake(), issNum, 0, result)
+				s.Settle(dispatch.NewFake(), issNum, result)
 			})
 
 			want := fmt.Sprintf("#%s: %d %s comment line(s) rejected", issNum, tt.rejected.Total(), tt.wantCause)
@@ -742,7 +742,7 @@ func TestSettle_RecordsScanThenRejectionWarnings(t *testing.T) {
 
 	d := dispatch.NewFake()
 	s := newTestSettle(baseConfig(), fc, fc)
-	stderr := testutil.CaptureStderr(t, func() { s.Settle(d, issNum, 0, result) })
+	stderr := testutil.CaptureStderr(t, func() { s.Settle(d, issNum, result) })
 
 	rejection := "1 nonce-mismatched comment line(s) rejected"
 	want := [][]string{{scan[0], rejection}}
@@ -771,7 +771,7 @@ func TestSettle_NoWarnings_RecordsEmptyBatch(t *testing.T) {
 	}
 
 	d := dispatch.NewFake()
-	newTestSettle(baseConfig(), fc, fc).Settle(d, issNum, 0, result)
+	newTestSettle(baseConfig(), fc, fc).Settle(d, issNum, result)
 
 	if len(d.RecordedWarnings) != 1 || len(d.RecordedWarnings[0]) != 0 {
 		t.Errorf("RecordedWarnings = %q, want exactly one empty batch", d.RecordedWarnings)
@@ -788,7 +788,7 @@ func TestSettle_NamesAgentBranchFromConfigPrefix(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = testBranchPrefix
 	s := newTestSettle(c, fc, fc)
-	s.Settle(dispatch.NewFake(), "5", 0, dispatch.Result{})
+	s.Settle(dispatch.NewFake(), "5", dispatch.Result{})
 
 	iss, _ := fc.Issue("5")
 	if containsLabel(iss.Labels, "agent-failed") {
@@ -815,7 +815,7 @@ func TestSettle_RejectedThreadReply_LogsWarning(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc, fc)
 	stderr := testutil.CaptureStderr(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	want := fmt.Sprintf("#%s: 2 malformed thread-reply line(s) rejected", issNum)

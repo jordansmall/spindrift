@@ -190,7 +190,7 @@ func TestRecover_StrictWithBundleAndSuccessReportRelays(t *testing.T) {
 	}
 }
 
-// The relay lands at generation 0 and returns the landing's Settlement.
+// The relay lands and returns the landing's Settlement.
 func TestRecover_PRForgeRelayReturnsLandingSettlement(t *testing.T) {
 	e := newRecoverEnv(t, false)
 	st, err := e.land(e.s.DecideRecover(e.in("", readyReport(), nil, false)))
