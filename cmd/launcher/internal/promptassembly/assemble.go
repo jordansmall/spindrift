@@ -482,9 +482,11 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 
 	// The "\n\n" separator is appended here, not baked into the fragment
 	// file, because command substitution strips trailing newlines. Rows with
-	// exclusive gates may share one var (issue #6344), so an off or empty row
-	// must not clobber a binding an on-gate row already made.
-	bound := map[string]bool{}
+	// exclusive gates may share one var (issue #6344), so an off row must not
+	// clobber an on row's binding. Two on rows binding one var would silently
+	// drop a fragment, so that is an error; claimed maps each var to the on row
+	// that first took it.
+	claimed := map[string]string{}
 	for _, row := range reg.Rows {
 		fragName, err := row.resolvedFragment(e)
 		if err != nil {
@@ -499,6 +501,11 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		// An ungated row (empty Gate) renders unconditionally, so the
 		// orchestrator fragments need no switch gate.
 		if row.Gate == "" || gates[row.Gate] {
+			label := fmt.Sprintf("{gate %q, axis %q, fragment %q}", row.Gate, row.Axis, row.Fragment)
+			if first, dup := claimed[row.Var]; dup {
+				return promptBodies{}, fmt.Errorf("rows %s and %s are both on and bind var %q", first, label, row.Var)
+			}
+			claimed[row.Var] = label
 			var rendered body
 			// The shared root file is read only when the axis folder's is absent;
 			// fragName and fragSource then name the file actually read.
@@ -521,9 +528,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 				if !errors.Is(err, os.ErrNotExist) {
 					return promptBodies{}, fmt.Errorf("read fragment %s: %w", fragName, err)
 				}
-				if !bound[row.Var] {
-					vars[row.Var] = body{}
-				}
+				vars[row.Var] = body{}
 				continue
 			}
 			fragBody := append(body{}, rendered...)
@@ -531,8 +536,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 				fragBody = append(fragBody, segment{src: fragSource, text: "\n\n"})
 			}
 			vars[row.Var] = fragBody
-			bound[row.Var] = true
-		} else if !bound[row.Var] {
+		} else if _, ok := claimed[row.Var]; !ok {
 			vars[row.Var] = body{}
 		}
 	}
