@@ -76,24 +76,11 @@ let
   connectorDriverRows = lib.mapAttrs (_: r: r.driver) (
     lib.filterAttrs (_: r: r.driver != null) config.spindrift.connectors
   );
-  # The backend rows network Connectors register (ADR 0073, issue #6805), keyed
-  # by Connector name. `credential` (first-party rows only: forwarded here, but
-  # mkHarness refuses a third-party row's, see `derivedCredentialEnv`) names one
-  # of the row's `knobs`, or its own backend's core token (github's ghToken,
-  # forgejo's forgejoToken), resolved to its env var here; any other core knob
-  # or a Box-visible one is refused, since the host attaches it to the
-  # Connector's routes and a core secret would leak to it.
-  # The env is read through `envSchema`, whose collision fold refuses a knob
-  # aliasing a core env var. `identity` (the Basic username) follows the same
-  # rule but is no secret; `base` (the URL `{base}` route hosts resolve from) is
-  # no secret either, so any env-schema knob may carry it.
-  #
-  # `acceptedRoutes` and `acceptedGrant` are the Consumer's reviewed baseline of
-  # a Connector's whole grant (Routes, credential, scheme, base, Git remote,
-  # axes), read from its own tree, never an option: a Connector's module cannot
-  # set its own, and a lock bump that widens a grant leaves it untouched so
-  # doctor shows the diff. The path is built by concatenation, not "${self}", which
-  # would copy a fixture's whole repo path into the store.
+  # The backend rows network Connectors register (ADR 0073), keyed by Connector
+  # name. `credential` names one of the row's `knobs` or its own backend's core
+  # token; any other core knob is refused, since a core secret would leak to the
+  # Connector's routes. `acceptedRoutes` and `acceptedGrant` are read from the
+  # Consumer's own tree, never an option, so a Connector cannot set its own.
   acceptedRoutesFile = self.outPath + "/spindrift-connector-routes.json";
   acceptedRoutesBaseline =
     if builtins.pathExists acceptedRoutesFile then
@@ -233,15 +220,10 @@ let
   ) { } (lib.attrNames flakeOptionEntries);
 
   # Every type is nullOr so unset knobs fall through to mkHarness's schema
-  # defaults. `choices` (issue #2519) is checked first so an out-of-enum value
-  # fails at the option, naming its path and the valid choices. Int follows
-  # flagKind, so `kind = "int"` types a knob with no default (issue #4420); bool
-  # still infers from the default: every `kind = "bool"` entry carries one, so
-  # honouring that kind would change no option type.
-  # ISSUE_TRACKER and CODE_FORGE also take a registered Connector (issues #7649,
-  # #7650). The registered names live in config.spindrift.connectors, which an
-  # option type cannot read without recursing, so they stay a plain string and
-  # mkHarness's choice check (the direct path's too) decides the set.
+  # defaults. `choices` is checked first so an out-of-enum value fails at the
+  # option. ISSUE_TRACKER and CODE_FORGE stay plain strings: an option type
+  # cannot read the registered Connector names without recursing, so mkHarness's
+  # choice check decides the set.
   mkKnobOption =
     key: entry:
     mkOption {

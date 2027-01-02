@@ -204,12 +204,10 @@ rec {
     }
   ];
 
-  # A local-tracker-only frontmatter marker, never a real created
-  # GitHub/Forgejo label: forge.DispatchLabels.AllLabels()
-  # (cmd/launcher/internal/forge/dispatch.go)
-  # excludes it, and the Go renderer must not emit it into TriageLabelMeta or
-  # any doctor-visible create path. It is here only so the registry covers every
-  # label family (issue #2528).
+  # A local-tracker-only frontmatter marker, never a created label:
+  # forge.DispatchLabels.AllLabels() excludes it, and the Go renderer must not
+  # emit it into TriageLabelMeta or any doctor-visible create path. It is here
+  # so the registry covers every label family.
   recoverable = [
     {
       role = "Recoverable";
@@ -219,13 +217,10 @@ rec {
     }
   ];
 
-  # Review-finding provenance (issue #393, ADR 0041): the Filer creates this
-  # label, the host ensure-creates it when filing a relayed finding (issue
-  # #4400), and doctor requires it when a read-only work deployment relays
-  # findings (Config.RequiredLabels). Its d4c5f9 collides with
-  # agent-research-unclear's, so it renders as the standalone
-  # doctor.ReviewFindingLabelMeta, which doctor.LabelMetaFor consults after
-  # TriageLabelMeta.
+  # Review-finding provenance (ADR 0041): the Filer or the host creates this
+  # label, and doctor requires it when a read-only work deployment relays
+  # findings. Its color collides with agent-research-unclear's, so it renders as
+  # the standalone doctor.ReviewFindingLabelMeta.
   reviewFinding = [
     {
       role = "ReviewFinding";
@@ -261,14 +256,11 @@ rec {
     }
   ];
 
-  # The two recover hand-off labels (issues #8273, #8274, #8545), each with its
-  # own consumers. agent-recover is the queue-mode label: applying it asks the
-  # host's recover kind (daemon, launcher Demand verb, Katabatic recover Child,
-  # bare `spindrift recover`) to adopt one issue's open PR and run the merge
+  # The two recover hand-off labels. agent-recover is the queue-mode label: it
+  # asks the host's recover kind to adopt one issue's open PR and run the merge
   # gate, and the claim clears it. agent-recover-trigger only fires the Actions
-  # recover workflows, which clear it on claim. dispatchkind.Recover.TriggerLabel
-  # reads the RecoverTrigger row (agent-recover). doctor lists both as
-  # advisory, so each color must stay distinct from the other rows'.
+  # recover workflows. doctor lists both as advisory, so each color must stay
+  # distinct from the other rows'.
   recoverTrigger = [
     {
       role = "RecoverTrigger";
@@ -284,12 +276,10 @@ rec {
     }
   ];
 
-  # Fires a workflow dispatch run: the workflows write it and clear it on
-  # claim, and doctor never creates or colors it. agent-recover-trigger fires
-  # only the recover workflows, but lives in recoverTrigger so doctor can
-  # create it; agent-recover is the queue-mode label, not a workflow trigger,
-  # so it stays out of this list. nix/checks/dispatch-labels.nix's
-  # requiredLabels sources this list rather than duplicating it.
+  # Fires a workflow dispatch run: the workflows write it and clear it on claim,
+  # and doctor never creates or colors it. agent-recover-trigger lives in
+  # recoverTrigger instead, so doctor can create it.
+  # nix/checks/dispatch-labels.nix's requiredLabels sources this list.
   triggerOnly = [
     "agent-trigger"
   ]

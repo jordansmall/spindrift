@@ -272,12 +272,10 @@ rec {
   forbiddenMarkersIn =
     text: builtins.filter (row: row.kind == "substring" && hasInfix row.marker text) forbiddenMarkers;
 
-  # The inverse of buildTimeRejectVerdicts (issue #2510, parent #2498):
-  # reports every forbiddenMarkers row a caller found in a file. The hit
-  # lists come from forbiddenMarkersIn (via lib/prompt-corpus-scan.nix), so
-  # only kind == "substring" rows appear. Unconditional, with no advise
-  # branch, because a forbidden marker in the corpus breaks any Consumer that
-  # configures boxAccessReadOnly. Callers pre-filter the fragments.
+  # The inverse of buildTimeRejectVerdicts: reports every forbiddenMarkers row a
+  # caller found in a file. Unconditional, with no advise branch, because a
+  # forbidden marker in the corpus breaks any Consumer that configures
+  # boxAccessReadOnly. Callers pre-filter the fragments.
   buildTimeForbiddenMarkerViolations =
     {
       fragmentHitsByFile,
@@ -297,12 +295,11 @@ rec {
     in
     (violationsIn fragmentHitsByFile) ++ (violationsIn templateHitsByFile);
 
-  # Asserts every _LOG/_SOCKET fragment pair fork (issue #3726) instructs the
-  # verb its carrier requires: a _SOCKET-gated fragment must contain
-  # "driver-exec signal <channel>", a _LOG-gated one its channel's
-  # markerChannels token. The channel is the row's own `signalChannel` field
-  # (lib/fragments.nix); rows without one are skipped. Takes rows and a content
-  # map as arguments, so a check can prove it fails on synthetic content.
+  # Asserts every _LOG/_SOCKET fragment fork instructs the verb its carrier
+  # requires: "driver-exec signal <channel>" for _SOCKET, the channel's
+  # markerChannels token for _LOG. Rows without a `signalChannel` are skipped.
+  # Takes rows and a content map, so a check can prove it fails on synthetic
+  # content.
   buildTimeSignalFragmentViolations =
     { fragmentRows, fragmentContentByFile }:
     let
@@ -344,14 +341,11 @@ rec {
         ]
     ) fragmentRows;
 
-  # Asserts every signalChannel row still has its _LOG/_SOCKET partner (issue
-  # #3754): a _LOG row `X.md`/`B_LOG` needs exactly one row `X-socket.md`/
-  # `B_SOCKET` on the same channel, and vice versa. Pairing is by row identity
-  # (fragment + gate + channel): several pairs share (gate base, channel), so a
-  # coarser key would let one pair's lost half hide behind its siblings. A
-  # _SOCKET fragment not named `*-socket.md`, or a signalChannel row gated on
-  # neither _LOG nor _SOCKET, is a violation. Deleting both halves together is
-  # invisible to this check.
+  # Asserts every signalChannel row still has its _LOG/_SOCKET partner. Pairing
+  # is by row identity (fragment + gate + channel): several pairs share a gate
+  # base and channel, so a coarser key would let one pair's lost half hide
+  # behind its siblings. Deleting both halves together is invisible to this
+  # check.
   buildTimeSignalFragmentPairViolations =
     { fragmentRows }:
     let
@@ -465,11 +459,10 @@ rec {
     builtins.concatMap fixturesFor validateMarkers;
 
   # The single source of truth for the status= words a Box may print per
-  # dispatch kind (issue #2504, parent #2498); regen renders it into Go
-  # constants, into the lib/dispatch-kinds rows' statuses (issue #5670), and
-  # into every prompt spelling of the valid values. Host-side
-  # dispositions (ADR 0039) and `merged` are deliberately absent: no prompt
-  # fragment ever instructs a Box to print them.
+  # dispatch kind; regen renders it into Go constants, the lib/dispatch-kinds
+  # rows' statuses and every prompt spelling. Host-side dispositions (ADR 0039)
+  # and `merged` are deliberately absent: no prompt instructs a Box to print
+  # them.
   outcomeStatusSets = [
     {
       kind = "work";
@@ -499,17 +492,11 @@ rec {
   # by lib/renderers.nix's renderResearchMarkerGo.
   researchMarker = "<!-- spindrift-research -->";
 
-  # The 5 marker channels a Box's output can carry (issue #2974, parent
-  # #2972), rendered into Go by lib/renderers.nix's renderMarkerChannelsGo.
-  # `defense` is what stops a corpus echoing a token back: a structurally
-  # scoped extractor (ADR 0055, issue #2980) or RUN_NONCE. `fieldShape` reads
-  # as prose, but markergate.substituteFieldShape parses its key=value layout.
-  # `carrier`/`defense` describe the `log` Signal carrier (a marker line in
-  # the mid-run log or final message); the signal rows (comment,
-  # pr-intent, issue-intent, thread-reply) also carry `socketCarrier`/`socketDefense` for the
-  # `socket` carrier (BOX_SIGNAL_CARRIER, ADR 0052, issue #3726), whose defense
-  # is the launcher-owned listener rather than RUN_NONCE: the Box reaches only a
-  # socket the launcher opened, so no corpus token can be echoed into a signal.
+  # The marker channels a Box's output can carry, rendered into Go by
+  # renderMarkerChannelsGo. `defense` is what stops a corpus echoing a token
+  # back: a structurally scoped extractor (ADR 0055) or RUN_NONCE; on the
+  # `socket` carrier (ADR 0052) it is the launcher-owned listener.
+  # markergate.substituteFieldShape parses `fieldShape`'s key=value layout.
   markerChannels = [
     {
       id = "outcome";

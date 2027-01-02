@@ -1,9 +1,7 @@
-# The Gate vocabulary (CONTEXT.md "Gate vocabulary", issue #6589): the closed
-# set of names a fragment row's `gate` may use, each with a one-line meaning.
-# The launcher's Gates() computes this set minus SKILLS_FOUND, which the
-# assembler adds (promptassembly assemble.go); lib/mkHarness.nix rejects a row
-# naming anything else. Pure builtins only, no `pkgs`, so it stays importable
-# with no arguments, like lib/fragment-pairs.nix.
+# The Gate vocabulary (CONTEXT.md): the closed set of names a fragment row's
+# `gate` may use. The launcher's Gates() computes it minus SKILLS_FOUND, which
+# the assembler adds; lib/mkHarness.nix rejects any other name. Pure builtins,
+# so it imports with no arguments.
 let
   bakedSkills = import ./baked-skills.nix;
   dispatchKinds = import ./dispatch-kinds;

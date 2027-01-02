@@ -1,11 +1,8 @@
-# Two checks (nix/checks/schema-drift.nix's regen-app-wiring, issue #3128, and
-# nix/checks/promptassembly-linux.nix's regen-goldens-app-wiring, issue #2951)
-# guard the identical shape:
-# flake.nix's top-level apps.<name> must resolve to the same derivation this
-# check itself built. Each `*Reason` is a sentence fragment the shared
-# diagnostic tail continues, so it takes no trailing punctuation.
-# harness-linux.nix's dogfood-bwrap-app-wiring is not a caller: its program
-# path comes from a fixture.
+# The shape two checks guard (regen-app-wiring in nix/checks/schema-drift.nix,
+# regen-goldens-app-wiring in nix/checks/promptassembly-linux.nix): flake.nix's
+# apps.<name> must resolve to the derivation the check itself built. Each
+# `*Reason` is a sentence fragment the shared diagnostic tail continues, so it
+# takes no trailing punctuation.
 { pkgs }:
 {
   name,

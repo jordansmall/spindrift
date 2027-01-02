@@ -1,9 +1,7 @@
-# Eval-level parse of the DAEMON_AWAKE_WINDOW knob (lib/env-schema.nix's
-# daemonAwakeWindow). cmd/launcher/internal/daemon/awake.go's ParseWindow
-# parses the same knob at runtime, so the accepted shape and rejections here
-# must agree with it (nix/checks/awake-window.nix runs both over one case
-# file). Pure builtins only, no pkgs.lib, so a bare `nix eval` tests this
-# file without a locked nixpkgs.
+# Eval-level parse of DAEMON_AWAKE_WINDOW. It must agree with ParseWindow in
+# cmd/launcher/internal/daemon/awake.go; nix/checks/awake-window.nix runs both
+# over one case file. Pure builtins, so a bare `nix eval` tests it without a
+# locked nixpkgs.
 let
   trimSpace = import ./trim-space.nix;
 

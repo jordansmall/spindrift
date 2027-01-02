@@ -1,7 +1,7 @@
-# Pins the image compressor per fixture (issue #7522). The launcher loads the
-# shipped images, so they stay gzip; check-only fixtures are only untarred by
-# image checks and skip the gzip. Eval-only: `.name` carries the tarball
-# extension (`spindrift.tar.gz` vs `spindrift.tar`) without building anything.
+# Pins the image compressor per fixture. The launcher loads the shipped images,
+# so they stay gzip; check-only fixtures are only untarred by image checks and
+# skip the gzip. Eval-only: `.name` carries the tarball extension
+# (`spindrift.tar.gz` vs `spindrift.tar`) without building anything.
 {
   pkgs,
   config,

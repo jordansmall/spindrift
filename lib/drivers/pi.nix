@@ -205,17 +205,11 @@ in
   # pi has no --agents equivalent; the subagent extension scans agent files.
   agentsJsonTemplate = { roster }: "";
 
-  # The hook bridge (issue #5482) lives in pi's agent directory, not the Box's
-  # cwd, so child pi processes load it too. Frontmatter scalars are
-  # JSON-encoded so a colon or newline cannot inject a YAML key, yet
-  # promptassembly's frontmatterScalar still reads `model:`. Effort rides as a
-  # `<model>:<level>` suffix because the extension passes the parent's
-  # --thinking only to agents without a model; `reasoningEffort`, which the
-  # extension ignores, lets promptassembly's reviewer handoff read the effort
-  # so driver-exec's --thinking matches the suffix. An entry with no `tools`
-  # keeps pi's full tool set. spindrift-spawns.json gates subagent targets
-  # (issue #5809); an entry absent from it is unrestricted. The file is written
-  # even as {} so the bridge fails closed when it is missing.
+  # The hook bridge lives in pi's agent directory, not the Box's cwd, so child
+  # pi processes load it too. Effort rides as a `<model>:<level>` suffix because
+  # the extension passes --thinking only to agents without a model.
+  # spindrift-spawns.json gates subagent targets and is written even as {} so
+  # the bridge fails closed when it is missing.
   agentFilesTemplate =
     { roster }:
     {

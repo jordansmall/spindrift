@@ -1,7 +1,6 @@
 # A Connector registers as data: a plain attribute set that core alone turns
-# into its `spindrift.connectors.<name>` row (lib/connector-data.nix), so the
-# Connector carries no flake-parts module of its own. Every Consumer here gets
-# the in-tree core.
+# into its `spindrift.connectors.<name>` row, so the Connector carries no
+# flake-parts module of its own.
 {
   pkgs,
   fixtures,
@@ -24,7 +23,7 @@ let
     boxEnv = false;
   };
   fixtureRow = (import ../fixtures/connector/data.nix { inherit core; }).driver;
-  # A third-party Connector serves the axes it declares from its own folder (issue #7647).
+  # A third-party Connector serves the axes it declares from its own folder.
   ownFragments = {
     dir = ../fixtures/connector-fragments-datafixture;
     shipped = builtins.listToAttrs (
@@ -354,7 +353,7 @@ in
       '';
 
   # A Connector registers once, by name: a second registration of the same data
-  # fails evaluation instead of deduplicating (issue #7562).
+  # fails evaluation instead of deduplicating.
   connector-data-duplicate-refused =
     let
       message = names.duplicateError "datafixture" [

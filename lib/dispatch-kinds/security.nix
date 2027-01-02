@@ -1,21 +1,8 @@
-# The Security kind (ADR 0083): an issue-less dispatch whose Box only advises.
-# It triages one Security source's forge alerts and files findings, settling to
-# its own Ledger the way the Butler does. The unit is a source, not a Chore:
-# the units knob lists the sources a Consumer opts into, empty by default, and
-# EnabledBySources draws the kind only while one is listed. PriorityFirst,
-# listed after recover in lib/dispatch-kinds/default.nix, so a due sweep takes
-# the next free slot ahead of work and research. It has no patch rung (no
-# patchRef, patchLabel or unclaimedGate) and names no every, patchClasses or
-# patch knob; ledgerString and ledgerInt read an unnamed knob as ""/0. Its
-# promotion rung is the Butler's, off the kind's own knobs: classes is
-# SECURITY_SOURCE_CLASSES (a per-source allow-list, default dependency-bump
-# only) and maxPromotionsPerDay is SECURITY_MAX_PROMOTIONS_PER_DAY (0 is off),
-# counted apart from the Butler's under the kind's own ref namespace. Its
-# findings need the reviewer's concurrence to promote, so the kind keeps an
-# in-Box `reviewer` under its own prompt, as the Butler does. An unnamed
-# severityFloor or severityPriorities reads as ""/0. A source's prompt is
-# prompts/security/<source>.md, never chores/, so BUTLER_CHORES can not sweep
-# it as a tree Chore.
+# The Security kind (ADR 0083): an issue-less dispatch whose Box only advises,
+# triaging one Security source's forge alerts and settling to its own Ledger as
+# the Butler does. The unit is a source, not a Chore. It has a promotion rung
+# off its own knobs but no patch rung. A source's prompt is
+# prompts/security/<source>.md, never chores/, so BUTLER_CHORES cannot sweep it.
 rec {
   name = "security";
   verb = "security";

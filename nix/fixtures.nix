@@ -147,12 +147,11 @@ let
   # paths yield byte-identical outputs.
   harness = import ../lib/mkHarness.nix dogfoodHarnessArgs;
 
-  # The A/B twin of `harness` above (issue #2672), differing only in `runtime`,
-  # `daemonApp`, and `daemonSelfApp`, so the bwrap loop cannot drift from the
-  # podman one. daemonApp re-invokes `.#dogfood-bwrap` (issue #3538), not the
-  # schema default `.#` (podman). daemonSelfApp names the attribute flake.nix
-  # exposes this harness's daemon under (issue #3543), or the self-check would
-  # evaluate the podman harness's daemon and see a permanent mismatch.
+  # The A/B twin of `harness` above, differing only in `runtime`, `daemonApp`
+  # and `daemonSelfApp`, so the bwrap loop cannot drift from the podman one.
+  # daemonSelfApp names the attribute flake.nix exposes this harness's daemon
+  # under, or the self-check would evaluate the podman daemon and see a
+  # permanent mismatch.
   dogfoodBwrapHarness = import ../lib/mkHarness.nix (
     dogfoodHarnessArgs
     // {
@@ -166,10 +165,9 @@ let
 
   # The opencode Driver's Harness as the module's otherHarness renders it, so
   # the equivalence check can pin its content. A non-default Driver never
-  # inherits the default entry's Driver-valued env keys, so removeAttrs drops
-  # them and opencode's own bashTimeoutMs is re-added. That key list is
-  # hand-written on purpose, independent of driver-map.nix's
-  # driverValued.env, so a new top-level Driver-valued default must join it.
+  # inherits the default entry's Driver-valued env keys. The key list is
+  # hand-written on purpose, independent of driver-map.nix's driverValued.env,
+  # so a new top-level Driver-valued default must join it.
   dogfoodOpencodeHarnessArgs = dogfoodHarnessArgs // {
     driver = "opencode";
     roster = dogfoodDefaults.opencode.roster;
@@ -475,12 +473,10 @@ let
     packages = p: [ p.hello ];
   };
 
-  # One harness per non-default backend axis combination, kept for
-  # helpers/backend-harnesses.nix, which feeds forge-cli-closure.nix and
-  # forge-cli-closure-linux.nix; they need each backend's agent files and
-  # agentEnv to prove none of them reaches a forge CLI or token (issues #6902,
-  # #7730).
-  # No check builds their images.
+  # One harness per non-default backend axis combination, for
+  # helpers/backend-harnesses.nix: the forge-cli-closure checks need each
+  # backend's agent files and agentEnv to prove none reaches a forge CLI or
+  # token. No check builds their images.
   forgejoHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
     defaults = {

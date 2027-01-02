@@ -1,10 +1,7 @@
-# This builds standalone, outside the Consumer-facing lib/mkHarness.nix
-# pipeline, because quickstart runs before any Consumer flake and its
-# resolved runtime and driver options exist (ADR 0027).
-
-# vendorHash comes from lib/build-constants.nix so this, lib/mkHarness.nix's
-# launcherBin, and nix/checks/default.nix's launcherGoModules cannot drift.
-# Vendoring covers the whole module, so subPackages does not change it.
+# Built standalone, outside lib/mkHarness.nix, because quickstart runs before
+# any Consumer flake exists (ADR 0027). vendorHash comes from
+# lib/build-constants.nix so it cannot drift from launcherBin's; vendoring
+# covers the whole module, so subPackages does not change it.
 { pkgs }:
 let
   buildConstants = import ../lib/build-constants.nix;

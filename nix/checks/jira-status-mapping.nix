@@ -1,19 +1,17 @@
-# Eval-level pins for lib/jira-status-mapping.nix (issue #2539), mirroring
-# cmd/launcher/internal/forge/jira/jira.go's ParseStatusMapping. No
-# malformed-JSON check: builtins.fromJSON raises a builtin type error that
-# builtins.tryEval cannot catch, so forcing it here would abort the whole
-# checks-inbox aggregate instead of failing one assert. The error text is
-# pinned by the shared corpus check, which compares jsm.error, not tryEval.
+# Eval-level pins for lib/jira-status-mapping.nix, mirroring ParseStatusMapping
+# in cmd/launcher/internal/forge/jira/jira.go. No malformed-JSON check:
+# builtins.fromJSON's error escapes builtins.tryEval and would abort the whole
+# checks-inbox aggregate. The shared corpus check pins that error text.
 { pkgs, ... }:
 let
   jsm = import ../../lib/jira-status-mapping.nix;
   inherit (pkgs.lib) assertMsg splitString;
 
-  # The key list is hand-mirrored from jira.go, the runtime source of truth
-  # (issue #2645). Extraction scans spans, not lines, so a gofmt reflow of the
-  # map literal does not break it. A missing marker yields [ ] rather than
-  # indexing past the split: builtins.elemAt out of bounds is not catchable by
-  # tryEval and would abort the whole checks-inbox aggregate.
+  # The key list is hand-mirrored from jira.go, the runtime source of truth.
+  # Extraction scans spans, not lines, so a gofmt reflow of the map literal does
+  # not break it. A missing marker yields [ ] rather than indexing past the
+  # split: builtins.elemAt out of bounds is not catchable by tryEval and would
+  # abort the whole checks-inbox aggregate.
   jiraGoSrc = builtins.readFile ../../cmd/launcher/internal/forge/jira/jira.go;
 
   mapMarker = "statusMappingKeys = map[string]forge.DispatchState{";

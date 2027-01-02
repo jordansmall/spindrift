@@ -1,9 +1,7 @@
-# Issue #6792: wazero is the Connector sandbox (ADR 0073), so a floating
-# version would let `go get -u` or a pseudo-version swap the sandbox silently.
-# Fails unless cmd/launcher/go.mod requires it directly, exactly once, at a
-# plain release `vX.Y.Z`, with no `replace` or `exclude`. go.mod is parsed
-# with `go mod edit -json`, so quoted and escaped module paths cannot slip
-# past.
+# wazero is the Connector sandbox (ADR 0073), so a floating version would let
+# `go get -u` or a pseudo-version swap the sandbox silently. cmd/launcher/go.mod
+# must require it directly, exactly once, at a plain release `vX.Y.Z`, with no
+# `replace` or `exclude`.
 { pkgs, ... }:
 let
   mod = "github.com/tetratelabs/wazero";

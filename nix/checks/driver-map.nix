@@ -1,8 +1,6 @@
-# Eval-level checks for the multi-Driver consumer flake (ADR 0064, issue
-# #5052): the `driverValued` marking on the knob schema rows, the pure resolver
-# in lib/driver-map.nix, and the flake module's Driver-map wiring -- default-
-# Driver equivalence, the must-fail evals, the option surface, per-Driver
-# outputs, and what each Driver's Harness bakes.
+# Eval-level checks for the multi-Driver consumer flake (ADR 0064): the
+# `driverValued` marking on the knob schema rows, the pure resolver in
+# lib/driver-map.nix, and the flake module's Driver-map wiring.
 {
   pkgs,
   nixpkgs,
@@ -50,11 +48,9 @@ let
     "byName"
     "roster"
   ];
-  # A model-/effort-/bash-timeout-shaped env row is Driver-valued unless named
-  # in the exemption list, which is for rows that match the shape but are
-  # genuinely shared across Drivers, or match it only by name (piModelsContent
-  # carries pi's models.json file and piModelsToken a Provider token, not a
-  # model id).
+  # A model-/effort-/bash-timeout-shaped env row is Driver-valued unless
+  # exempted: a row genuinely shared across Drivers, or one matching the shape
+  # only by name (piModelsContent is a file, piModelsToken a Provider token).
   driverValuedShape = ".*([Mm]odel|[Ee]ffort|BashTimeout).*";
   driverValuedExempt = [
     "piModelsContent"
@@ -72,7 +68,7 @@ let
   has = msg: needles: builtins.all (n: hasInfix n msg) needles;
   lacks = msg: needles: !(builtins.any (n: hasInfix n msg) needles);
   entry = { };
-  # opencode rejects the schema's bare claude ids (issue #5355), so every
+  # opencode rejects the schema's bare claude ids, so every
   # opencode Driver here names its models; the worker is opted out.
   ocDefaultModel = fixtures.opencodeDefaultModel;
   ocRoster = (import ../../lib/roster.nix { inherit (pkgs) lib; }).defaultRoster {
@@ -660,10 +656,8 @@ in
       '';
 
   # Both forms, several Drivers without a default, and an undeclared default
-  # must fail module eval; the accepted forms below are controls, so a
-  # rejection cannot be an unrelated failure (the single-Driver settings alone
-  # are covered by flakemodule-driver-map-deprecations). The message text is
-  # pinned by driver-map-resolve.
+  # must fail module eval; the accepted forms are controls, so a rejection
+  # cannot be an unrelated failure. driver-map-resolve pins the message text.
   flakemodule-driver-map-errors =
     let
       rejects = name: spindrift: assertMsg (!(evaluates spindrift)) "${name} must fail eval";
@@ -702,9 +696,8 @@ in
     pkgs.runCommand "flakemodule-driver-map-errors" { } "touch $out";
 
   # A real module eval emits the deprecation text: the single-Driver form
-  # surfaces exactly driverMap.deprecations (one message per setting), the
-  # Driver map and a bare shorthand surface none. Deleting the warn fold in
-  # lib/flakeModule.nix empties the list and fails this.
+  # surfaces exactly driverMap.deprecations, the Driver map and a bare
+  # shorthand none.
   flakemodule-driver-map-deprecations =
     let
       expected =
@@ -990,13 +983,10 @@ in
     ) "the pi Driver's image must be named spindrift-pi";
     pkgs.runCommand "flakemodule-driver-map-pi" { } "touch $out";
 
-  # The per-Driver argument sets the module publishes (issue #8441): called
-  # through mkHarness they give the module's own launcher and image, whatever
-  # the Consumer's shape, and reading them never forces a Harness. The export's
-  # throws are the Harness's own guard (`guarded` in lib/flakeModule.nix), whose
-  # message texts driver-map-resolve and removed-surfaces-reject-table pin.
-  # `lib.credentialNames` (issue #8443) names the credentials an exported
-  # argument set's Harness reads, checked against its rendered Launcher input.
+  # The per-Driver argument sets the module publishes: called through mkHarness
+  # they give the module's own launcher and image, and reading them never
+  # forces a Harness. `lib.credentialNames` is checked against the rendered
+  # Launcher input.
   flakemodule-harness-arguments =
     let
       isLinux = pkgs.stdenv.hostPlatform.isLinux;
@@ -1018,10 +1008,9 @@ in
           && (name != export.defaultDriver || pkgsOut.spindrift.drvPath == h.spindrift.drvPath)
         ) (attrNames export.drivers);
       mirrorsOf = evaluated: mirrors (exportOf evaluated) (appsOf evaluated) (outputs evaluated);
-      # What the built Harness's Launcher input reads. The document carries
-      # every connectorHosted and outside Driver row (so every core Driver) and
-      # every backend. envFiles reach the Box only through the Driver
-      # preamble's DRIVER_ENV_FILES line, so they are parsed from its text.
+      # What the built Harness's Launcher input reads. envFiles reach the Box only
+      # through the Driver preamble's DRIVER_ENV_FILES line, so they are parsed
+      # from its text.
       readsOf =
         h: name:
         let

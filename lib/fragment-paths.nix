@@ -1,13 +1,8 @@
-# Where a lib/fragments.nix row's file lives under prompts/fragments/ (issue
-# #5646, ADR 0068). A plain row is one root-level file; an `axis` row has one
-# `<folder>/<fragment>` per folder its signal can pick at render time, plus, if
-# `shared`, the root `<fragment>` that folders without their own fall back to.
-# mkHarness's scan sites iterate `pathsIn`; the shipped-tree checks (image
-# bake, golden coverage) iterate `pathsOf`. `axisSignals` exists only to render
-# the Go signal-parity fixture (issue #5727). A new axis row or per-backend file
-# is declared in `shipped`, independent of disk, so the shipped-tree checks fail
-# when a declared file goes missing instead of shrinking their expected set
-# (issue #5726).
+# Where a lib/fragments.nix row's file lives under prompts/fragments/ (ADR
+# 0068). A plain row is one root-level file; an `axis` row has one
+# `<folder>/<fragment>` per folder its signal can pick, plus the root fallback
+# if `shared`. Axis files are declared in `shipped`, independent of disk, so the
+# shipped-tree checks fail on a missing file.
 let
   backends = import ./backends/default.nix;
   connectorNames = import ./connector-names.nix;

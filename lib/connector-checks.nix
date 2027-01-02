@@ -1,17 +1,8 @@
-# A Connector's conformance suite, built from core so its own subflake can run
-# it (`nix flake check` in connectors/<name>); root `checks` carry none bar
-# the test-only fixtures' (nix/checks/connector-checks-any-name.nix and
-# nix/checks/connector-checks-generic.nix), and CI's `connector` lane runs it
-# via `nix run .#connector-dev -- <name> flake check`. It covers the
-# Connector's Go fmt, wasip1 vet and unit tests, plus core's
-# `go test ./internal/{driver,forge}/<name>/...` against the Connector's wasm
-# (a connectorHosted Driver, with no native package, runs the driverrows tests
-# alone). A Driver named after no core Driver has no such package or corpus
-# in core: the kit's RunConnector runs over the Connector's own
-# testdata/corpus instead. A backend Connector (one with `routes`) named after
-# no core backend row has no per-backend tests either; it runs the
-# connectorconformance kit against its wasm and declared Routes instead, for
-# whichever tracker and forge capabilities it registers.
+# A Connector's conformance suite, built from core so its own subflake runs it
+# (`nix run .#connector-dev -- <name> flake check`): the Connector's Go fmt,
+# wasip1 vet and unit tests, plus core's tests against its wasm. A Driver or
+# backend Connector named after no core row has no core tests or corpus, so the
+# conformance kit runs over its own corpus or declared Routes.
 {
   nixpkgs,
   systems,

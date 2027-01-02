@@ -1,8 +1,8 @@
 # Every lib/fragments.nix fragment must be rendered by some prompt-assembly
 # golden cell (its basename in a
 # cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden/<cell>.fragments.txt
-# sidecar, issue #3838) or sit on the allowlist below, so a new fragment cannot
-# ship with no pinned rendering.
+# sidecar) or sit on the allowlist below, so a new fragment cannot ship with no
+# pinned rendering.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

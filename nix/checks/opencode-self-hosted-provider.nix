@@ -1,4 +1,4 @@
-# Behaviour tests for the operator Provider knob (issue #6050): the Box merges
+# Behaviour tests for the operator Provider knob: the Box merges
 # OPENCODE_PROVIDERS_CONTENT under `provider` into the Driver's pinned
 # OPENCODE_CONFIG_CONTENT, wiring a self-hosted OpenAI-compatible endpoint
 # without a network fetch for its SDK shim. Both run the locked opencode in the
@@ -30,12 +30,10 @@ let
   };
 in
 {
-  # The Target repo defines `wadsworth` too, at root and under .opencode/. The
-  # control run (no OPENCODE_CONFIG_CONTENT) must see the project baseURL, so a
-  # pass cannot be a project config opencode never read. opencode deep-merges
-  # providers, so the operator's scalar wins but the project can still add keys
-  # of its own (an extra model); the check pins that observed behaviour rather
-  # than pretending the Provider is sealed.
+  # The Target repo defines `wadsworth` too. The control run (no
+  # OPENCODE_CONFIG_CONTENT) must see the project baseURL, so a pass is not
+  # vacuous. opencode deep-merges providers: the operator's scalar wins but the
+  # project can still add keys, and the check pins that observed behaviour.
   opencode-provider-project-override =
     pkgs.runCommand "opencode-provider-project-override"
       {

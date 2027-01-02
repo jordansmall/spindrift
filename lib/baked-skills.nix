@@ -1,14 +1,8 @@
-# The baked-skill name list (issue #2532): every skill box probes at
-# DRIVER_SKILLS_DIR/<name>/SKILL.md when it assembles the prompt.
-# The probe stays at runtime so an operator skills mount can shadow the baked
-# set. Single-sourcing the names here lets regen (nix/regen.nix) render every
-# downstream copy from the row alone.
-
-# goVar, field, and gate name those copies: assembleprompt_cmd.go's flag
-# variable, promptassembly's Env field, and its Gates map key, which the
-# fragment registry's own gate column also reads (issue #622). The flag name
-# derives from name as "<name>-skill-baked". harnessOwned marks the rows
-# lib/image.nix bakes into every image unconditionally (issues #2489, #2490).
+# The baked-skill name list: every skill box probes at
+# DRIVER_SKILLS_DIR/<name>/SKILL.md at runtime, so an operator skills mount can
+# shadow the baked set. regen renders every downstream copy from the row: goVar,
+# field and gate name the flag variable, promptassembly's Env field and its
+# Gates key. harnessOwned marks the rows lib/image.nix bakes into every image.
 [
   {
     name = "caveman";

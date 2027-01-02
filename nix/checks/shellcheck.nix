@@ -13,9 +13,9 @@ in
       ''
         # The launcher scripts are body fragments (they reference the
         # nix-rendered preamble), so they are shellcheck'd by
-        # writeShellApplication at build time, not standalone here.
-        # -x follows the hooks' `source credential-vars-parse` (issue #5373),
-        # which needs the hooks and the helper to share one store directory.
+        # writeShellApplication at build time, not standalone here. -x follows
+        # the hooks' `source credential-vars-parse`, which needs the hooks and
+        # the helper to share one store directory.
         shellcheck --shell=bash -x \
           ${../../agent/entrypoint.sh} \
           ${pkgs.lib.concatMapStringsSep " " (s: "${../../agent}/${s}") bashHooks.scripts} \

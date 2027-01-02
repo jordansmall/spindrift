@@ -1,8 +1,8 @@
-# Eval-level checks for lib/prompt-contract.nix (issues #2245, #2246, #2405).
-# Each diffs a registry row against the real on-disk source or asserts a
-# cross-row invariant. No check pins a row count, row order, or one row's
-# literal values (that fails only on a deliberate data edit), except
-# deliberate tripwires, each commented with its decision or protected consumer.
+# Eval-level checks for lib/prompt-contract.nix. Each diffs a registry row
+# against the real on-disk source or asserts a cross-row invariant. No check
+# pins a row count, row order, or one row's literal values (that fails only on a
+# deliberate data edit), except deliberate tripwires, each commented with its
+# decision or protected consumer.
 { pkgs, ... }:
 let
   promptContract = import ../../lib/prompt-contract.nix;
@@ -30,8 +30,8 @@ in
     pkgs.runCommand "prompt-contract-inject-blocks-every-row-marker-equals-start-marker" { }
       "touch $out";
 
-  # issue #2462: sliceRow restores the trailing blank line a sliceBetween slice
-  # can lack, so the next injected block never glues onto this one's last line.
+  # sliceRow restores the trailing blank line a sliceBetween slice can lack, so
+  # the next injected block never glues onto this one's last line.
   prompt-contract-inject-blocks-bounded-slices-end-in-blank-line =
     let
       bad = builtins.filter (
@@ -43,9 +43,9 @@ in
       "every injectBlocks row with an endMarker must slice to canonical text ending in a blank line (issue #2462's ensureTrailingBlankLine), offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-inject-blocks-bounded-slices-end-in-blank-line" { } "touch $out";
 
-  # forbiddenMarkers (issue #2464) is the opposite-direction registry from
-  # validateMarkers: every row names a write-capable git/gh operation a
-  # read-only Box's rendered prompt must never order the Driver to run.
+  # forbiddenMarkers is the opposite-direction registry from validateMarkers:
+  # every row names a write-capable git/gh operation a read-only Box's rendered
+  # prompt must never order the Driver to run.
   prompt-contract-forbidden-markers-every-row-carrier-fragment-body =
     let
       bad = builtins.filter (r: r.carrier != "fragment-body") promptContract.forbiddenMarkers;
@@ -85,11 +85,10 @@ in
       "prompt-contract: the set of severity==\"warn\" validateMarkers row ids changed from [${concatStringsSep ", " wantWarnIds}] to [${concatStringsSep ", " gotWarnIds}] -- promoting a warn row to \"reject\" (or adding/removing a warn row) is a deliberate design decision (issue #2996), not a silent flip: update this check's wantWarnIds; prompt-contract-parity-rejects-when-gate-true-and-marker-absent in nix/checks/prompt-contract-parity.nix then covers the promoted row with no edit, since parityFixtures routes it through buildTimeRejectVerdicts";
     pkgs.runCommand "prompt-contract-validate-markers-warn-row-ids" { } "touch $out";
 
-  # issue #3726: exactly the five signal-channel rows carry socketMarker (what
-  # Validate scans for instead of marker under SIGNAL_CARRIER_SOCKET);
-  # reviewer-verdict never crosses the Signal socket. socketMarker and
-  # socketMessage come as a pair: one alone would scan for an empty string or
-  # emit an empty diagnostic.
+  # Exactly the five signal-channel rows carry socketMarker (what Validate scans
+  # for instead of marker under SIGNAL_CARRIER_SOCKET); reviewer-verdict never
+  # crosses the Signal socket. socketMarker and socketMessage come as a pair:
+  # one alone would scan for an empty string or emit an empty diagnostic.
   prompt-contract-validate-markers-socket-fields-match-signal-rows =
     let
       signalIds = [
@@ -128,9 +127,8 @@ in
     pkgs.runCommand "prompt-contract-forbidden-markers-every-row-when-box-access-read-only" { }
       "touch $out";
 
-  # issue #2499: structural coverage only, catching a typo'd kind.
-  # promptassembly.Validate no longer branches on kind (issue #2513 deleted
-  # its forbidden-marker loop); only lib/prompt-corpus-scan.nix still does.
+  # Structural coverage only, catching a typo'd kind: promptassembly.Validate
+  # does not branch on kind; only lib/prompt-corpus-scan.nix does.
   prompt-contract-forbidden-markers-every-row-kind-known-value =
     let
       knownKinds = [
@@ -143,9 +141,9 @@ in
       "every forbiddenMarkers row's kind must be one of [${concatStringsSep ", " knownKinds}], offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-forbidden-markers-every-row-kind-known-value" { } "touch $out";
 
-  # issue #2499: enforce names which runtime layer backstops the row, or
-  # "prompt-only" where none can, since a runtime guard there would collide
-  # with a legitimate in-box use of the same operation.
+  # enforce names which runtime layer backstops the row, or "prompt-only" where
+  # none can, since a runtime guard there would collide with a legitimate in-box
+  # use of the same operation.
   prompt-contract-forbidden-markers-every-row-enforce-known-value =
     let
       knownEnforce = [
@@ -184,12 +182,10 @@ in
     pkgs.runCommand "prompt-contract-forbidden-markers-prompt-only-rows-have-no-runtime-message" { }
       "touch $out";
 
-  # buildTimeRejectVerdicts (issue #2250) resolves each validateMarkers
-  # "reject" row into ok, reject, or advise from whatever static gate and
-  # content knowledge exists at build time. lib/mkHarness.nix supplies the
-  # real inputs; these checks exercise the pure function with inline fixtures.
-  # The parity checks only pin "reject" vs not-"reject"; these three keep "ok"
-  # (silent) apart from "advise" (build-time trace).
+  # buildTimeRejectVerdicts resolves each validateMarkers "reject" row into ok,
+  # reject, or advise. These checks exercise the pure function with inline
+  # fixtures; the parity checks pin only "reject" vs not, so these three keep
+  # "ok" (silent) apart from "advise" (build-time trace).
   prompt-contract-build-time-reject-verdicts-advise-when-gate-false-and-marker-missing =
     let
       out = promptContract.buildTimeRejectVerdicts {
@@ -239,11 +235,11 @@ in
     pkgs.runCommand "prompt-contract-build-time-reject-verdicts-advise-when-fully-unresolved" { }
       "touch $out";
 
-  # buildTimeSignalFragmentViolations (issue #3726) proves a _LOG/_SOCKET
-  # fragment pair's socket half actually instructs the verb (driver-exec
-  # signal <channel>) its carrier requires -- the missing half of "the prompt
-  # contract proves the verb in both modes" that validateMarkers' runtime
-  # socketMarker covers on the log/marker side.
+  # buildTimeSignalFragmentViolations proves a _LOG/_SOCKET fragment pair's
+  # socket half actually instructs the verb (driver-exec signal <channel>) its
+  # carrier requires -- the missing half of "the prompt contract proves the verb
+  # in both modes" that validateMarkers' runtime socketMarker covers on the
+  # log/marker side.
   prompt-contract-build-time-signal-fragment-violations-detects-socket-fragment-missing-verb =
     let
       out = promptContract.buildTimeSignalFragmentViolations {
@@ -288,9 +284,9 @@ in
       { }
       "touch $out";
 
-  # buildTimeSignalFragmentPairViolations (issue #3754) proves each
-  # signalChannel row still has its _LOG/_SOCKET partner, so a deleted half
-  # fails the build instead of passing the per-row verb/marker check above.
+  # buildTimeSignalFragmentPairViolations proves each signalChannel row still
+  # has its _LOG/_SOCKET partner, so a deleted half fails the build instead of
+  # passing the per-row verb/marker check above.
   prompt-contract-build-time-signal-fragment-pair-violations-detects-socket-half-missing =
     let
       out = promptContract.buildTimeSignalFragmentPairViolations {
@@ -536,7 +532,7 @@ in
 
   # The real-registry pass for pairing: every signalChannel row in
   # lib/fragments.nix must keep its _LOG/_SOCKET partner, so deleting one
-  # carrier's fragment row fails the build (issue #3754).
+  # carrier's fragment row fails the build.
   prompt-contract-build-time-signal-fragment-pair-violations-real-registry-passes =
     let
       fragments = import ../../lib/fragments.nix;
@@ -555,8 +551,8 @@ in
       { }
       "touch $out";
 
-  # issue #2974: defense is a closed enum; this catches a typo'd value, as
-  # the forbiddenMarkers kind/enforce checks do.
+  # Defense is a closed enum; this catches a typo'd value, as the
+  # forbiddenMarkers kind/enforce checks do.
   prompt-contract-marker-channels-every-row-defense-known-value =
     let
       bad = builtins.filter (
@@ -573,7 +569,7 @@ in
       "every markerChannels row's defense must be one of \"structural\"/\"nonce\"/\"fold\", offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-marker-channels-every-row-defense-known-value" { } "touch $out";
 
-  # issue #2974: carrier is a closed enum too, checked the same way.
+  # Carrier is a closed enum too, checked the same way.
   prompt-contract-marker-channels-every-row-carrier-known-value =
     let
       bad = builtins.filter (
@@ -590,9 +586,8 @@ in
       "every markerChannels row's carrier must be one of \"final-message\"/\"mid-run-log\"/\"subagent-first-line\", offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-marker-channels-every-row-carrier-known-value" { } "touch $out";
 
-  # issue #3726: only the signal rows cross the Signal socket, so only they
-  # may carry socketCarrier/socketDefense -- outcome and review-verdict never
-  # cross it.
+  # Only the signal rows cross the Signal socket, so only they may carry
+  # socketCarrier/socketDefense -- outcome and review-verdict never cross it.
   prompt-contract-marker-channels-only-signal-rows-carry-socket-fields =
     let
       signalIds = [
@@ -611,8 +606,8 @@ in
     pkgs.runCommand "prompt-contract-marker-channels-only-signal-rows-carry-socket-fields" { }
       "touch $out";
 
-  # issue #3726: a cross-row invariant -- every socket-carrying row shares
-  # the Signal socket's one fixed socketCarrier and socketDefense (ADR 0052).
+  # A cross-row invariant -- every socket-carrying row shares the Signal
+  # socket's one fixed socketCarrier and socketDefense (ADR 0052).
   prompt-contract-marker-channels-socket-fields-have-known-value =
     let
       withSocketFields = builtins.filter (
@@ -648,10 +643,9 @@ in
     pkgs.runCommand "prompt-contract-marker-channels-every-row-field-shape-non-empty" { } "touch $out";
 
   # issue-prompt.md's Grammar line is the one template line that restates the
-  # outcome grammar, so it is pinned to fieldShape (issue #3373). The
-  # filled-in example lines (issue-prompt.md's own CODE_FORGE=local step,
-  # fragments, butler/research prompts) keep their descriptive note
-  # placeholders on purpose.
+  # outcome grammar, so it is pinned to fieldShape. The filled-in example lines
+  # (issue-prompt.md's own CODE_FORGE=local step, fragments, butler/research
+  # prompts) keep their descriptive note placeholders on purpose.
   prompt-contract-issue-prompt-grammar-matches-outcome-field-shape =
     let
       outcomeRow = markerChannelById "outcome";
@@ -664,8 +658,8 @@ in
       "templates/default/prompts/issue-prompt.md's Grammar line must match the outcome markerChannels row's fieldShape verbatim, expected to find: ${expected}";
     pkgs.runCommand "prompt-contract-issue-prompt-grammar-matches-outcome-field-shape" { } "touch $out";
 
-  # No Go parser reads MarkerChannelFieldShapes' `VERDICT:` entry, so this
-  # check is that fieldShape's only pin (issue #4261).
+  # No Go parser reads MarkerChannelFieldShapes' `VERDICT:` entry, so this check
+  # is that fieldShape's only pin.
   prompt-contract-review-prompt-verdict-matches-review-verdict-field-shape =
     let
       verdictRow = markerChannelById "review-verdict";

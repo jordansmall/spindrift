@@ -22,8 +22,8 @@ let
 
   connectorFragments = import ../connector-fragments.nix;
 
-  # The Box sees a Connector's fragment files under prompts/fragments/ (issue
-  # #6857), so the corpus keys them there, keeping the allowlist spelling.
+  # The Box sees a Connector's fragment files under prompts/fragments/, so the
+  # corpus keys them there, keeping the allowlist spelling.
   connectorFiles = builtins.concatMap (
     c:
     map (f: {

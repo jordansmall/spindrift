@@ -187,7 +187,7 @@ let
       ];
     }
     # splice must see the begin line exactly once and one end line after it; a
-    # gofmt-re-indented BEGIN once made regen a silent no-op (issue #6137).
+    # gofmt-re-indented BEGIN once made regen a silent no-op.
     {
       name = "begin marker re-indented";
       rows = [ spliced ];

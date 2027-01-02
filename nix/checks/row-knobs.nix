@@ -1,7 +1,7 @@
-# Eval-level pins for lib/row-knobs.nix, the fold that gives registry rows
-# their own knobs in the env schema (ADR 0068 decision 2, issue #5634).
-# tryEval exposes only success or failure, never the thrown text, so the
-# "message names both sources" pins read the helper's pure `collisions` list.
+# Eval-level pins for lib/row-knobs.nix, the fold that gives registry rows their
+# own knobs in the env schema (ADR 0068 decision 2). tryEval exposes only
+# success or failure, never the thrown text, so the "message names both sources"
+# pins read the helper's pure `collisions` list.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg hasInfix;

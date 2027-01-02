@@ -1,19 +1,8 @@
-# Each backend row's Consumer stanza (issue #7415): what a Consumer of that
-# backend configures, composed from the row (lib/backends/<name>.nix) and its
-# Connector's knobs (nix/connector-knobs.nix).
-#
-# Returns `{ stanzas; errors; }`. `stanzas` is one entry per backend row, in
-# registry order: `{ name; displayName; settings; secrets; flakeInput;
-# connectorData; credential; }`, where `settings` is the row's own `flakeOption`
-# knobs, `secrets` is the row's `tokenEnvVar` schema entry (when it has one),
-# then its Connector's Basic `identity` when that names a core schema knob (a
-# Connector-owned identity is a listed connector knob instead), then the
-# Connector knobs its `consumerStanza.connectorKnobs` lists, and
-# `credential` is the env of the knob its row's `backend.credential` names: a
-# Connector knob, or the row's own backend's core token (flakeModule, not this
-# file, validates the name; null when the backend has no Connector). Forcing
-# `stanzas` throws when `errors` is non-empty; `errors` is also exposed so a
-# check can read the messages, which builtins.tryEval cannot.
+# Each backend row's Consumer stanza: what a Consumer of that backend
+# configures, composed from the row (lib/backends/<name>.nix) and its
+# Connector's knobs (nix/connector-knobs.nix). Forcing `stanzas` throws when
+# `errors` is non-empty; `errors` is exposed so a check can read the messages,
+# which builtins.tryEval cannot.
 {
   lib,
   backendRows ? import ../lib/backends,

@@ -1,8 +1,8 @@
-# Registry-ownership guard (issue #2349): a `fragment` or `var` identifier
-# from lib/fragments.nix must never be hardcoded in the Go assemble-prompt
-# module, so adding a fragment on an existing gate stays nix-only. `gate`
-# names are exempt because gates.go is the gate computation, and
-# `extraSubstVars` too, since SKILLS_FOUND is also a gate.
+# Registry-ownership guard: a `fragment` or `var` identifier from
+# lib/fragments.nix must never be hardcoded in the Go assemble-prompt module, so
+# adding a fragment on an existing gate stays nix-only. `gate` names are exempt
+# because gates.go is the gate computation, and `extraSubstVars` too, since
+# SKILLS_FOUND is also a gate.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) unique concatMapStringsSep;
@@ -49,15 +49,10 @@ in
         ];
       }
       ''
-        # Blank out full-line `//` comments before grepping (preserving line
-        # numbers), rather than dropping them: registry.go/env.go/gates.go
-        # legitimately *describe* specific fragment/var names in doc comments
-        # (e.g. env.go's SkillsFound doc naming skill-preamble.md) without
-        # creating any functional coupling a new fragment-on-an-existing-gate
-        # would need to touch -- only a literal used by actual code (string comparison,
-        # a switch case, and so on) is the guard's real target. `-w` matches
-        # whole identifiers only, so a removed_vars_gen.go row whose name extends
-        # a live var's does not read as that live var (issue #4562).
+        # Blank out full-line `//` comments (preserving line numbers): doc
+        # comments legitimately name fragments and vars, and only a literal
+        # used by code is the guard's target. `-w` matches whole identifiers,
+        # so a removed var whose name extends a live var's is not a hit.
         found=0
         while IFS= read -r -d "" file; do
           if awk '/^[[:space:]]*\/\// { print ""; next } { print }' "$file" \

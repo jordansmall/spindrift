@@ -30,19 +30,11 @@ let
   # spindrift reads the store since the native resume lookup went (issue #6877).
   sessionCacheDirRelative = ".local/share/opencode/spindrift-session";
 
-  # An entry's `tools` list denies every mapped key it does not grant. A
-  # granted key is omitted, never set to "allow": agent permission applies
-  # after the global rules (last-match-wins), so an "allow" would override the
-  # baked credential deny floor (issue #7744); an omitted key inherits the
-  # floor, then opencode's default allow. An unmapped tool throws rather than
-  # silently changing what the subagent may do. Keys the table never produces
-  # (lsp, MCP/custom tools, ...) keep opencode's defaults. An explicit
-  # `tools = [ ]` denies every mapped key, unlike an omitted one.
-  #
-  # `spawns` makes `task` a map (issue #5368). opencode rules are
-  # last-match-wins, so `*` must come first: builtins.toJSON sorts it before
-  # letters. The `*` deny also hides opencode's built-in subagents, so a target
-  # absent from the roster throws. An empty `spawns` means spawn nothing.
+  # An entry's `tools` list denies every mapped key it does not grant. A granted
+  # key is omitted, never "allow": agent permission is last-match-wins, so an
+  # "allow" would override the baked credential deny floor. An unmapped tool
+  # throws. `spawns` makes `task` a map whose `*` deny must come first, which
+  # builtins.toJSON's sort ensures; it hides opencode's built-in subagents too.
   permissionLineFor =
     rosterNames: e:
     let
@@ -136,24 +128,11 @@ in
   # this so a corrective resume continues the initial run's pinned session.
   inherit sessionCacheDirRelative;
 
-  # OPENCODE_DB (an absolute path, used verbatim) relocates the store into the
-  # mounted directory above; derived from it so the two cannot drift.
-  #
-  # OPENCODE_CONFIG_CONTENT (issue #5374) pins formatters and LSP servers off.
-  # opencode spawns both with its full env, credentials included, and a Target
-  # repo's own opencode.json can enable them; this source merges after project
-  # config, so the Target repo cannot turn them back on.
-  #
-  # It also carries the read and edit credential-deny floors (issue #7744).
-  # opencode merges permission objects with each key keeping its first
-  # insertion position and matches last-wins, so in the baked global file the
-  # deny keys sit before a project's `"*": "allow"`, which then wins. Merged
-  # here, after project config, the deny keys land after that `"*"` and hold,
-  # unless the project itself declares a floor key before its `"*"`: that key
-  # keeps its early position, only its value changes, and the `"*"` still wins.
-  # edit gates edit, write and apply_patch; the runtime check covers only edit
-  # and write, as the pinned opencode enables apply_patch for gpt-* models
-  # alone, which `opencode debug agent build` cannot reach.
+  # OPENCODE_CONFIG_CONTENT merges after project config, so a Target repo cannot
+  # re-enable the formatters and LSP servers it pins off (opencode spawns both
+  # with credentials in env), and the read and edit credential-deny keys land
+  # after a project's `"*": "allow"` and hold. The exception is a project floor
+  # key declared before its own `"*"`: it keeps its position and the `"*"` wins.
   envCommon = {
     OPENCODE_DB = "/home/agent/${sessionCacheDirRelative}/opencode.db";
     OPENCODE_CONFIG_CONTENT = builtins.toJSON {
@@ -189,12 +168,10 @@ in
   # roster argument (issue #264) only to give mkHarness.nix one call site.
   agentsJsonTemplate = { roster }: "";
 
-  # opencode discovers subagents by scanning these files; effort becomes its
-  # reasoningEffort key (issue #2242). rosterLib.dropOptedOut drops empty-model
-  # entries upstream, so e.model needs no fallback. Every frontmatter scalar is
-  # JSON-encoded (issue #2152 slice C) so a newline or colon cannot inject a
-  # second YAML key. An entry with neither `tools` nor `spawns` gets no
-  # permission map and keeps opencode's full tool set.
+  # opencode discovers subagents by scanning these files. Every frontmatter
+  # scalar is JSON-encoded so a newline or colon cannot inject a second YAML
+  # key. An entry with neither `tools` nor `spawns` gets no permission map and
+  # keeps opencode's full tool set.
   agentFilesTemplate =
     { roster }:
     {
@@ -220,16 +197,11 @@ in
       }) roster
     );
 
-  # Files baked under /home/agent (issue #5345). These deny rules are a floor
-  # beneath the guard plugin's credential-deny.sh, holding the plain forms if
-  # the plugin cannot load. They must be a literal "deny": --auto
-  # (flagsCommon) approves every ask. Only bash lives here: the read and edit
-  # floors sit in envCommon's OPENCODE_CONFIG_CONTENT, and bash cannot join
-  # them since its rule set (~231 KB) exceeds Linux's 128 KiB per-env-string
-  # limit (MAX_ARG_STRLEN). opencode globs have no character classes,
-  # so the bash boundaries enumerate credential-deny.sh's lead and trail
-  # classes char by char, minus `*` and `?` (wildcards here) and `\` (opencode
-  # rewrites it to `/`).
+  # Files baked under /home/agent. These deny rules are a floor beneath
+  # credential-deny.sh, should the guard plugin fail to load, and must be a
+  # literal "deny": --auto approves every ask. Only bash lives here, since its
+  # rule set exceeds Linux's 128 KiB per-env-string limit. opencode globs have
+  # no character classes, so the boundaries are enumerated char by char.
   configFiles =
     let
       # The hook's classes negate [:alnum:] plus the excluded chars. Keep the

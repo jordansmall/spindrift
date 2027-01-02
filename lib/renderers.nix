@@ -148,11 +148,9 @@ let
   optional = attr: go: default: { inherit attr go default; };
 
   # One Go field line per table entry. `overrides` maps a row attribute to
-  # `goName: value: <string>` for values the generic rendering cannot express
-  # (a struct literal); it sees only non-null values. Without an override, a
-  # null, "" or false value is omitted as Go's zero value, true and strings
-  # render as scalars, and a list or attrset throws instead of silently
-  # dropping the field.
+  # `goName: value: <string>` for values the generic rendering cannot express.
+  # Otherwise a null, "" or false value is omitted as Go's zero value, and a
+  # list or attrset throws instead of silently dropping the field.
   renderRowFields =
     {
       renderer,
@@ -294,13 +292,10 @@ rec {
   # completions, whose `case` patterns use the same `|`-joined syntax.
   choicesFlagPatterns = e: map (n: "--${n}") (allFlagNames e);
 
-  # The knob's type token: the flag table and man page print it, and it picks
-  # the flake option type (mkKnobOption) and int membership (`isIntTyped`).
-  # `kind = "bool";` opts into the presence-style bool (issue #2145) and
-  # `kind = "int";` covers an int with no `default`. Bool is never inferred
-  # from a boolean `default`: several knobs carry `default = false` only to
-  # render as a `types.bool` option while their CLI flag stays a value form,
-  # and inferring would silently flip them all.
+  # The knob's type token, which picks the flake option type and int membership.
+  # Bool is never inferred from a boolean `default`: several knobs carry
+  # `default = false` only to render as a `types.bool` option while their CLI
+  # flag stays a value form, so `kind = "bool"` opts in explicitly.
   flagKind =
     e:
     if e ? kind then
@@ -364,13 +359,10 @@ rec {
     map (s: s.name) (builtins.filter (s: s.dynamicIssueCompletion or false) subcommandRegistry);
 
   # templates/default/flake.nix's generated settings example: every flakeOption
-  # knob as a nested domain tree keyed by its derived flake path, so a new knob
-  # reaches the template without a hand-edit (ADR 0037, issue #520, #2179).
-  # Core's knobs come from the schema; each backend row's come from the Consumer
-  # stanzas passed in, so a pairing's render drops unselected backends' knobs
-  # (issue #7415).
-  # structuralExamples (issue #2572) splices in roster/byName, which have no
-  # schema-default literal a `nixLiteral` line could be derived from.
+  # knob as a nested tree keyed by its flake path (ADR 0037). Backend knobs come
+  # from the Consumer stanzas passed in, so a pairing's render drops unselected
+  # backends' knobs. structuralExamples splices in roster/byName, which have no
+  # schema-default literal.
   renderTemplateSettingsBlock =
     schema: stanzas: structuralExamples:
     let
@@ -487,14 +479,10 @@ rec {
     + "# least-privilege token may replace it: see docs/reference.md#backend-connectors.\n";
 
   # templates/default/harness.env.example content. Core's knobs are secrets only
-  # (ADR 0020): from #625 onward env configures nothing else, so listing a
-  # non-secret core knob would advertise a channel deprecated the moment it is
-  # used. Core secrets come first; each backend's follow in its own group, from
-  # the Consumer stanzas passed in (nix/consumer-stanzas.nix, issue #7415).
-  # Connector knobs are env-only (`flakeOption = false`), so env is their one
-  # channel; a non-secret stanza entry (a Basic identity such as the jira email,
-  # Connector-owned or a core knob that also has a flake option) is listed too,
-  # with no `_CMD` hint.
+  # (ADR 0020): env configures nothing else. Each backend's follow in their own
+  # group, from the Consumer stanzas passed in; Connector knobs are env-only, so
+  # a non-secret stanza entry (a Basic identity) is listed too, with no `_CMD`
+  # hint.
   renderHarnessEnvExample =
     schema: stanzas:
     let
@@ -796,12 +784,10 @@ rec {
     else
       table;
 
-  # MIGRATING.md's "Flag names re-cut to domains" table (issue #2558): one row
-  # per lib/legacy-settings-section.nix entry, mapping a frozen settings alias to
-  # its current home. Both columns carry the full `perSystem.spindrift.` prefix.
-  # The right column is the placed path (Driver-valued knobs under
-  # agents.drivers.<name>) that flakeModule.nix's deprecation warning names,
-  # not the deprecated top-level one. Sorted so rows group by section.
+  # MIGRATING.md's "Flag names re-cut to domains" table: one row per
+  # lib/legacy-settings-section.nix entry, mapping a frozen settings alias to
+  # the placed path flakeModule.nix's deprecation warning names. Sorted so rows
+  # group by section.
   renderLegacySettingsMappingDoc =
     legacySettingsSection: schema:
     let
@@ -925,13 +911,11 @@ rec {
       (item "bwrapUnshareNet" toJSON)
     ];
 
-  # cmd/launcher/internal/driver/descriptor_gen.go content (issues #5338,
-  # #5503): one Go `Descriptor` per lib/drivers/*.nix row, sorted by name.
-  # driverEntries is the registry's `descriptorRows` (its `entries` with
-  # sessionFlags lifted flat), not the whole registry, whose functions are not
-  # Drivers (issue #624). Driver rows carry many Nix-only attributes, so one
-  # outside rowFields is no error here; assertShape owns the closed set. Emits
-  # unaligned Go; gofmt owns column alignment.
+  # cmd/launcher/internal/driver/descriptor_gen.go content: one Go `Descriptor`
+  # per lib/drivers/*.nix row, sorted by name. driverEntries is the registry's
+  # `descriptorRows`, not the whole registry. Driver rows carry many Nix-only
+  # attributes, so one outside rowFields is no error here; assertShape owns the
+  # closed set.
   renderDriverDescriptorsGo =
     driverEntries:
     let
@@ -1110,11 +1094,9 @@ rec {
     kindRows:
     let
       # Fields in Descriptor struct order; `type` and `doc` render the struct
-      # field itself in kinds_gen.go. `shape` selects the Go rendering (see
-      # shapes): str and flag are omitted when ""/false, enum is a bare Go
-      # constant identifier and always rendered. passRoles and landsPR are
-      # renderer-supplied, not row attributes; their entries exist to render
-      # the struct field.
+      # field itself in kinds_gen.go, and `shape` selects the Go rendering (see
+      # shapes). passRoles and landsPR are renderer-supplied, not row
+      # attributes.
       field = attr: go: shape: type: doc: {
         inherit
           attr
@@ -2000,13 +1982,11 @@ rec {
           "empty means the tracker takes no route at all."
         ] (optional "routeKinds" "RouteKinds" [ ]))
       ];
-      # A row attribute outside this set is a misspelling, not a new fact, and
-      # must fail the build rather than render as if the field were never set.
-      # goVar names the generated var and is not a Descriptor field; knobs are
-      # folded into the env schema by lib/row-knobs.nix, validateKnobs is read
-      # by lib/mkHarness.nix, core, goTestRepoFiles and goTestBuildsOn are read
-      # by nix/checks/go.nix, and bareRefClosesIssues by lib/mkHarness.nix, and
-      # identityEnvVar by lib/connector-names.nix, not rendered here.
+      # A row attribute outside this set is a misspelling and must fail the
+      # build. The non-Descriptor ones and their readers: knobs
+      # (lib/row-knobs.nix), validateKnobs and bareRefClosesIssues
+      # (lib/mkHarness.nix), core and the goTest* pair (nix/checks/go.nix),
+      # identityEnvVar (lib/connector-names.nix); goVar names the generated var.
       knownFields = [
         "goVar"
         "bareRefClosesIssues"
@@ -2100,13 +2080,11 @@ rec {
     + "\n"
     + "var Registry = []Descriptor{${registryVars}}\n";
 
-  # cmd/launcher/internal/doctor/labelmeta_gen.go content (issue #2528): a
-  # `Meta<Role>` var per work-tier row, the `TriageLabelMeta` map every tier but
-  # recoverable, findingType, reviewFinding, and triggerOnly (agent-trigger; the
-  # two recover hand-off rows are the recoverTrigger family) feeds, and the
-  # separate `FindingTypeLabels` map (issue #2594, ADR 0041), so ensureTypeLabel's
-  # `type` token never collides with a real label name. `ReviewFindingLabelMeta`
-  # is separate because its color collides with a TriageLabelMeta row's.
+  # cmd/launcher/internal/doctor/labelmeta_gen.go content: a `Meta<Role>` var
+  # per work-tier row, the `TriageLabelMeta` map, and the separate
+  # `FindingTypeLabels` map (ADR 0041), so ensureTypeLabel's `type` token never
+  # collides with a real label name. `ReviewFindingLabelMeta` is separate
+  # because its color collides with a TriageLabelMeta row's.
   renderLabelRegistryGo =
     labels:
     let
@@ -2281,12 +2259,10 @@ rec {
       builtins.concatStringsSep ", " (map (r: r.goName) checkedRows)
     }}\n";
 
-  # cmd/launcher/internal/inputdoc/artifacts_gen.go content (issue #6612): the
-  # typed input document `artifacts` section. `shared` and each family's
-  # `artifacts` map key to lib/preambles.nix's placeholder (sharedArtifactsStub,
-  # rowArtifactsStub); a "true"/"false" placeholder types the key as a Flag,
-  # anything else as a Value. `families` are the lib/runners rows' name and
-  # goName plus that stub. Emits unaligned Go; gofmt owns column alignment.
+  # cmd/launcher/internal/inputdoc/artifacts_gen.go content: the typed input
+  # document `artifacts` section. Keys come from lib/preambles.nix's stubs; a
+  # "true"/"false" placeholder types the key as a Flag, anything else as a
+  # Value.
   renderLauncherArtifactsGo =
     { shared, families }:
     let
@@ -2552,13 +2528,10 @@ rec {
     + "// rosterRoles are the roles a Driver entry's byName may set a model for.\n"
     + "var rosterRoles = []string{${builtins.concatStringsSep ", " (map builtins.toJSON quickstartTable.rosterRoles)}}\n";
 
-  # cmd/launcher/quickstart/core_knobs_gen.go content (issue #7685): the core
-  # schema keys a Connector's base/gitRemote may name, as Core resolves them
-  # against the whole env schema (forgejoBaseURL). A settings knob
-  # (flakeOption) carries its flake path and default, as consumer_stanzas_gen.go
-  # does; a secret goes to harness.env. A knob that is neither (the Box-internal
-  # ISSUE_NUMBER) has no Consumer surface, so it is left out. No key is both today;
-  # a settings path would win.
+  # cmd/launcher/quickstart/core_knobs_gen.go content: the core schema keys a
+  # Connector's base/gitRemote may name. A settings knob carries its flake path
+  # and default; a secret goes to harness.env; a knob that is neither has no
+  # Consumer surface and is left out.
   renderCoreKnobsGo =
     schema:
     let
@@ -3018,11 +2991,9 @@ rec {
   goTypeClass = e: if e.secret or false then "string" else typeClass e;
 
   # The shared model behind renderKnobsGo and renderLoadKnobsGo: one Knobs field
-  # and one loader line per host-config member (issues #2364, #2365), so both
-  # read the same member split and field names. Knobs a registry row owns
-  # (lib/row-knob-registries.nix) get no field: they ride one RowKnobs map keyed
-  # by env name, which the row packages read through their generated ReadKnobs
-  # (ADR 0068 decision 3).
+  # and one loader line per host-config member. Knobs a registry row owns get no
+  # field: they ride one RowKnobs map keyed by env name, read through the row
+  # package's generated ReadKnobs (ADR 0068 decision 3).
   knobsModel =
     schema:
     let
@@ -3178,12 +3149,9 @@ rec {
     + "\t}\n"
     + "}\n";
 
-  # A typed knob reader for one row (ADR 0068 decision 3, issue #5636): a
-  # `Knobs` struct, a `<Field>Env` constant per knob, and `ReadKnobs(lookup)`,
-  # which applies each knob's default and kind. Takes a Go package name, the
-  # source repo path, and knobs keyed by env-schema key; extra attrs (a
-  # lib/row-knob-readers.nix target's `path`) are ignored so call sites can
-  # pass the target whole. Emits unaligned Go; gofmt owns column alignment.
+  # A typed knob reader for one row (ADR 0068 decision 3): a `Knobs` struct, a
+  # `<Field>Env` constant per knob, and `ReadKnobs(lookup)`. Extra attrs are
+  # ignored so a call site can pass a lib/row-knob-readers.nix target whole.
   renderRowKnobsGo =
     {
       package,

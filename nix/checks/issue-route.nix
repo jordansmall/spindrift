@@ -1,8 +1,5 @@
-# ISSUE_ROUTE and the Tracker scope (ADR 0075, issue #7331) pinned at eval
-# time through the real lib/mkHarness.nix entry point: a route reaches the run
-# input document, a kind the tracker row has not declared fails, a label route
-# evaluates on local, github and forgejo, and a Tracker scope that differs from
-# the repo slug on github/forgejo fails. The string form's parse cases live in
+# ISSUE_ROUTE and the Tracker scope (ADR 0075) pinned at eval time through the
+# real lib/mkHarness.nix entry point. The string form's parse cases live in
 # cmd/launcher/internal/forge/testdata/issue-route-cases.json, shared with the
 # Go test TestParseRoute_Corpus (see helpers/mk-corpus-parity.nix).
 {

@@ -1,14 +1,8 @@
-# Caveman-coverage registry (issue #2709): one row per top-level template
-# under templates/default/prompts/, not recursing into fragments/. Without
-# it, a prompt kind added later silently defaults to uncovered.
-# nix/checks/prompts.nix keeps the list in sync with that directory and
-# drives the per-row coverage and exemption assertions off it.
-
-# Pure builtins only (no `pkgs.lib`), so a bare `nix eval` can evaluate and
-# unit-test this file without a locked nixpkgs.
-
-# cavemanVar names the envsubst variable and is set only when coverage is
-# "covered"; reason is set only when it is "exempt". The other is null.
+# Caveman-coverage registry: one row per top-level template under
+# templates/default/prompts/, so a prompt kind added later cannot silently
+# default to uncovered; nix/checks/prompts.nix keeps it in sync with that
+# directory. cavemanVar is set only when coverage is "covered", reason only when
+# "exempt". Pure builtins, so a bare `nix eval` can test it.
 let
   noSkillTool = "a roster subagent: under the claude Driver its tool list carries no Skill tool, so it cannot load /caveman";
 in

@@ -1,5 +1,5 @@
-# Claude Driver's eval-level pins (issue #5502, ADR 0066): the checks that
-# read only the claude registry row, plus the claude credential-deny hook.
+# Claude Driver's eval-level pins (ADR 0066): the checks that read only the
+# claude registry row, plus the claude credential-deny hook.
 {
   pkgs,
   driverRegistry,
@@ -20,11 +20,11 @@ let
     ;
 in
 {
-  # Issue #1609: a Box Driver session must never see the harness's
-  # re-invocation-promising tools, because the headless runner will not keep
-  # that promise (a backgrounded gate plus ScheduleWakeup on #1542 lost a run
-  # outright). Checked against the real claude entry, since flagsCommon is
-  # shared verbatim across the main, conflict-resolve, and fix passes (AC4).
+  # A Box Driver session must never see the harness's re-invocation-promising
+  # tools, because the headless runner will not keep that promise (a
+  # backgrounded gate plus ScheduleWakeup on #1542 lost a run outright). Checked
+  # against the real claude entry, since flagsCommon is shared verbatim across
+  # the main, conflict-resolve, and fix passes (AC4).
   drivers-claude-blocks-loop-background-affordances =
     let
       disallowed = [
@@ -57,9 +57,9 @@ in
 
   # A Box has no operator to approve a tool call, so claude runs headless with
   # --dangerously-skip-permissions, and under `--print` only stream-json (which
-  # needs --verbose) emits events live (issue #113); text mode prints nothing
-  # until the end and the box looks dead under `podman logs -f`. box hands
-  # flagsCommon to driver-exec verbatim, so this pins the bytes it forwards.
+  # needs --verbose) emits events live; text mode prints nothing until the end
+  # and the box looks dead under `podman logs -f`. box hands flagsCommon to
+  # driver-exec verbatim, so this pins the bytes it forwards.
   drivers-claude-runs-headless-and-streaming =
     let
       words = splitString " " entry.flagsCommon;
@@ -110,11 +110,11 @@ in
     ) "claude agentsJsonTemplate must render identically when an entry carries spawns";
     pkgs.runCommand "drivers-claude-agents-json-ignores-spawns" { } "touch $out";
 
-  # Issue #264: claude's agentsJsonTemplate takes a roster list rather than
-  # four fixed model-knob args, so a custom agent ("auditor") must render
-  # into the --agents JSON like any built-in entry. That JSON must never gain
-  # a `mode` key: claude's --agents schema has none, and only opencode's
-  # agentFilesTemplate emits mode.
+  # claude's agentsJsonTemplate takes a roster list rather than four fixed
+  # model-knob args, so a custom agent ("auditor") must render into the --agents
+  # JSON like any built-in entry. That JSON must never gain a `mode` key:
+  # claude's --agents schema has none, and only opencode's agentFilesTemplate
+  # emits mode.
   drivers-claude-agents-json-roster =
     let
       rendered = entry.agentsJsonTemplate {
@@ -164,9 +164,9 @@ in
       "claude agentsJsonTemplate must never emit a `mode` key on any agent (claude's --agents schema has none), got: ${rendered}";
     pkgs.runCommand "drivers-claude-agents-json-roster" { } "touch $out";
 
-  # Issue #2242 slice 1: a roster entry may set an optional `effort` field
-  # alongside `model`, which claude's agentsJsonTemplate passes into the
-  # rendered --agents JSON verbatim, with no normalization or validation.
+  # A roster entry may set an optional `effort` field alongside `model`, which
+  # claude's agentsJsonTemplate passes into the rendered --agents JSON verbatim,
+  # with no normalization or validation.
   drivers-claude-agents-json-effort-present =
     let
       rendered = entry.agentsJsonTemplate {
@@ -193,9 +193,9 @@ in
       }";
     pkgs.runCommand "drivers-claude-agents-json-effort-present" { } "touch $out";
 
-  # Issue #2242 slice 1: an entry that omits `effort` (or sets it to "") must
-  # carry no `effort` key at all, so a Driver invocation with no effort knob
-  # renders byte-stable with the pre-#2242 shape.
+  # An entry that omits `effort` (or sets it to "") must carry no `effort` key
+  # at all, so a Driver invocation with no effort knob renders byte-stable with
+  # the pre-#2242 shape.
   drivers-claude-agents-json-effort-absent =
     let
       rendered = entry.agentsJsonTemplate {
@@ -233,11 +233,10 @@ in
       "claude agentsJsonTemplate must omit the effort key entirely when a roster entry sets effort to the empty string, got: ${builtins.toJSON parsed.filer}";
     pkgs.runCommand "drivers-claude-agents-json-effort-absent" { } "touch $out";
 
-  # Issue #2843: renderPreamble must bake DRIVER_SESSION_CACHE_DIR from the
-  # real claude entry's sessionCacheDirRelative so box sees
-  # the session-cache path inside the box. runArtifacts in lib/preambles.nix
-  # carries the same-named var into the Launcher input document for the
-  # host-side launcher, a separate consumer.
+  # renderPreamble must bake DRIVER_SESSION_CACHE_DIR from the real claude
+  # entry's sessionCacheDirRelative so box sees the session-cache path inside
+  # the box. runArtifacts in lib/preambles.nix carries the same-named var into
+  # the Launcher input document for the host-side launcher, a separate consumer.
   drivers-render-preamble-session-cache-dir =
     let
       out = driverRegistry.renderPreamble entry;
@@ -246,11 +245,11 @@ in
       "renderPreamble must bake DRIVER_SESSION_CACHE_DIR from the claude Driver entry's sessionCacheDirRelative under /home/agent, got: ${out}";
     pkgs.runCommand "drivers-render-preamble-session-cache-dir" { } "touch $out";
 
-  # Issue #2152 slice C: claude's agentsJsonTemplate builds an attrset and
-  # returns builtins.toJSON over the whole thing, so every scalar is encoded,
-  # not just description. A payload with an embedded quote and newline must
-  # round-trip exactly; a string-concatenation template would corrupt the
-  # JSON structure or mangle the payload.
+  # claude's agentsJsonTemplate builds an attrset and returns builtins.toJSON
+  # over the whole thing, so every scalar is encoded, not just description. A
+  # payload with an embedded quote and newline must round-trip exactly; a
+  # string-concatenation template would corrupt the JSON structure or mangle the
+  # payload.
   drivers-claude-agents-json-escapes-every-scalar =
     let
       payload = "x\"y\nz";
@@ -281,11 +280,11 @@ in
       }";
     pkgs.runCommand "drivers-claude-agents-json-escapes-every-scalar" { } "touch $out";
 
-  # Issue #2386: defaultRoster ships a fixed default `effort` per agent,
-  # looked up per name from rosterDefaults (issue #2506) rather than written
-  # on each entry. Assert those defaults render end to end through claude's
-  # --agents JSON for the four legacy built-in agents, not just that the
-  # plumbing exists; review-axis's effort is pinned in nix/checks/image.nix.
+  # defaultRoster ships a fixed default `effort` per agent, looked up per name
+  # from rosterDefaults rather than written on each entry. Assert those defaults
+  # render end to end through claude's --agents JSON for the four legacy
+  # built-in agents, not just that the plumbing exists; review-axis's effort is
+  # pinned in nix/checks/image.nix.
   drivers-claude-agents-json-default-roster-effort =
     let
       roster = defaultRosterFixture;
@@ -308,7 +307,7 @@ in
       "claude agentsJsonTemplate must render defaultRoster's worker effort default (${rosterHelper.rosterDefaults.worker.effort}), got: ${
         builtins.toJSON (parsed.worker or { })
       }";
-    # Issue #6182: the worker's roster Skill grant reaches claude's --agents tools.
+    # The worker's roster Skill grant reaches claude's --agents tools.
     assert assertMsg (builtins.elem "Skill" (parsed.worker.tools or [ ]))
       "claude agentsJsonTemplate must render the worker's Skill tool, got: ${
         builtins.toJSON (parsed.worker or { })
@@ -405,8 +404,8 @@ in
       }";
     pkgs.runCommand "drivers-claude-declare-bash-timeout-env" { } "touch $out";
 
-  # Issue #2152 slice C: an empty roster (`roster = []`) is a deliberate
-  # agent-less image, so claude's agentsJsonTemplate returns "".
+  # An empty roster (`roster = []`) is a deliberate agent-less image, so
+  # claude's agentsJsonTemplate returns "".
   drivers-claude-render-empty-roster =
     let
       claudeRendered = entry.agentsJsonTemplate { roster = [ ]; };
@@ -416,8 +415,8 @@ in
     ) "claude agentsJsonTemplate must return \"\" for an empty roster, got: ${claudeRendered}";
     pkgs.runCommand "drivers-claude-render-empty-roster" { } "touch $out";
 
-  # Issue #2152 slice C: one multi-agent roster (a built-in scout plus a
-  # custom "auditor"). claude's --agents JSON carries the custom agent's model.
+  # One multi-agent roster (a built-in scout plus a custom "auditor"). claude's
+  # --agents JSON carries the custom agent's model.
   drivers-claude-render-custom-roster =
     let
       roster = [

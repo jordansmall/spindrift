@@ -1,9 +1,6 @@
-# Shared machinery behind the Nix half of a case file shared with a Go test
-# (awake-window, research-verdicts, issue-route, connector-backend-rows).
-# Every row carries `error`.
-# tryEval exposes only success/failure, never a thrown message's text, so an
-# error row's message is asserted Go-side only. A row marked goOnly needs
-# something Nix cannot do and is skipped here.
+# Shared machinery behind the Nix half of a case file shared with a Go test.
+# Every row carries `error`, but tryEval exposes only success or failure, so
+# an error row's message is asserted Go-side only. A goOnly row is skipped.
 { lib }:
 {
   # The check's attr name, used as the assert-message prefix.

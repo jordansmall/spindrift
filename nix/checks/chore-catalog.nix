@@ -1,6 +1,6 @@
 # Eval-level pins for lib/chore-catalog.nix, the single declaration of the
-# built-in butler Chores (ADR 0056, issue #3991), plus mkHarness.nix's
-# BUTLER_CHORES-vs-prompt-file assertion (issue #3991).
+# built-in butler Chores (ADR 0056), plus mkHarness.nix's
+# BUTLER_CHORES-vs-prompt-file assertion.
 {
   pkgs,
   nixpkgs,
@@ -26,10 +26,8 @@ let
   catalogNamesSorted = sort lessThan catalog.names;
   tuningRow = builtins.head (builtins.filter (c: c.name == "tuning") catalog.chores);
 
-  # Mirrors nix/checks/network-mode.nix's mkHarnessWith: forces only
-  # `.spindrift.drvPath`, which walks mkHarness's assert chain without paying
-  # for a real build. `choresDirArg` defaults to the built-in prompt dir; only
-  # the Consumer-declared-chore case below overrides it.
+  # Forces only `.spindrift.drvPath`, which walks mkHarness's assert chain
+  # without paying for a real build.
   mkHarnessWith =
     {
       defaults,
@@ -49,8 +47,7 @@ in
     pkgs.runCommand "chore-catalog-names-match-prompt-dir" { } "touch $out";
 
   # A typo'd BUTLER_CHORES entry must fail eval, naming the offender, rather
-  # than surface only after a Box claims a Ledger that never runs (issue
-  # #3991).
+  # than surface only after a Box claims a Ledger that never runs.
   butler-chores-unknown-chore-throws =
     let
       broken = builtins.tryEval (
@@ -97,7 +94,7 @@ in
       "mkHarness.nix must not throw when BUTLER_CHORES names a Consumer-declared chore with a matching <name>.md in a custom choresDir";
     pkgs.runCommand "butler-chores-prompt-ok-with-custom-chores-dir" { } "touch $out";
 
-  # The closed class list (issue #4766): every promotion and patch default
+  # The closed class list: every promotion and patch default
   # must sit on its chore's classList, or a Box could never classify into it.
   chore-catalog-promotion-class-off-list-throws =
     let
@@ -203,7 +200,7 @@ in
     pkgs.runCommand "chore-catalog-merge-by-hand-needs-finding-label-throws" { } "touch $out";
 
   # A records-scoped Chore's due test reads its minimum new-Record count from
-  # a knob, so the row must name one of its own knobs (issue #5700).
+  # a knob, so the row must name one of its own knobs.
   chore-catalog-records-scoped-needs-min-records-knob-throws =
     let
       broken = builtins.tryEval (

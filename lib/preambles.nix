@@ -13,12 +13,10 @@ let
   connectorSandboxImageName = import ./connector-sandbox-image-name.nix;
 in
 rec {
-  # Shell-escapes each baked default via escapeShellArg so a value containing
-  # quotes (e.g. a builtins.toJSON default) neither trips SC2140 nor corrupts
-  # at runtime (issue #2234). A matching env var (or harness.env, sourced by
-  # the wrapper) makes the launcher exit 6 config-invalid. Bool knobs use the
-  # colon-less `-`: set-but-empty is their explicit-off encoding (as in the
-  # launcher), and `:-` would re-default it to on (issue #4290).
+  # Shell-escapes each baked default so a value containing quotes neither trips
+  # SC2140 nor corrupts at runtime. Bool knobs use the colon-less `-`:
+  # set-but-empty is their explicit-off encoding, and `:-` would re-default it
+  # to on.
   renderDefaultsPreamble =
     {
       export ? false,
@@ -87,12 +85,10 @@ rec {
       outboxRelayCapable,
       inBoxUnreachableTracker,
       fullyLocal,
-      # Facts resolved by lib/mkHarness.nix from mergedDefaults/finalRoster
-      # (issue #2533, scoutProvisioned added by #3157). The launcher reads
-      # them from the document's artifacts (deriving them host-side when a key
-      # is missing or the CODE_FORGE/ISSUE_TRACKER pairing mismatches) and
-      # forwards them as BOX_* env; promptassembly.EnvFromEnviron reads that
-      # env in the Box instead of re-deriving them there.
+      # Facts resolved by lib/mkHarness.nix from mergedDefaults/finalRoster. The
+      # launcher reads them from the document's artifacts and forwards them as
+      # BOX_* env, which promptassembly.EnvFromEnviron reads in the Box instead
+      # of re-deriving them.
       trackerAxisRead,
       trackerAxisWrite,
       trackerAxisFiler,
@@ -156,12 +152,9 @@ rec {
     };
 
   # Restores the unknown-argument error that `...` above would swallow: every
-  # name must be a formal of the trailer or of some row's `runArtifacts`
-  # (mkHarness passes the union of all rows' inputs, whichever row it picked).
-  # `flakeImageAttr` (from systems.linux and imageAttrName) and
-  # `connectorSandboxFlakeAttr` (from systems.linux and the fixed sandbox image
-  # name) are row formals but derived above, so a caller-passed one would be
-  # silently overwritten.
+  # name must be a formal of the trailer or of some row's `runArtifacts`.
+  # `flakeImageAttr` and `connectorSandboxFlakeAttr` are row formals but derived
+  # above, so a caller-passed one would be silently overwritten.
   runArtifacts =
     let
       withoutDerived =

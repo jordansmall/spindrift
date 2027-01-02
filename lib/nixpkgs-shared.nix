@@ -26,12 +26,11 @@ rec {
       };
     };
 
-  # listToAttrs leaves the per-system values as unforced thunks, so a system
-  # nothing asks for costs nothing. Only the default toolset is cached: a
-  # Consumer passing `overlays` or `config` gets its own instantiation, since
-  # functions have no stable identity to key a cache on. The core sits beside
-  # the instances; mkHarness.nix reuses it only when its `root` is this tree's
-  # cmd/launcher, so a copied tree or another spindrift version builds its own.
+  # listToAttrs leaves the per-system values as unforced thunks, so an unused
+  # system costs nothing. Only the default toolset is cached: `overlays` or
+  # `config` are functions with no stable identity to key a cache on.
+  # mkHarness.nix reuses the core only when its `root` is this tree's
+  # cmd/launcher.
   withSharedInstances =
     nixpkgs:
     let

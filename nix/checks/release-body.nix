@@ -1,7 +1,7 @@
-# Runs the release-body helper's tests against release-please's own parser
-# (issue #8130): a raw `<name>` in release notes makes release-please drop later
-# components from the release. node_modules comes from the lockfile's integrity
-# hashes, so the pinned release-please version is exactly what runs.
+# Runs the release-body helper's tests against release-please's own parser: a
+# raw `<name>` in release notes makes release-please drop later components from
+# the release. node_modules comes from the lockfile's integrity hashes, so the
+# pinned release-please version is exactly what runs.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

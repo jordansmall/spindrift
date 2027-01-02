@@ -86,11 +86,8 @@ let
 in
 {
   # Ties the FLAKE_IMAGE_ATTR lib/preambles.nix bakes from a bwrap harness's
-  # default `imageAttrName` (lib/runners/bwrap.nix, `agent-closure`) to the
-  # package mkHarness.nix registers under that name. The first assert trips on
-  # a rename of that row's `imageAttrName`, the shell compare on drift between
-  # baked and registered names, which would leave Probe on the
-  # isImageAttrMissing path (bug #2667).
+  # default `imageAttrName` to the package mkHarness.nix registers under that
+  # name. Drift between them would leave Probe on the isImageAttrMissing path.
   mkharness-agent-closure-package =
     let
       inherit (pkgs.lib) assertMsg;
@@ -117,9 +114,9 @@ in
         touch $out
       '';
 
-  # A second Harness in one flake needs its own output attribute (ADR 0064,
-  # issue #5049); the baked freshness probe must follow that name, never the
-  # default, or Probe would realize the first Harness's image.
+  # A second Harness in one flake needs its own output attribute (ADR 0064); the
+  # baked freshness probe must follow that name, never the default, or Probe
+  # would realize the first Harness's image.
   mkharness-image-attr-name =
     let
       inherit (pkgs.lib) assertMsg;
@@ -225,12 +222,10 @@ in
         touch $out
       '';
 
-  # Pins the wiring the bwrap dogfood loop needs end-to-end (issue #2672):
-  # flake.nix exposes the dogfood-bwrap app at the top level, and
-  # freshness's Probe resolves FLAKE_IMAGE_ATTR against the flake's TOP-LEVEL
-  # `packages.<system>`, not a harness's own attrset. Re-scoping agent-closure
-  # to the local attrset would leave mkharness-agent-closure-package green
-  # anyway.
+  # freshness's Probe resolves FLAKE_IMAGE_ATTR against the flake's top-level
+  # `packages.<system>`, not a harness's own attrset, and the dogfood-bwrap app
+  # is top-level too. Re-scoping agent-closure to the local attrset would leave
+  # mkharness-agent-closure-package green.
   dogfood-bwrap-app-wiring =
     let
       inherit (pkgs.lib) assertMsg;
@@ -246,10 +241,9 @@ in
     # derivation exists only to give it a buildable output.
     pkgs.runCommand "dogfood-bwrap-app-wiring" { } "touch $out";
 
-  # The pi Driver's bwrap twin of the dogfood harness (issue #6064):
-  # flake.nix's dogfood-bwrap-pi / dogfood-bwrap-pi-daemon apps and the
-  # top-level agent-closure-pi package are fed from
-  # fixtures.dogfoodBwrapPiHarness.
+  # The pi Driver's bwrap twin of the dogfood harness: flake.nix's
+  # dogfood-bwrap-pi / dogfood-bwrap-pi-daemon apps and the top-level
+  # agent-closure-pi package are fed from fixtures.dogfoodBwrapPiHarness.
   dogfood-bwrap-pi-app-wiring = bwrapDriverTwinWiring {
     name = "dogfood-bwrap-pi";
     issue = "#6064";
@@ -259,9 +253,8 @@ in
     allowedDiff = commonAllowedDiff ++ [ "settings.DRIVER_BASH_TIMEOUT_MS" ];
   };
 
-  # The opencode Driver's self-hosted bwrap twin (issue #6050). It keeps
-  # opencode's own bash timeout and skills dir, so those keys match the
-  # dogfood harness's.
+  # The opencode Driver's self-hosted bwrap twin. It keeps opencode's own bash
+  # timeout and skills dir, so those keys match the dogfood harness's.
   dogfood-bwrap-opencode-local-app-wiring = bwrapDriverTwinWiring {
     name = "dogfood-bwrap-opencode-local";
     issue = "#6050";

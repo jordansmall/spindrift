@@ -1,12 +1,8 @@
-# Behaviour test for the opencode guard plugin (issue #5346): it must run the
-# baked claude Bash hooks, so credentials are scrubbed, environ reads,
-# credential-file bash and read calls, and backgrounding are refused with the
-# hooks' own messages, a broken hook or jq fails closed, and a long Bash result
-# is bounded to a tail by the baked summary hook (issue #5358). A bash timeout
-# above the Driver's bashTimeoutEnv value is capped at it, a shorter or unset
-# one kept (issue #5381). A summary slower than the guard bound still applies
-# (issue #6299). Runs under opencode's own runtime (BUN_BE_BUN=1) so
-# no separate JS engine is needed.
+# Behaviour test for the opencode guard plugin: it must run the baked claude
+# Bash hooks with their own messages, fail closed on a broken hook or jq, bound
+# a long Bash result through the summary hook, and cap a bash timeout at the
+# Driver's bashTimeoutEnv value. Runs under opencode's own runtime
+# (BUN_BE_BUN=1), so no separate JS engine is needed.
 { pkgs, ... }:
 let
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };

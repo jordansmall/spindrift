@@ -1,18 +1,8 @@
-# The Connector protocol, described once as data (issue #7504). `nix run .#regen`
-# renders it through render.nix into cmd/launcher/internal/connectorprotocol:
-# protocol_gen.go (constants and the method table) and protocol.schema.json, and,
-# through the binding in sdk.nix, into the SDK's sdk/<pkg>/protocol_gen.go. The
-# admitCases table also renders two generated tests and the admit-rule table in
-# docs/reference.md.
-#
-# It describes protocol 0.4.2. Core's own hand-written constants stay as they
-# are, and agreement tests (the protocol_test.go and wirefields_test.go files
-# under cmd/launcher/internal) fail when one drifts from this file: if a value
-# differs, this description is wrong.
-#
-# docs/reference.md's "Connector protocol" section is the prose contract. A method
-# row's fields are listed in render.nix, which throws on a missing, unknown or
-# inconsistent one.
+# The Connector protocol, described once as data. `nix run .#regen` renders it
+# through render.nix into cmd/launcher/internal/connectorprotocol and, through
+# sdk.nix, into the SDK. Core's hand-written constants stay, and agreement tests
+# fail when one drifts from this file. docs/reference.md's "Connector protocol"
+# section is the prose contract.
 let
   t = import ./t.nix;
   entry = name: doc: { inherit name doc; };
@@ -88,12 +78,11 @@ let
       (entry "permanent" "Every other failure, and any answer naming no class or one core does not know.")
     ];
 
-    # The header sets the host and the fake host both enforce on an http_request.
-    # Every set but fixedResponse is in canonical (textproto) form; fixedResponse
-    # holds "ETag", which the reader canonicalizes before lookup. A route may send
-    # or read the fixed sets with no declaration; the never sets carry the
-    # credential and the connection's identity, which the host owns, so no route
-    # may declare them.
+    # The header sets the host and the fake host enforce on an http_request.
+    # Every set but fixedResponse is in canonical (textproto) form; the reader
+    # canonicalizes its "ETag" before lookup. No route may declare the never
+    # sets: they carry the credential and the connection's identity, which the
+    # host owns.
     headers = {
       fixedRequest = [
         "Accept"
@@ -331,10 +320,9 @@ let
 
     # The host-line grammar a Driver's decoder follows: the host writes
     # {"type":"spindrift_op","spindrift_op":{"op":"pass_start","role":<pass>}}
-    # into the Pass log, and a decoder reads the role the pass starts. The roles
-    # are the attribution roles core stamps on events; passRoles maps a pass
-    # name to the role it starts (any other pass starts none). `type` also names
-    # the event's payload member key, which the SDK's HostLineOf matches.
+    # into the Pass log. passRoles maps a pass name to the role it starts.
+    # `type` also names the payload member key, which the SDK's HostLineOf
+    # matches.
     hostLine = {
       type = "spindrift_op";
       opPassStart = "pass_start";
@@ -364,12 +352,10 @@ let
       (entry "unmapped" "The mapping holds no non-empty status for the state.")
     ];
 
-    # What core checks of a method's result beyond decoding it. A method row
-    # names one. A forge or tracker check is the body connectorforge's
-    # forgeChecks or connectortracker's trackerChecks registers under that name,
-    # which connectorcall.Unregistered pins (each axis's
-    # Test*ChecksAgreeWithTheMethodTable runs it); a driver check is named for the
-    # Go function that does it.
+    # What core checks of a method's result beyond decoding it; a method row
+    # names one. A forge or tracker check is registered under that name in
+    # forgeChecks or trackerChecks (connectorcall.Unregistered pins it); a
+    # driver check is named for its Go function.
     resultChecks = {
       decode = "Core decodes the result into its Go type and checks nothing more (ErrMalformedOutput otherwise).";
       describe = "connectorhost.DriverStrategy refuses an unknown pattern reason, totals or result name.";

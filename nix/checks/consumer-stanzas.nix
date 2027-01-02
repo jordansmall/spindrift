@@ -1,7 +1,6 @@
-# Eval-level pins for nix/consumer-stanzas.nix, the composer that joins each
-# backend row's `consumerStanza` with its Connector's knobs (issue #7415).
-# tryEval exposes only success or failure, never the thrown text, so the
-# "message names the row and the knob" pins read the composer's pure `errors`.
+# Eval-level pins for nix/consumer-stanzas.nix, which joins each backend
+# row's `consumerStanza` with its Connector's knobs. tryEval cannot read a
+# thrown message, so the message pins read the composer's pure `errors`.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg hasInfix;
@@ -110,10 +109,9 @@ let
   messages = args: builtins.concatStringsSep "\n" (compose args).errors;
   secretEnvs = s: map (e: e.env) s.secrets;
 
-  # One pairing, a jira tracker with the github forge it writes through:
-  # rendering only these stanzas must carry exactly their knobs and secrets,
-  # none of forgejo's, local's or git's. Picked by row facts, not names, so
-  # backend-name-guard holds (ADR 0068).
+  # One tracker with the forge it writes through: rendering only their stanzas
+  # must carry exactly their knobs and secrets. Picked by row facts, not names,
+  # so backend-name-guard holds (ADR 0068).
   trackerOnly = pkgs.lib.findFirst (
     r: (r.validAsTracker or false) && !(r.validAsCodeForge or false)
   ) null registry;

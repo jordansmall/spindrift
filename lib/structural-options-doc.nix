@@ -1,12 +1,8 @@
-# Doc metadata for the structural knobs (lib/flakeModule.nix's structuralOptions)
-# plus byNameOption, keyed by the flat mkHarness arg names. lib/renderers.nix must
-# stay evaluable with a bare `nix eval` and no pkgs, so it imports this plain data
-# instead of evaluating flakeModule.nix's real options to render
-# docs/flake-options.md (issue #2572). flakeModule.nix imports `.doc` from here.
-
-# docDefault is the effective default a Consumer sees at runtime, which for most
-# knobs differs from the mkOption's literal `default = null;` because mkHarness
-# fills the real value in later. byName is the exception: null really is unset.
+# Doc metadata for the structural knobs plus byNameOption, keyed by the flat
+# mkHarness arg names. Plain data, because lib/renderers.nix must evaluate with
+# no pkgs and so cannot read flakeModule.nix's real options. docDefault is the
+# effective runtime default mkHarness fills in, not the mkOption's literal null;
+# byName is the exception, where null really is unset.
 let
   deprecationNote = import ./driver-deprecation-note.nix;
   skillNamePattern = (import ./skills.nix).namePattern;

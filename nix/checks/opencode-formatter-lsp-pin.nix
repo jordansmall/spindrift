@@ -1,12 +1,8 @@
-# Behaviour test for the opencode formatter/LSP pin (issue #5374): opencode
-# spawns formatters and LSP servers with its full env, credentials included, and
-# a Target repo's opencode.json (root or .opencode/) can enable them. The
-# Driver's envCommon pins both off through OPENCODE_CONFIG_CONTENT, which
-# opencode merges after project config. A control run without the pin must leak
-# every credential var into both project-defined LSP servers, so a pass cannot
-# be a test that never spawns one. A future opencode that defaults these on, or
-# merges config in another order, fails the pinned run here. Formatters are
-# proven only through the resolved config: no keyless debug command starts one.
+# opencode spawns formatters and LSP servers with its full env, credentials
+# included, and a Target repo's opencode.json can enable them. The Driver pins
+# both off through OPENCODE_CONFIG_CONTENT, which opencode merges after project
+# config. The control run without the pin must leak, so a pass is not vacuous.
+# Formatters are proven only through the resolved config.
 { pkgs, ... }:
 let
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };

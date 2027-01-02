@@ -1,25 +1,8 @@
-# How the SDK spells the Connector protocol's values in Go (issue #7505). It holds
-# no protocol value: every key names a value in the description (default.nix), and
-# render.nix's renderSDK throws on one that is not there. A name not listed here is
-# derived, and unexported: `cap<Suffix>` for a capability, `method<Suffix>` for a
-# method, and for the other rows the description's own name in Go case. Only what
-# a Connector imports is listed, because the SDK's exported names must not change.
-#
-# `structs` binds a wire struct to the description shape it is rendered from: a
-# `types` row (`type`) or a method's params (`params`). The description governs the
-# field set, so renderSDK throws on a field the shape lacks and on one the list
-# leaves out; the list gives only what the description cannot: field order, Go
-# presentation and docs. A field is its JSON name, or `field` with `go` (Go name,
-# else the JSON name in Go case), `type` (Go type, else derived from the
-# description's), `omitempty` and `doc`. `embed` splices in another bound struct,
-# whose fields count as this one's. `tagless` renders no JSON tags, the Go name
-# being the JSON name (driverkit.Event has none).
-#
-# `enums` binds the SDK's Go value of a description enum to its wire name: `path`
-# is the enum's dotted path (connectorprotocol.WireEnums), `type` the Go type, `var`
-# the unexported map renderSDK emits, and `names` maps each enum value to the Go
-# constant that stands for it. renderSDK throws on a value `names` lacks or adds,
-# so the wire spelling is the description's alone.
+# How the SDK spells the Connector protocol's values in Go. It holds no protocol
+# value: every key names one in default.nix, and render.nix's renderSDK throws
+# on a missing, extra or unknown one. An unlisted name is derived and
+# unexported; only what a Connector imports is listed, because the SDK's
+# exported names must not change.
 let
   field = json: extra: { inherit json; } // extra;
   omit = json: field json { omitempty = true; };

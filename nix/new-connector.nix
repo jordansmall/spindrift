@@ -1,13 +1,8 @@
-# Scaffold app (issues #7421, #7422, #7423):
-# `nix run .#new-connector -- <tracker|driver|forge> <name> [<dir>]` writes
-# templates/connector-<kind> with the name substituted. The templates and the
-# core backend and Driver row names are baked in here, so the app runs from
-# `nix run github:jordansmall/spindrift#new-connector` with no checkout, and
-# the row lists are the ones lib/connector-checks.nix looks `row` and the core
-# Driver up in.
-#
-# `self` is the spindrift flake. Its commit becomes the pseudo-version the
-# generated go.mod pins the SDK at; an uncommitted tree has no rev, so none.
+# Scaffold app: `nix run .#new-connector -- <tracker|driver|forge> <name>
+# [<dir>]` writes templates/connector-<kind> with the name substituted. The
+# templates and the core backend and Driver row names are baked in, so it runs
+# with no checkout. `self`'s commit becomes the pseudo-version the generated
+# go.mod pins the SDK at; an uncommitted tree has none.
 {
   pkgs,
   self ? { },

@@ -35,13 +35,11 @@ let
     ]
   );
 
-  # internal/driver's non-test Go files, minus the conformance kit, which only
-  # _test.go files import: it imports internal/golden, which no in-box fileset
-  # carries, and `go mod vendor` loads every package in the tree, not just
-  # subPackages. Also minus bundle/runners.go (no Box constructs a runner
-  # family), bundle/backends.go (only the Box looks backends up;
-  # backendBundleFiles adds it back) and bundle/ecosystems.go (only the Box
-  # and driver-exec bind ecosystems, via ecosystemBundleFile).
+  # internal/driver's non-test Go files, minus the conformance kit: it imports
+  # internal/golden, which no in-box fileset carries, and `go mod vendor` loads
+  # every package in the tree. Also minus bundle/runners.go, which no Box needs,
+  # and backends.go and ecosystems.go, which backendBundleFiles and
+  # ecosystemBundleFile add back where used.
   driverTreeFiles =
     lib.fileset.difference
       (lib.fileset.fileFilter (
@@ -73,12 +71,10 @@ let
     f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
   ) ../cmd/launcher/internal/backend) ../cmd/launcher/internal/backend/backendrows;
 
-  # Only the Box links backend adapters: it calls backendkit.ByName at runtime
-  # for the clone URL, CLI setup and the recovery PR query (ADR 0068 decision
-  # 1). backendBundleFiles is bundle/backends.go, which driverTreeFiles drops,
-  # plus these adapters and their internal import closure (`go mod vendor`
-  # loads every package in the tree). orchestrator and driver-exec use no
-  # backend, so a backend edit leaves their drvPaths unchanged (issue #5738).
+  # Only the Box links backend adapters (ADR 0068 decision 1):
+  # bundle/backends.go, which driverTreeFiles drops, plus these adapters and
+  # their internal import closure. orchestrator and driver-exec use no backend,
+  # so a backend edit leaves their drvPaths unchanged.
   backendBundleDirs = [
     "backendkit"
     "connectorcall"
@@ -130,15 +126,11 @@ let
         ]
       );
 
-  # In-box Driver runner (issue #626): runs one Driver invocation, direct or
-  # inside the Project devShell, tees the stream to a log path, and filters
-  # heartbeats in-process through the Driver seam (ADR 0009, issue #620).
-  # Built with pkgs, not hostPkgs: it runs in the Linux Box.
-  #
-  # INVARIANT: the agent image drvPath must not change when host-side launcher
-  # code outside this binary's import closure changes, so the fileset is
-  # deliberately tight and excludes *_test.go; an import added outside it fails
-  # the build loudly with a missing package (issue #474).
+  # In-box Driver runner: runs one Driver invocation, tees the stream to a log
+  # and filters heartbeats through the Driver seam (ADR 0009). Built with pkgs,
+  # not hostPkgs: it runs in the Linux Box. INVARIANT: host-side launcher
+  # changes outside this binary's import closure must not move the agent image
+  # drvPath, so the fileset is tight and excludes *_test.go.
   driverExecBin = pkgs.buildGoModule {
     pname = "driver-exec";
     version = spindriftVersion;
@@ -240,12 +232,9 @@ let
     meta.license = lib.licenses.mit;
   };
 
-  # In-box Driver run and settle sequence (issues #4292, #4293, ADR 0058):
-  # the entrypoint.sh shim execs this, so clone, prompt assembly and settle run
-  # inside it. Same tight-fileset invariant as driverExecBin: the fileset is
-  # exactly box's transitive internal import closure (`go list -deps ./box`),
-  # so host-side launcher churn leaves the image drvPath alone. internal/driver
-  # is walked recursively and so covers driverkit, claude, opencode and pi.
+  # In-box Driver run and settle sequence (ADR 0058): the entrypoint.sh shim
+  # execs this. Same tight-fileset invariant as driverExecBin: the fileset is
+  # box's transitive internal import closure (`go list -deps ./box`).
   boxBin = pkgs.buildGoModule {
     pname = "box";
     version = spindriftVersion;
@@ -477,14 +466,11 @@ let
     meta.license = lib.licenses.mit;
   };
 
-  # The module minus its prompt-assembly goldens is the src of both
-  # launcherBin and daemonBin, not a narrowed fileset like
-  # launcherCurrencyFileset below: a narrowed tree can vendor differently
-  # and would force a second vendorHash. The excluded goldens are not Go
-  # sources, so that rationale still holds. docs/ sits outside the root, so
-  # a docs-only commit moves neither src nor daemonBin (which bakes no
-  # revision); likewise a golden edit moves neither binary, so it neither
-  # halts nor hands off a running daemon.
+  # The src of both launcherBin and daemonBin: the whole module minus its
+  # prompt-assembly goldens, not a narrowed fileset, which could vendor
+  # differently and force a second vendorHash. docs/ sits outside the root and
+  # the goldens are excluded, so a docs-only commit or a golden edit moves
+  # neither src nor daemonBin, and never halts or hands off a running daemon.
   launcherModuleSrc = lib.fileset.toSource {
     root = ../cmd/launcher;
     fileset = lib.fileset.difference ../cmd/launcher ../cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden;
@@ -533,19 +519,11 @@ let
   # run in a Linux container.
   connectorHostLinuxBin = mkConnectorHost hostLinuxPkgs;
 
-  # A revision-independent sibling of launcherBin (issue #2677, ADR 0043):
-  # launcherBin bakes `-X main.revision`, so its store path moves on every
-  # commit. Staleness detection (issue #1364) needs a hash stable across
-  # revision-only changes, so this one drops that ldflag. It is never
-  # invoked; only its store hash is read.
-
-  # A directory-level approximation of the launcher's import graph, so a
-  # docs-only commit cannot move this hash: it subtracts the driver-exec,
-  # orchestrator, quickstart, daemon and connector-host subtrees (independent
-  # `package main`s). internal/daemon stays in: `spindrift butler` imports it
-  # for the awake window's zone (issue #3879). Some included directories sit
-  # outside the real graph (internal/testutil, for one), so perturbing those
-  # still moves this outPath (issue #2677).
+  # A revision-independent sibling of launcherBin (ADR 0043), never invoked:
+  # staleness detection reads only its store hash, which must not move on a
+  # docs-only or revision-only commit. The fileset approximates the launcher's
+  # import graph by directory, minus the independent `package main` subtrees;
+  # internal/daemon stays in because `spindrift butler` imports it.
   launcherCurrencyFileset =
     lib.fileset.difference
       (lib.fileset.unions [

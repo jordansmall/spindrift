@@ -1,16 +1,14 @@
-# Shared machinery behind the fragment-parity checks (issue #3240); each call
-# site (commit, tdd, code-review) pins its own clauses, markers, and skill.
-# These live in Nix, not Go, because the upstream SKILL.md is not vendored:
-# only the pinned skills flake input reaches it. A verbatim diff would fail on every upstream
+# Shared machinery behind the fragment-parity checks; each call site (commit,
+# tdd, code-review) pins its own clauses, markers, and skill. These live in Nix,
+# not Go, because the upstream SKILL.md is not vendored: only the pinned skills
+# flake input reaches it. A verbatim diff would fail on every upstream
 # copy-edit, so each check asserts only the shared vocabulary.
 { pkgs, fixtures }:
 {
-  # `skillName` serves four roles at once -- derivation prefix, dogfood-row
-  # lookup key, drift-message prefix, and the `/<name>` anchor token -- because
-  # they coincide for all three call sites; a skill whose dogfood row name ever
-  # differs from its slash-command name is what splits it. `sourceFile` and
-  # `anchorDesc` stay explicit for the inverse reason: a name-derived default
-  # would go stale on exactly the rename `sourceFile` exists to attribute.
+  # `skillName` is the derivation prefix, dogfood-row lookup key, drift-message
+  # prefix and `/<name>` anchor token, which coincide for every call site.
+  # `sourceFile` and `anchorDesc` stay explicit: a name-derived default would
+  # go stale on exactly the rename `sourceFile` exists to attribute.
   skillName,
   sourceFile,
   skillDesc,

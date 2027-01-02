@@ -117,11 +117,9 @@ rec {
   bulletsMarker = "<!-- RESEARCH_VERDICT_BULLETS -->";
   enumMarker = "`<RESEARCH_VERDICT_ENUM>`";
 
-  # Three independent rewrites: the two markers above, plus the outcome line's
-  # `status=<${RESEARCH_STATUS_ENUM}>` alternation. Each targets a
-  # single-purpose marker, not a span between headings, and no-ops where it is
-  # absent. forge.VerdictLabels.RenderPrompt ports this so a
-  # SPINDRIFT_PROMPT_DIR override renders the same; promptassembly's
+  # Three independent rewrites, each targeting a single-purpose marker and a
+  # no-op where it is absent. forge.VerdictLabels.RenderPrompt ports this for a
+  # SPINDRIFT_PROMPT_DIR override; promptassembly's
   # TestResearchVerdictRenderingMatchesNix pins them byte-identical.
   renderPrompt =
     promptText: verdicts:

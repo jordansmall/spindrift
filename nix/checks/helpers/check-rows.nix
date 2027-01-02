@@ -1,10 +1,8 @@
 # One Check row per file of spindrift's own Nix checks (ADR 0077), keyed by the
-# file's path under nix/checks/ without .nix. The checkset's imports derive from
-# this table, as do the inbox, darwin and docs-lane sets: the optional reason
-# fields `imageOnly`, `linuxOnly`, `docsLane` and `docsGuardExempt` place a row
-# in them. `attrs` is a ceiling: lowering it needs nothing, raising it is the
-# one-line diff a reviewer sees. `extraArgs` names the arguments a module takes
-# beyond the shared bundle.
+# file's path under nix/checks/ without .nix. The optional reason fields
+# `imageOnly`, `linuxOnly`, `docsLane` and `docsGuardExempt` place a row in the
+# inbox, darwin and docs-lane sets. `attrs` is a ceiling; `extraArgs` names the
+# arguments a module takes beyond the shared bundle.
 {
   adr-numbers = {
     guards = "ADR files keep a unique, well-formed four-digit number prefix.";

@@ -1,10 +1,8 @@
-# Release bookkeeping for the rows that name a removed or deprecated surface
-# (lib/removed-knobs.nix, lib/removed-fragment-vars.nix, lib/env-schema.nix's
-# removedChoices). A removed row carries `removedIn`, the release the removal
-# first shipped in; a deprecated one (severity "deprecated") carries
-# `deprecatedIn`. Expiry is never stored per row: a removed row expires
-# `expiryWindowMinors` minor releases after `removedIn`, and a deprecated row
-# is removable one minor after `deprecatedIn`, by the versioning policy.
+# Release bookkeeping for rows naming a removed or deprecated surface
+# (lib/removed-knobs.nix, lib/removed-fragment-vars.nix, env-schema's
+# removedChoices). Expiry is never stored per row: a removed row expires
+# `expiryWindowMinors` minor releases after `removedIn`, and a deprecated row is
+# removable one minor after `deprecatedIn`.
 { lib }:
 let
   # No leading zeros, so the components convert with lib.toInt.

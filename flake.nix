@@ -361,12 +361,10 @@
                 program = "${import ./nix/regen-goldens.nix { inherit pkgs fixtures; }}/bin/regen-goldens";
               };
             }
-            # dogfood-bwrap is the apps.default CLI built off
-            # fixtures.dogfoodBwrapHarness (issue #2672), so DAEMON_APP /
-            # dogfood-bwrap-daemon can drive a bwrap Box without touching
-            # apps.default or the podman module config. Without the guard it
-            # resolves on aarch64-darwin and fails opaquely once the launcher
-            # realizes agent-closure.
+            # dogfood-bwrap is the CLI built off fixtures.dogfoodBwrapHarness,
+            # so DAEMON_APP can drive a bwrap Box without touching apps.default.
+            # Without the guard it resolves on aarch64-darwin and fails opaquely
+            # once the launcher realizes agent-closure.
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapHarness.packages ? agent-closure) {
               dogfood-bwrap = fixtures.dogfoodBwrapHarness.apps.default;
               # Its daemon (issue #3538) points back at `.#dogfood-bwrap`, so it
@@ -401,12 +399,10 @@
                   pkgs.go
                   config.packages.spindrift
                 ]
-                # Linux-only. The runner integration tests need bubblewrap
-                # (issue #576) and passt's `pasta` (issue #2666), the egress test
-                # iproute2's `ip`, the in-box nix tests sqlite3, and the
-                # Intercept test socat for its port-443 listener. Without
-                # them those tests skip, unless SPINDRIFT_REQUIRE_BWRAP is set,
-                # as CI sets it.
+                # Linux-only tools the runner integration tests need
+                # (bubblewrap, pasta, ip, sqlite3, socat). Without them those
+                # tests skip, unless SPINDRIFT_REQUIRE_BWRAP is set, as CI sets
+                # it.
                 ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
                   pkgs.bubblewrap
                   passt

@@ -1,10 +1,8 @@
-# The errors for a Connector registered a second time or outside its data
-# (ADR 0073, issue #7562). Pure so nix/checks/connector-registration.nix can
-# pin the text: builtins.tryEval cannot see thrown messages. A definition list
-# is the module system's; each def carries the `file` of the module that wrote
-# it. A def that sets nothing but a retired switch (`shadow`, its rate
-# `shadowEvery` or `primary`) is a Consumer's leftover on a registered row, not
-# a registration; the row refuses it (issues #6797, #6810, #6998, #7456).
+# The errors for a Connector registered a second time or outside its data (ADR
+# 0073). Pure so nix/checks/connector-registration.nix can pin the text, which
+# builtins.tryEval cannot see. A def setting only a retired switch (`shadow`,
+# `shadowEvery`, `primary`) is a Consumer's leftover, not a registration; the
+# row refuses it.
 rec {
   # Wording and `file` shared by the refusals and the data-built definitions.
   dataFile = "spindrift.connectorData";
@@ -19,15 +17,11 @@ rec {
     "primary"
   ];
 
-  # Why a backend row's `field` naming env-schema `key` cannot stand, or null
-  # (issues #6805, #7498), over one attrset of its named arguments. `ownKnob` is the row's `knobs.${key}` and
-  # `coreEntry` the merged env schema's `${key}`, each null when absent. A core
-  # knob is no backend knob, except that a credential may name the token knob
-  # of the core backend of the row's own name, matched by the `tokenEnvVar` its
-  # descriptor declares in `backends` (the core registry), and an identity its
-  # `identityEnvVar` knob (issue #7501); that entry is then checked as an own
-  # knob is. The name match is only a pre-filter, as there is no pkgs here to
-  # tell a first-party row from a third-party one (see `derivedCredentialEnv`).
+  # Why a backend row's `field` naming env-schema `key` cannot stand, or null. A
+  # core knob is no backend knob, except the token knob (or `identityEnvVar`
+  # knob) of the core backend of the row's own name. The name match is only a
+  # pre-filter: no pkgs here can tell a first-party row from a third-party one
+  # (see `derivedCredentialEnv`).
   backendKnobError =
     {
       backends,
@@ -224,18 +218,11 @@ rec {
             null;
       };
 
-  # The one descriptor core gives every third-party tracker row (ADR 0073, issue
-  # #7649): host-mediated and the same for all of them, so no row's data sets a
-  # capability fact. The Box holds no client or credential for it (filing and
-  # comments relay through the host, as jira's do), and its signal derives from
-  # the name on every axis (backend.TrackerAxisSignals is the Go mirror).
-  # `hostPostingCapable` is earned: backendkit requires tracker.comment and
-  # tracker.fileIssue at load, so a host-posted comment or finding never meets
-  # an unadvertised capability.
-  # `routeKinds` is empty: core cannot know which kinds the Connector's Route
-  # translates, so an ISSUE_ROUTE on a third-party tracker is refused.
-  # `issuesWearLabels` is left false on purpose: body markers still count, so a
-  # labelless read errs safe.
+  # The one descriptor core gives every third-party tracker row (ADR 0073):
+  # host-mediated, with no client or credential in the Box, so no row's data
+  # sets a capability fact. `routeKinds` is empty because core cannot know which
+  # kinds the Connector's Route translates. `issuesWearLabels` stays false on
+  # purpose: body markers still count, so a labelless read errs safe.
   thirdPartyTrackerRow = name: {
     inherit name;
     validAsTracker = true;
@@ -248,12 +235,10 @@ rec {
     routeKinds = [ ];
   };
 
-  # The one descriptor core gives every third-party Code Forge row (ADR 0073,
-  # issue #7650), the forge twin of `thirdPartyTrackerRow`: relay-capable like
-  # forgejo, so a read-only Box's finished branch hands off through the host,
-  # and its signal derives from the name (backend.ForgeBackendSignal is the Go
-  # mirror). A row declaring both axes takes both descriptors merged with `//`;
-  # the shared keys agree.
+  # The forge twin of `thirdPartyTrackerRow` (ADR 0073): relay-capable like
+  # forgejo, so a read-only Box's finished branch hands off through the host. A
+  # row declaring both axes merges both descriptors with `//`; the shared keys
+  # agree.
   thirdPartyForgeRow = name: {
     inherit name;
     validAsCodeForge = true;
@@ -559,13 +544,11 @@ rec {
         "only ${builtins.concatStringsSep ", " (map (n: "'${n}'") registered)}"
     }; no stronger-priority definition may discard another's registration, so write a plain list";
 
-  # `type`, an attrsOf element type, made to take from a definition only the
-  # switches, and to build the row itself from `dataOf name`, the Connector's
-  # data row or null. A row is the Connector's data, so no definition of it can
-  # replace or merge into it, mkForce included: a whole-row override is refused
-  # for the keys it sets, and a switch-only one (which may drop core's `{ }`)
-  # leaves the data row intact. `substSubModules` must re-wrap: the module
-  # system rebuilds a submodule type through it, which would drop the override.
+  # An attrsOf element type that takes only the switches from a definition and
+  # builds the row from `dataOf name`, so no definition, mkForce included, can
+  # replace or merge into a Connector's data. `substSubModules` must re-wrap:
+  # the module system rebuilds a submodule type through it, which would drop the
+  # override.
   dataRow =
     dataOf: type:
     type
@@ -624,13 +607,10 @@ rec {
   strayDefiner =
     defs: n: (builtins.head (builtins.filter (d: d.value ? ${n} && live d.value.${n}) defs)).file;
 
-  # `type`, the attrsOf of `dataRow` rows, made to carry exactly the rows in
-  # `registered` (the data by name). The row names come from here, appended
-  # after the module system's priority filtering, rather than from a
-  # definition that `mkForce` of the whole set could discard. A name outside
-  # `registered` that survives the merge is refused rather than given a row;
-  # one whose definitions all discharge (`mkIf false`) is dropped as attrsOf
-  # drops it.
+  # The attrsOf of `dataRow` rows, carrying exactly the rows in `registered`.
+  # The names are appended after the module system's priority filtering, so a
+  # `mkForce` of the whole set cannot discard them. A name outside `registered`
+  # that survives the merge is refused.
   registeredRowSet =
     registered: type:
     type

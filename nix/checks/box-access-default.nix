@@ -1,4 +1,4 @@
-# BOX_FORGE_AND_ISSUE_ACCESS is single-valued read-only (issue #6901): an
+# BOX_FORGE_AND_ISSUE_ACCESS is single-valued read-only: an
 # explicit read-only builds, and so does the default. Its removed choices are
 # covered by removed-surfaces.nix.
 {
@@ -43,7 +43,7 @@ let
     ).packages.${system}.spindrift;
 
   # Every forge, with the knob unset and a tracker its read-only capability
-  # gate accepts (issue #6899).
+  # gate accepts.
   unsetPairs = {
     github = {
       codeForge = "github";

@@ -1,11 +1,8 @@
-# Eval-level parse of the JIRA_STATUS_MAPPING knob (the jira row's
-# jiraStatusMapping in lib/backends/jira.nix, issue #2539). cmd/launcher/internal/forge/jira/jira.go's
-# ParseStatusMapping parses the same knob at runtime, so the accepted shapes
-# and error wording here must not diverge from it; nix/checks/jira-status-mapping.nix
-# runs the shared corpus (jira/testdata/status-mapping-cases.json) against
-# `error`. The one difference is malformed JSON: builtins.fromJSON aborts
-# uncatchably, so only the Go side words that error. Pure builtins only, no
-# pkgs.lib, so a bare `nix eval` tests this file without a locked nixpkgs.
+# Eval-level parse of JIRA_STATUS_MAPPING. It must not diverge from
+# ParseStatusMapping in cmd/launcher/internal/forge/jira/jira.go;
+# nix/checks/jira-status-mapping.nix runs their shared corpus against `error`.
+# Malformed JSON is the one difference: builtins.fromJSON aborts uncatchably.
+# Pure builtins, so a bare `nix eval` tests it without a locked nixpkgs.
 let
   # Must match jira.go's statusMappingKeys keys, in lowerCamelCase;
   # nix/checks/jira-status-mapping.nix's jira-status-mapping-keys-match-go-source

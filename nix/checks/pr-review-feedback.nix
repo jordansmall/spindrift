@@ -1,9 +1,7 @@
-# PR_REVIEW_FEEDBACK (ADR 0080, proposed in #8149) and PR_REVIEW_BOT_FEEDBACK
-# (ADR 0082) pinned at eval time through the real lib/mkHarness.nix entry
-# point: PR_REVIEW_FEEDBACK requires a CODE_FORGE row that is prReviewCapable
-# (github and forgejo today), PR_REVIEW_BOT_FEEDBACK additionally requires
-# PR_REVIEW_FEEDBACK and a row that is prReviewBotCapable (github only today),
-# and both are inert when off.
+# PR_REVIEW_FEEDBACK (ADR 0080) and PR_REVIEW_BOT_FEEDBACK (ADR 0082) pinned at
+# eval time through the real lib/mkHarness.nix entry point: the first needs a
+# prReviewCapable CODE_FORGE row, the second also needs the first and a
+# prReviewBotCapable row, and both are inert when off.
 {
   pkgs,
   nixpkgs,

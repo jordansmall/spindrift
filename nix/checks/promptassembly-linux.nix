@@ -10,15 +10,15 @@
 }:
 let
   # Shared with nix/checks/schema-drift.nix's regen-app-wiring so the two
-  # app-wiring guards cannot fork hand-copied variants (issue #3192).
+  # app-wiring guards cannot fork hand-copied variants.
   mkAppWiringCheck = import ../../lib/app-wiring-check.nix { inherit pkgs; };
   regenGoldensApp = import ../regen-goldens.nix { inherit pkgs fixtures; };
 in
 {
-  # Wiring guard (issue #2951): flake.nix's apps.regen-goldens must resolve to
-  # the same derivation this check builds from nix/regen-goldens.nix, not a
-  # lookalike a fixtures refactor swapped in. The build script references
-  # regenGoldensApp's own output path so the app really gets built, including
+  # Wiring guard: flake.nix's apps.regen-goldens must resolve to the same
+  # derivation this check builds from nix/regen-goldens.nix, not a lookalike a
+  # fixtures refactor swapped in. The build script references regenGoldensApp's
+  # own output path so the app really gets built, including
   # writeShellApplication's shellcheck pass.
   regen-goldens-app-wiring = mkAppWiringCheck {
     name = "regen-goldens";
@@ -28,11 +28,10 @@ in
     sameEnvReason = "flake.nix's top-level apps.regen-goldens must be built from nix/regen-goldens.nix with the SAME pkgs/fixtures this check uses (issue #2951) -- otherwise `nix run .#regen-goldens` silently regenerates goldens against a foreign env";
   };
 
-  # Run guard (issue #8031): the app was only ever built, never run, so it
-  # rotted silently three times (#5248, #7845, #8616). Run it against a
-  # git-initialised copy of the repo (it writes through symlinks into its
-  # checkout) and fail on a non-zero exit or any file it leaves different from
-  # the committed copy, i.e. a stale golden.
+  # Run guard: the app was only ever built, never run, so it rotted silently
+  # three times. Run it against a git-initialised copy of the repo (it writes
+  # through symlinks into its checkout) and fail on a non-zero exit or any file
+  # it leaves different from the committed copy, i.e. a stale golden.
   regen-goldens-runs-clean =
     pkgs.runCommand "regen-goldens-runs-clean"
       {

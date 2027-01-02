@@ -1,8 +1,8 @@
-# Eval-level pins for lib/env-schema.nix's `networkMode` knob (issue #2562):
-# mkHarness.nix accepts a valid choice, and the eval-time coherence asserts
-# throw when network.mode is combined with a raw per-runtime network knob.
-# mkHarnessWith forces only `.spindrift.drvPath`, which walks the assert chain
-# without paying for a real build.
+# Eval-level pins for lib/env-schema.nix's `networkMode` knob: mkHarness.nix
+# accepts a valid choice, and the eval-time coherence asserts throw when
+# network.mode is combined with a raw per-runtime network knob. mkHarnessWith
+# forces only `.spindrift.drvPath`, which walks the assert chain without paying
+# for a real build.
 {
   pkgs,
   nixpkgs,

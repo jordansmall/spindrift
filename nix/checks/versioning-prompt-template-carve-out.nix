@@ -1,7 +1,7 @@
 # VERSIONING.md's internal carve-out delegates the consumer-visible half of a
 # prompt-template change (removed variables, deleted fragments) to a
-# MIGRATING.md entry under "What breaks in an override prompt directory", so
-# the two must not drift apart (issue #3237).
+# MIGRATING.md entry under "What breaks in an override prompt directory", so the
+# two must not drift apart.
 { pkgs, ... }:
 {
   versioning-prompt-template-carve-out =

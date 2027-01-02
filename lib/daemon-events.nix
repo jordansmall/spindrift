@@ -1,11 +1,7 @@
-# The daemon's event stream, one row per event: the wire `fields` in the order
-# the reference documents them, and the `when` prose. `nix run .#regen`
-# renders it into docs/reference.md's event table and into the Go test rows
-# the daemon's Source guard compares emit sites against.
-#
-# `issue or chore` stands for the Dispatch key (`Event.Key`, `json:"-"`),
-# which the wire projects onto `issue` or `chore`. `fieldNote` qualifies a row
-# whose fields are not all present on every emit site.
+# The daemon's event stream, one row per event, rendered by `nix run .#regen`
+# into docs/reference.md's event table and the Go rows the daemon's Source guard
+# checks emit sites against. `issue or chore` stands for the Dispatch key, which
+# the wire projects onto `issue` or `chore`.
 [
   {
     event = "awake_close";

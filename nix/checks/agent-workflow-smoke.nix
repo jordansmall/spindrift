@@ -1,18 +1,8 @@
-# Both hand-maintained control-plane workflow sets must reach the image build
-# through the shared agent-setup composite and claim the issue first; this
-# pins them (issue #1967). The GitHub set never sets `forge`, which keeps
-# agent-setup's `gh api rate_limit` smoke test and `gh issue edit` claim.
-# agent-research-close.yml claims no issue and builds no image, so it is in
-# neither set; dispatch-labels.nix pins its label guard.
-# Both sets must log to `.spindrift/logs/` (HostLogDirFor): a repo-root
-# `logs/` is always empty (#3934). The Forgejo `comment: >-` copies of the
-# recover-park and dispatch-blocked comments have drifted from the GitHub
-# `--body` originals before (issue #4010), so their normalized text is pinned.
-# `forgejo-label-swap-comment-safety`: the .forgejo workflows feed untrusted
-# step outputs into the forgejo-label-swap composite's `comment:` input, safe
-# only while action.yml passes it to label-swap.sh via env and the script
-# encodes it with `jq --arg` (#4030). Only that one encoding line is pinned,
-# not every use of `$comment` in label-swap.sh.
+# Pins the hand-maintained GitHub and Forgejo control-plane workflow sets: each
+# reaches the image build through the agent-setup composite and claims the
+# issue first. agent-research-close.yml does neither, so it is in no set.
+# The .forgejo workflows feed untrusted step outputs into forgejo-label-swap's
+# `comment:` input, safe only while it reaches `jq --arg` through the env.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -131,11 +121,8 @@ let
   # `--body "…"` double-quoted string; undo both before comparing prose.
   unescapeShell = replaceStrings [ "\\`" "\\\"" ] [ "`" "\"" ];
 
-  # Approximates YAML `>-` folding: join the block's lines with a single space,
-  # trimming each. As in YAML, a blank line does not end the block; only the
-  # first non-blank line shallower than the block's first non-blank line does.
-  # Unlike YAML, a blank line folds to a space rather than a newline, so a
-  # Forgejo-only paragraph break does not register as drift.
+  # Approximates YAML `>-` folding. Unlike YAML, a blank line folds to a space,
+  # not a newline, so a Forgejo-only paragraph break does not register as drift.
   fjComment =
     what: src:
     let
@@ -153,11 +140,9 @@ let
     in
     concatStringsSep " " (map trim (sublist 0 endIdx lines));
 
-  # Each row: the comment, the workflow basename both forges share, and the
-  # substitutions lining up GitHub `--body` with Forgejo `comment: >-` prose.
+  # The substitutions line up GitHub `--body` with Forgejo `comment: >-` prose.
   # The recover row reads its `to` from the GitHub env line, so the fallback
-  # literal is pinned too; the dispatch row's `blockers` has no GitHub-side
-  # expression, so its Forgejo expression is written out here.
+  # literal is pinned too; the dispatch row's `blockers` has no GitHub side.
   commentRows = [
     {
       name = "recover park comment";
@@ -196,11 +181,9 @@ let
   }) commentRows;
   commentMismatches = filter (p: p.ghNorm != p.fjNorm) commentPairs;
 
-  # agent-setup freezes the initial installation token into GH_TOKEN for every
-  # later step; the refresher only updates a file (issue #5259), so a shell
-  # step that runs `gh` must re-read that file first. Scans workflow text only:
-  # the gh calls inside the agent-setup composite run on the fresh token.
-  # Steps are split on the `- name:` marker.
+  # agent-setup freezes the initial installation token into GH_TOKEN and the
+  # refresher only updates a file, so a shell step that runs `gh` must re-read
+  # that file first. The composite's own gh calls run on the fresh token.
   rereadLine = ''GH_TOKEN=$(cat "$GH_APP_TOKEN_FILE")'';
   isGhCall = line: builtins.match "[[:space:]]*gh [a-z].*" line != null;
   staleTokenSteps =
@@ -227,8 +210,7 @@ let
 
   # The launcher exits 6 on any non-secret schema knob in its environment
   # (ADR 0020), so a workflow or composite action that writes one into a job
-  # `env:` map or $GITHUB_ENV breaks every dispatch run at startup. The
-  # gh-token-refresher once exported GH_TOKEN_REFRESH_FILE this way (#6623).
+  # `env:` map or $GITHUB_ENV breaks every dispatch run at startup.
   knobNames = map (k: k.env) (
     filter (k: !(k.secret or false)) (builtins.attrValues (import ../../lib/env-schema.nix))
   );

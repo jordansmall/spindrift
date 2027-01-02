@@ -1,9 +1,7 @@
-# Issue #5154: a docs-only edit must rebuild only the checks that read that
-# doc. Re-evaluates the checkset off a copy of the repo minus three docs files
-# and asserts the narrowed checks keep their drvPaths. Subtree copies are
-# content-addressed, so a check moves only if it really consumes a perturbed
-# file or stringifies the whole source root (the leak this pins). A second
-# copy minus only README.md proves README.md itself still reaches its reader.
+# A docs-only edit must rebuild only the checks that read that doc.
+# Re-evaluates the checkset off a copy of the repo minus three docs files and
+# asserts the narrowed checks keep their drvPaths: one moves only if it reads
+# a removed file or stringifies the whole source root (the leak this pins).
 {
   pkgs,
   checksAt,

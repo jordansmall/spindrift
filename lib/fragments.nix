@@ -1,47 +1,8 @@
-# The Conditional fragment registry (issue #622): one row per opt-in prompt
-# step. Box's prompt assembly reads the rows as JSON (lib/mkHarness.nix's
-# fragmentsRegistryJson), so a fragment row names every variable it reads.
-
-# A row's `gate` names a key in the Gate vocabulary (lib/gate-vocabulary.nix),
-# where a new gate must be declared first; promptassembly.Gates sets each key
-# to a bool (the assembler sets SKILLS_FOUND), and the row renders when its key
-# is true. Omitted, the row is ungated and the export normalizes it to "".
-# `fragment` is a basename under prompts/fragments/ (templates/default or a
-# SPINDRIFT_PROMPT_DIR override).
-# A row with `axis` ("tracker" | "filer" | "forge", issues #5646/#5647,
-# ADR 0068) names its `fragment` under `fragments/<folder>/` instead,
-# <folder> coming from the axis's signal, not the backend's name: "tracker"
-# the read arm (jira reads its own), "filer" the Filer arm (local rides
-# github's), "forge" the CODE_FORGE arm (git and local ride github's). A
-# folder with no such file renders empty unless the row is `shared = true`,
-# which falls back to the root `fragments/<fragment>`; a folder's own file
-# still wins. ${FORGE_DISPLAY_NAME} binds per row to the folder backend's
-# `displayName` (a plain row takes the tracker folder's), and a fragment
-# using it lists it in `extraSubstVars`. lib/fragment-paths.nix expands a row
-# to its on-disk paths; a new axis row must be declared in its `shipped` map.
-
-# `extraSubstVars` (default []) lists allowlist entries a fragment's own body
-# interpolates; every other fragment is static prose once its gate is on,
-# except for parents splicing in the `var` of a row above them (see the
-# Filer twin rows below).
-# `inline` (issue #6354) binds the var without the trailing blank line a step
-# var carries, for a parent that splices it mid-sentence.
-# `inverseOf` (issue #3219) declares this row's gate the boolean inverse of
-# the named on-gate; fragment-pairs.nix's `validate` asserts those pairs at
-# the end of this file, before an image can bake from a malformed one.
-# Two rows may share one `var` only when their gates are never on together
-# (issue #6344's issue-read arms): the on row's fragment binds the var and an
-# off row leaves it alone. Nothing checks that exclusivity outside an
-# `inverseOf` pair; overlapping gates mean the last on row silently wins.
-
-# `signalChannel` (issue #3726) names which lib/prompt-contract.nix
-# markerChannels row ("comment" | "pr-intent" | "issue-intent") a _LOG/_SOCKET
-# row belongs to, so buildTimeSignalFragmentViolations derives the required
-# marker/verb from that registry. Only rows that send or print the signal
-# carry it (others are skipped), and buildTimeSignalFragmentPairViolations
-# (issue #3754) asserts each keeps its partner. The read-only OUTCOME pairs
-# (issue #6232) only refer back to the PR intent, so they leave it off and
-# nothing asserts their pairing.
+# The Conditional fragment registry: one row per opt-in prompt step, read by the
+# Box's prompt assembly as JSON. A `gate` must be declared in
+# lib/gate-vocabulary.nix, and an `axis` row's files in lib/fragment-paths.nix
+# (ADR 0068). Two rows may share a `var` only when their gates are never on
+# together; nothing checks that outside an `inverseOf` pair.
 let
   rows = [
     {
@@ -183,12 +144,9 @@ let
       fragment = "nix-checks-default.md";
       var = "NIX_CHECKS_STEP";
     }
-    # Anchors for the three pstack-derived principle skills, each at the
-    # decision point it governs: the skill preamble already names every baked
-    # skill, so an anchor's only job is timing. Dogfood-only gates, no off arm.
-    # PRINCIPLE_FIX_ROOT_CAUSES_STEP renders twice -- fix-prompt.md's FIX step
-    # and issue-prompt.md's CHECK -- guarding the cheapest way to turn CI
-    # green: a nil check or loosened assertion that buries the bug.
+    # Anchors for the three principle skills, each at the decision point it
+    # governs: the skill preamble already names every baked skill, so an
+    # anchor's only job is timing. Dogfood-only gates, no off arm.
     {
       gate = "PRINCIPLE_FIX_ROOT_CAUSES_BAKED";
       fragment = "principle-fix-root-causes-default.md";
@@ -207,12 +165,11 @@ let
       fragment = "principle-redesign-from-first-principles-default.md";
       var = "PRINCIPLE_REDESIGN_FROM_FIRST_PRINCIPLES_STEP";
     }
-    # The FILE ISSUES step exists only with a Filer (issue #5300), so the
-    # prose naming it forks too, as twin sub-fragments the two parent rows
-    # below splice in. A fragment may reference only the `var` of a row ABOVE
-    # it: rows render in order, so a later row's var is still unset and the
-    # literal ${VAR} leaks into the prompt. promptassembly's
-    # TestFragmentsReferenceOnlyRowsAbove pins this.
+    # The FILE ISSUES step exists only with a Filer, so the prose naming it
+    # forks as twin sub-fragments the two parent rows below splice in. A
+    # fragment may reference only the `var` of a row ABOVE it: a later row's var
+    # is still unset and the literal token would leak
+    # (TestFragmentsReferenceOnlyRowsAbove).
     {
       gate = "FILER_ENABLED";
       fragment = "review-loop-orchestrator-filer.md";
@@ -337,16 +294,10 @@ let
       var = "FILE_ISSUES_TRIAGE_RECAP_STEP";
     }
 
-    # The Filer files through the host-mediated SPINDRIFT_ISSUE_INTENT relay,
-    # never gh issue create (ADR 0041, issue #2019). Only the write mechanism
-    # is gated here; the filer's authoring judgment stays in filer-prompt.md's
-    # unconditional dedup/title/body steps (the dedup search commands fork
-    # separately on the read axis, below).
-
-    # The work relay's stated reason (issue #6354): a Box holds no tracker
-    # credential, but an unwritable tracker (Jira) has no in-Box client at all,
-    # so it must not be told a missing credential is the reason. Both arms share
-    # a var and splice into the relay parents below.
+    # The Filer files through the host-mediated issue-intent relay, never gh
+    # issue create (ADR 0041); only the write mechanism is gated here. The
+    # relay's stated reason forks too: an unwritable tracker (Jira) has no
+    # in-Box client at all, so it must not be told a missing credential is why.
     {
       gate = "ISSUE_TRACKER_WRITABLE";
       fragment = "filer-relay-reason-readonly.md";
@@ -368,12 +319,10 @@ let
       inline = true;
       var = "MARKDOWN_SITE_KEY";
     }
-    # The carrier (issue #3726) forks the issue-filing relay the same way as
-    # the comment/pr-intent channels above: a relay Filer emits either a
-    # SPINDRIFT_ISSUE_INTENT stdout log line or a `driver-exec signal
-    # issue-intent` socket call, so this row and its socket sibling fork on
-    # BOX_SIGNAL_CARRIER via the FILER_FILE_RELAY_LOG/_SOCKET gate pair
-    # gates.go computes.
+    # The issue-filing relay forks on BOX_SIGNAL_CARRIER like the comment and
+    # pr-intent channels: a SPINDRIFT_ISSUE_INTENT stdout line or a `driver-exec
+    # signal issue-intent` socket call, via the FILER_FILE_RELAY_LOG/_SOCKET
+    # gate pair.
     {
       gate = "FILER_FILE_RELAY_LOG";
       fragment = "file-issues-relay.md";
@@ -435,12 +384,9 @@ let
       fragment = "thread-dispositions-automated-review.md";
       var = "THREAD_DISPOSITIONS_AUTOMATED_REVIEW_STEP";
     }
-    # filer-label-relay.md splits by dispatch kind (issue #2593): the relay
-    # mechanism is identical for work and research, but the label the launcher
-    # applies host-side differs (agent-review-finding for work,
-    # agent-research-finding for research -- each kind's lib/dispatch-kinds row
-    # FindingLabel) and this fragment's prose names it. The two gates are
-    # never both true.
+    # filer-label-relay.md splits by dispatch kind: the relay is identical, but
+    # the prose names the label the launcher applies host-side (each kind's
+    # FindingLabel). The two gates are never both true.
     {
       gate = "FILER_FILE_RELAY_WORK";
       fragment = "filer-label-relay.md";
@@ -476,14 +422,11 @@ let
       fragment = "filer-label-relay-security.md";
       var = "FILER_LABEL_RELAY_SECURITY_STEP";
     }
-    # Step 2's tracker searches fork on whether a search reaches the Box. The
-    # search is the Signal socket's issue-search verb (issue #6895), so its arm
-    # renders wherever the host built a searcher (BOX_SIGNAL_ISSUE_SEARCH,
-    # issue #6924), and local keeps its folder search. Otherwise the no-search
-    # arm renders: the host's dedup over relayed intents is the whole check.
-    # The arms share a var. The slot is per tracker folder (issue #5647, ADR
-    # 0068), so each searchable backend carries its own file even where (jira,
-    # github) the text matches.
+    # Step 2's tracker searches fork on whether a search reaches the Box: the
+    # Signal socket's issue-search verb where the host built a searcher, local's
+    # folder search, or else the no-search arm, where the host's dedup over
+    # relayed intents is the whole check. The slot is per tracker folder (ADR
+    # 0068), so each searchable backend carries its own file.
     {
       axis = "tracker";
       gate = "ISSUE_TRACKER_SEARCHABLE";
@@ -600,12 +543,11 @@ let
       fragment = "pr-body-summary.md";
       var = "PR_BODY_SUMMARY_STEP";
     }
-    # The PR-body ticket-reference step (issue #1429, ADR 0029): at most one
-    # of the three gates is on, so issue-prompt.md concatenates all three
-    # vars. PR_BODY_CLOSES is on only when the Code Forge shares the tracker's
-    # issue namespace (backend.ClosesRef: github+github, forgejo+forgejo); jira
-    # and cross-backend pairs get no step. local's opt-in emits a
-    # `Local-issue: <slug>` breadcrumb, never a `Closes`/`Fixes` word.
+    # The PR-body ticket-reference step (ADR 0029): at most one of the three
+    # gates is on, so issue-prompt.md concatenates all three vars.
+    # PR_BODY_CLOSES is on only when the Code Forge shares the tracker's issue
+    # namespace (backend.ClosesRef). local's opt-in emits a `Local-issue:
+    # <slug>` breadcrumb, never a closing keyword.
     {
       gate = "PR_BODY_CLOSES";
       fragment = "pr-body-closes.md";
@@ -634,12 +576,11 @@ let
       fragment = "issue-route-scope.md";
       var = "ISSUE_ROUTE_SCOPE_STEP";
     }
-    # The issue-read step (issues #1691, #1963, ADR 0032): the subject issue's
-    # body and comments are injected host-side (issues #3445, #3469,
-    # promptassembly.issueTextSection), so these fragments cover only a
-    # *linked* issue, read through the Signal socket's issue verb (issue #6894).
-    # Each folds the trailing `git log` bullet in: the loop adds a blank line
-    # per fragment, so a mid-list `${VAR}` would split it.
+    # The issue-read step (ADR 0032): the subject issue's text is injected
+    # host-side, so these fragments cover only a *linked* issue, read through
+    # the Signal socket's issue verb. Each folds the trailing `git log` bullet
+    # in: the loop adds a blank line per fragment, so a mid-list var would split
+    # it.
     {
       axis = "tracker";
       shared = true;
@@ -708,16 +649,10 @@ let
       fragment = "scout-issue-read-unreadable.md";
       var = "SCOUT_ISSUE_READ_STEP";
     }
-    # The local content-plane write step (issue #1692, ADR 0032): a local Box
-    # has no in-box tracker client, so the research verdict travels as a
-    # SPINDRIFT_COMMENT block on stdout and the work blocked-note rides the
-    # outcome line's note= field; settle posts both host-side.
-
-    # The research verdict relay (issue #3726): a Box has no in-box tracker
-    # write, so its verdict travels either as a stdout SPINDRIFT_COMMENT log
-    # line or over the Signal socket. The slot forks in two on
-    # BOX_SIGNAL_CARRIER via the _LOG/_SOCKET gate pair gates.go computes.
-    # github and forgejo share one relay body; local keeps its own.
+    # A Box has no in-box tracker write (ADR 0032), so the research verdict
+    # travels as a stdout SPINDRIFT_COMMENT line or over the Signal socket,
+    # forking on BOX_SIGNAL_CARRIER via the _LOG/_SOCKET gate pair. github and
+    # forgejo share one relay body; local keeps its own.
     {
       axis = "tracker";
       shared = true;
@@ -765,26 +700,20 @@ let
       fragment = "land-git-stop-read-only.md";
       var = "LAND_GIT_STOP_READ_ONLY_STEP";
     }
-    # The OPEN A PULL REQUEST push step (issue #1918): a Box holds no
-    # push-capable token, so it writes its branch as a seam bundle to the
-    # outbox and the launcher's BundleRelay force-pushes it. Ungated by host
-    # mediation though its text is false on local (issue #6281): LAND THE
-    # CHANGE tells CODE_FORGE=local to skip OPEN A PULL REQUEST, and once the
-    # IF BLOCKED PR-intent rows stop rendering there, open-pr-create-outbox.md
-    # is that Box's last PR-intent marker carrier, without which
-    # prompt-contract.nix's `pr-intent` row warns.
+    # The OPEN A PULL REQUEST push step: a Box holds no push-capable token, so
+    # it writes its branch as a seam bundle to the outbox and the launcher
+    # force-pushes it. Ungated though its text is false on local, where LAND THE
+    # CHANGE skips the step: this row is that Box's last PR-intent marker
+    # carrier, without which prompt-contract.nix's `pr-intent` row warns.
     {
       fragment = "open-pr-push-outbox.md";
       var = "OPEN_PR_PUSH_READ_ONLY_STEP";
     }
-    # The OPEN A PULL REQUEST create step (issue #1919): a Box cannot run
-    # `gh pr create`, so it sends title and body as one nonce-guarded,
-    # base64-encoded PR intent and the launcher opens the draft PR whichever
-    # forge answers, so the step never forks on CODE_FORGE. The intent is one
-    # line because a multi-line block never survived Claude Code's stream-json
-    # transport (issue #1938). The carrier (issue #3726) forks the send: a
-    # SPINDRIFT_PR_INTENT stdout line, or `driver-exec signal pr-intent` over
-    # the Signal socket, per BOX_SIGNAL_CARRIER's gate pair.
+    # The OPEN A PULL REQUEST create step: a Box cannot run `gh pr create`, so
+    # it sends title and body as one nonce-guarded, base64-encoded PR intent and
+    # the launcher opens the draft PR on whichever forge. One line, because a
+    # multi-line block does not survive Claude Code's stream-json transport. The
+    # send forks on BOX_SIGNAL_CARRIER's gate pair.
     {
       gate = "BOX_ACCESS_READ_ONLY_LOG";
       fragment = "open-pr-create-outbox.md";
@@ -822,12 +751,10 @@ let
       fragment = "outcome-ready-means-outbox-socket.md";
       var = "OUTCOME_READY_MEANS_READ_ONLY_SOCKET_STEP";
     }
-    # The COMMIT section's push step (issue #2462): a Box has no push-capable
-    # token. The pre-commit rebase-and-recheck step still renders either way:
-    # a stale base is a stale base regardless of how the branch lands.
-    #
-    # Host-mediated (issues #5251, #6259): the clone source is read-only and
-    # the launcher lands the branch host-side.
+    # The COMMIT section's push step: the clone source is read-only and the
+    # launcher lands the branch host-side. The pre-commit rebase-and-recheck
+    # step renders either way: a stale base is a stale base however the branch
+    # lands.
     {
       gate = "HOST_MEDIATED_PUSH";
       fragment = "commit-push-host-mediated.md";
@@ -838,14 +765,11 @@ let
       fragment = "commit-push-outbox.md";
       var = "COMMIT_PUSH_READ_ONLY_STEP";
     }
-    # The IF BLOCKED push-failure triage block (issue #2462): it defers its
-    # report to step 4 (issue #6238). A denied push is the expected result of
-    # holding no write token, not evidence of a broken or under-scoped one, so
-    # it must never be triaged or escalated as such. These IF BLOCKED rows key
-    # on host mediation and PR-ness, so a local Box gets the host-mediated
-    # text (issue #6281).
-    #
-    # Host-mediated (#5251, #6281): no push exists to triage.
+    # The IF BLOCKED push-failure triage block. A denied push is the expected
+    # result of holding no write token, never evidence of a broken one, so it
+    # must not be triaged or escalated. These rows key on host mediation and
+    # PR-ness, so a local Box gets the host-mediated text, where no push exists
+    # to triage.
     {
       gate = "HOST_MEDIATED_PUSH";
       fragment = "if-blocked-triage-host-mediated.md";

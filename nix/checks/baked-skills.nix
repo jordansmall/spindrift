@@ -1,7 +1,6 @@
-# Baked-skill end-to-end regression guards (issue #2532); "regen is clean"
-# (nix/checks/regen-clean.nix) guards each lib/documented-facts.nix span. This
-# file keeps the one a per-row string-diff cannot express, a synthetic seventh
-# row driven through every renderer, plus rowByName's own guard.
+# regen-clean.nix guards each lib/documented-facts.nix span; this file keeps
+# what a per-row string-diff cannot express, a synthetic seventh row driven
+# through every renderer, plus rowByName's own guard.
 {
   pkgs,
   launcherGoModules,
@@ -12,14 +11,14 @@ let
   renderers = import ../../lib/renderers.nix;
   bakedSkills = import ../../lib/baked-skills.nix;
   # nix/checks/schema-drift.nix imports this same marker-splice
-  # implementation (issue #2949).
+  # implementation.
   inherit (import ../../lib/documented-fact-splice.nix) spliceShellFn;
 
   # The add-row guard sources its marker literals from these rows
-  # (issue #2949) instead of keeping a separate copy.
+  # instead of keeping a separate copy.
   documentedFacts = import ../../lib/documented-facts.nix { inherit (pkgs) lib; };
   # driver-exec's TestMain registers each connectorHosted Driver from its
-  # compiled Connector (issue #6799); there is no flake beside the copied tree
+  # compiled Connector; there is no flake beside the copied tree
   # to build it.
   hostedConnectorEnv = import ./helpers/hosted-connector-env.nix { inherit pkgs; };
   # The documentedFacts registry keys on path and markers, not name, so this
@@ -43,11 +42,9 @@ let
   gatesRow = rowByName "baked-skills-gates-gen";
 in
 {
-  # Regression guard (issue #2532 AC2): adding a row to lib/baked-skills.nix
-  # must flow through every renderer with no edit to any consumer file. This
-  # is end to end on purpose, not a string-diff against a renderer's raw
-  # output: it splices a synthetic seventh row's spans into copies of the real
-  # committed files, compiles that tree, and runs it.
+  # Adding a row to lib/baked-skills.nix must flow through every renderer with
+  # no edit to any consumer file. End to end on purpose: it splices a synthetic
+  # row's spans into copies of the committed files, compiles them, and runs them.
   baked-skills-add-row-guard =
     let
       inherit (pkgs.lib) removeSuffix;
@@ -237,11 +234,8 @@ in
         ${spliceShellFn}
         ${hostedConnectorEnv}
 
-        # Step 1+2: reconstruct the real committed files with the injected
-        # row's generated spans spliced in, inside a real copy of the
-        # cmd/launcher module tree, then actually compile it (mirrors
-        # nix/checks/go.nix's launcher-go-vet/launcher-go-test vendor
-        # pattern: GOPROXY=off against the real vendored deps).
+        # Splice the injected row's spans into a copy of the cmd/launcher tree and
+        # compile it with GOPROXY=off against the vendored deps, as go.nix does.
         mkdir -p src/cmd
         cp -r "$launcherSrc" src/cmd/launcher
         cp -r "$promptsDir" ./templates-default-prompts
@@ -276,10 +270,8 @@ in
         go vet ./...
         go build ./...
 
-        # Step 3: actually run the compiled reconstruction -- proves the
-        # spliced-in flag/field/gate names carry a real value through
-        # promptassembly.Assemble's fragment-inclusion chain, not just that
-        # they type-check.
+        # Running it proves the spliced-in names carry a real value through
+        # promptassembly.Assemble, not just that they type-check.
         go test ./driver-exec/... -run TestBakedSkillsAddRowGuard -v
 
         # The Go probes span is the runtime behavior: a spliced test-skill row
@@ -290,10 +282,9 @@ in
         touch $out
       '';
 
-  # Regression guard (issue #2949): rowByName used to call bare
-  # builtins.head, so an unmatched name threw Nix's "list is empty" with no
-  # indication of which row it was looking for. A duplicate name must throw
-  # too rather than silently resolving to the first row.
+  # An unmatched name must throw naming the row it looked for, not Nix's bare
+  # "list is empty"; a duplicate name must throw too rather than silently
+  # resolve to the first row.
   baked-skills-row-by-name-guard =
     let
       inherit (pkgs.lib) assertMsg;

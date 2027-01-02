@@ -1,6 +1,6 @@
-# Proof that helpers/mk-check-rows.nix can fail (issue #7781): one accept case
-# and one reject table, never the real Check row table. A check helper is
-# proven able to fail once, so no row of the real table carries a self-test.
+# Proof that helpers/mk-check-rows.nix can fail: one accept case and one reject
+# table, never the real Check row table. A check helper is proven able to fail
+# once, so no row of the real table carries a self-test.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;

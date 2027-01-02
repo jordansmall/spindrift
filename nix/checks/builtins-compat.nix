@@ -1,7 +1,6 @@
-# Eval-level pins for lib/builtins-compat.nix (issue #2535): one assertion per
-# pure-builtins primitive that lib/prompt-inject.nix, lib/prompt-contract.nix,
-# lib/preambles.nix, and lib/renderers.nix share. Those files' own checks cover
-# the renderers built on these primitives, not the primitives themselves.
+# Eval-level pins for lib/builtins-compat.nix, one assertion per primitive.
+# Its callers' own checks cover the renderers built on them, not the
+# primitives themselves.
 { pkgs, ... }:
 let
   builtinsCompat = import ../../lib/builtins-compat.nix;

@@ -1,7 +1,6 @@
-# Issue #7009: every Connector subflake must expose its conformance suite
-# (core.lib.connectorChecks) as `checks.<system>.connector-<name>-conformance`,
-# so a Connector added under connectors/ cannot ship without one. Outputs are
-# evaluated with the in-tree core and only attr names are forced, never builds.
+# Every Connector subflake must expose its conformance suite as
+# `checks.<system>.connector-<name>-conformance`, so a new Connector cannot
+# ship without one. Only attr names are forced, never builds.
 {
   pkgs,
   nixpkgs,

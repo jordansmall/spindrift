@@ -1,17 +1,8 @@
-# The skills baked into the dogfood image, each under its own `<name>/SKILL.md`
-# directory (lib/image.nix) so the in-box Claude Code registers it and offers it
-# as `/<name>`. Rename a skill by changing `name` here, never by vendoring a
-# copy of the upstream body into this repo.
-
-# Declared as { name; src; } content (issue #597) rather than pre-built
-# derivations: the image re-realizes each with its own Linux pkgs, so no
-# consumer host `pkgs` may appear here. That host tag is what made the
-# agent-image drvPath diverge across hosts.
-
-# The upstreams are pinned via flake.lock, none floating to a branch head.
-
-# Defined once so flake.nix's `spindrift` module config and fixtures.nix's
-# direct mkHarness bake byte-identical skills (issue #459).
+# The skills baked into the dogfood image; rename one by changing `name`, never
+# by vendoring the upstream body. Declared as { name; src; } content, not
+# derivations: the image re-realizes each with its own Linux pkgs, so no host
+# `pkgs` may appear here. Defined once so flake.nix's module config and
+# fixtures.nix's direct mkHarness bake identical skills.
 {
   caveman,
   matt-skills,

@@ -1,8 +1,7 @@
-# Issue #7865: every family docs-edit-isolation pins must still match a check,
-# or its drvPath comparison silently covers nothing. Split out of
-# docs-edit-isolation so the assert runs in PR CI, not just on main pushes. It
-# reads attr names only: the check is itself a member of baselineChecks, so
-# forcing a value would evaluate itself.
+# Every family docs-edit-isolation pins must still match a check, or its
+# drvPath comparison silently covers nothing. Split out so the assert runs in
+# PR CI. It reads attr names only: the check is itself a member of
+# baselineChecks, so forcing a value would evaluate itself.
 { pkgs, baselineChecks, ... }:
 let
   inherit (pkgs) lib;

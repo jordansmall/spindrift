@@ -1,9 +1,7 @@
-# Issue #6770: every Connector subflake under connectors/<name> is its own
-# release-please package with its own CODEOWNERS entry. `nix run .#regen` writes
-# both the config and CODEOWNERS (regen-clean fails on a stale file); this check
-# covers what regen cannot: that nix/connector-dirs.nix registers every
-# directory, the manifest, which release-please owns, and that the renderers
-# give a new Connector its package and line.
+# Every Connector subflake is its own release-please package with its own
+# CODEOWNERS entry. Regen writes both files; this covers what it cannot: that
+# nix/connector-dirs.nix registers every directory, that the manifest versions
+# each one, and that the renderers wire a new Connector.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

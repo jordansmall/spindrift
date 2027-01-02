@@ -1,8 +1,8 @@
-# Issue #3613: true iff every needle sits on one comment line or across two
-# adjacent ones. A reflow of a pointer comment splits it across at most two
-# lines (each needle fits inside the wrap width), so a two-line window passes
-# every legitimate rewrap. Matching the joined block instead let the names sit
-# in unrelated sentences and still satisfy the check.
+# True iff every needle sits on one comment line or across two adjacent ones. A
+# reflow of a pointer comment splits it across at most two lines (each needle
+# fits inside the wrap width), so a two-line window passes every legitimate
+# rewrap. Matching the joined block instead let the names sit in unrelated
+# sentences and still satisfy the check.
 { lib }:
 needles: lines:
 let

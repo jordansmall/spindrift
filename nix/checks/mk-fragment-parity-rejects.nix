@@ -1,12 +1,7 @@
-# Negative-path pins for helpers/mk-fragment-parity.nix's asserts and
-# dogfood-row lookup (issue #3240), plus positive pins for its comparator fold
-# and per-side needles (issue #3486) and escaped, digit-bounded clause match
-# (issue #4270): the helper's real callers are all positive, so an inverted
-# matcher or a dropped assert would still evaluate green. Each case imports the
-# helper against a synthetic one-row `dogfoodSkills` fixture, never the real
-# skills, so the outcome is independent of upstream SKILL.md wording. One attr:
-# a new failure mode adds a rejectionCases line, and the assert names every
-# case that stopped rejecting at once.
+# Pins helpers/mk-fragment-parity.nix's asserts and matcher: its real callers
+# are all positive, so an inverted matcher or a dropped assert would still
+# evaluate green. Each case uses a synthetic one-row `dogfoodSkills` fixture,
+# so the outcome is independent of upstream SKILL.md wording.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg;
@@ -47,7 +42,7 @@ let
     discipline = "testing";
   };
 
-  # Skill and fallback space the comparator differently on purpose (issue #3486).
+  # Skill and fallback space the comparator differently on purpose.
   comparatorArgs = baseArgs // {
     fallbackText = "Keep it short: subject <=50 characters.";
     sharedClauses = [
@@ -76,7 +71,7 @@ let
     ];
   };
 
-  # The needle carries regex metacharacters (issue #4270).
+  # The needle carries regex metacharacters.
   versionArgs = baseArgs // {
     fallbackText = "Follows Conventional Commits v1.0.0.";
     sharedClauses = [

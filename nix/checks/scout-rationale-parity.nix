@@ -1,9 +1,7 @@
 # The scoutProvisioned rationale lives in one canonical comment in
-# lib/mkHarness.nix (issue #3166); the sites in `pointerSites` below point at
-# it instead of restating it. Without this check, a trim of the canonical
-# comment or a reword at any site would silently orphan a pointer.
-# docs/reference.md keeps a standalone prose copy on purpose (a docs reader
-# has no repo to follow a pointer into, #2762), so it is not guarded here.
+# lib/mkHarness.nix; the sites in `pointerSites` point at it, and this check
+# stops a trim or reword from orphaning a pointer. docs/reference.md keeps a
+# standalone prose copy on purpose, so it is not guarded here.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

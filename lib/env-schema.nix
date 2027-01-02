@@ -1,11 +1,8 @@
-# Registry of every runtime env knob. Generators in lib/mkHarness.nix and
-# lib/flakeModule.nix derive all per-knob output from these entries, so one new
-# entry reaches the preambles, flake options, entrypoint defaults, BOX_ENV_VARS,
-# and harness.env.example with no further edit. Field semantics live with their
-# consumers: lib/renderers.nix, lib/nixpath.nix, lib/preambles.nix,
-# nix/checks/schema-drift.nix. A registry row may also carry its own `knobs`
-# (entries in this shape), which lib/row-knobs.nix folds in; two declarations
-# of one env name, or of one key, fail at eval time (ADR 0068 decision 2).
+# Registry of every runtime env knob. lib/mkHarness.nix and lib/flakeModule.nix
+# derive all per-knob output from these entries, so one new entry reaches every
+# surface with no further edit. Field semantics live with their consumers
+# (lib/renderers.nix, lib/nixpath.nix, lib/preambles.nix). Row-owned `knobs`
+# fold in through lib/row-knobs.nix (ADR 0068 decision 2).
 let
   backends = import ./backends/default.nix;
   # Shared by the three butler daily budget knobs below (ADR 0056).
@@ -811,7 +808,7 @@ withRowKnobs {
     env = "BOX_SIGNAL_CARRIER";
     group = "dispatch";
     default = "socket";
-    doc = "transport for the three mid-run signal channels (comment, PR intent, issue intent) crossing the launcher/Box seam: 'socket' (default) routes those channels over the launcher-owned Signal socket (ADR 0052, docs/adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md); 'log' restores nonce-guarded marker lines in the Box log and remains selectable (removing it is a separate decision, not yet made; see ADR 0052's Rollout section); unset is treated exactly like an explicit 'socket' request, so where the transport cannot work it fails rather than silently falling back to 'log': under NETWORK_MODE=none it fails at launcher startup naming `--box-signal-carrier log` as the remedy, and under no-host-loopback needing TCP it fails when each Dispatch starts, in the transport probe, whose error does not name the remedy -- pass `--box-signal-carrier log` there too. Not a flakeOption: this is a runtime-only knob the launcher itself reads, so it stays out of the Launcher input document's settings map; the daemon lifts it from its own environment into the child's --box-signal-carrier flag and strips it from the child environment (cmd/launcher/internal/daemon/command.go).";
+    doc = "transport for the four mid-run signal channels (comment, PR intent, issue intent, thread reply) crossing the launcher/Box seam: 'socket' (default) routes those channels over the launcher-owned Signal socket (ADR 0052, docs/adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md); 'log' restores nonce-guarded marker lines in the Box log and remains selectable (removing it is a separate decision, not yet made; see ADR 0052's Rollout section); unset is treated exactly like an explicit 'socket' request, so where the transport cannot work it fails rather than silently falling back to 'log': under NETWORK_MODE=none it fails at launcher startup naming `--box-signal-carrier log` as the remedy, and under no-host-loopback needing TCP it fails when each Dispatch starts, in the transport probe, whose error does not name the remedy -- pass `--box-signal-carrier log` there too. Not a flakeOption: this is a runtime-only knob the launcher itself reads, so it stays out of the Launcher input document's settings map; the daemon lifts it from its own environment into the child's --box-signal-carrier flag and strips it from the child environment (cmd/launcher/internal/daemon/command.go).";
     choices = [
       "log"
       "socket"

@@ -20,12 +20,9 @@ let
   # coverage check compares against.
   allFiles = builtins.sort (a: b: a < b) (builtins.attrNames batsFiles);
 
-  # The heaviest file floors the makespan (the largest shard total), so more
-  # shards help only while some shard's total exceeds that floor; all three
-  # sit above it today, so a fourth would cut the @test makespan. Three is
-  # issue #4294's count, not a computed optimum: it stays until CI shard
-  # wall-clock, not @test totals, shows another shard pays for its derivation
-  # (issue #6205).
+  # The heaviest file floors the makespan, so more shards help only while some
+  # shard's total exceeds that floor. Three is not a computed optimum: it stays
+  # until CI shard wall-clock shows another shard pays for its derivation.
   shardCount = 3;
   shardIndices = lib.range 0 (shardCount - 1);
   shardNames = map (i: "bats-shard-${toString i}") shardIndices;

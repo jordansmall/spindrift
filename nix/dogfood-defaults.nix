@@ -65,12 +65,10 @@ in
   extraClosures = p: [
     p.mandoc
   ];
-  # Pinned by roster entry name (issues #2386, #2388, #2426), mirroring
-  # lib/default-model-fixture.nix's dogfoodPins; scout inherits the schema
-  # default (issues #2433, #2434, #2435). `filer`'s default is empty, which
-  # would leave findings in PR bodies (#393). `reviewer` and `worker` run the
-  # 5.5 models ahead of the schema defaults. The review pass runs at the
-  # reviewer's roster effort, so no `reviewEffort` knob is set (issue #2512).
+  # Pinned by roster entry name, mirroring lib/default-model-fixture.nix's
+  # dogfoodPins; scout inherits the schema default. `filer`'s default is empty,
+  # which would leave findings in PR bodies. The review pass runs at the
+  # reviewer's roster effort, so no `reviewEffort` knob is set.
   roster = rosterLib.defaultRoster {
     models = {
       filer = "claude-haiku-5-5";
@@ -78,12 +76,11 @@ in
       worker = "claude-sonnet-5-5";
     };
   };
-  # The opencode Driver entry (ADR 0064, issue #5054) proves Driver switching,
-  # untuned. claude's values stay top-level because the fixtures mirror and
-  # the pin checks read them there; dogfood-roster-names-only-pins reads the
-  # first `models` attrset in this file, so this one must stay below claude's.
-  # Ids are namespaced for github-copilot, opencode's supported Provider; an
-  # inherited bare worker id would be dropped, so the worker names its own.
+  # The opencode Driver entry (ADR 0064) proves Driver switching, untuned.
+  # claude's values stay top-level because the fixtures mirror and the pin
+  # checks read them there; this attrset must stay below claude's, as
+  # dogfood-roster-names-only-pins reads the first one in the file. Ids are
+  # namespaced for github-copilot, so the worker names its own.
   opencode = {
     model = "github-copilot/claude-opus-5.5";
     roster = rosterLib.defaultRoster {

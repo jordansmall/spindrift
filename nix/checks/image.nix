@@ -26,31 +26,30 @@ let
   preambles = import ../../lib/preambles.nix;
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };
   fragmentRows = import ../../lib/fragments.nix;
-  # Over the in-repo Connectors' contributions (issue #6857), so a Connector's
-  # fragment file must reach the image too.
+  # Over the in-repo Connectors' contributions, so a Connector's fragment file
+  # must reach the image too.
   fragmentPaths = (import ../../lib/fragment-paths.nix).withConnectors (
     import ../connector-fragments.nix
   );
   fragmentFiles = builtins.concatMap fragmentPaths.pathsOf fragmentRows;
   # Read reviewModel's default from the schema so a bump only edits
-  # lib/env-schema.nix (issue #2433). Deliberate carve-out from
-  # readSchemaDefaults (issue #2506 AC5): this pin needs the raw schema, not
-  # the helper that is itself under test elsewhere.
+  # lib/env-schema.nix. Deliberate carve-out from readSchemaDefaults: this pin
+  # needs the raw schema, not the helper that is itself under test elsewhere.
   reviewModelSchemaDefault = (import ../../lib/env-schema.nix).reviewModel.default;
-  # Hand-typed anti-vacuity root (issue #2514) for the default-model literals
-  # asserted below. lib/default-model-fixture.nix's own header says why it
-  # stays hand-typed rather than schema-derived.
+  # Hand-typed anti-vacuity root for the default-model literals asserted below.
+  # lib/default-model-fixture.nix's own header says why it stays hand-typed
+  # rather than schema-derived.
   defaultModelFixture = import ../../lib/default-model-fixture.nix;
   # The per-agent effort literals come from lib/roster-schema-defaults.nix
-  # rather than being restated here (issue #2506). This deliberately does not
-  # extend to the model literals nearby (issue #2435 AC2); see that fixture.
+  # rather than being restated here. This deliberately does not extend to the
+  # model literals nearby; see that fixture.
   rosterDefaults =
     (import ../../lib/roster-schema-defaults.nix { inherit (pkgs) lib; }).rosterDefaults;
   # output-cap-env-marker's pinnedBashMaxOutputLength is cross-checked here
-  # against lib/output-caps.nix's single source, so drift throws at eval
-  # time instead of the check silently passing on a stale number (issue
-  # #3679). pinnedMaxMcpOutputTokens below has no single source to
-  # cross-check against -- it's hand-typed only in lib/image.nix.
+  # against lib/output-caps.nix's single source, so drift throws at eval time
+  # instead of the check silently passing on a stale number.
+  # pinnedMaxMcpOutputTokens below has no single source to cross-check against
+  # -- it's hand-typed only in lib/image.nix.
   outputCaps = import ../../lib/output-caps.nix;
   pinnedBashMaxOutputLength =
     let
@@ -99,12 +98,10 @@ in
     touch $out
   '';
 
-  # The Box has no /usr/bin/env, so a hook kept at `#!/usr/bin/env bash` never
-  # started; Claude Code treats a non-2 exit as non-blocking, so every guard
-  # failed open silently (issue #5399). Resolve each baked hook's shebang in the
-  # image's own layers, then run it directly (no shell, as the opencode plugin
-  # spawns it) and via a shell command string (as Claude Code runs it) with PATH
-  # set to only the image's toolchain, asserting the guards' real output.
+  # The Box has no /usr/bin/env, and Claude Code treats a non-2 exit as
+  # non-blocking, so a hook with an unresolvable shebang fails open silently.
+  # Run each baked hook directly (as the opencode plugin spawns it) and via a
+  # shell command string (as Claude Code does) with only the image's toolchain.
   hooks-run-in-image =
     let
       hooksDir = "${nonRustHarness.internals.agentFiles}/home/agent/.claude/hooks";
@@ -185,16 +182,13 @@ in
     '';
 
   # AGENTS_JSON_TEMPLATE is baked into the entrypoint by nix (ADR 0007). Each
-  # subagent is composed independently by its own model knob (issue #392), so
-  # the template carries whichever of scout/reviewer has a model configured,
-  # and is empty only when neither does.
+  # subagent is composed independently by its own model knob, so the template
+  # carries whichever of scout/reviewer has a model configured, and is empty
+  # only when neither does.
   agents-json-baked = pkgs.runCommand "agents-json-baked" { } ''
-    # Shared shape for the per-agent entry checks below: extract the named
-    # agent's JSON object out of an AGENTS_JSON_TEMPLATE line, failing if it
-    # is absent, so a field check can't be satisfied by another agent's
-    # equal-valued key on the same line. None of these objects nest braces
-    # (tools is an array), so `[^}]*` can't overrun into the next top-level
-    # key.
+    # Extract the named agent's JSON object from an AGENTS_JSON_TEMPLATE line, so
+    # a field check cannot be satisfied by another agent's equal-valued key. No
+    # object nests braces (tools is an array), so `[^}]*` cannot overrun.
     agent_entry() {
       local line="$1" name="$2" label="$3"
       grep -oE "\"$name\":\{[^}]*\}" <<<"$line" \
@@ -240,13 +234,9 @@ in
       || { echo "scout-only harness missing scout model in baked template" >&2; exit 1; }
     ! grep -q '"reviewer"' <<<"$scout_line" \
       || { echo "scout-only harness unexpectedly bakes a reviewer entry" >&2; exit 1; }
-    # defaultRoster's fixed default effort (issue #2386) must survive the
-    # roster==null fallback (lib/mkHarness.nix's resolvedRoster) end-to-end:
-    # the driver-level checks (nix/checks/drivers/) pin the effort table
-    # lookup's render but bypass that fallback by feeding a hand-built
-    # roster straight to the driver renderer, so only this fixture (no
-    # `roster` arg) proves the wiring from lib/roster.nix's rosterDefaults
-    # lookup through to the baked template.
+    # defaultRoster's default effort must survive the roster==null fallback
+    # (lib/mkHarness.nix's resolvedRoster): the driver-level checks feed a
+    # hand-built roster straight to the renderer, bypassing it.
     grep -q '"effort":"${rosterDefaults.scout.effort}"' <<<"$scout_line" \
       || { echo "scout-only harness missing default scout effort in baked template" >&2; exit 1; }
 
@@ -263,13 +253,9 @@ in
     assert_agent_effort "$reviewer_line" review-axis "${rosterDefaults."review-axis".effort}" \
       "reviewer-only harness"
 
-    # review-axis tracks the reviewer entry's resolved model (issue #3447,
-    # ADR 0049). The eval-level roster checks (nix/checks/roster.nix) already
-    # pin that resolution, but they call defaultRoster directly; only an
-    # artifact-level assertion proves the tracked model survives mkHarness's
-    # roster==null fallback into the baked AGENTS_JSON_TEMPLATE, which is
-    # literally what the driver is handed via --agents -- i.e. the model the
-    # axis subagents actually run on.
+    # review-axis tracks the reviewer entry's resolved model (ADR 0049).
+    # nix/checks/roster.nix pins that resolution on defaultRoster; only this
+    # proves it survives the roster==null fallback into the baked template.
     axis_line=$(grep '^export AGENTS_JSON_TEMPLATE=' ${reviewAxisTracksReviewerHarness.internals.agentFiles}/agent/entrypoint.sh)
     assert_agent_model "$axis_line" review-axis pinned-reviewer \
       "review-axis tracking harness" "did not track the reviewer's resolved model"
@@ -304,8 +290,8 @@ in
     grep -q '"effort":"${rosterDefaults.filer.effort}"' <<<"$filer_line" \
       || { echo "filer-only harness missing default filer effort in baked template" >&2; exit 1; }
 
-    # The worker-only mirror (issue #2054): composed independently like
-    # scout/reviewer/filer, no other agent keys alongside it.
+    # The worker-only mirror: composed independently like scout/reviewer/filer,
+    # no other agent keys alongside it.
     worker_line=$(grep '^export AGENTS_JSON_TEMPLATE=' ${workerOnlyHarness.internals.agentFiles}/agent/entrypoint.sh)
     grep -q 'solo-worker' <<<"$worker_line" \
       || { echo "worker-only harness missing worker model in baked template" >&2; exit 1; }
@@ -320,13 +306,9 @@ in
     grep -q '"effort":"${rosterDefaults.worker.effort}"' <<<"$worker_line" \
       || { echo "worker-only harness missing default worker effort in baked template" >&2; exit 1; }
 
-    # The dogfood harness (issue #2435 AC3): filer, reviewer, and worker carry
-    # the dogfood's explicit pins (issue #616); scout is unmentioned in the
-    # roster and must still show up in the baked template, inherited from its
-    # lib/env-schema.nix schema default. Each model literal is matched
-    # against its own agent object, not the whole template line -- none of
-    # these objects nest braces (tools is an array), so `[^}]*` can't overrun
-    # into the next top-level key.
+    # The dogfood harness: filer, reviewer, and worker carry explicit pins;
+    # scout is unmentioned in the roster and must still be baked, inherited
+    # from its lib/env-schema.nix schema default.
     dogfood_line=$(grep '^export AGENTS_JSON_TEMPLATE=' ${harness.internals.agentFiles}/agent/entrypoint.sh)
     assert_agent_model "$dogfood_line" filer ${defaultModelFixture.dogfoodPins.filer} \
       "dogfood harness" "missing the configured model"
@@ -345,12 +327,8 @@ in
     assert_agent_model "$dogfood_line" worker ${defaultModelFixture.dogfoodPins.worker} \
       "dogfood harness" "missing the pinned model"
 
-    # A Consumer that sets no model knobs and passes no roster (bats harness:
-    # no `defaults`, no `roster`) must still get a reviewer on the schema
-    # default (issue #2433) via the roster==null fallback
-    # (lib/mkHarness.nix's resolvedRoster) -- reviewModel's default moved to
-    # ${reviewModelSchemaDefault} so every Consumer's reviewer runs on the
-    # strongest available model without configuring anything.
+    # A Consumer that sets no model knobs and passes no roster must still get a
+    # reviewer on the schema default, via the roster==null fallback.
     bats_line=$(grep '^export AGENTS_JSON_TEMPLATE=' ${batsHarness.internals.agentFiles}/agent/entrypoint.sh)
     assert_agent_model "$bats_line" reviewer '${reviewModelSchemaDefault}' \
       "bats harness" "missing the default ${reviewModelSchemaDefault} model"
@@ -373,12 +351,9 @@ in
       || { echo "opencode scout.md missing mode: \"subagent\" (JSON-encoded, issue #2152 slice C)" >&2; exit 1; }
     grep -q 'model: "anthropic/claude-x"' "$scout" \
       || { echo "opencode scout.md missing its configured model (JSON-encoded, issue #2152 slice C)" >&2; exit 1; }
-    # Mirrors agents-json-baked's new effort assertions (slice 1, same file):
-    # proves the roster==null fallback (lib/mkHarness.nix's resolvedRoster)
-    # bakes the new per-agent effort defaults correctly for the on-disk
-    # opencode agent-files mechanism too, not just the --agents JSON one,
-    # since nix/checks/drivers/'s driver-level effort checks bypass that
-    # fallback by feeding a hand-built roster straight to the renderer.
+    # The roster==null fallback (lib/mkHarness.nix's resolvedRoster) must bake
+    # the per-agent effort defaults into opencode's on-disk agent files too: the
+    # driver-level effort checks bypass that fallback with a hand-built roster.
     grep -q 'reasoningEffort: "${rosterDefaults.scout.effort}"' "$scout" \
       || { echo "opencode scout.md missing default scout effort in baked frontmatter" >&2; exit 1; }
 
@@ -504,7 +479,7 @@ in
 
   # The Connector sandbox image must carry no ambient configuration: no
   # `config.Env` key at all (not an empty list), connector-host as the sole
-  # entrypoint, and no shell to exec into (issue #7014).
+  # entrypoint, and no shell to exec into.
   connector-sandbox-image-declares-no-env =
     pkgs.runCommand "connector-sandbox-image-declares-no-env" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -538,25 +513,18 @@ in
       ${promptHarness.internals.agentFiles}${agentPaths.PROMPTS_DIR}/conflict-resolve-prompt.md
     grep -q 'Fix box for issue' \
       ${promptHarness.internals.agentFiles}${agentPaths.PROMPTS_DIR}/fix-prompt.md
-    # fix-prompt.md's fix-specific preamble is baked as-is, but the shared
-    # outcome contract (LAND THE CHANGE onward) only ever reaches it via
-    # injection (issue #455) — proof the baked image, not just the eval-only
-    # promptDir, carries it. OPEN_PR_CREATE_READ_ONLY_STEP is OPEN A PULL
-    # REQUEST's own reference: the PR-intent send itself lives in a fragment
-    # file, rendered at runtime, so the un-rendered baked template carries the
-    # placeholder, not the literal text, distinct from fix-prompt.md's
-    # hand-written preamble (which explicitly skips opening a PR on a fix pass).
+    # The shared outcome contract reaches fix-prompt.md only via injection, so
+    # prove the baked image carries it. The PR-intent send is a fragment rendered
+    # at runtime, so the baked template holds the placeholder, not the text.
     grep -q 'OPEN_PR_CREATE_READ_ONLY_STEP' \
       ${promptHarness.internals.agentFiles}${agentPaths.PROMPTS_DIR}/fix-prompt.md
     touch $out
   '';
 
-  # The conditional prompt fragments (issue #463) bake inside the overridable
-  # prompt directory, unlike the contracts baked at /agent, so a
-  # SPINDRIFT_PROMPT_DIR override must supply its own fragment. fragmentFiles
-  # comes from lib/fragments.nix rather than a hardcoded list, so a new row
-  # cannot drop out of coverage (issue #957, and issue #956 for the bats
-  # mirror).
+  # The conditional prompt fragments bake inside the overridable prompt
+  # directory, unlike the contracts baked at /agent, so a SPINDRIFT_PROMPT_DIR
+  # override must supply its own fragment. fragmentFiles comes from
+  # lib/fragments.nix, so a new row cannot drop out of coverage.
   fragments-baked-into-image = pkgs.runCommand "fragments-baked-into-image" { } ''
     ${pkgs.lib.concatMapStrings (p: ''
       diff ${fragmentPaths.fileOf ../../templates/default/prompts/fragments p} \
@@ -565,10 +533,10 @@ in
     touch $out
   '';
 
-  # Issue #2531: the entrypoint preamble (lib/preambles.nix) and agentFiles'
-  # cp destinations (lib/image.nix) render from the same agent-paths binding,
-  # so this proves the real built image agrees with it. Its "diverges" arm
-  # cannot fire from a rename, since both sides move together.
+  # The entrypoint preamble (lib/preambles.nix) and agentFiles' cp destinations
+  # (lib/image.nix) render from the same agent-paths binding, so this proves the
+  # real built image agrees with it. Its "diverges" arm cannot fire from a
+  # rename, since both sides move together.
   agent-paths-preamble-baked-into-image =
     pkgs.runCommand "agent-paths-preamble-baked-into-image" { }
       ''
@@ -598,11 +566,10 @@ in
         touch $out
       '';
 
-  # Issue #2531: driverPreamble and agentPathsPreamble are separate halves of
-  # lib/image.nix's entrypoint `text`, and the agent-paths check greps a
-  # disjoint set of lines, so only this check catches driverPreamble being
-  # dropped whole, which would ship a Box that dies on an unbound DRIVER_*
-  # variable at run time.
+  # driverPreamble and agentPathsPreamble are separate halves of lib/image.nix's
+  # entrypoint `text`, and the agent-paths check greps a disjoint set of lines,
+  # so only this check catches driverPreamble being dropped whole, which would
+  # ship a Box that dies on an unbound DRIVER_* variable at run time.
   driver-preamble-baked-into-image =
     let
       driverEntry = driverRegistry.entries.claude;
@@ -628,18 +595,17 @@ in
     '';
 
   # Skills configured at build time must land at the fixed /agent/skills path
-  # (issue #2489) alongside the harness-owned skills; the box program
-  # (cmd/launcher/box) copies from there into the Driver's runtime skills dir
-  # at startup.
+  # alongside the harness-owned skills; the box program (cmd/launcher/box)
+  # copies from there into the Driver's runtime skills dir at startup.
   skills-baked-into-image = pkgs.runCommand "skills-baked-into-image" { } ''
     grep -q 'BAKED-SKILL-MARKER' \
       ${skillsHarness.internals.agentFiles}/agent/skills/baked-skill/SKILL.md
     touch $out
   '';
 
-  # The harness-owned auto-format skill (issue #2489) bakes into every image
-  # regardless of the Consumer's own `skills` list, so this builds against
-  # noSkillsHarness, which configures none.
+  # The harness-owned auto-format skill bakes into every image regardless of the
+  # Consumer's own `skills` list, so this builds against noSkillsHarness, which
+  # configures none.
   auto-format-skill-baked-into-image = pkgs.runCommand "auto-format-skill-baked-into-image" { } ''
     skill=${noSkillsHarness.internals.agentFiles}/agent/skills/auto-format/SKILL.md
     [ -s "$skill" ]
@@ -647,9 +613,9 @@ in
     touch $out
   '';
 
-  # The harness-owned auto-lint skill (issue #2490) bakes into every image
-  # regardless of the Consumer's own `skills` list, so this builds against
-  # noSkillsHarness, which configures none.
+  # The harness-owned auto-lint skill bakes into every image regardless of the
+  # Consumer's own `skills` list, so this builds against noSkillsHarness, which
+  # configures none.
   auto-lint-skill-baked-into-image = pkgs.runCommand "auto-lint-skill-baked-into-image" { } ''
     skill=${noSkillsHarness.internals.agentFiles}/agent/skills/auto-lint/SKILL.md
     [ -s "$skill" ]
@@ -657,9 +623,9 @@ in
     touch $out
   '';
 
-  # The harness-owned check-hygiene skill (issue #3220) bakes into every
-  # image regardless of the Consumer's own `skills` list, so this builds
-  # against noSkillsHarness, which configures none.
+  # The harness-owned check-hygiene skill bakes into every image regardless of
+  # the Consumer's own `skills` list, so this builds against noSkillsHarness,
+  # which configures none.
   check-hygiene-skill-baked-into-image = pkgs.runCommand "check-hygiene-skill-baked-into-image" { } ''
     skill=${noSkillsHarness.internals.agentFiles}/agent/skills/check-hygiene/SKILL.md
     [ -s "$skill" ]
@@ -668,9 +634,9 @@ in
     touch $out
   '';
 
-  # The harness-owned code-comments skill (issue #3221) bakes into every
-  # image regardless of the Consumer's own `skills` list, so this builds
-  # against noSkillsHarness, which configures none.
+  # The harness-owned code-comments skill bakes into every image regardless of
+  # the Consumer's own `skills` list, so this builds against noSkillsHarness,
+  # which configures none.
   code-comments-skill-baked-into-image = pkgs.runCommand "code-comments-skill-baked-into-image" { } ''
     skill=${noSkillsHarness.internals.agentFiles}/agent/skills/code-comments/SKILL.md
     [ -s "$skill" ]
@@ -680,9 +646,10 @@ in
   '';
 
   # The PreToolUse hook rejecting backgrounded Bash calls needs both the hook
-  # script and the settings.json that registers it (issue #1609), so a real
-  # Box enforces the restriction and not just the flagsCommon layer
-  # (drivers-claude-blocks-loop-background-affordances in nix/checks/drivers/claude.nix).
+  # script and the settings.json that registers it, so a real Box enforces the
+  # restriction and not just the flagsCommon layer
+  # (drivers-claude-blocks-loop-background-affordances in
+  # nix/checks/drivers/claude.nix).
   reject-background-bash-hook-baked-into-image =
     pkgs.runCommand "reject-background-bash-hook-baked-into-image" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -729,9 +696,9 @@ in
         touch $out
       '';
 
-  # opencode's Box bakes a config of credential-path deny rules (issue #5345),
-  # rendered from lib/credential-paths.nix, as a floor beneath the guard
-  # plugin's credential-deny.sh. The claude Box bakes no such file.
+  # opencode's Box bakes a config of credential-path deny rules, rendered from
+  # lib/credential-paths.nix, as a floor beneath the guard plugin's
+  # credential-deny.sh. The claude Box bakes no such file.
   opencode-credential-deny-config-baked-into-image =
     pkgs.runCommand "opencode-credential-deny-config-baked-into-image" { }
       ''
@@ -793,10 +760,10 @@ in
         touch $out
       '';
 
-  # The opencode Driver bakes the guard plugin (issue #5346) where opencode
-  # auto-registers plugins, and opencode itself must list it as discovered.
-  # `debug info` lists a plugin even if it throws at import; opencode-guards-test
-  # proves the import. This realizes only agentFiles, not the image.
+  # The opencode Driver bakes the guard plugin where opencode auto-registers
+  # plugins, and opencode itself must list it as discovered. `debug info` lists
+  # a plugin even if it throws at import; opencode-guards-test proves the
+  # import. This realizes only agentFiles, not the image.
   opencode-guards-plugin-baked-into-image =
     pkgs.runCommand "opencode-guards-plugin-baked-into-image" { }
       ''
@@ -821,8 +788,8 @@ in
         touch $out
       '';
 
-  # The claude Driver has its own PreToolUse hooks, so its image must not
-  # carry the opencode plugin (issue #5346).
+  # The claude Driver has its own PreToolUse hooks, so its image must not carry
+  # the opencode plugin.
   claude-image-has-no-opencode-guards-plugin =
     pkgs.runCommand "claude-image-has-no-opencode-guards-plugin" { }
       ''
@@ -834,9 +801,9 @@ in
       '';
 
   # The pi Driver carries claude's tool hooks through a bridge extension baked
-  # into pi's agent directory (issue #5482), where child pi processes load it
-  # too. This realizes only agentFiles, not the image; piseam's hooks tests
-  # prove the extension loads under a real pi.
+  # into pi's agent directory, where child pi processes load it too. This
+  # realizes only agentFiles, not the image; piseam's hooks tests prove the
+  # extension loads under a real pi.
   pi-hook-bridge-baked-into-agent-files =
     pkgs.runCommand "pi-hook-bridge-baked-into-agent-files" { }
       ''
@@ -853,7 +820,7 @@ in
       '';
 
   # The pi Driver links its package's bundled subagent extension into the agent
-  # directory (issue #5483); the link must survive into the image's cp -r.
+  # directory; the link must survive into the image's cp -r.
   pi-subagent-extension-linked-into-agent-files =
     pkgs.runCommand "pi-subagent-extension-linked-into-agent-files" { }
       ''
@@ -874,7 +841,7 @@ in
       '';
 
   # Only the pi Driver bakes the bridge; claude has its own hook table and
-  # opencode its guard plugin (issue #5482).
+  # opencode its guard plugin.
   non-pi-agent-files-have-no-pi-hook-bridge =
     let
       checked = [
@@ -897,10 +864,9 @@ in
       touch $out
     '';
 
-  # The Bash command-output interceptor (issue #1988) is a pair:
-  # bash-output-tee.sh tees each Bash call's output to a per-command log, and
-  # bash-output-summary.sh replaces the tool result with a bounded tail once
-  # that log crosses the inline bound.
+  # The Bash command-output interceptor is a pair: bash-output-tee.sh tees each
+  # Bash call's output to a per-command log, and bash-output-summary.sh replaces
+  # the tool result with a bounded tail once that log crosses the inline bound.
   bash-output-tee-hook-baked-into-image =
     pkgs.runCommand "bash-output-tee-hook-baked-into-image" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -975,23 +941,22 @@ in
     touch $out
   '';
 
-  # The driver-cache mountpoint (the Driver's session-state dir, ADR 0009)
-  # must be baked owned by uid 1000 so podman reuses it instead of
-  # fabricating root-owned parent dirs at mount time (issue #447). The path
-  # comes from driverEntry (issue #448), and only the top layer carries that
-  # ownership, because fakeRootCommands' chown runs there.
+  # The driver-cache mountpoint (the Driver's session-state dir, ADR 0009) must
+  # be baked owned by uid 1000 so podman reuses it instead of fabricating
+  # root-owned parent dirs at mount time. The path comes from driverEntry, and
+  # only the top layer carries that ownership, because fakeRootCommands' chown
+  # runs there.
   projects-mountpoint-baked = mountpointBaked "projects-mountpoint-baked" nonRustHarness;
 
-  # opencode's session cache dir (issue #5349) needs the same uid-1000 bake.
+  # opencode's session cache dir needs the same uid-1000 bake.
   session-cache-mountpoint-baked-opencode = mountpointBaked "session-cache-mountpoint-baked-opencode" opencodeHarness;
 
-  # pi's session cache dir (issue #5481) needs the same uid-1000 bake.
+  # pi's session cache dir needs the same uid-1000 bake.
   session-cache-mountpoint-baked-pi = mountpointBaked "session-cache-mountpoint-baked-pi" piHarness;
 
-  # nix/var must be owned by uid 1000 so the non-root agent can lock the
-  # SQLite store DB inside the unprivileged container (issue #356).
-  # --numeric-owner prints the raw uid, so the check does not depend on
-  # /etc/passwd names.
+  # nix/var must be owned by uid 1000 so the non-root agent can lock the SQLite
+  # store DB inside the unprivileged container. --numeric-owner prints the raw
+  # uid, so the check does not depend on /etc/passwd names.
   nix-var-owned-by-agent =
     pkgs.runCommand "nix-var-owned-by-agent" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -1008,10 +973,10 @@ in
       '';
 
   # NIX_STORE_WRITABLE is baked into the image Env by mkHarness's
-  # nixStoreWritable knob (ADR 0018, issue #469) so the box program's warning
-  # comes from the image, not a runtime-only setting. Each harness's image is
-  # extracted only once: repeat compressed-image reads exhaust the runner's
-  # disk burst credits and stall CI for minutes.
+  # nixStoreWritable knob (ADR 0018) so the box program's warning comes from the
+  # image, not a runtime-only setting. Each harness's image is extracted only
+  # once: repeat compressed-image reads exhaust the runner's disk burst credits
+  # and stall CI for minutes.
   nix-store-writable-env-marker =
     pkgs.runCommand "nix-store-writable-env-marker" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -1031,12 +996,10 @@ in
         touch $out
       '';
 
-  # See "Claude Code output caps" in docs/reference.md (issue #1987). The pins
-  # are independent literals checked against the *built* image, not derived
-  # from lib/output-caps.nix (issue #3679; only the Bash pin is also checked
-  # against it, at eval time, in pinnedBashMaxOutputLength): changing BASH_MAX_OUTPUT_LENGTH
-  # (lib/output-caps.nix) or MAX_MCP_OUTPUT_TOKENS (lib/image.nix) means
-  # editing the matching pin here too.
+  # See "Claude Code output caps" in docs/reference.md. The pins are independent
+  # literals checked against the built image, so changing
+  # BASH_MAX_OUTPUT_LENGTH (lib/output-caps.nix) or MAX_MCP_OUTPUT_TOKENS
+  # (lib/image.nix) means editing the matching pin here too.
   output-cap-env-marker =
     pkgs.runCommand "output-cap-env-marker" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -1134,15 +1097,10 @@ in
         touch $out
       '';
 
-  # The Box holds no forge CLI and no forge credential (issue #6902): every
-  # forge call goes through the host-answered verbs, so a baked gh/fj or a
-  # token in the image Env is a regression whichever backend the Consumer
-  # picks. Scans the image's layers rather than agentEnv alone, so a CLI
-  # pulled in through extraClosures or a transitive dependency is caught too.
-  # Env is built from fixed constants and knobs, never agentEnv or a backend
-  # selection; the backend axis is covered by forge-cli-closure.nix's agentEnv
-  # assert and forge-cli-closure-linux.nix's agentFiles closure scan, not
-  # per-backend images (issue #7730).
+  # The Box holds no forge CLI and no forge credential: every forge call goes
+  # through the host-answered verbs. Scans the image's layers rather than
+  # agentEnv alone, so a CLI pulled in through extraClosures or a transitive
+  # dependency is caught too. forge-cli-closure*.nix cover the backend axis.
   box-has-no-forge-cli-or-token =
     let
       inherit (import ./helpers/forge-clis.nix pkgs.lib)

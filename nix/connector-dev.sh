@@ -1,22 +1,9 @@
 #!/usr/bin/env bash
-# Issue #6769: build or check a Connector subflake against the LOCAL core tree.
-# Runs the caller's nix from inside the Connector dir with `core` overridden to
-# this checkout and the lock never written, so the Connector's pinned core
-# input is never fetched and its flake.lock stays as it was.
-#
-#   connector-dev <connector> <nix-args...>
-#
-# <connector> is a path if it contains `/` or is `.`/`..`; anything else is a
-# bare name resolved to connectors/<name>, never a cwd-relative directory.
-# The override flags follow the user's args, or precede the first `--`/`-c`/
-# `--command`: nix hands everything after those to the program, so a trailing
-# override would reach it as arguments. The scan matches any word equal to one
-# of those, an option's value included (`--option foo -c`), splitting it from
-# its option.
-#
-# A <connector> that is a Connector template (templates/connector-<kind>, issue
-# #7421) is generated with new-connector under two names and the args run in
-# each generated copy, in temp dirs removed on exit.
+# Build or check a Connector subflake against the LOCAL core tree:
+# `connector-dev <connector> <nix-args...>`. The lock is never written, so the
+# Connector's pinned core is never fetched. A bare <connector> resolves to
+# connectors/<name>, never a cwd-relative directory. The override flags must
+# precede the first `--`/`-c`/`--command`: nix hands the rest to the program.
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then

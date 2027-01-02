@@ -1,7 +1,5 @@
-# Eval-level pins for lib/awake-window.nix (issue #3542), mirroring
-# cmd/launcher/internal/daemon/awake.go's ParseWindow. The cases live in
-# cmd/launcher/internal/daemon/testdata/awake-window-cases.json, shared with
-# the Go test TestParseWindow_Corpus (see helpers/mk-corpus-parity.nix).
+# Eval-level pins for lib/awake-window.nix, sharing their cases with the Go
+# test TestParseWindow_Corpus (see helpers/mk-corpus-parity.nix).
 { pkgs, corpusParity, ... }:
 let
   aw = import ../../lib/awake-window.nix;

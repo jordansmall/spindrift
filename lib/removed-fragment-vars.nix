@@ -1,22 +1,8 @@
-# Fragment variables the prompt assembler no longer substitutes, or is retiring,
-# keyed by bare name, with the issue that did so. The launcher's substitute
-# passes an unknown ${...} token through verbatim, so a Consumer prompt override
-# still writing a removed one would ship the literal token to the model.
-#
-# `severity` is "removed" (the default) or "deprecated". A removed var is no
-# longer in lib/fragments.nix and makes the build and the launcher reject the
-# prompt. A deprecated var is still a live fragments.nix var; it only warns,
-# naming `replacement` (a bare var name, required for a deprecated row), at
-# eval time and again at run time.
-#
-# A removed row carries `removedIn`, a deprecated one `deprecatedIn`, the release
-# it shipped in; lib/removed-surfaces.nix holds the expiry rule.
-#
-# Eval-time scan coverage: see removedFragmentVarHits in lib/mkHarness.nix.
-# The launcher's runtime check is the table `nix run .#regen` renders from this
-# file into cmd/launcher/internal/promptassembly/removed_vars_gen.go. A targeted
-# list on purpose, never a reject of every unknown token: legitimate
-# pass-through ${...} text must keep rendering.
+# Fragment variables the prompt assembler has stopped substituting (severity
+# "removed", the default) or is retiring ("deprecated", which only warns). An
+# unknown ${...} token passes through verbatim, so a stale override would ship
+# the literal token to the model. A targeted list on purpose: legitimate
+# pass-through text must keep rendering.
 {
   ISSUE_READ_GITHUB_STEP = {
     issue = 5646;

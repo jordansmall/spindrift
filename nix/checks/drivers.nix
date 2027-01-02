@@ -1,7 +1,6 @@
-# Eval-level pins for lib/drivers/default.nix (issue #624): the registry's
-# generic shape and argv-shape checks, and the parity checks over every entry.
-# Each Driver's own checks live in nix/checks/drivers/<name>.nix, which this
-# file unions in (issue #5502).
+# Eval-level pins for lib/drivers/default.nix: the registry's shape checks
+# and the parity checks over every entry. Each Driver's own checks live in
+# nix/checks/drivers/<name>.nix, which this file unions in.
 args@{
   pkgs,
   checkedByRow,
@@ -19,7 +18,7 @@ let
     all
     generators
     ;
-  # Shared stub-cli fixture (issue #1144): drivers-render-preamble-shape uses
+  # Shared stub-cli fixture: drivers-render-preamble-shape uses
   # it as-is; stubDriverComplete below adds the four attrs renderPreamble
   # doesn't read but assertShape requires.
   stubDriverBase = {
@@ -27,11 +26,9 @@ let
     bin = "stub-cli";
     flagsCommon = "--stub-flag --two";
     skillsDirRelative = ".stub/skills";
-    # Minimal well-formed argvShape (issue #2534): agentsFlag is deliberately
-    # omitted (like opencode.nix) and modelOmitEmpty is false, so
-    # drivers-render-preamble-omits-argv-shape-optional-vars can assert both
-    # vars are absent from renderPreamble's output. order tracks agentsFlag's
-    # absence by dropping the "agents" slot.
+    # Minimal well-formed argvShape: agentsFlag is omitted and modelOmitEmpty is
+    # false, so drivers-render-preamble-omits-argv-shape-optional-vars can assert
+    # both vars are absent. order drops the "agents" slot to match.
     argvShape = {
       promptStyle = "flag";
       promptFlag = "-p";
@@ -48,7 +45,7 @@ let
       ];
     };
   };
-  # Shared complete-stub fixture (issue #3348): stubDriverBase plus the four
+  # Shared complete-stub fixture: stubDriverBase plus the four
   # attrs renderPreamble doesn't read but assertShape requires. Every
   # assertShape check below starts from this rather than redeclaring it.
   stubDriverComplete = stubDriverBase // {
@@ -59,11 +56,11 @@ let
     credentials = [ ];
   };
   # The real registry plus a well-formed stub row, for the checks that pin
-  # what adding a Driver to the registry yields (issue #5502).
+  # what adding a Driver to the registry yields.
   stubRegistryEntries = driverRegistry.entries // {
     stub = driverRegistry.assertArgvShape "stub" (driverRegistry.assertShape "stub" stubDriverComplete);
   };
-  # Shared defaultRoster fixture (issue #2386): the two
+  # Shared defaultRoster fixture: the two
   # default-roster-effort checks assert the same roster defaults through
   # their own Driver's render path.
   defaultRosterFixture = rosterLib.defaultRoster {
@@ -73,7 +70,7 @@ let
     workerModel = "worker-m";
   };
   # One Nix check file per registered Driver, unioned over the registry's
-  # entry names (ADR 0066, issue #5502); a new registry row without its file
+  # entry names (ADR 0066); a new registry row without its file
   # fails eval naming the file to add.
   expectedCheckFile = name: "nix/checks/drivers/${name}.nix";
   defaultCheckFileOf = name: ./drivers + "/${name}.nix";
@@ -175,9 +172,8 @@ mergeOwn realDriverChecks {
     ) "assertShape must throw when a Driver entry carries an attribute outside the closed set";
     pkgs.runCommand "drivers-assert-shape-unknown-attribute-throws" { } "touch $out";
 
-  # A stub row added to the registry yields its file's checks with no other edit
-  # (issue #5502). Only attr names are forced: the stub's check values would
-  # build its fake rendering.
+  # A stub row added to the registry yields its file's checks with no other
+  # edit. Only attr names are forced: the values would build its fake rendering.
   drivers-registry-stub-row-yields-checks =
     let
       entries = stubRegistryEntries;
@@ -191,7 +187,7 @@ mergeOwn realDriverChecks {
       "a stub registry row must yield its check file's checks, got: ${concatStringsSep ", " names}";
     pkgs.runCommand "drivers-registry-stub-row-yields-checks" { } "touch $out";
 
-  # A registry row without its check file fails eval (issue #5502).
+  # A registry row without its check file fails eval.
   drivers-registry-row-without-check-file-throws =
     let
       entries = stubRegistryEntries;
@@ -226,11 +222,8 @@ mergeOwn realDriverChecks {
       "renderPreamble must bake DRIVER_SKILLS_DIR under /home/agent, got: ${out}";
     pkgs.runCommand "drivers-render-preamble-shape" { } "touch $out";
 
-  # Issue #2011: renderPreamble exports a Driver entry's envCommon into
-  # entrypoint.sh's own shell process, so the box program it execs (and
-  # beyond that driver-exec/orchestrator and the Driver CLI itself) inherits them.
-  # envCommon is optional, so a Driver with no env vars of its own needn't
-  # declare it.
+  # renderPreamble exports a Driver entry's envCommon into entrypoint.sh's own
+  # shell, so the box program it execs and the Driver CLI inherit it.
   drivers-render-preamble-env-common =
     let
       out = driverRegistry.renderPreamble (
@@ -250,9 +243,7 @@ mergeOwn realDriverChecks {
     pkgs.runCommand "drivers-render-preamble-env-common" { } "touch $out";
 
   # envCommon keys splice unquoted onto the left of `export NAME=`, so a
-  # non-identifier key (unlike the value, which is shell-escaped) renders
-  # broken shell rather than failing safe. Assert at eval time instead of
-  # trusting every Driver entry's data to be a valid shell identifier.
+  # non-identifier key renders broken shell instead of failing safe.
   drivers-render-preamble-env-common-rejects-bad-key =
     let
       result = builtins.tryEval (
@@ -271,7 +262,7 @@ mergeOwn realDriverChecks {
     ) "renderPreamble must reject an envCommon key that isn't a valid shell identifier";
     pkgs.runCommand "drivers-render-preamble-env-common-rejects-bad-key" { } "touch $out";
 
-  # Issue #4409: bashTimeoutEnv renders as a plain DRIVER_ var, never `export`.
+  # bashTimeoutEnv renders as a plain DRIVER_ var, never `export`.
   drivers-render-preamble-bash-timeout-env =
     let
       out = driverRegistry.renderPreamble (
@@ -324,10 +315,9 @@ mergeOwn realDriverChecks {
     ) "assertShape must return the Driver entry unchanged when it has every required attribute";
     pkgs.runCommand "drivers-assert-shape-succeeds" { } "touch $out";
 
-  # A Driver entry that declares no agentFilesDirRelative (every stub fixture
-  # here, and some production Drivers) must render no DRIVER_AGENT_FILES_DIR
-  # line at all, an unset var rather than an empty string assignment, so
-  # box's non-empty gate stays a true no-op.
+  # A Driver entry with no agentFilesDirRelative must render no
+  # DRIVER_AGENT_FILES_DIR line at all, not an empty assignment, so box's
+  # non-empty gate stays a true no-op.
   drivers-render-preamble-omits-agent-files-dir-when-absent =
     let
       out = driverRegistry.renderPreamble stubDriverBase;
@@ -377,7 +367,7 @@ mergeOwn realDriverChecks {
       "renderPreamble must render envFiles as one escaped ENV=path word list, got: ${out}";
     pkgs.runCommand "drivers-render-preamble-env-files" { } "touch $out";
 
-  # Issue #7507: assertArgvShape validates argvShape.sessionFlags, the closed
+  # assertArgvShape validates argvShape.sessionFlags, the closed
   # set of flag names a Driver's session answer may carry.
   drivers-assert-argv-shape-session-flags =
     let
@@ -613,10 +603,8 @@ mergeOwn realDriverChecks {
     assert assertMsg (!(throws ok)) "assertShape must accept a well-formed authContent";
     pkgs.runCommand "drivers-assert-shape-auth-content" { } "touch $out";
 
-  # Issue #3348: assertShape validates sessionCacheDirRelative when present
-  # (a Driver with no resumable session state omits it): a non-empty relative
-  # path with no empty, "." or ".." segment. tryEval can't say which condition
-  # fired, so each malformed value is spliced onto an otherwise-complete entry.
+  # tryEval can't say which condition fired, so each malformed
+  # sessionCacheDirRelative is spliced onto an otherwise-complete entry.
   drivers-assert-shape-rejects-bad-session-cache-dir-relative =
     let
       complete = stubDriverComplete;
@@ -646,7 +634,7 @@ mergeOwn realDriverChecks {
       }";
     pkgs.runCommand "drivers-assert-shape-rejects-bad-session-cache-dir-relative" { } "touch $out";
 
-  # Issue #5505: credentials rules are plain data; every malformed rule must
+  # Credentials rules are plain data; every malformed rule must
   # throw, and the well-formed shapes (with and without the optional keys) pass.
   drivers-assert-shape-credentials-rules =
     let
@@ -739,10 +727,8 @@ mergeOwn realDriverChecks {
     ) "assertShape must return the Driver entry unchanged when sessionCacheDirRelative is well-formed";
     pkgs.runCommand "drivers-assert-shape-succeeds-with-session-cache-dir-relative" { } "touch $out";
 
-  # Issue #2534: assertArgvShape validates argvShape's internal structure,
-  # where assertShape only checks the attribute is present. Each throws-case
-  # below perturbs exactly one field of stubDriverBase's well-formed
-  # argvShape.
+  # assertArgvShape validates argvShape's internal structure, where assertShape
+  # only checks the attribute is present. Each case perturbs exactly one field.
   drivers-assert-argv-shape-bad-prompt-style-throws =
     let
       entry = stubDriverBase // {
@@ -795,7 +781,7 @@ mergeOwn realDriverChecks {
     ) "assertArgvShape must throw when argvShape.modelOmitEmpty is not a bool";
     pkgs.runCommand "drivers-assert-argv-shape-non-bool-model-omit-empty-throws" { } "touch $out";
 
-  # The nullable slot (issue #2534): absent entirely is valid (a Driver may have
+  # The nullable slot: absent entirely is valid (a Driver may have
   # no --agents equivalent), but present-and-empty is a violation.
   drivers-assert-argv-shape-empty-agents-flag-throws =
     let

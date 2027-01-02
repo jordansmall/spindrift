@@ -1,10 +1,7 @@
-# A stub row exercising every reader shape -- string, int, bool and choices
-# kinds, emptyDisables on a string, an int and a choices knob, and a secret
-# int -- so every generated reader path stays testable (issue #5636)
-# whichever shapes real rows declare. No real row yet declares choices,
-# emptyDisables, or a non-string secret, whose value a parse error omits.
-# Deliberately absent from lib/row-knob-registries.nix -- its knobs must not
-# reach the env schema. lib/row-knob-readers.nix generates its reader into
+# A stub row exercising every reader shape (each kind, emptyDisables, a secret
+# int), so every generated reader path stays testable whichever shapes real rows
+# declare. Deliberately absent from lib/row-knob-registries.nix: its knobs must
+# not reach the env schema. Its reader is generated into
 # cmd/launcher/internal/rowknobs/fixture.
 {
   name = "fixture";

@@ -1,7 +1,7 @@
-# Pins for MERGE_GUARD_PATHS (ADR 0016, ADR 0062, issues #4949 and #4974): the
-# shipped schema default is pinned (changing it means updating this pin), and
-# the dogfood restates it plus the globs for behaviour-changing files that must
-# merge by hand whatever their origin.
+# Pins for MERGE_GUARD_PATHS (ADR 0016, ADR 0062): the shipped schema default is
+# pinned (changing it means updating this pin), and the dogfood restates it plus
+# the globs for behaviour-changing files that must merge by hand whatever their
+# origin.
 {
   pkgs,
   config,

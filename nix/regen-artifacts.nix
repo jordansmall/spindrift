@@ -1,14 +1,8 @@
 # The table of everything `nix run .#regen` writes: one row per generated file,
-# per spliced region, and per path regen deletes. nix/regen.nix renders it into
-# the regen script; nix/checks/regen-clean.nix reads it to compare every row with
-# the committed tree. A new generated artifact is one row here.
-#
-# Row shapes (a closed key set; anything else throws at evaluation, so a
-# mistyped field can never silently skip gofmt or the comparison):
-#   whole file:      { path; content; gofmt ? false; }
-#   spliced region:  { path; content; beginMarker; endMarker; gofmt ? false; }
-#   deleted path:    { path; absent = true; }
-# `gofmt` on a spliced row formats the whole file after the splice.
+# spliced region, or deleted path. nix/regen.nix renders it into the regen
+# script and nix/checks/regen-clean.nix compares every row with the committed
+# tree. The row key set is closed, so a mistyped field cannot silently skip
+# gofmt or the comparison.
 { lib }:
 let
   inherit (lib) escapeShellArg removeSuffix;

@@ -1,9 +1,7 @@
-# `hostNixpkgs` (issue #8444) moves every program that runs on the host or in
-# the Connector sandbox onto its own nixpkgs, with no Consumer overlays or
-# config, while the Box image keeps the Consumer's. Eval-only: each marker
-# overlay reaches buildGoModule, so a program built from a marked set changes
-# drvPath. The Box and host sets carry different markers, so a program leaking
-# from the wrong set shows in its drvPath.
+# `hostNixpkgs` moves every program that runs on the host or in the Connector
+# sandbox onto its own nixpkgs, while the Box image keeps the Consumer's.
+# Eval-only: the Box and host sets carry different marker overlays, so a
+# program leaking from the wrong set shows in its drvPath.
 {
   pkgs,
   nixpkgs,

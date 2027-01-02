@@ -1,29 +1,8 @@
-# A Connector registered as data: a flat attribute set core alone turns into
-# its `spindrift.connectors.<name>` row, so the Connector ships no flake-parts
-# module of its own. A Consumer lists it in `spindrift.connectorData`.
-#
-#   { name; module; routes; axes; displayName; credential; scheme; identity;
-#     base; gitRemote; knobs; fragments; driver; }
-#
-# `name` is required. `module` (a function of pkgs returning the wasm path)
-# declares a backend row and needs `routes`; `scheme`, `identity`, `base` and
-# `gitRemote` belong to that row. A third-party row also declares `axes` (a
-# non-empty subset of tracker and forge) and `displayName`; a first-party row
-# sets neither. Only mkHarness can tell the two apart, so it enforces both and
-# neither is required here. Only a first-party row names a `credential`;
-# a third-party row's is derived from `name`. `knobs`, `fragments` and `driver`
-# are the row's own fields. `driver` is a row set, or a function of
-# nixpkgs `lib` returning one: a core-derived row
-# (`(core.lib.driverEntries { inherit lib; }).opencode // { module }`) needs a
-# `lib` a data file does not have in scope. Deep checks (Route rules, scheme
-# enum, credential ownership) stay with core's row types and validators; this
-# file only refuses what those would let through silently, because the row
-# type is freeform: an unknown key, a wrongly typed field, backend fields
-# without `module`, or a backend row missing `routes`.
-#
-# Builtins only. No reader applies `module` or touches `driver.module`, and
-# `rowsOf` leaves a function `driver` an unforced thunk, so a reader that hands
-# the Connector a stub core `{ }` can still read its knobs and backend row.
+# A Connector registered as data: a flat attribute set core alone turns into its
+# `spindrift.connectors.<name>` row. The row type is freeform, so this file
+# refuses what core's validators would let through silently: an unknown key, a
+# wrongly typed field, backend fields without `module`. Builtins only, and no
+# reader forces `module` or a function `driver`, so a stub core `{ }` works.
 let
   # Field -> the `builtins.typeOf` values it may hold.
   fields = {

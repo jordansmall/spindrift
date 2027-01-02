@@ -1,21 +1,8 @@
-# Source rows for lib/renderers.nix's renderPromptAssemblyBoxEnvGo, which
-# renders promptassembly/boxenv_gen.go's EnvFromEnviron (issue #2979). kind
-# picks the read rule: presence (non-empty), string, equals1, or int, which
-# degrades to 0 on empty or malformed input because these rows have no
-# env-schema default to fall back on.
-
-# Most rows stay out of lib/env-schema.nix on purpose: they are per-dispatch
-# facts and nix-precomputed gate values the launcher forwards into the Box,
-# not knobs an operator sets. A few (ISSUE_TRACKER, CODE_FORGE, BASE_BRANCH,
-# REPO_SLUG) read schema knobs that already reach the Box, because
-# EnvFromEnviron reads every Env field from here. AgentsPromptFiles has no
-# row because lib/image.nix keeps AGENTS_PROMPT_FILES an unexported bash
-# local, so os.Getenv in a separate process cannot see it.
-
-# Fields that are not env reads stay CLI flags on assembleprompt_cmd.go per
-# issue #2979: the *SkillBaked probes box resolves with
-# promptassembly.ProbeBakedSkills over DRIVER_SKILLS_DIR, and the output path
-# inputs.
+# Source rows for renderPromptAssemblyBoxEnvGo, which renders
+# promptassembly/boxenv_gen.go's EnvFromEnviron. Most rows are per-dispatch
+# facts and precomputed gate values the launcher forwards into the Box, so they
+# stay out of lib/env-schema.nix. AgentsPromptFiles has no row:
+# AGENTS_PROMPT_FILES is an unexported bash local in lib/image.nix.
 [
   {
     field = "AgentsJSONTemplate";

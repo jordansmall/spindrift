@@ -1,17 +1,15 @@
-# Eval/build-level pins for lib/seccomp.nix (issue #2670 slice 1). bwrap's
-# `--seccomp FD` reads the fd as a raw `struct sock_filter[]` with no length
-# header or `sock_fprog` envelope, and seccomp_program_new dies unless
-# `len % 8 == 0`. A bad filter passes `nix build` and fails only at launch.
+# Eval/build-level pins for lib/seccomp.nix. bwrap's `--seccomp FD` reads the fd
+# as a raw `struct sock_filter[]` with no length header or `sock_fprog`
+# envelope, and seccomp_program_new dies unless `len % 8 == 0`. A bad filter
+# passes `nix build` and fails only at launch.
 { pkgs, ... }:
 let
   seccompFilter = import ../../lib/seccomp.nix { inherit pkgs; };
 
   # The mount family from lib/seccomp.nix's deniedSyscalls: add a name there
-  # and its number here too. The new mount API (Linux 5.2+, mount_setattr
-  # 5.12) is numbered 428-433 and 442 on both x86_64 and aarch64; the older
-  # three differ, as does unshare, which ADR 0054 keeps allowed. Any other
-  # arch throws at evaluation rather than letting the check pass without
-  # asserting anything.
+  # and its number here too. The new mount API shares numbers across x86_64 and
+  # aarch64; the older three differ. Any other arch throws rather than passing
+  # without asserting anything.
   archNrs =
     if pkgs.stdenv.hostPlatform.isx86_64 then
       {
@@ -63,11 +61,11 @@ in
         touch $out
       '';
 
-  # Runs the filter as a classic-BPF program against each probe, since the
-  # file has no header to inspect. A native-only filter is BADARCH=KILL for
-  # compat processes (issue #6139); a compat-only alias of a denied syscall
-  # (umount, clock_*64) must not fall through to ALLOW. The EPERM probes rely
-  # on mount/ptrace/etc. being in deniedSyscalls.
+  # Runs the filter as a classic-BPF program against each probe, since the file
+  # has no header to inspect. A native-only filter is BADARCH=KILL for compat
+  # processes; a compat-only alias of a denied syscall (umount, clock_*64) must
+  # not fall through to ALLOW. The EPERM probes rely on mount/ptrace/etc. being
+  # in deniedSyscalls.
   seccomp-filter-covers-compat-architectures =
     let
       allow = "0x7fff0000";
@@ -165,13 +163,9 @@ in
         touch $out
       '';
   # Decodes the compiled filter rather than grepping lib/seccomp.nix: libseccomp
-  # silently skips names it cannot resolve, so an old libseccomp drops the new
-  # mount-API names with no error. od reads each 8-byte sock_filter as two
-  # words: {code u16, jt u8, jf u8}, then k. A denied syscall is a JEQ (code
-  # 0x15, the word's low u16) with the syscall number in k; the bound
-  # k < 0x40000000 skips the arch-check JEQs (AUDIT_ARCH_* is 0xc000xxxx).
-  # Assumes libseccomp's default linear JEQ chain: a binary-tree filter
-  # (SCMP_FLTATR_CTL_OPTIMIZE=2) would fail here even though it is correct.
+  # silently skips names it cannot resolve. A denied syscall is a JEQ (code
+  # 0x15) with the syscall number in k; k < 0x40000000 skips the arch-check
+  # JEQs. Assumes libseccomp's default linear JEQ chain.
   seccomp-filter-denies-mount-syscalls = pkgs.runCommand "seccomp-filter-denies-mount-syscalls" { } ''
     od -An -v -tu4 -w4 ${seccompFilter} |
       awk 'BEGIN { BPF_JEQ = 1 * 16 + 5; ARCH_FLOOR = 4 * 16 ^ 7 } # 0x15, 0x40000000

@@ -1,10 +1,7 @@
-# Eval-level pins for lib/research-verdicts.nix (issue #2201), ahead of
-# nix/checks/prompts.nix's integration coverage of the same rendering through
-# a built harness prompt dir. The parse cases live in
+# Eval-level pins for lib/research-verdicts.nix. The parse cases live in
 # cmd/launcher/internal/forge/testdata/research-verdict-cases.json, shared
 # with the Go test TestParseResearchVerdicts_Corpus (see
-# helpers/mk-corpus-parity.nix). Its goOnly row is the malformed-JSON one:
-# builtins.fromJSON's error is uncatchable by tryEval.
+# helpers/mk-corpus-parity.nix); the malformed-JSON row is goOnly.
 { pkgs, corpusParity, ... }:
 let
   rv = import ../../lib/research-verdicts.nix;
@@ -56,10 +53,10 @@ in
       "research-self-contained-prompt.md must carry enumMarker";
     pkgs.runCommand "research-verdicts-templates-carry-both-markers" { } "touch $out";
 
-  # The empty (default) knob renders through the same machinery as a custom
-  # set (issue #2525), with no byte-identical-to-template no-op special case,
-  # so the output must carry content synthesized from defaultVerdicts rather
-  # than the raw template text.
+  # The empty (default) knob renders through the same machinery as a custom set,
+  # with no byte-identical-to-template no-op special case, so the output must
+  # carry content synthesized from defaultVerdicts rather than the raw template
+  # text.
   research-verdicts-render-default-renders-registry-content =
     assert assertMsg
       (hasInfix "- `recommend` — true and worth its cost, now enriched with real context; promote it." defaultRendered)
@@ -77,8 +74,8 @@ in
     pkgs.runCommand "research-verdicts-render-default-renders-registry-content" { } "touch $out";
 
   # The checked-in template carries only the injection markers, no hand-typed
-  # default text (issue #2525), so the negative assertions below confirm that
-  # render consumed the markers, not just that default text never appeared.
+  # default text, so the negative assertions below confirm that render consumed
+  # the markers, not just that default text never appeared.
   research-verdicts-render-custom =
     assert assertMsg (hasInfix "- `approve` — ship it." customRendered)
       "custom render must emit the configured verdict bullet";

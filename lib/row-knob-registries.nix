@@ -1,9 +1,6 @@
-# The registries lib/env-schema.nix folds row-owned knobs from, each paired
-# with the repo directory holding its `<row.name>.nix` files (the `source`
-# lib/row-knobs.nix reports collisions against) and `goPackageDir`, which maps
-# a row name to the repo-relative Go package directory lib/row-knob-readers.nix
-# generates that row's knob reader into. The Chore catalog is one: a row's
-# knobs live in lib/chores/<name>.nix, which lib/chore-catalog.nix imports.
+# The registries lib/env-schema.nix folds row-owned knobs from, each with the
+# repo directory holding its `<row.name>.nix` files and `goPackageDir`, the Go
+# package lib/row-knob-readers.nix generates a row's reader into.
 [
   {
     source = "lib/backends";

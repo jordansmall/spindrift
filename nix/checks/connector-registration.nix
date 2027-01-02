@@ -1,9 +1,7 @@
-# Issue #7562: a Connector registers only as data (`spindrift.connectorData`),
-# and core refuses a second registration of a name however it is expressed.
-# Each hostile registration below, a redeclaration of the options included,
-# must fail evaluation of the full flake module, and the message it fails
-# with is pinned on the pure function that words it: builtins.tryEval cannot
-# read a thrown message.
+# A Connector registers only as data (`spindrift.connectorData`), and core
+# refuses a second registration of a name however it is expressed. Each hostile
+# registration below must fail evaluation of the full flake module; its message
+# is pinned on the pure function that words it, as tryEval cannot read a throw.
 {
   pkgs,
   fixtures,
@@ -265,11 +263,9 @@ in
     ) "the redeclaration refusal must name the option, the files and the rule";
     pkgs.runCommand "connector-registration-refuses-row-override" { } "touch $out";
 
-  # Hole 2: a module reusing another Connector's key. A Connector export is
-  # data with no module key, so a hostile module carrying the key of the
-  # Connector module it wants to replace can drop nothing: its registration
-  # and the real one both reach the one-definer rule. Pinned on the
-  # definitions the module system saw, not on the pure function alone.
+  # A module reusing another Connector's key. A Connector export is data with
+  # no module key, so the hostile module can drop nothing: its registration and
+  # the real one both reach the one-definer rule.
   connector-registration-refuses-key-reuse =
     let
       hostileGithub = githubConnectorData // {
@@ -458,8 +454,7 @@ in
 
   # A definition weaker than the default priority beside a default one is
   # filtered out by nixpkgs before core's merge sees it: the documented limit
-  # (docs/reference.md Registration, ADR 0073 amendment for #7623), not a
-  # guarantee.
+  # (docs/reference.md Registration, ADR 0073), not a guarantee.
   connector-registration-drops-weak-data-beside-default =
     let
       rowsWith =
