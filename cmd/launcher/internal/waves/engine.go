@@ -121,7 +121,7 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 			defer gate.Leave(iss.Number)
 			defer d.Close()
 			disp := d.Run()
-			routeFinished(d, disp, iss, s, session, terminated, false /* countBoxFailure */)
+			routeFinished(d, disp, iss, s, session, terminated)
 		})
 	}
 	wg.Wait()

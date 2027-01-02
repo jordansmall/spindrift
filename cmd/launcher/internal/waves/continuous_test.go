@@ -1007,9 +1007,8 @@ func TestRunContinuous_TerminatedIssueSkipsFailedTransitionAndSettle(t *testing.
 }
 
 // continuousOutcome runs RunContinuous over issue #1 with a settle.Fake,
-// returning its stdout, the Fake and the issues Session.BoxFailed was called
-// for.
-func continuousOutcome(t *testing.T, fr *runner.Fake) (string, *settle.Fake, []string) {
+// returning its stdout and the Fake.
+func continuousOutcome(t *testing.T, fr *runner.Fake) (string, *settle.Fake) {
 	t.Helper()
 	c := baseConfig()
 	label := "agent-trigger"
@@ -1024,27 +1023,23 @@ func continuousOutcome(t *testing.T, fr *runner.Fake) (string, *settle.Fake, []s
 	fake.DiscoverReturn = Batch{Issues: []Issue{{Number: "1"}}, Edges: map[string][]string{}}
 	fresh := func() (bool, bool, string) { return true, true, "fresh" }
 
-	var failed []string
-	session := &Session{BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
+	session := &Session{}
 	out := testutil.CaptureStdout(t, func() {
 		if err := RunContinuous(c, session, fc, fc, f, fs, fake, fresh); err != nil {
 			t.Fatalf("RunContinuous: got %v, want nil", err)
 		}
 	})
-	return out, fs, failed
+	return out, fs
 }
 
-// TestRunContinuous_FailedBoxCallsBoxFailedHook verifies that when a Box exits
-// non-zero with no termination in play, RunContinuous calls Session.BoxFailed,
-// the optional observer hook (issue #705).
-func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
+// TestRunContinuous_FailedBoxSettlesBoxFailed verifies that a Box exiting
+// non-zero with no termination in play prints the FAILED line and settles as
+// box-failed, never as done.
+func TestRunContinuous_FailedBoxSettlesBoxFailed(t *testing.T) {
 	fr := runner.NewFake()
 	fr.RunErr = boxErr
-	out, fakeSettle, failed := continuousOutcome(t, fr)
+	out, fakeSettle := continuousOutcome(t, fr)
 
-	if len(failed) != 1 || failed[0] != "1" {
-		t.Errorf("BoxFailed calls = %v, want one call for #1", failed)
-	}
 	if !strings.Contains(out, "    !! #1 FAILED (.spindrift/logs/issue-1.log)\n") {
 		t.Errorf("want the FAILED line for #1; got output=%q", out)
 	}
@@ -1057,9 +1052,9 @@ func TestRunContinuous_FailedBoxCallsBoxFailedHook(t *testing.T) {
 }
 
 // TestRunContinuous_DoneBoxSettlesAndPrintsDoneLine pins a clean Box exit: one
-// Settle of #1, the done line, and neither SettleBoxFailed nor BoxFailed.
+// Settle of #1, the done line, and no SettleBoxFailed.
 func TestRunContinuous_DoneBoxSettlesAndPrintsDoneLine(t *testing.T) {
-	out, fakeSettle, failed := continuousOutcome(t, runner.NewFake())
+	out, fakeSettle := continuousOutcome(t, runner.NewFake())
 
 	if !strings.Contains(out, "    <- #1 done  (.spindrift/logs/issue-1.log)\n") {
 		t.Errorf("want the done line for #1; got output=%q", out)
@@ -1067,14 +1062,14 @@ func TestRunContinuous_DoneBoxSettlesAndPrintsDoneLine(t *testing.T) {
 	if len(fakeSettle.SettleCalls) != 1 || fakeSettle.SettleCalls[0].Num != "1" {
 		t.Errorf("SettleCalls: got %+v, want one for #1", fakeSettle.SettleCalls)
 	}
-	if len(fakeSettle.BoxFailedCalls) != 0 || len(failed) != 0 {
-		t.Errorf("BoxFailedCalls %+v, BoxFailed hook %v: want none", fakeSettle.BoxFailedCalls, failed)
+	if len(fakeSettle.BoxFailedCalls) != 0 {
+		t.Errorf("BoxFailedCalls %+v: want none", fakeSettle.BoxFailedCalls)
 	}
 }
 
 // TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition verifies that
 // a Box whose container is already running (a live run possibly orphaned by a
-// killed launcher) is skipped without a Failed transition or a BoxFailed call,
+// killed launcher) is skipped without a Failed transition or a box-failed settle,
 // matching dispatchWave (issue #3633).
 func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T) {
 	c := baseConfig()
@@ -1095,8 +1090,7 @@ func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T)
 	fake.DiscoverReturn = Batch{Issues: []Issue{{Number: "1"}}, Edges: map[string][]string{}}
 	fresh := func() (bool, bool, string) { return true, true, "fresh" }
 
-	var failed []string
-	session := &Session{BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
+	session := &Session{}
 	out := testutil.CaptureStdout(t, func() {
 		if err := RunContinuous(c, session, fc, fc, f, fakeSettle, fake, fresh); err != nil {
 			t.Fatalf("RunContinuous: got %v, want nil", err)
@@ -1107,9 +1101,6 @@ func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T)
 		if call.To == forge.Failed {
 			t.Errorf("must NOT transition to Failed when already in flight; got %+v", fc.TransitionStateCalls)
 		}
-	}
-	if len(failed) != 0 {
-		t.Errorf("BoxFailed must not be called when already in flight; got %v", failed)
 	}
 	if len(fakeSettle.SettleCalls) != 0 {
 		t.Errorf("Settle must not be called when already in flight; got %+v", fakeSettle.SettleCalls)
@@ -1132,7 +1123,7 @@ func TestRunContinuous_AlreadyInFlightSkipsWithoutFailedTransition(t *testing.T)
 }
 
 // TestRunContinuous_FailedBoxWithEmptyLogPrintsErrToStderr is
-// TestRunContinuous_FailedBoxCallsBoxFailedHook's stderr-output counterpart:
+// TestRunContinuous_FailedBoxSettlesBoxFailed's stderr-output counterpart:
 // a box that never launched (Result.Err populated per dispatch/retry.go)
 // must have its reason surfaced next to the FAILED line (issue #3119).
 func TestRunContinuous_FailedBoxWithEmptyLogPrintsErrToStderr(t *testing.T) {
@@ -2292,8 +2283,7 @@ func TestRunContinuous_AbortClosedWhileBoxInFlight_ReclaimsAndAbandons(t *testin
 
 	abort := make(chan struct{})
 	c.Abort = abort
-	var failed []string
-	session := &Session{Terminated: terminate.NewRegistry(), BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
+	session := &Session{Terminated: terminate.NewRegistry()}
 
 	var err error
 	out := captureStdout(t, func() {
@@ -2333,9 +2323,6 @@ func TestRunContinuous_AbortClosedWhileBoxInFlight_ReclaimsAndAbandons(t *testin
 	}
 	if toDispatchable != 2 {
 		t.Fatalf("TransitionStateCalls: got %+v, want two transitions of #1 to Dispatchable", fc.TransitionStateCalls)
-	}
-	if len(failed) != 0 {
-		t.Fatalf("BoxFailed calls: got %v, want none (abort abandons, never fails)", failed)
 	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons, never settles)", s.SettleCalls)
@@ -2389,8 +2376,7 @@ func TestRunContinuous_AbortClosedWithMultipleBoxesInFlight_ReclaimsEachOne(t *t
 	f := testFactory(t, dir, kr)
 	s := settle.NewFake()
 
-	var failed []string
-	session := &Session{BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
+	session := &Session{}
 	abort := make(chan struct{})
 	c.Abort = abort
 
@@ -2421,9 +2407,6 @@ func TestRunContinuous_AbortClosedWithMultipleBoxesInFlight_ReclaimsEachOne(t *t
 		t.Fatal("RunContinuous did not return")
 	}
 
-	if len(failed) != 0 {
-		t.Fatalf("BoxFailed calls: got %v, want none (abort abandons, never fails)", failed)
-	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none", s.SettleCalls)
 	}
@@ -2837,8 +2820,7 @@ func TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue(t *t
 	f := testFactory(t, dir, gate)
 	s := settle.NewFake()
 
-	var failed []string
-	session := &Session{BoxFailed: func(num string, _ uint64) { failed = append(failed, num) }}
+	session := &Session{}
 	var err error
 	out := captureStdout(t, func() {
 		resultCh := make(chan error, 1)
@@ -2868,9 +2850,6 @@ func TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue(t *t
 		t.Fatalf("KillCalls: got %v, want exactly [%s]", gate.Fake.KillCalls, dispatch.BoxName(dir, "1"))
 	}
 	assertReclaimedToDispatchable(t, fc, "1")
-	if len(failed) != 0 {
-		t.Fatalf("BoxFailed calls: got %v, want none (abort abandons, never fails)", failed)
-	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons)", s.SettleCalls)
 	}
