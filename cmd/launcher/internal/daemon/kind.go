@@ -6,10 +6,9 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 )
 
-// Kind is the Dispatch kind the daemon drives: work dispatch, advise-only
-// research, the advise-only butler (ADR 0056), or recover (re-landing a
-// stranded outbox bundle, issue #4656). All four are driven through the same
-// exit-code interpretation (ADR 0022), which is why one loop drives them all.
+// Kind is the Dispatch kind the daemon drives, named by its verb. Every kind
+// shares one exit-code interpretation (ADR 0022), which is why one loop drives
+// them all.
 type Kind string
 
 // KindOf is d's daemon Kind: its Verb, the string the daemon's bookkeeping
@@ -44,12 +43,9 @@ func ParseKind(s string) (Kind, error) {
 	return "", fmt.Errorf("unknown kind %q", s)
 }
 
-// ParseKinds parses the daemon's argv verb as a set of kinds to draw from one
-// pool (issue #3541). Unlike ParseKind, "" means every kind rather than
-// work dispatch (ADR 0056, #3878, #4656); a single verb restricts the pool
-// to that kind. The daemon binary still drops the butler from "" when
-// BUTLER_CHORES enables no Chore, and recover where CODE_FORGE has no
-// read-only PR outbox (cmd/launcher/daemon's gateKinds).
+// ParseKinds parses the daemon's argv verb as the set of kinds one pool draws
+// from. Unlike ParseKind, "" means every kind; cmd/launcher/daemon's gateKinds
+// then drops each kind whose Enablement row is unmet.
 func ParseKinds(s string) ([]Kind, error) {
 	if s == "" {
 		kinds := make([]Kind, 0, len(dispatchkind.All))

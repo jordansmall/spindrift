@@ -9,12 +9,9 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// UsageReport returns the Markdown usage-summary comment body for this issue's
-// run. It aggregates every attempt log: each pass, and each rotated-aside retry
-// within a pass (issues #561, #2575). A caller that never called Run() must call
-// EnsureRunLineage first. When no attempt log produced a result event, the body
-// says usage is unavailable rather than erroring. A resumed session's cumulative
-// result figures are rebased across logs, so each log books only its increment.
+// UsageReport returns the Markdown usage-summary comment body for this run,
+// aggregating every attempt log. A caller that never called Run must call
+// EnsureRunLineage first.
 func (d *Dispatch) UsageReport() string {
 	resolve := d.cfg.ResolveEnv
 	if resolve == nil {
@@ -47,14 +44,10 @@ func (d *Dispatch) UsageReport() string {
 	return body
 }
 
-// CumulativeUsage sums every usage field across every attempt log this run has
-// produced, retried attempts included, so selfHealGate's budget gate reads the
-// run's true total spend (issues #561, #2001, #2575). Its DurationMs is the total
-// time across attempts, not the wall-clock span aggregatedReport derives; the
-// butler writes the whole sum into the ledger's State.Usage, so turns and
-// durations are summed too, not just tokens and cost. A caller that
-// never called Run() must call EnsureRunLineage first. An attempt log that
-// fails to parse contributes nothing rather than aborting the sum.
+// CumulativeUsage sums every usage field across every attempt log, retries
+// included, for the budget gate. Its DurationMs is the total across attempts,
+// not a wall-clock span. A caller that never called Run must call
+// EnsureRunLineage first.
 func (d *Dispatch) CumulativeUsage() usage.Usage {
 	var total usage.Usage
 	for _, r := range d.attemptReports() {
@@ -63,14 +56,9 @@ func (d *Dispatch) CumulativeUsage() usage.Usage {
 	return total
 }
 
-// attemptReports returns the Found report of every attempt log, chronologically.
-// The session baselines thread from log to log, so a session resumed in a later
-// log books only its own increment there. That holds for research and butler
-// retries too, which re-pin the same --session-id in initial mode: the
-// transcript is cached so the counters continue, and a genuine restart is
-// caught by the counter-decrease rule. The chain never resets within a Run
-// (prior-Run logs are quarantined and never listed). A log that errors keeps
-// the chain's previous baselines. Keep in step with dispatchrecord.sessionSeed.
+// attemptReports returns the Found report of every attempt log, in order. The
+// session baselines thread from log to log, so a resumed session books only
+// its own increment. Keep in step with dispatchrecord.sessionSeed.
 func (d *Dispatch) attemptReports() []usage.Report {
 	var found []usage.Report
 	var base driverkit.SessionBaselines
@@ -88,13 +76,9 @@ func (d *Dispatch) attemptReports() []usage.Report {
 	return found
 }
 
-// aggregatedReport merges a run's Found per-attempt reports into one for
-// UsageReport (issue #2575). Every total sums except DurationMs, which
-// spanDurationMs derives; SummedByModel merges by exact model id in
-// first-appearance order, so the result never depends on a driver's own sort.
-// A row is OutputUnavailable if any attempt's was, since a partial output sum
-// would understate it. A lone report returns unchanged, keeping a one-log
-// run's body byte-for-byte.
+// aggregatedReport merges a run's per-attempt reports into one. DurationMs is
+// the span, not a sum; a row is OutputUnavailable if any attempt's was; a lone
+// report returns unchanged, byte for byte.
 func aggregatedReport(found []usage.Report) usage.Report {
 	if len(found) == 1 {
 		return found[0]

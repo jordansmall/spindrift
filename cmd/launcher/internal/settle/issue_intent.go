@@ -26,10 +26,8 @@ type issueIntent struct {
 }
 
 // ensureLabel creates name from meta unless known already lists it, and
-// reports whether the label now exists. gh label create has no --force and
-// rejects an existing name, so a failed create is re-checked against a fresh
-// ListLabels before giving up. A label found or created is recorded in known,
-// so later intents in one filing pass skip the create.
+// reports whether the label now exists. A tracker may reject creating an
+// existing name, so a failed create is re-checked against a fresh ListLabels.
 func ensureLabel(it forge.IssueTracker, name string, meta doctor.LabelMeta, known *[]string) bool {
 	if slices.Contains(*known, name) {
 		return true
@@ -46,10 +44,9 @@ func ensureLabel(it forge.IssueTracker, name string, meta doctor.LabelMeta, know
 	return true
 }
 
-// ensureTypeLabel ensure-creates typ's mapped label and returns the label to
-// add to the filed issue, or "" when typ is empty, unrecognized, or the create
-// failed. The mapping is the closed host-side doctor.FindingTypeLabels (#2594,
-// ADR 0041).
+// ensureTypeLabel ensure-creates typ's mapped label and returns it, or "" when
+// typ is unrecognized or the create failed. The mapping is the closed
+// host-side doctor.FindingTypeLabels (ADR 0041).
 func ensureTypeLabel(it forge.IssueTracker, typ string, known *[]string) string {
 	meta, ok := doctor.FindingTypeLabels[typ]
 	if !ok || !ensureLabel(it, typ, meta, known) {
@@ -58,12 +55,9 @@ func ensureTypeLabel(it forge.IssueTracker, typ string, known *[]string) string 
 	return typ
 }
 
-// ensureFilingLabel ensure-creates a label a host-filed issue carries (issue
-// #4400): GitHub's `gh issue create --label` fails outright on a missing
-// label, which would drop every finding. A label with no known metadata passes
-// through untouched. It never drops the label: the provenance label must stay
-// on the issue so closed-provenance dedup suppression holds, so a failed create
-// surfaces as PostIssue's own failure.
+// ensureFilingLabel ensure-creates a label a host-filed issue carries, since a
+// tracker can fail an issue create on a missing label. It never drops the
+// label: closed-provenance dedup suppression needs it on the issue.
 func ensureFilingLabel(it forge.IssueTracker, name string, known *[]string) {
 	meta, ok := doctor.LabelMetaFor(name)
 	if ok {
@@ -72,20 +66,16 @@ func ensureFilingLabel(it forge.IssueTracker, name string, known *[]string) {
 }
 
 // maxConcurrenceLen bounds Concurrence in grapheme clusters, so truncation
-// never splits a user-perceived character. maxConcurrenceBytes is what
-// actually bounds size, since one cluster can carry unboundedly many combining
-// marks, and this Box-supplied prose lands in a host-authored note; 1024 is a
-// small slice of GitHub's 65,536-character body cap.
+// never splits a user-perceived character. maxConcurrenceBytes bounds the
+// size, since one cluster can carry unboundedly many combining marks.
 const (
 	maxConcurrenceLen   = 200
 	maxConcurrenceBytes = 1024
 )
 
 // sanitizeConcurrence truncates s to both caps at a grapheme-cluster boundary
-// and neutralizes backticks. Only an oversized first cluster yields "", which
-// fails closed: internal/butler rejects a blank concurrence. With no backtick
-// left, the text cannot close the code span promotionNote quotes it in, so
-// spoofed @mentions, links or HTML stay inert.
+// and neutralizes backticks, so the text cannot close the code span
+// promotionNote quotes it in and spoofed mentions, links or HTML stay inert.
 func sanitizeConcurrence(s string) string {
 	s = strings.ReplaceAll(s, "`", "'")
 	lastEnd := 0
@@ -100,10 +90,9 @@ func sanitizeConcurrence(s string) string {
 	return s[:lastEnd]
 }
 
-// parseIssueIntent decodes one raw SPINDRIFT_ISSUE_INTENT payload, already
-// base64-decoded and nonce-verified, and re-validates it: the log carrier
-// reaches settle unchecked. Any reject skips the whole intent, so an illegal
-// Class is never silently dropped from one.
+// parseIssueIntent decodes one raw SPINDRIFT_ISSUE_INTENT payload and
+// re-validates it, since the log carrier reaches settle unchecked. Any reject
+// skips the whole intent.
 func parseIssueIntent(raw string) (issueIntent, *signalwire.Reject) {
 	var in issueIntent
 	if err := json.Unmarshal([]byte(raw), &in); err != nil {
@@ -124,33 +113,26 @@ func ParseIssueIntent(raw string) (signalwire.IssueIntent, bool) {
 	return in.IssueIntent, rej == nil
 }
 
-// filedIntent is the outcome of filing one issue-intent: a URL on success,
-// Failed with the body kept so a caller can render it inline, Unusable when
-// the tracker filed it but its URL failed core's check, or Skipped on a dedup
-// match (issue #3609), with neither URL nor Body.
+// filedIntent is the outcome of filing one issue-intent: filed with a URL,
+// Failed or Unusable with the body kept for inline rendering, or Skipped on a
+// dedup match.
 type filedIntent struct {
 	Title   string
 	URL     string
 	Failed  bool
 	Body    string
 	Skipped bool
-	// Unusable means PostIssue returned an error wrapping
-	// forge.ErrFiledUnusableURL: the issue exists on the tracker with no URL
-	// to show, so unlike Failed it must never be refiled. Body is kept for
-	// inline rendering. Exclusive with Failed and Skipped.
+	// Unusable means PostIssue's error wraps forge.ErrFiledUnusableURL: the
+	// issue exists on the tracker, so unlike Failed it must never be refiled.
 	Unusable bool
-	// DupRef is a comma-joined, display-only list of every reference
-	// covering the intent, backlog "#<number>" issues and this run's
-	// "<title>" peers mixed, so a Skipped entry names its match (issue
-	// #3811). A string because its one renderer never branches on kind
-	// (issue #3831).
+	// DupRef is a comma-joined, display-only list of every reference covering
+	// the intent, so a Skipped entry names its match.
 	DupRef string
 }
 
 // degradeIssueIntents turns each well-formed payload into a Failed filedIntent
 // with its body kept, for a settle that cannot file them, so the finding
-// renders inline rather than vanishing. reason names why filing is refused and
-// is warned once when any finding degrades.
+// renders inline rather than vanishing.
 func degradeIssueIntents(num string, result dispatch.Result, reason string) []filedIntent {
 	var out []filedIntent
 	for _, raw := range result.IssueIntents {
@@ -168,22 +150,15 @@ func degradeIssueIntents(num string, result dispatch.Result, reason string) []fi
 }
 
 // fileIssueIntentsDetailed returns one filedIntent per well-formed payload in
-// payload order, success or failure, and appends a non-empty bodyBacklink to
-// each body before filing. Labels are host-derived, the provenanceLabel plus
-// any ensureTypeLabel match, never the payload's own (issue #1949). A package
-// function, not a *Settle method, so ResearchSettle can call it (issue #2590).
+// payload order. Labels are host-derived, never the payload's own. A package
+// function, not a *Settle method, so ResearchSettle can call it.
 func fileIssueIntentsDetailed(progress Progress, it forge.IssueTracker, num string, result dispatch.Result, provenanceLabel, bodyBacklink string) []filedIntent {
 	return fileIssueIntentsDetailedFunc(progress, it, num, result, provenanceLabel, DedupPolicy{}, func(issueIntent) (string, []string, func(forge.IssueRef)) { return bodyBacklink, nil, nil })
 }
 
-// fileIssueIntentsDetailedFunc is fileIssueIntentsDetailed's per-intent sibling
-// (issue #3875): decorate runs per intent, returning its backlink, extraLabels
-// appended after the provenance and type labels (e.g. the Butler's
-// auto-promotion "ready-for-agent", issue #3880), and onFiled, called with the
-// filed ref once the issue exists on the tracker, so a failed filing never
-// burns the Butler's per-run promotion room. An unusable-URL filing calls it
-// with the zero ref: the issue still wears extraLabels, so the callback must
-// still commit its spend.
+// fileIssueIntentsDetailedFunc is fileIssueIntentsDetailed with a per-intent
+// decorate. An unusable-URL filing calls onFiled with the zero ref: the issue
+// still wears extraLabels, so the callback must still commit its spend.
 func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num string, result dispatch.Result, provenanceLabel string, dedup DedupPolicy, decorate func(issueIntent) (bodyBacklink string, extraLabels []string, onFiled func(ref forge.IssueRef))) []filedIntent {
 	if !result.IssueIntentsFound {
 		return nil
@@ -205,12 +180,9 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 	if listErr != nil {
 		fmt.Fprintf(os.Stderr, "    ?? #%s: list labels failed: %v\n", num, listErr)
 	}
-	// Backlog dedup keys (issue #3609; closed findings too, #3873), built
-	// lazily at most once per pass: an intent with no keys can never match.
-	// backlogDedupIndex never returns nil, so the nil check is a true memo.
-	// dedupIndex grows as this run files, so duplicates within one payload
-	// dedup too; runKeys is that within-run subset, so line overlap never
-	// matches the backlog (issue #4108).
+	// Built lazily at most once per pass: backlogDedupIndex never returns nil, so
+	// the nil check is a true memo. runKeys is the within-run subset, so line
+	// overlap never matches the backlog.
 	var dedupIndex map[string]dedupRef
 	runKeys := make(map[string]dedupRef)
 	var out []filedIntent
@@ -265,13 +237,9 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 		if link != "" {
 			body = in.Body + "\n\n" + link
 		}
-		// The launcher's marker goes last even with no terms: parseDedupMarker
-		// is last-wins, so omitting it would let a marker quoted in body prose
-		// speak for this issue. On a partial overlap it keeps the covered terms
-		// too, so the next run sees full coverage and skips. A Chore's finding
-		// also carries its choreTerm, so PriorFindings and the merge hold can
-		// recognise it without the label; deriving it from the label keeps the
-		// two from diverging.
+		// The launcher's marker goes last even with no terms: parseDedupMarker is
+		// last-wins, so omitting it would let a marker quoted in body prose speak for
+		// this issue. On a partial overlap it keeps the covered terms too.
 		markerTerms := terms
 		for _, row := range catalogRows() {
 			if wearsFindingLabel(row, extraLabels) {
@@ -325,9 +293,7 @@ func fileIssueIntentsDetailedFunc(progress Progress, it forge.IssueTracker, num 
 }
 
 // filedTally is one run's issue-filing volume. Failures count apart so a run
-// that tried and failed does not read as quiet (issue #3608), a dedup
-// skip (issue #3609) is neither success nor failure, and an unusable-URL
-// filing exists on the tracker so it is not a failure either.
+// that tried and failed does not read as quiet.
 type filedTally struct {
 	ok       int
 	failed   int
@@ -359,10 +325,9 @@ func (t filedTally) String() string {
 	return fmt.Sprintf("ok:%d,failed:%d,skipped:%d,unusable:%d", t.ok, t.failed, t.skipped, t.unusable)
 }
 
-// reportFiled prints the filing tally for issue num, always — even a zero
-// tally (filed=ok:0,failed:0,skipped:0,unusable:0) — so "reached filing and filed
-// nothing" reads differently in the transcript than "never reached filing"
-// (no line at all).
+// reportFiled prints the filing tally for num even when it is all zeros, so
+// "reached filing and filed nothing" reads differently from "never reached
+// filing" (no line at all).
 func reportFiled(progress Progress, num string, filed []filedIntent) {
 	progress.Step(Step{Key: num, Detail: fmt.Sprintf("filed=%s", tallyFiled(filed))})
 }

@@ -40,14 +40,12 @@ func AliasFor(binary string) string {
 
 // Precedence is the order in which Probe looks for a container runtime (ADR
 // 0027). nerdctl comes after docker because Rancher Desktop in dockerd mode
-// already answers to "docker", and only its containerd mode ships nerdctl.
-// bwrap is the daemonless fallback.
+// already answers to "docker". bwrap is the daemonless fallback.
 var Precedence = []string{"podman", "docker", "nerdctl", "bwrap"}
 
 // Probe returns the operator-facing value of the first runtime in Precedence
-// that lookPath finds. lookPath is a plain function rather than an interface so
-// callers such as quickstart's Environment.LookPath can pass their own lookup
-// without a shared interface that would risk an import cycle.
+// that lookPath finds. lookPath is a plain function so callers pass their own
+// lookup without a shared interface that would risk an import cycle.
 func Probe(lookPath func(string) (string, error)) (string, error) {
 	for _, rt := range Precedence {
 		if _, err := lookPath(rt); err == nil {

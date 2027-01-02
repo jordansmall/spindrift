@@ -10,7 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// Terminate (issue #649) has no live *Dispatch to ask, so Kill must derive the
+// Terminate has no live *Dispatch to ask, so Kill must derive the
 // same box name (BoxName(pwd, number)) that a running Dispatch launched under.
 func TestFactory_Kill_UsesDeterministicBoxName(t *testing.T) {
 	dir := tempLogDir(t)
@@ -106,8 +106,8 @@ func TestFactory_AppendTerminalLine_NoPassesYetCreatesInitialLog(t *testing.T) {
 	}
 }
 
-// AsReaper must return a nil interface for a nil *Factory, not a typed nil
-// (#3521/#3522): a typed nil boxed into terminate.Reaper compares non-nil and
+// AsReaper must return a nil interface for a nil *Factory, not a typed nil:
+// a typed nil boxed into terminate.Reaper compares non-nil and
 // defeats terminate.Reclaim's own nil guard.
 func TestFactory_AsReaper_NilFactoryYieldsNilInterface(t *testing.T) {
 	var f *Factory

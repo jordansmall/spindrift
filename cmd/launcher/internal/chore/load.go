@@ -51,16 +51,9 @@ type Knobs struct {
 }
 
 // Load resolves Knobs into one Chore per enabled name, in BUTLER_CHORES
-// order. With no Chore enabled it returns (nil, nil) without parsing the other
-// knobs, which then configure nothing, so a leftover or malformed value is no
-// startup error; with MaxPatchesPerDay == 0 it likewise skips
-// BUTLER_PATCH_CLASSES, whose default names docs-drift and would otherwise
-// fail as not enabled for every Consumer off the patch rung. Otherwise every
-// problem is joined, each prefixed with its knob: a grammar reports its first
-// fault, a cross-check every offender. A BUTLER_CHORE_CLASSES entry may name a
-// disabled code-scanning built-in (the schema default names each), but never
-// the records-scoped tuning Chore. A BUTLER_PATCH_CLASSES entry must name an
-// enabled Chore, each class on its BUTLER_CHORE_CLASSES allow-list.
+// order. With no Chore enabled it parses no other knob, and with
+// MaxPatchesPerDay == 0 it skips BUTLER_PATCH_CLASSES, so an inert knob's
+// leftover or default value is no startup error.
 func Load(k Knobs) ([]Chore, error) {
 	names := choreNames(k.Chores)
 	if len(names) == 0 {
@@ -173,9 +166,8 @@ func FindingLabel(name string) string { return builtinFindingLabels[name] }
 func MinRecordsKnob(name string) string { return builtinMinRecordsKnobs[name] }
 
 // MinRecords resolves a records-scoped built-in Chore's minimum new-Record
-// count through lookup: a nil lookup, an unset or an empty value is the row
-// default, anything else must be an integer. It applies the same rule as the
-// row's generated tuning reader. A Chore whose row names no knob resolves to 0.
+// count through lookup, by the same rule as the row's generated tuning reader.
+// A Chore whose row names no knob resolves to 0.
 func MinRecords(name string, lookup func(env string) (string, bool)) (int, error) {
 	env := MinRecordsKnob(name)
 	if env == "" {
@@ -240,10 +232,9 @@ type everyConfig struct {
 	overrides map[string]time.Duration
 }
 
-// For returns name's interval: its override, else its catalog default
-// (builtinEvery), else the bare default. The catalog default outranks the bare
-// token: a Chore the catalog gives its own cadence must not be dragged onto
-// the sweep-wide one.
+// For returns name's interval: its override, else its catalog default, else
+// the bare default. A Chore the catalog gives its own cadence must not be
+// dragged onto the sweep-wide one.
 func (c everyConfig) For(name string) time.Duration {
 	if d, ok := c.overrides[name]; ok {
 		return d

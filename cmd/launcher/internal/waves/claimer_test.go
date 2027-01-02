@@ -49,7 +49,7 @@ func TestLabelClaimer_Claim_ReturnsTransitionStateErr(t *testing.T) {
 // Claim must surface ErrAlreadyClaimed like any other error (the caller's job
 // is to skip on it) but must not print the "?? could not claim" warning line
 // for it -- that line means a real failure, and losing a claim race is not
-// one (#3887).
+// one.
 func TestLabelClaimer_Claim_AlreadyClaimed_ReturnsErrSilently(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "7", Labels: []string{testInProgressLabel}})

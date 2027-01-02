@@ -112,12 +112,10 @@ func bufferWith(t *testing.T, comment *signalwire.Comment, prIntent *signalwire.
 	return buf, threadRejected
 }
 
-// TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines pins the carrier
-// contract (issue #3725): a socket-carrier Result must equal the log-carrier
-// Result built from equivalent marker lines, field for field, whichever of
-// the four channels are present. The socket carrier reports no rejections (the
-// Buffer refuses at accept time), so the thread-reply cap case asserts the log
-// scan rejected exactly what the Buffer refused.
+// TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines pins that a
+// socket-carrier Result equals the log-carrier Result built from equivalent
+// marker lines. The socket carrier reports no rejections, as the Buffer
+// refuses at accept time.
 func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 	comment := &signalwire.Comment{Body: "verdict body"}
 	prIntent := &signalwire.PRIntent{Title: "feat: widget", Body: "Adds a widget."}
@@ -204,7 +202,7 @@ func TestOutcomeResult_SocketCarrierEquivalentToLogMarkerLines(t *testing.T) {
 }
 
 // TestSignalResultFromBuffer_DedupTermsRoundTrip pins that DedupTerms
-// (issue #3609) survives the socket buffer into Result.IssueIntents: the
+// survives the socket buffer into Result.IssueIntents: the
 // marshalled string settle's parseIssueIntent later decodes still carries
 // the terms, in order.
 func TestSignalResultFromBuffer_DedupTermsRoundTrip(t *testing.T) {
@@ -237,7 +235,7 @@ func TestSignalResultFromBuffer_DedupTermsRoundTrip(t *testing.T) {
 }
 
 // TestSignalResultFromBuffer_ClassAndConcurrenceRoundTrip pins that Class and
-// Concurrence (issue #3880) survive the socket buffer into
+// Concurrence survive the socket buffer into
 // Result.IssueIntents the same way DedupTerms does above.
 func TestSignalResultFromBuffer_ClassAndConcurrenceRoundTrip(t *testing.T) {
 	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
@@ -271,7 +269,7 @@ func TestSignalResultFromBuffer_ClassAndConcurrenceRoundTrip(t *testing.T) {
 
 // TestSignalResultFromBuffer_ReplaceSemantics pins that a second comment and
 // a second PR intent through the buffer leave only the last, the same
-// last-line-wins the log carrier's scanners give (issue #3725).
+// last-line-wins the log carrier's scanners give.
 func TestSignalResultFromBuffer_ReplaceSemantics(t *testing.T) {
 	buf := signalsocket.New(signalsocket.Config{Consumes: allKinds})
 	if _, rej := buf.AcceptComment(signalwire.Comment{Body: "first"}); rej != nil {

@@ -10,13 +10,10 @@ import (
 )
 
 // landApprovedCommit drops the post-approval land delta by resetting dir's
-// branch to the reviewed-commit anchor, rebased onto the base the land pass
-// already rebased onto. It returns the new HEAD SHA, or "" and a lowercase
-// reason clause when it falls back; HEAD is then back at the land head
-// (a failed restore is logged to stderr).
-//
-// The rebase target is merge-base(HEAD, base ref), not a fresh fetch: the land
-// pass already chose that base, and the approved work must land on the same one.
+// branch to the reviewed-commit anchor, rebased onto merge-base(HEAD, base ref):
+// the base the land pass already chose, not a fresh fetch. It returns the new
+// HEAD SHA, or "" and a lowercase reason clause when it falls back, with HEAD
+// restored to the land head.
 func landApprovedCommit(dir, anchor, baseBranch string) (head, reason string) {
 	if !seedblock.ValidReviewedCommitAnchor(anchor) {
 		return "", "there is no valid reviewed-commit anchor to fall back to"

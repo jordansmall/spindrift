@@ -1,3 +1,4 @@
+// Package git is the push-only Code Forge adapter for a plain git remote.
 package git
 
 import (
@@ -15,17 +16,15 @@ import (
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
-// gitOutputWaitDelay bounds Cmd.WaitDelay for the git calls that capture output
-// directly (Merge's local merge and Rebase's local rebase). A hook's
-// grandchild can hold the output pipe open after git exits, and a killed git's
-// child can hold it past the context deadline; without WaitDelay, Run blocks
-// until that child exits. ErrWaitDelay means git itself exited 0.
+// gitOutputWaitDelay bounds Cmd.WaitDelay for Merge's and Rebase's local git
+// calls: a hook's grandchild, or a killed git's child, can hold the output pipe
+// open, and without it Run blocks until that child exits. ErrWaitDelay means
+// git itself exited 0.
 const gitOutputWaitDelay = time.Second
 
-// gitClient is the push-only Code Forge adapter for a plain git remote
-// (self-hosted git, gitea, GitLab-without-MRs, a bare server repo). It has no
-// PR or CI concept, so it implements forge.CodeForge only, never PRForge, and
-// Merge/Rebase land code by pushing directly to the remote.
+// gitClient is the push-only Code Forge adapter for a plain git remote. It has
+// no PR or CI concept, so it implements forge.CodeForge only, never PRForge,
+// and Merge/Rebase land code by pushing directly to the remote.
 type gitClient struct {
 	// remoteURL never carries userinfo: newGitClient splits it into cred, which
 	// remote presents out of band (gitexec.Credential.Apply).
@@ -54,10 +53,8 @@ func WithCredential(cred gitexec.Credential) Option {
 }
 
 // NewGitClient returns a forge.CodeForge backed by a plain git remote URL.
-// baseBranch is the target branch Merge pushes onto for MERGE_MODE=immediate.
-// userName and userEmail set the commit identity on Merge's throwaway clone,
-// because ambient host git config may be unset on a bare CI runner and a merge
-// commit needs a committer.
+// baseBranch is the branch Merge pushes onto. userName and userEmail set the
+// commit identity on the throwaway clone, since host git config may be unset.
 func NewGitClient(remoteURL, baseBranch, userName, userEmail string, opts ...Option) forge.CodeForge {
 	return newGitClient(remoteURL, baseBranch, userName, userEmail, gitexec.CloneTimeout, opts...)
 }
@@ -113,7 +110,7 @@ func cloneToTemp(remote gitexec.Remote, op, prefix string) (dir string, gitIn fu
 }
 
 // remoteStep reports a failed Remote operation as "git <step>: <raw error>",
-// the text the forge reported before it ran network git through gitexec.Remote.
+// without Remote's own framing.
 func remoteStep(err error, step string) error {
 	var re *gitexec.RemoteError
 	if !errors.As(err, &re) {
@@ -133,8 +130,7 @@ func (g *gitClient) cloneErr(err error) error {
 	return fmt.Errorf("git clone %s: %w", gitexec.RedactURLCredentials(g.remoteURL), re.Cause())
 }
 
-// runGit runs a local git step against gitIn's clone via gitexec.RunBounded,
-// which bounds it by g.timeout and reports a timeout distinctly from any other failure.
+// runGit runs a local git step against gitIn's clone, bounded by g.timeout.
 func (g *gitClient) runGit(gitIn func(ctx context.Context, args ...string) *exec.Cmd, args ...string) error {
 	_, err := gitexec.RunBounded(g.timeout, func(ctx context.Context) *exec.Cmd {
 		return gitIn(ctx, args...)
@@ -159,9 +155,8 @@ func (g *gitClient) setCommitIdentity(gitIn func(ctx context.Context, args ...st
 }
 
 // Merge lands branch onto baseBranch by cloning the remote, merging branch in,
-// and pushing the result. It returns forge.ErrMergeConflict when the merge
-// cannot complete automatically, so callers retry via Rebase as they do for
-// the github adapter.
+// and pushing the result. A merge that cannot complete automatically returns
+// forge.ErrMergeConflict, so callers retry via Rebase.
 func (g *gitClient) Merge(branch string) error {
 	if err := validateGitRef(branch); err != nil {
 		return err
@@ -255,11 +250,9 @@ func (g *gitClient) Rebase(branch string) error {
 	return gitplumbing.ForcePush(g.remote, dir)
 }
 
-// BranchExists reports whether branch exists on the remote. Under
-// `git ls-remote --exit-code`, exit code 2 means no matching ref rather than a
-// failure; any other non-zero exit is a real error. ls-remote patterns
-// tail-match and glob, so exit 0 only means some ref matched: the output must
-// carry the exact refs/heads/<branch> line.
+// BranchExists reports whether branch exists on the remote. `git ls-remote
+// --exit-code` exits 2 for no matching ref, and its patterns tail-match and
+// glob, so exit 0 still needs the exact refs/heads/<branch> line in the output.
 func (g *gitClient) BranchExists(branch string) (bool, error) {
 	if err := validateGitRef(branch); err != nil {
 		return false, err

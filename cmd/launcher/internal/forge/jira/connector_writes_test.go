@@ -93,8 +93,7 @@ func (h *connectorHarness) countAdmitted(t *testing.T, admitted map[string]int) 
 
 // The lifecycle writes (claim, transition, label fallback, verdict, label list)
 // run through the compiled jira Connector against the contract, in each
-// lifecycle: every decision is core's, the Connector only performs the
-// primitive it is asked for.
+// lifecycle.
 func TestConnector_TrackerContract(t *testing.T) {
 	if os.Getenv(connectorWasmEnv) == "" {
 		t.Skipf("%s unset: no compiled jira Connector to test", connectorWasmEnv)

@@ -32,19 +32,11 @@ func (f *revisionFeed) load() string {
 // firstSeen is closed once a revision has been set.
 func (f *revisionFeed) firstSeen() <-chan struct{} { return f.first }
 
-// startLateMergeSweeper runs the late-merge sweep beside the pool, not in it
-// (issue #7342), and returns a channel closed once it has stopped.
-//
-// The first sweep runs as soon as the tip resolves, with no interval wait:
-// every Loop restart would reset one, and a daemon restarting more often than
-// the interval would never sweep. That is safe because the verb's persistent
-// stamp refuses a sweep inside the interval.
-//
-// poolCtx only schedules new sweeps. A sweep in flight runs on a child of
-// callerCtx that the hard-abort latch or a committed in-place handoff also
-// cancels, so a pool halt waits it out. A handoff waits for the sweep to exit,
-// so no un-reaped process outlives the exec; that interval's claim is lost,
-// which the stamp tolerates.
+// startLateMergeSweeper runs the late-merge sweep beside the pool, not in it,
+// and returns a channel closed once it has stopped. The first sweep runs as
+// soon as the tip resolves: the verb's persistent stamp refuses a sweep inside
+// the interval, so a frequently restarting daemon still sweeps. poolCtx only
+// schedules sweeps; one in flight outlives a pool halt but not a handoff.
 func (p *pool) startLateMergeSweeper(poolCtx, callerCtx context.Context) <-chan struct{} {
 	done := make(chan struct{})
 	interval := p.cfg.LateMergeSweepInterval

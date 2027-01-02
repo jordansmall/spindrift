@@ -8,11 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/launcherchecks"
 )
 
-// launcherCheckConfig adapts config to launcherchecks.Config. It narrows
-// dispatchKind to the ResearchDispatch bool that launcherchecks'
-// repo-slug/backend-credential exemption needs (true when the kind's Tracker
-// axis names the research tracker), since launcherchecks has no dispatch kind
-// string.
+// launcherCheckConfig adapts config to launcherchecks.Config, narrowing
+// dispatchKind to the ResearchDispatch bool its exemptions need, since
+// launcherchecks has no dispatch kind.
 func launcherCheckConfig(c config) launcherchecks.Config {
 	researchDispatch := false
 	switch c.kind().Tracker {
@@ -48,9 +46,7 @@ func launcherCheckConfig(c config) launcherchecks.Config {
 
 // launcherCredentials is the credential env name -> value map launcherchecks
 // evaluates Driver credential rules against. Every env var a Driver's rules
-// name needs an entry (TestLauncherCredentialsCoverDriverRules). The selected
-// forge and tracker rows' TokenEnvVars are added too: the github row's
-// credential is a core field, every other row credential a row knob.
+// name needs an entry (TestLauncherCredentialsCoverDriverRules).
 func launcherCredentials(c config) map[string]string {
 	creds := map[string]string{
 		"CLAUDE_CODE_OAUTH_TOKEN":    c.ClaudeOAuthToken,
@@ -107,10 +103,9 @@ func launcherCheckDeps(c config) launcherchecks.Deps {
 	}
 }
 
-// launcherCrossKnobDeps is launcherCheckDeps plus the one extra cross-knob
-// row cmd/launcher has and Quickstart doesn't. It is a separate builder so
-// the required-knob path, which never reads ExtraCrossKnob, doesn't build a
-// row it then discards.
+// launcherCrossKnobDeps is launcherCheckDeps plus the one cross-knob row
+// cmd/launcher has and Quickstart doesn't. It is a separate builder so the
+// required-knob path doesn't build a row it then discards.
 func launcherCrossKnobDeps(c config) launcherchecks.Deps {
 	d := launcherCheckDeps(c)
 	d.ExtraCrossKnob = []doctor.Check{registryProxyRoutesCheck(c, true)}

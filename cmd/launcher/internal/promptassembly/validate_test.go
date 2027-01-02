@@ -118,7 +118,7 @@ func TestValidateFilerFileRelayWarn(t *testing.T) {
 	mustContain(t, strings.Join(warnings, "\n"), "SPINDRIFT_ISSUE_INTENT")
 }
 
-// Pins the research-issue-intent row (issue #2593), which scans result.Prompt,
+// Pins the research-issue-intent row, which scans result.Prompt,
 // not the filer's. The fixture is tuned so only that row fires: filer.prompt
 // already carries SPINDRIFT_ISSUE_INTENT to keep the issue-intent row quiet,
 // and Prompt already carries SPINDRIFT_COMMENT so verdict-comment-relay does
@@ -178,7 +178,7 @@ func TestValidateResearchFileRelayNoFalsePositiveGateOff(t *testing.T) {
 	}
 }
 
-// Issue #2318: patching the pr-intent row's Severity to "reject" must flip
+// Patching the pr-intent row's Severity to "reject" must flip
 // Validate's outcome, proving it dispatches on the row's Severity and When
 // data rather than a hardcoded per-id switch.
 func TestValidateDataDrivenSeverity(t *testing.T) {
@@ -344,7 +344,7 @@ func TestValidateMarkerMessageVerbatim(t *testing.T) {
 	})
 }
 
-// Issue #3726: under BOX_SIGNAL_CARRIER=socket, verdict-comment-relay scans
+// Under BOX_SIGNAL_CARRIER=socket, verdict-comment-relay scans
 // for the verb (driver-exec signal comment) instead of the SPINDRIFT_COMMENT
 // marker, and log mode (empty SignalCarrier, as from an older host launcher)
 // is unaffected.
@@ -387,7 +387,7 @@ func TestValidateVerdictCommentRelaySignalCarrier(t *testing.T) {
 	})
 }
 
-// Issue #3726: pr-intent's socket/log split, the warn-severity counterpart of
+// Pr-intent's socket/log split, the warn-severity counterpart of
 // TestValidateVerdictCommentRelaySignalCarrier.
 func TestValidatePrIntentSignalCarrier(t *testing.T) {
 	rows := testValidateMarkerRows()
@@ -437,7 +437,7 @@ func TestValidatePrIntentSignalCarrier(t *testing.T) {
 	})
 }
 
-// Issue #3726: issue-intent's socket/log split. Its haystack is the filer
+// Issue-intent's socket/log split. Its haystack is the filer
 // prompt extracted from AgentsJSON, not result.Prompt, so Prompt here always
 // carries both forms of the sibling pr-intent row's requirement (boxAccessReadOnly
 // is active too under this Env) to keep that row quiet and isolate the
@@ -504,7 +504,7 @@ func TestValidateIssueIntentSignalCarrier(t *testing.T) {
 	})
 }
 
-// Issue #3726: research-issue-intent's socket/log split. Its gate
+// Research-issue-intent's socket/log split. Its gate
 // (researchFileRelay) forces two sibling rows active too --
 // verdict-comment-relay (readOnlyResearch) and issue-intent (filerFileRelay)
 // -- so every fixture keeps both quiet in both carrier modes by carrying both
@@ -610,7 +610,7 @@ func TestValidateThreadReplyGatedOnPRReviewText(t *testing.T) {
 	}
 }
 
-// Issue #3726: reviewer-verdict carries no SocketMarker -- VERDICT: is not a
+// Reviewer-verdict carries no SocketMarker -- VERDICT: is not a
 // signal channel and never crosses the Signal socket -- so
 // SIGNAL_CARRIER_SOCKET must never change its gate: it scans for VERDICT: in
 // both carrier modes.

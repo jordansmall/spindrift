@@ -17,11 +17,10 @@ import (
 	"spindrift.dev/launcher/internal/forge/bundlerelay"
 )
 
-// prForge is a PR-capable Code Forge composed from a Connector: the Connector
-// answers every PR question and performs every PR write, while the policy (URL
-// pinning, answer validation, merge-failure classification) stays here. It
-// implements none of the optional surfaces itself: composePR stacks one layer
-// per declared surface, so a type probe finds exactly the declared ones.
+// prForge is a PR-capable Code Forge composed from a Connector, with the policy
+// (URL pinning, answer validation, merge-failure classification) kept here.
+// composePR stacks one layer per declared optional surface, so a type probe
+// finds exactly the declared ones.
 type prForge struct {
 	*reads
 	push      *pushOnly
@@ -64,10 +63,8 @@ func composePR(p *pushOnly, caps []string, webHost, webPath string) forge.CodeFo
 }
 
 // A layer adds one optional surface over the forge it wraps. Embedding
-// forge.CodeForge hides everything the wrapped forge offers beyond the base
-// interface, so each layer unwraps for forge.AsCodeForge to find the rest:
-// probe a composed forge with AsCodeForge or ResolveCodeForge, never a bare
-// type assertion.
+// forge.CodeForge hides the wrapped forge's other surfaces, so probe a composed
+// forge with AsCodeForge or ResolveCodeForge, never a bare type assertion.
 type (
 	ciRunLayer struct {
 		forge.CodeForge
@@ -355,10 +352,9 @@ func (f *prForge) EnqueueAutoMerge(prURL string) error {
 	return f.numbered("forge.enqueueAutoMerge", prURL, nil)
 }
 
-// Merge asks the Connector to merge the PR. A transient failure is reported
-// as forge.ErrMergeTransient for the Lander's merge loop to retry (the
-// classified call never retries a merge). Only a NotMergeable refusal is
-// classified by re-reading the PR; every other failure is returned as is.
+// Merge asks the Connector to merge the PR. A transient failure is
+// forge.ErrMergeTransient for the Lander's merge loop to retry (the classified
+// call never retries a merge); only a NotMergeable refusal re-reads the PR.
 func (f *prForge) Merge(prURL string) error {
 	err := f.numbered("forge.merge", prURL, nil)
 	switch connectorhost.ErrorClass(err) {
@@ -372,10 +368,8 @@ func (f *prForge) Merge(prURL string) error {
 }
 
 // mergeRecheckDelay is how long classifyMergeFailure waits before re-reading a
-// PR classed conflicting. A forge may recompute mergeability asynchronously
-// after a push and report a conflict while it runs (Forgejo reports false, not
-// unknown), so a refusal straight after a rebase can read as a conflict that is
-// not there. A Connector cannot sleep in the guest, so the pause lives in core.
+// PR classed conflicting: a forge may recompute mergeability after a push and
+// report a conflict meanwhile. A Connector cannot sleep, so the pause is core's.
 const mergeRecheckDelay = 5 * time.Second
 
 // classifyMergeFailure classifies a merge failure from the PR's state; one
@@ -390,10 +384,8 @@ func (f *prForge) classifyMergeFailure(prURL string, cause error) error {
 	return f.classifyFromPR(prURL, cause)
 }
 
-// classifyFromPR tells a conflict from a PR merely blocked by checks from the
-// PR's own mergeable state. A PR that already merged landed by another path
-// (nil); a draft is an error with no sentinel; so is any state that cannot be
-// told apart.
+// classifyFromPR tells a conflict from a PR merely blocked by checks, by the
+// PR's own mergeable state. A PR that already merged by another path is nil.
 func (f *prForge) classifyFromPR(prURL string, cause error) error {
 	w, state, err := f.pr(prURL)
 	if err != nil {
@@ -415,16 +407,14 @@ func (f *prForge) classifyFromPR(prURL string, cause error) error {
 
 // Rebase is refused: the PR's head comes from the guest, so rebasing and
 // force-pushing it unpinned could rewrite main or release with core's
-// credential. Callers use RebasePRHead (issue #6961).
+// credential. Callers use RebasePRHead.
 func (f *prForge) Rebase(prURL string) error {
 	return fmt.Errorf("%w: an unpinned rebase of %s is refused, the head comes from the guest; use RebasePRHead", ErrAnswer, prURL)
 }
 
-// RebasePRHead rebases the PR's head branch through core's git plumbing, pinned
-// to head, the agent branch core derived: the PR's head comes from the guest, so
-// a different one is refused before any git runs (issue #6961). So is a PR the
-// Connector reports on another base than core's, such as one a human retargeted:
-// the rebase syncs onto core's base branch, never the reported one.
+// RebasePRHead rebases the PR's head branch through core's git plumbing. The
+// PR's head and base come from the guest, so a head other than the agent branch
+// core derived, or a base other than core's, is refused before any git runs.
 func (f *prForge) RebasePRHead(prURL, head string) error {
 	if head == "" {
 		return fmt.Errorf("%w: RebasePRHead called with no expected head", ErrAnswer)
@@ -448,11 +438,9 @@ func (f *prForge) RebasePRHead(prURL, head string) error {
 	return f.push.git.Rebase(w.Head)
 }
 
-// createDraftPR opens a draft PR. The Connector has no duplicate class, so when
-// the create fails and head already has an open PR, that one is adopted
-// (created false): a retried hand-off must not fail on its own earlier PR. A
-// refused answer (ErrAnswer) or core bug (connectorcall.ErrCoreBug) is
-// returned, never adopted.
+// createDraftPR opens a draft PR. When the create fails and head already has an
+// open PR, that one is adopted: a retried hand-off must not fail on its own
+// earlier PR. A refused answer or core bug is returned, never adopted.
 func (f *prForge) createDraftPR(title, body, base, head string) (string, bool, error) {
 	p := struct {
 		Target Target `json:"target"`
@@ -486,11 +474,10 @@ func (f *prForge) BranchExists(branch string) (bool, error) { return f.push.Bran
 
 func (f *prForge) DeleteBranch(branch, base string) error { return f.push.DeleteBranch(branch, base) }
 
-// HeadOf reads the head branch of the PR at prURL through the Connector, and
-// whether that head lives in another repository than the base. forge.PRForge
-// carries no accessor for either, so this reaches the composed forge's own PR
-// read. The unwrap is hand-rolled because forge.AsCodeForge outside the
-// resolver trips TestNoCapabilityProbeOutsideResolver.
+// HeadOf reads the head branch of the PR at prURL and whether it lives in
+// another repository than the base. The unwrap is hand-rolled because
+// forge.AsCodeForge outside the resolver trips
+// TestNoCapabilityProbeOutsideResolver.
 func HeadOf(cf forge.CodeForge, prURL string) (head string, crossRepo bool, err error) {
 	for cf != nil {
 		if f, ok := cf.(*prForge); ok {

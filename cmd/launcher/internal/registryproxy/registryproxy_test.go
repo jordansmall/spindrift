@@ -320,7 +320,7 @@ func TestNew_HostlessUpstreamErrorOmitsUserinfo(t *testing.T) {
 	}
 }
 
-// Path-prefix dispatch replaced Host-header selection (issue #3142). Each
+// Path-prefix dispatch replaced Host-header selection. Each
 // upstream fails the test outright if it ever sees the other route's
 // credential, so a credential crossing routes cannot pass silently.
 func TestNew_RoutesByPathPrefix(t *testing.T) {
@@ -378,7 +378,7 @@ func TestNew_RoutesByPathPrefix(t *testing.T) {
 	}
 }
 
-// The refusal happens in front of ReverseProxy entirely (issue #3142). The
+// The refusal happens in front of ReverseProxy entirely. The
 // countingListener proves no upstream is dialed at the TCP level, the same
 // technique TestNew_RejectsNonGetHead_NeverDialsUpstream uses for the method
 // gate.
@@ -412,7 +412,7 @@ func TestNew_UnknownPrefixReturns404WithoutDialingUpstream(t *testing.T) {
 }
 
 // The bare root and a path whose first segment is empty both name no route
-// prefix, so they take the same unknown-prefix refusal (issue #3142).
+// prefix, so they take the same unknown-prefix refusal.
 func TestNew_RootAndEmptySegmentPathsReturn404WithoutDialingUpstream(t *testing.T) {
 	for _, path := range []string{"/", "//pkg"} {
 		t.Run(path, func(t *testing.T) {
@@ -448,7 +448,7 @@ func TestNew_RootAndEmptySegmentPathsReturn404WithoutDialingUpstream(t *testing.
 
 // Some clients separate a scoped package's "@scope" and name with "%2f".
 // Decoding it into a literal slash would make upstream read an extra path
-// segment (issue #3142).
+// segment.
 func TestNew_EscapedRemainderPreserved(t *testing.T) {
 	var gotRawPath string
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
@@ -469,7 +469,7 @@ func TestNew_EscapedRemainderPreserved(t *testing.T) {
 }
 
 // A single-route table, as a single-route TOML routes file builds, must still
-// work with its one route requiring a Prefix (issue #3142).
+// work with its one route requiring a Prefix.
 func TestNew_SingleRouteTableBackCompat(t *testing.T) {
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -494,7 +494,7 @@ func TestNew_SingleRouteTableBackCompat(t *testing.T) {
 
 // registryvocab.HostKey strips the brackets before slugify runs, so a
 // bracketed literal IPv6 MatchHost slugifies like its bracket-free form.
-// Since prefix routing replaced Host-header selection (issue #3142), this is
+// Since prefix routing replaced Host-header selection, this is
 // the only test still reaching that bracket-stripping.
 func TestAssignPrefixes_BracketedIPv6MatchHost(t *testing.T) {
 	routes := AssignPrefixes([]Route{{MatchHost: "[::1]"}})
@@ -688,7 +688,7 @@ func TestNew_AttachesCredentialToOutboundRequest(t *testing.T) {
 	}
 }
 
-// Issue #3124: some clients send a stored token verbatim as the
+// Some clients send a stored token verbatim as the
 // Authorization value rather than prepending a scheme, so registries
 // documenting a client setup bake the scheme into the token (Artifactory's own
 // docs emit a Bearer-prefixed one). Such a credential is the whole header
@@ -1031,7 +1031,7 @@ func TestNew_NeverLogsCredential(t *testing.T) {
 	}
 }
 
-// Refusal ordering is load-bearing (issue #3177): a write to a path outside
+// Refusal ordering is load-bearing: a write to a path outside
 // the enforced set answers 405, not 403.
 func TestNew_MethodGatePrecedes403(t *testing.T) {
 	upstream := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
@@ -1047,7 +1047,7 @@ func TestNew_MethodGatePrecedes403(t *testing.T) {
 	}
 }
 
-// Issue #4807: servlet-container upstreams strip ";params" per segment before
+// Servlet-container upstreams strip ";params" per segment before
 // normalizing, so "..;" must not pass path-set enforcement as a plain segment.
 func TestNew_SemicolonDotDotSegmentRefused(t *testing.T) {
 	for _, target := range []string{
@@ -1075,7 +1075,7 @@ func TestNew_SemicolonDotDotSegmentRefused(t *testing.T) {
 	}
 }
 
-// Refusal ordering is load-bearing (issue #3177): a missing or wrong secret
+// Refusal ordering is load-bearing: a missing or wrong secret
 // on a path outside the enforced set answers 401, not 403.
 func TestListenAndServeTCP_SecretGatePrecedes403(t *testing.T) {
 	const secret = "s3kr1t-tcp-secret"
@@ -1125,7 +1125,7 @@ func TestListenAndServeTCP_SecretGatePrecedes403(t *testing.T) {
 
 // A socket path at or over the platform's sun_path cap must be refused by the
 // preflight check, not by net.Listen, and the error must name both the actual
-// byte length and the cap (issue #3077). A nil p.listener proves which check
+// byte length and the cap. A nil p.listener proves which check
 // refused it.
 func TestServe_PathTooLong(t *testing.T) {
 	sunPathLimit := unixsocket.Cap()
@@ -1201,7 +1201,7 @@ func TestNew_ConcurrentRequestsNoRace(t *testing.T) {
 	}
 }
 
-// Extends the single-route check to several routes (issue #3176). The
+// Extends the single-route check to several routes. The
 // handler's per-route state maps allocate entries lazily under h.mu the first
 // time each route is seen, so this drives concurrent lookup, allocation and
 // mutation across three prefixes. Suppressed-miss counts are
@@ -1256,7 +1256,7 @@ func TestNew_ConcurrentRequestsAcrossRoutesNoRace(t *testing.T) {
 	closer.Close()
 }
 
-// Only the TCP transport needs a secret gate (issue #3111): a unix socket's
+// Only the TCP transport needs a secret gate: a unix socket's
 // filesystem permissions are its equivalent, so ListenAndServe has no such
 // check. The countingListener technique is the same one
 // TestNew_RejectsNonGetHead_NeverDialsUpstream uses.
@@ -1434,7 +1434,7 @@ func TestListenAndServeTCP_AttachesCredentialUpstreamNeverLeaksToClient(t *testi
 
 // An empty secret equals the empty header value every request carries by
 // default, so a listener bound with one would accept everything. Fail closed
-// instead (issue #3111).
+// instead.
 func TestListenAndServeTCP_RejectsEmptySecret_NeverListens(t *testing.T) {
 	handler, _ := newPlainProxy(t, plainRoute("http://127.0.0.1:1"))
 
@@ -1844,7 +1844,7 @@ func TestModifyResponse_RewrittenResponseNeverCarriesCredential(t *testing.T) {
 	}
 }
 
-// Issue #3175: net/http's Transport only auto-decompresses a gzip response
+// Net/http's Transport only auto-decompresses a gzip response
 // when it added Accept-Encoding itself, so unless the proxy forces identity a
 // real client's own header leaves the bytes compressed for modifyResponse and
 // json.Decode fails. The upstream compresses only when asked, like a CDN.
@@ -1911,7 +1911,7 @@ func TestNew_NonMatchingShapePreservesClientAcceptEncoding(t *testing.T) {
 	}
 }
 
-// Issue #3175: a matched row whose body held nothing rewritable must log, or
+// A matched row whose body held nothing rewritable must log, or
 // a no-op rewrite is undiagnosable. The line names the row and carries
 // neither the credential nor any of the body.
 func TestModifyResponse_MatchedRowNoRewritableFieldLogsWithoutBodyOrCredential(t *testing.T) {
@@ -1951,7 +1951,7 @@ func TestModifyResponse_MatchedRowNoRewritableFieldLogsWithoutBodyOrCredential(t
 	}
 }
 
-// Issue #3175: the rewrite path's own log lines must not leak. The fixture's
+// The rewrite path's own log lines must not leak. The fixture's
 // credential and unrelated field are distinctive sentinels so a leak cannot
 // hide inside a plausible-looking substring.
 func TestModifyResponse_SuccessfulRewriteLogsOnceWithoutCredentialOrBody(t *testing.T) {
@@ -2136,7 +2136,7 @@ func TestModifyResponse_BodyReadErrorReturns502(t *testing.T) {
 }
 
 // The line names the route prefix, method, route-relative path and status, so
-// it stays distinguishable from the transport-error line (issue #3125).
+// it stays distinguishable from the transport-error line.
 func TestNew_LogsUpstreamFailureStatus(t *testing.T) {
 	for _, status := range []int{http.StatusNotFound, http.StatusInternalServerError} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
@@ -2232,7 +2232,7 @@ func TestNew_UpstreamFailureRelayedByteIdentical(t *testing.T) {
 	}
 }
 
-// The dedup rule (issue #3125): the first failing path logs in full, later
+// The dedup rule: the first failing path logs in full, later
 // distinct ones are suppressed until Close flushes their summary, and a
 // repeat of the first is neither re-logged nor double-counted.
 func TestNew_SuppressesRepeatedUpstreamFailures(t *testing.T) {
@@ -2276,7 +2276,7 @@ func TestNew_SuppressesRepeatedUpstreamFailures(t *testing.T) {
 }
 
 // Each route accumulates and flushes its own failure state, and the summaries
-// come out in route-table order (issue #3125).
+// come out in route-table order.
 func TestNew_UpstreamFailuresArePerRoute(t *testing.T) {
 	upstreamA := newUpstream(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
@@ -2611,7 +2611,7 @@ func routeRegistries(blocks registryvocab.RouteEcosystems) []string {
 
 // TestManifestRoutes_ProjectsPrefixAndEcosystems verifies that
 // ManifestRoutes carries each route's own Prefix and whole Ecosystems
-// declaration block into the manifest Route (issue #3404): two routes with
+// declaration block into the manifest Route: two routes with
 // distinct prefixes and registry names each land on the matching entry, not
 // swapped or collapsed onto one shared value.
 func TestManifestRoutes_ProjectsPrefixAndEcosystems(t *testing.T) {

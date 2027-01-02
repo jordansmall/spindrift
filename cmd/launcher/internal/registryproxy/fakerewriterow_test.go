@@ -17,11 +17,9 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// This file drives findResponseRewriteRow and the learning path
-// (learnRewriteBase/learnedAdmits) with a registryvocab.RewriteRow for an
-// invented ecosystem tag ("widget") that names no real registered Strategy,
-// so these tests pin the matching and learning mechanism itself rather than
-// anything specific to one real ecosystem (issue #3400).
+// This file drives findResponseRewriteRow and the learning path with a
+// RewriteRow for an invented ecosystem ("widget"), so these tests pin the
+// mechanism itself rather than any one real ecosystem.
 
 // fakeAssetBody has the same "one field names a URL to rewrite" shape as
 // the synthetic row's download, but under field names no real row uses.
@@ -100,11 +98,8 @@ func rewriteFakeDualAssets(body []byte, rc registryvocab.RewriteContext) registr
 	return registryvocab.RewriteResult{Body: newBody, Edits: edits, Outcome: registryvocab.RewriteApplied}
 }
 
-// rewriteFakeMixedAssets pins that one metadata-shaped JSON body can carry both
-// an applied edit and a declined one side by side (issue #3401).
-// rewriteFakeAssetField already returns a From-only edit for
-// RewriteSkippedForeignHost, which is the empty-To shape a declined edit
-// needs.
+// rewriteFakeMixedAssets returns one metadata-shaped JSON body's applied edit
+// and declined edit side by side.
 func rewriteFakeMixedAssets(body []byte, rc registryvocab.RewriteContext) registryvocab.RewriteResult {
 	var doc fakeAssetBody
 	if err := json.Unmarshal(body, &doc); err != nil {
@@ -388,10 +383,9 @@ func TestFakeRewriteRow_SkipWithNoEditsLogsAsASkip(t *testing.T) {
 	}
 }
 
-// Issue #3401's mixed-host metadata body gap: when one result carries both an applied
-// edit and a declined (foreign-host) edit, nothing may be learned from the
-// declined one. An empty-To edit's LearnedPath must never be normalized to
-// "/" and admit the whole host.
+// When one result carries both an applied edit and a declined (foreign-host)
+// one, nothing may be learned from the declined one: an empty-To edit's
+// LearnedPath must never be normalized to "/" and admit the whole host.
 func TestFakeRewriteRow_MixedAppliedAndDeclinedEdits(t *testing.T) {
 	const manifestBody = `{"primary":"https://widget.example.com/primary/pkg.tar.gz","secondary":"https://cdn.example.com/mirror/pkg.tar.gz"}`
 
@@ -601,7 +595,7 @@ func fakeStreamRoute(upstream string) Route {
 // A streamed rewrite well past the buffered path's cap is rewritten whole,
 // drops the upstream Content-Length (the length changed and the response goes
 // chunked), learns only from the applied edit, and logs the declined one as a
-// skip without learning from it (issues #3401, #5003).
+// skip without learning from it.
 func TestStreamRewrite_LargeBodyRewrittenWithLearningAndNoContentLength(t *testing.T) {
 	const primary = "https://widget.example.com/primary/pkg.tar.gz"
 	const foreign = "https://cdn.example.com/mirror/pkg.tar.gz"

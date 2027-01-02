@@ -1022,8 +1022,6 @@ func TestMainRun_LateMergesVerbClaimsStampAndExitsZero(t *testing.T) {
 	}
 }
 
-// The verb exits non-zero when the sweep could not run, here an unreadable
-// dispatch-record store.
 func TestMainRun_LateMergesVerbExitsNonZeroOnUnreadableStore(t *testing.T) {
 	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
 	root := t.TempDir()

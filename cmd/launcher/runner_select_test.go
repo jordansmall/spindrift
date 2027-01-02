@@ -13,10 +13,9 @@ import (
 )
 
 // TestRunnerForKind_And_BuildRunnerForKind pins that both selectors key solely
-// on c.runnerKind, never c.runtime (issue #2538 review finding): the runner
-// registry resolves "bwrap" and "oci" (the empty default is OCI), and an
-// unregistered kind is an error. The adapter types are unexported, so the test compares
-// reflect.TypeOf against a runner from the matching exported constructor.
+// on c.runnerKind, never c.runtime. The adapter types are unexported, so the
+// test compares reflect.TypeOf against a runner from the matching exported
+// constructor.
 func TestRunnerForKind_And_BuildRunnerForKind(t *testing.T) {
 	rc := runner.Config{}
 	pwd := "/pwd"

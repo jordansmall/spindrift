@@ -13,7 +13,7 @@ import (
 )
 
 // Result.Warnings carries the text of each stderr warning line minus its
-// "    ?? #<n>: " prefix (issue #3744).
+// "    ?? #<n>: " prefix.
 func TestOutcomeResult_WarningsMirrorStderr(t *testing.T) {
 	d := newSocketDispatch(t)
 	logPath := writeEmptyLog(t, d)

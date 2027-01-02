@@ -11,10 +11,8 @@ import (
 )
 
 // Production code is https-only, so git is pointed at each harness's bare repo
-// by a url.<bare>.insteadOf rewrite. Git children inherit the process
-// environment, so the rewrite has to be process-visible; a per-test t.Setenv
-// would forbid t.Parallel, so every harness shares one global config file
-// instead. Backends have unique hosts, so their rules never collide.
+// by a url.<bare>.insteadOf rewrite. Every harness shares one global config file
+// because a per-test t.Setenv would forbid t.Parallel.
 var gitEnv struct {
 	mu    sync.Mutex
 	users int

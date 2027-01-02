@@ -60,10 +60,9 @@ const requiredGHPermissions = `  Issues: Read and write
   Metadata: Read
 `
 
-// auditGHToken checks a GitHub token for least privilege, branching on its
-// prefix. A fine-grained PAT cannot be introspected, so it passes ungated; so
-// does a classic token on a host whose Connector cannot report its scopes,
-// after saying so.
+// auditGHToken checks a GitHub token for least privilege by its prefix. A
+// fine-grained PAT cannot be introspected, so it passes ungated, as does a
+// classic token whose Connector cannot report its scopes.
 func auditGHToken(token, repoSlug string, introspect func(token, repoSlug string) (forge.TokenIntrospection, error), p backendkit.TokenPrompt) error {
 	w := p.Out
 	if strings.HasPrefix(token, "github_pat_") {

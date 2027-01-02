@@ -137,9 +137,8 @@ func TestNewIssueTracker_ThirdPartyRowThroughGenericConnector(t *testing.T) {
 }
 
 // A third-party tracker row claims host posting, which the read-only gate
-// trusts, so a module missing any lifecycle write (transition, editLabels) or
-// posting write (comment, fileIssue) cannot serve the tracker axis, and the
-// build fails at load naming the row and the missing capabilities.
+// trusts, so a module missing any lifecycle or posting write fails at load,
+// naming the row and the missing capabilities.
 func TestNewIssueTracker_ThirdPartyRowMissingCapabilityFailsAtLoad(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

@@ -11,10 +11,8 @@ import (
 )
 
 // LabelClaimer is the Claimer that moves an issue from Dispatchable to
-// InProgress through the tracker's labels (issue #2938). A refused claim
-// (status-lifecycle Jira, issue #6378) is commented on the issue once per
-// unchanged refusal; the memo is per process, so a fresh one-shot or
-// daemon-spawned run posts once per run.
+// InProgress through the tracker's labels. A refused claim is commented on the
+// issue once per unchanged refusal; the memo is per process.
 type LabelClaimer struct {
 	it              forge.IssueTracker
 	label           string
@@ -37,7 +35,7 @@ func NewLabelClaimer(it forge.IssueTracker, label, inProgressLabel string) *Labe
 func (c *LabelClaimer) Claim(num string) error {
 	if err := c.it.TransitionState(num, forge.Dispatchable, forge.InProgress); err != nil {
 		// ErrAlreadyClaimed means another claimant already won this issue, not
-		// a failure, so the "??" warning line would be noise (#3887).
+		// a failure, so the "??" warning line would be noise.
 		if !errors.Is(err, forge.ErrAlreadyClaimed) {
 			fmt.Fprintf(os.Stderr, "    ?? #%s: could not claim (%s -> %s): %v\n", num, c.label, c.inProgressLabel, err)
 		}
@@ -50,10 +48,10 @@ func (c *LabelClaimer) Claim(num string) error {
 	return nil
 }
 
-// commentRefusalOnce posts err on the issue when it is a refusal differing from
-// the one last posted for num. The memo entry is reserved before the post so
-// concurrent claims of one issue comment once without the lock spanning the
-// network call, and released if the post fails so a later claim retries.
+// commentRefusalOnce posts err on the issue when it differs from the refusal
+// last posted for num. The memo entry is reserved before the post, so
+// concurrent claims comment once without the lock spanning the network call,
+// and released if the post fails.
 func (c *LabelClaimer) commentRefusalOnce(num string, err error) {
 	var refusal *forge.TransitionRefusedError
 	if !errors.As(err, &refusal) {
@@ -91,11 +89,9 @@ func claimIssue(f *dispatch.Factory, num string, trackerClaim func(string) error
 	return c, nil
 }
 
-// claimSkipLine renders the line a caller prints when Claim fails and it
-// moves on without dispatching. ErrAlreadyClaimed means someone else already
-// has the issue, not a failure, so it gets a quieter, distinct message than
-// the generic claim-failed line (#3887). ErrIssueClaimed, checked first, means
-// another launcher holds the per-issue lock.
+// claimSkipLine renders the line a caller prints when Claim fails and it moves
+// on. ErrAlreadyClaimed is not a failure, so it gets a quieter message;
+// ErrIssueClaimed, checked first, means another launcher holds the issue lock.
 func claimSkipLine(num string, err error) string {
 	if errors.Is(err, dispatch.ErrIssueClaimed) {
 		return fmt.Sprintf("    ~~ #%s already in flight; skipping (live run continues)\n", num)

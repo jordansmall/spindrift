@@ -115,7 +115,6 @@ func TestParseRefusesANonStringEnum(t *testing.T) {
 	}
 }
 
-// A malformed keyword value is reported as unsupported, not a panic.
 func TestParseRefusesAMalformedKeywordValue(t *testing.T) {
 	for _, result := range []string{
 		`{"type":"string","enum":"a"}`,

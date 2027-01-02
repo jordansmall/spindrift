@@ -8,7 +8,7 @@ import (
 // trackerGates computes the Issue-Tracker gate family: the tracker
 // read/write/filer descriptor gates, the PR-body ticket-reference gates, and
 // the issue-route gate (ADR 0075).
-// e.FilerEnabled is a plain Env field that nix resolves (issue #2533).
+// e.FilerEnabled is a plain Env field that nix resolves.
 func trackerGates(e Env) map[string]bool {
 	g := map[string]bool{}
 
@@ -28,35 +28,34 @@ func trackerGates(e Env) map[string]bool {
 	g["ISSUE_ROUTED"] = e.IssueRouted
 
 	// A tracker with InBoxUnwritableTracker (jira) borrows the GITHUB write
-	// axis but no write token reaches it (issue #5263).
+	// axis but no write token reaches it.
 	row, _ := backend.ByName(trackerName)
 	// A third-party tracker is host-mediated: the Box holds no client or
-	// credential for it (issue #7648).
+	// credential for it.
 	unwritable := row.InBoxUnwritableTracker || thirdParty(trackerName)
 	// The backend-agnostic form of "the Box can read the tracker": gates a
 	// slot whose shared fragment serves every reachable tracker.
 	g["ISSUE_TRACKER_REACHABLE"] = !row.InBoxUnreachableTracker
 	// Whether the Signal socket's issue read answers is the host's call: it
-	// forwards BOX_SIGNAL_ISSUE_READ when it built a reader for this dispatch
-	// (issues #6894, #6924). Local has no host reader and keeps its folder
+	// forwards BOX_SIGNAL_ISSUE_READ when it built a reader for this dispatch.
+	// Local has no host reader and keeps its folder
 	// fragment, its linked issues being injected host-side (ADR 0050).
 	verb := e.SignalIssueRead
 	g["ISSUE_TRACKER_LINKS_REACHABLE"] = verb
 	g["ISSUE_TRACKER_LINKS_READABLE"] = row.InBoxUnreachableTracker || verb
 	g["ISSUE_TRACKER_LINKS_UNREADABLE"] = !g["ISSUE_TRACKER_LINKS_READABLE"]
 	// Likewise the issue-search verb follows BOX_SIGNAL_ISSUE_SEARCH, set when
-	// the host has a searcher (issues #6895, #6924); local keeps its own folder
+	// the host has a searcher; local keeps its own folder
 	// search. The Filer's dedup step forks on whether a search reaches the Box.
 	searchVerb := e.SignalIssueSearch
 	g["ISSUE_TRACKER_SEARCHABLE"] = searchVerb || itRead == "LOCAL"
 	g["ISSUE_TRACKER_UNSEARCHABLE"] = !g["ISSUE_TRACKER_SEARCHABLE"]
 	// InBoxUnwritableTracker (not local, which also lacks an in-Box client but
-	// takes the writable arm) picks the FILER_RELAY_REASON fragment
-	// (issue #6354).
+	// takes the writable arm) picks the FILER_RELAY_REASON fragment.
 	g["ISSUE_TRACKER_WRITABLE"] = !unwritable
 	g["ISSUE_TRACKER_UNWRITABLE"] = unwritable
 
-	// Selects the research OUTCOME's landing=none variant (issue #5130): scoped
+	// Selects the research OUTCOME's landing=none variant: scoped
 	// to ContractVerdict because the butler is AdviseOnly too but posts no
 	// verdict.
 	g["RESEARCH_VERDICT_RELAYED"] = verdictContract(e.descriptor())

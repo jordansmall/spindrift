@@ -12,8 +12,8 @@ import (
 )
 
 // Passthrough is the Handoff fields Assemble never sets: the caller layers
-// them on once Assemble and Validate both succeed (issue #2975). Issue is not
-// here -- it comes from Env.IssueNumber (issue #2979).
+// them on once Assemble and Validate both succeed. Issue is not
+// here -- it comes from Env.IssueNumber.
 type Passthrough struct {
 	Model          string
 	Effort         string
@@ -45,12 +45,9 @@ type ValidateError struct{ Err error }
 func (e *ValidateError) Error() string { return e.Err.Error() }
 func (e *ValidateError) Unwrap() error { return e.Err }
 
-// WriteAssembly runs Assemble then Validate (warnings go to w) and writes the
-// prompt, agents JSON, optional review prompt and fragments, and finally the
-// Handoff JSON. Handoff is written last so a failure earlier never leaves a
-// handoff pointing at files that were not written. The returned Result carries
-// the layered Handoff. drivers is the Set whose effort-on-model levels decide
-// the reviewer effort of a model-suffix level.
+// WriteAssembly runs Assemble then Validate and writes the prompt files, the
+// Handoff JSON last so an earlier failure never leaves a handoff pointing at
+// unwritten files.
 func WriteAssembly(env Env, reg Registry, drivers *driver.Set, markers []ValidateMarkerRow, p Passthrough, out OutputPaths, w io.Writer) (Result, error) {
 	result, err := Assemble(env, reg)
 	if err != nil {
@@ -81,7 +78,7 @@ func WriteAssembly(env Env, reg Registry, drivers *driver.Set, markers []Validat
 	result.Handoff.Driver = p.Driver
 	// A Driver whose effort rides on the model lets its effort flag beat a
 	// model-suffix level, so a REVIEW_MODEL level suffix must set the reviewer
-	// effort too, unless REVIEW_EFFORT is explicit (issue #5625).
+	// effort too, unless REVIEW_EFFORT is explicit.
 	if env.ReviewEffortOverride == "" {
 		if level, ok := effortSuffixLevel(drivers, env.ReviewModelOverride, p.Driver); ok {
 			result.Handoff.ReviewEffort = level

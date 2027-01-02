@@ -200,9 +200,8 @@ func TestLocalIssue_RenderParseRoundTrip_ScalarEscaping(t *testing.T) {
 				t.Errorf("round trip = %+v, want %+v", got, li)
 			}
 			// A colon-space is a YAML mapping separator, so a title holding
-			// one must render quoted or the frontmatter is invalid YAML,
-			// even though this package's own tolerant first-colon-split
-			// parser round-trips it either way.
+			// one must render quoted, though this package's own first-colon
+			// split would round-trip it either way.
 			if strings.Contains(tc.title, ": ") {
 				for _, line := range strings.Split(li.render(), "\n") {
 					if rest, ok := strings.CutPrefix(line, "title: "); ok {

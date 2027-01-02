@@ -13,11 +13,8 @@ import (
 	"spindrift.dev/launcher/internal/ledger"
 )
 
-// remoteLedger builds a Ledger against a hosted forge: a fresh scratch repo
-// (ledger.NewRemote), then a butler.Tree fetched from the same url onto
-// c.BaseBranch (butler.FetchTree) over that same scratch repo -- one
-// checkout serving both the Ledger backend and the Chore scan. Shared by the
-// github and forgejo rows, which differ only in url and credential.
+// remoteLedger builds a Ledger against a hosted forge: one scratch checkout
+// serves both the Ledger backend and the Chore scan's butler.Tree.
 func remoteLedger(c config, url string, cred gitexec.CredentialSource) (ledger.Backend, butler.Tree, func(), error) {
 	dir, err := os.MkdirTemp("", "spindrift-ledger-*")
 	if err != nil {
@@ -35,19 +32,16 @@ func remoteLedger(c config, url string, cred gitexec.CredentialSource) (ledger.B
 		cleanup()
 		return nil, nil, nil, err
 	}
-	// CommitPatch refuses to commit without an identity; FetchTree leaves
-	// Name/Email unset since a scan-only Tree never needs one (see GitTree's
-	// doc), so production wiring stamps the launcher identity here.
+	// CommitPatch refuses to commit without an identity, and FetchTreeFrom
+	// leaves Name/Email unset since a scan-only Tree never needs one.
 	tree.Kind = c.dispatchKind
 	tree.Name = c.GitUserName
 	tree.Email = c.GitUserEmail
 	return r, tree, cleanup, nil
 }
 
-// ledgerFor builds s's butler Ledger backend, the butler.Tree a Chore run scans
-// (issue #3995), and a cleanup func to run once the run is over. The Strategy's
-// NewLedger names where the Ledger lives; this turns that into the concrete
-// backends, which backendkit may not import.
+// ledgerFor turns the site s's NewLedger names into the concrete Ledger backend
+// and butler.Tree, which backendkit may not import.
 func ledgerFor(c config, s backendkit.Strategy) (ledger.Backend, butler.Tree, func(), error) {
 	if k := c.dispatchKind; k != nil && k.LedgerRefNamespace == "" {
 		return nil, nil, nil, fmt.Errorf("butler: dispatch kind %q has no Ledger ref namespace", k.Name)
@@ -62,11 +56,9 @@ func ledgerFor(c config, s backendkit.Strategy) (ledger.Backend, butler.Tree, fu
 	return ledger.Local{Repo: site.Repo, Kind: c.dispatchKind}, butler.GitTree{Repo: site.Repo, Kind: c.dispatchKind}, func() {}, nil
 }
 
-// mustBuild unwraps a Strategy constructor. On a native row they fail only
-// when ReadKnobs rejects a malformed knob; a bool reader cannot fail, and the
-// loader hands ReadKnobs an int only as strconv.Itoa output, so the error is
-// unreachable. Production callers return the error instead: a
-// Connector row can fail either constructor at runtime.
+// mustBuild unwraps a Strategy constructor whose error is unreachable on a
+// native row. Production callers return the error instead: a Connector row can
+// fail either constructor at runtime.
 func mustBuild[T any](v T, err error) T {
 	if err != nil {
 		panic(err)
@@ -94,10 +86,9 @@ func backendShared(c config) backendkit.Shared {
 	}
 }
 
-// issueRoute is ISSUE_ROUTE parsed, nil when unset. A malformed value also
-// yields nil: validateIssueRoute rejects it before anything dispatches, and
-// backendShared also serves doctor checks, which must report that rejection
-// rather than panic.
+// issueRoute is ISSUE_ROUTE parsed, nil when unset or malformed:
+// validateIssueRoute rejects a malformed one, and doctor checks reading this
+// must report that rejection rather than panic.
 func issueRoute(c config) forge.Route {
 	r, _ := forge.ParseRoute(c.IssueRoute)
 	return r
@@ -116,19 +107,15 @@ func validateIssueRoute(c config) error {
 	return err
 }
 
-// knobLookup serves the row-owned knobs (backend, runner, and chore) from the
-// values the launcher resolved into c.RowKnobs, so a Strategy's ReadKnobs sees
-// what the launcher resolved, not the process environment. A knob present with
-// an empty value is set; ReadKnobs decides what a blank means.
+// knobLookup serves the row-owned knobs from c.RowKnobs, so a Strategy's
+// ReadKnobs sees what the launcher resolved, not the process environment.
 func (c config) knobLookup(env string) (string, bool) {
 	v, ok := c.RowKnobs[env]
 	return v, ok
 }
 
-// hostRepoDir is the host-side repo path the code forge's Strategy resolves
-// for a HostMediatedRemote backend (the local forge's Accumulation repo), ""
-// for every other backend. A resolution error also yields "": the Strategy's
-// NewCodeForge reports the same ReadKnobs error at startup.
+// hostRepoDir is the HostMediatedRemote backend's host-side repo path, else "".
+// A resolution error also yields "": NewCodeForge reports it at startup.
 func (c config) hostRepoDir() string {
 	s, _ := backendkit.ByName(c.CodeForge)
 	if s.HostRepoDir == nil {
@@ -142,9 +129,8 @@ func (c config) hostRepoDir() string {
 }
 
 // strategyNames returns the name of every registered Strategy satisfying keep,
-// in registration order. It reads the registry on each call rather than
-// validateChoice, which is generated at build time, so a Strategy registered at
-// runtime shows up immediately (the issue #2267 AC5 extensibility guarantee).
+// in registration order. It reads the registry on each call rather than the
+// build-time validateChoice, so a Strategy registered at runtime shows up.
 func strategyNames(keep func(backendkit.Strategy) bool) []string {
 	var names []string
 	for _, s := range backendkit.Strategies() {
@@ -157,8 +143,7 @@ func strategyNames(keep func(backendkit.Strategy) bool) []string {
 
 // trackerStrategy is the Strategy ISSUE_TRACKER names: a registered backend,
 // else the generic Connector backend of a document row declaring the tracker
-// axis. Every host-side tracker lookup goes through it, so a third-party
-// tracker is resolved in one place rather than per call site.
+// axis.
 func trackerStrategy(name string) (backendkit.Strategy, bool) {
 	return backendkit.Resolve(name, launcherBackendRows)
 }
@@ -166,10 +151,7 @@ func trackerStrategy(name string) (backendkit.Strategy, bool) {
 // validTrackerNames is every name ISSUE_TRACKER accepts.
 func validTrackerNames() []string { return backendkit.TrackerNames(launcherBackendRows) }
 
-// forgeStrategy is trackerStrategy's twin for CODE_FORGE: a registered
-// backend, else the generic Connector backend of a row declaring the forge
-// axis. Launch-path callers needing the Strategy go through it; some others
-// still read the first-party row by ByName.
+// forgeStrategy is trackerStrategy's twin for CODE_FORGE.
 func forgeStrategy(name string) (backendkit.Strategy, bool) {
 	return backendkit.Resolve(name, launcherBackendRows)
 }
@@ -189,10 +171,9 @@ type unregisteredBackendError struct{ msg string }
 
 func (e *unregisteredBackendError) Error() string { return e.msg }
 
-// checkBackendsRegistered rejects an ISSUE_TRACKER or CODE_FORGE that names no
-// registered backend of that axis, with validation's wording. newIssueTracker
-// and newCodeForge panic on such a name, so a caller that builds them before
-// validate() runs must check here first.
+// checkBackendsRegistered rejects an ISSUE_TRACKER or CODE_FORGE naming no
+// registered backend. newIssueTracker and newCodeForge panic on such a name, so
+// a caller that builds them before validate() runs must check here first.
 func checkBackendsRegistered(c config) error {
 	if s, ok := trackerStrategy(c.IssueTracker); !ok || !s.ValidAsTracker {
 		return &unregisteredBackendError{launcherchecks.NotValidError("ISSUE_TRACKER", c.IssueTracker, validTrackerNames()).Error()}

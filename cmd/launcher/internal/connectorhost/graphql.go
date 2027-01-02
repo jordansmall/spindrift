@@ -18,12 +18,9 @@ import (
 const maxBodyKeyEcho = 256
 
 // graphQLQuery returns the "query" text of a GraphQL POST body, or says why
-// the body is not the plain {"query","variables","operationName"} object.
-// It is deliberately strict because the server's JSON parser is not Go's: Go
-// matches keys case-insensitively and keeps the last duplicate, so a lenient
-// decode could judge one query while the server runs another. Any key
-// spelling, duplicate or trailing data that could be read two ways is
-// refused. The text is compared as is; there is no GraphQL parser here.
+// the body is refused. It is strict because the server's JSON parser is not
+// Go's: Go matches keys case-insensitively and keeps the last duplicate, so a
+// lenient decode could judge one query while the server runs another.
 func graphQLQuery(body string) (string, error) {
 	errShape := errors.New(`body is not a JSON object with a string "query"`)
 	dec := json.NewDecoder(strings.NewReader(body))

@@ -12,7 +12,7 @@ import (
 
 // probeRegistrySocketVisible reports whether path is a unix domain socket
 // file. The host can mount a socket that the guest kernel puts no endpoint
-// behind, so a visible file is necessary but not sufficient (issue #3111).
+// behind, so a visible file is necessary but not sufficient.
 func probeRegistrySocketVisible(path string) bool {
 	info, err := os.Stat(path)
 	if err != nil {
@@ -21,11 +21,9 @@ func probeRegistrySocketVisible(path string) bool {
 	return info.Mode()&os.ModeSocket != 0
 }
 
-// probeRegistrySocketConnect reports whether path can be dialed. A socket
-// that is visible but has no endpoint behind it must fail here (issue #3111).
-// A stale socket with no listener fails near-instantly with ECONNREFUSED, so
-// no DialTimeout is needed. A far end that accepts and never responds still
-// passes; this proves only that the guest can complete a connection.
+// probeRegistrySocketConnect reports whether path can be dialed. A stale socket
+// fails near-instantly with ECONNREFUSED, so no DialTimeout is needed. A far
+// end that accepts and never responds still passes.
 func probeRegistrySocketConnect(path string) (bool, error) {
 	conn, err := net.Dial("unix", path)
 	if err != nil {
@@ -36,10 +34,8 @@ func probeRegistrySocketConnect(path string) (bool, error) {
 }
 
 // runProbeRegistrySocket runs inside a throwaway guest container so the host
-// prober learns whether the runtime really projects a connectable unix socket,
-// rather than trusting the runtime's claims or GOOS (ADR 0007, issue #3111).
-// Its exit code is the verdict (registryprobe.ExitCapable/ExitIncapable); a
-// usage error exits 1 because it is not a verdict (issue #3120).
+// learns whether the runtime really projects a connectable unix socket (ADR
+// 0007). Its exit code is the verdict; a usage error exits 1, not a verdict.
 func runProbeRegistrySocket(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("probe-registry-socket", flag.ContinueOnError)
 	fs.SetOutput(stdout)

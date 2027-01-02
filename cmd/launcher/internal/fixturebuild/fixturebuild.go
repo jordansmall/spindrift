@@ -1,7 +1,5 @@
-// Package fixturebuild resolves nix-built test fixtures: a flake output built
-// from the checkout above the working directory captured at process start, or
-// the directory of fixture Connector .wasm files. It imports nothing from the
-// launcher, so both seamtest and core's shared test Fake can use it.
+// Package fixturebuild resolves nix-built test fixtures. It imports nothing
+// from the launcher, so both seamtest and core's shared test Fake can use it.
 package fixturebuild
 
 import (
@@ -21,14 +19,14 @@ const (
 	// connectorFlakeAttr is the flake package that builds that dir.
 	connectorFlakeAttr = "connector-wasm-fixtures"
 	// connectorHostEnvVar names the connector-host binary, and connectorHostAttr
-	// is the flake package that builds it (issue #7013).
+	// is the flake package that builds it.
 	connectorHostEnvVar = "SPINDRIFT_CONNECTOR_HOST"
 	connectorHostAttr   = "connector-host"
 	// escapeHostEnvVar names the escape-probe host binary, laid out as
 	// <dir>/bin/connector-host.
 	escapeHostEnvVar = "SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE"
 	// escapeHostAttr and escapeImageAttr are the flake packages of the
-	// escape-probe host and its sandbox image (issue #7017).
+	// escape-probe host and its sandbox image.
 	escapeHostAttr  = "connector-host-escapeprobe"
 	escapeImageAttr = "connector-sandbox-image-escapeprobe"
 )
@@ -44,8 +42,7 @@ type resolver struct {
 }
 
 // resolve builds the output args names from the flake root, or returns a
-// non-empty skipReason when nix is unavailable (not a failure). The env
-// override named envVar is the caller's concern; hint completes the skip
+// skipReason when nix is unavailable (not a failure). hint completes the skip
 // message's "set <envVar> to ...".
 func (r resolver) resolve(envVar, hint string, args func(root string) []string) (path, skipReason string, err error) {
 	nix, lerr := r.lookPath("nix")
@@ -72,11 +69,8 @@ var (
 )
 
 // ResolveBuild builds a flake output with nix from the checkout above the
-// working directory captured at process start, for tests whose subject is a
-// nix-built artifact other than the fixtures; args maps the flake root to nix
-// build's arguments. A missing nix yields a skipReason, not an error. The
-// caller checks its own envVar override first and should cache the result: the
-// build is slow.
+// working directory captured at process start. A missing nix yields a
+// skipReason, not an error. The build is slow: cache the result.
 func ResolveBuild(envVar, hint string, args func(root string) []string) (path, skipReason string, err error) {
 	return resolver{lookPath: func(string) (string, error) { return startNix, startNixErr }, build: nixBuild, flakeRoot: startDirFlakeRoot}.resolve(envVar, hint, args)
 }
@@ -122,10 +116,9 @@ func nixBuild(nix string, args ...string) (string, error) {
 	return path, nil
 }
 
-// builtArtifact is <out>/<rel> of the nix-built flake package attr, for a test
-// artifact envVar did not name. An unavailable nix is an error, not a skip,
-// because no core test may skip the Connector seam (ADR 0067). builtArtifact's
-// callers read envVar themselves, by constant name, so the env guard checks it.
+// builtArtifact is <out>/<rel> of the nix-built flake package attr. An
+// unavailable nix is an error, not a skip, because no core test may skip the
+// Connector seam (ADR 0067).
 func builtArtifact(envVar, hint, attr, rel string) (string, error) {
 	built, skip, err := ResolveBuild(envVar, hint, func(root string) []string {
 		return []string{root + "#" + attr}
@@ -140,9 +133,8 @@ func builtArtifact(envVar, hint, attr, rel string) (string, error) {
 }
 
 // ConnectorDir returns the directory of fixture Connector .wasm files:
-// $SPINDRIFT_CONNECTOR_FIXTURES_DIR when set, else the nix-built
-// connector-wasm-fixtures output. The answer is computed once per test binary,
-// since the nix build is slow.
+// $SPINDRIFT_CONNECTOR_FIXTURES_DIR when set, else the nix-built output,
+// computed once per test binary since the build is slow.
 var ConnectorDir = sync.OnceValues(func() (string, error) {
 	if dir := os.Getenv(connectorEnvVar); dir != "" {
 		return dir, nil
@@ -164,10 +156,8 @@ var ConnectorHost = sync.OnceValues(func() (string, error) {
 var hostedWasm sync.Map // name -> func() (string, error)
 
 // HostedConnectorWasm returns the compiled Connector of the Connector-hosted
-// Driver name, which has no native Strategy, so every core test that decodes it
-// needs the wasm: $SPINDRIFT_<NAME>_CONNECTOR_WASM when set, else
-// <out>/<name>.wasm of the nix-built <name>-connector package, computed once
-// per name per test binary.
+// Driver name, which has no native Strategy: $SPINDRIFT_<NAME>_CONNECTOR_WASM
+// when set, else the nix-built <name>-connector package's.
 func HostedConnectorWasm(name string) (string, error) {
 	once, _ := hostedWasm.LoadOrStore(name, sync.OnceValues(func() (string, error) {
 		envVar := fmt.Sprintf("SPINDRIFT_%s_CONNECTOR_WASM", strings.ToUpper(name))
@@ -214,10 +204,9 @@ var escapeSandboxImage = sync.OnceValues(func() (buildOutcome, error) {
 })
 
 // EscapeConnectorHost returns the connector-host built with the escapeprobe
-// tag (issue #7017): host primitives a sandbox escape test drives to prove a
-// containment boundary holds. $SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE names the
-// binary when set (a nix build sandbox has no flake to build from). A non-empty
-// skipReason means nix is absent. Computed once per test binary.
+// tag, whose host primitives a sandbox escape test drives.
+// $SPINDRIFT_CONNECTOR_HOST_ESCAPEPROBE names the binary when set (a nix build
+// sandbox has no flake to build from). A non-empty skipReason means no nix.
 func EscapeConnectorHost() (path, skipReason string, err error) {
 	r, err := escapeConnectorHost()
 	return r.path, r.skipReason, err

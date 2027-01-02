@@ -115,7 +115,6 @@ func TestCmdButler_SecuritySweepsTheDependencySource(t *testing.T) {
 	sweepDependencySource(t, "dependency")
 }
 
-// A bare `spindrift security` (no --source) sweeps the one due enabled source.
 func TestCmdButler_BareSecuritySweepsTheDueSource(t *testing.T) {
 	sweepDependencySource(t, "")
 }

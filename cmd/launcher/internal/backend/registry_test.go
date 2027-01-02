@@ -34,11 +34,7 @@ func TestByName(t *testing.T) {
 }
 
 // TestCapabilityBits pins the capability bits mkHarness's eval asserts read
-// straight off the registry rows: the read-only pair (issue #2526),
-// RelayCapable on the forge axis and HostPostingCapable on the tracker axis,
-// PRReviewCapable (issue #8151, ADR 0080 proposed in #8149), and
-// PRReviewBotCapable (issue #8197, ADR 0082), and DraftMergeableReliable
-// (issue #8533).
+// straight off the registry rows.
 func TestCapabilityBits(t *testing.T) {
 	relayCases := []struct {
 		name string
@@ -133,8 +129,7 @@ func TestCapabilityBits(t *testing.T) {
 
 // TestLabelRegistry pins which trackers manage labels as registered objects
 // (doctor's extra Required labels would deadlock a preflight on one that does
-// not, issue #4400) and which carry labels on their issues, registry or not:
-// jira does, though it has no label registry (issue #6347).
+// not) and which carry labels on their issues: jira does, with no registry.
 func TestLabelRegistry(t *testing.T) {
 	for _, tc := range []struct {
 		name              string
@@ -384,7 +379,7 @@ func TestThirdPartyCarriesEveryForgeField(t *testing.T) {
 }
 
 // TestRecoverableState pins that only local holds Recoverable as an issue
-// state of its own; elsewhere it is not a real label (issue #8010).
+// state of its own; elsewhere it is not a real label.
 func TestRecoverableState(t *testing.T) {
 	for _, d := range Registry {
 		if got, want := d.RecoverableState, d.Name == "local"; got != want {

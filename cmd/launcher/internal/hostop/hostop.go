@@ -1,6 +1,5 @@
 // Package hostop is spindrift's own host-written "spindrift_op" line schema.
-// It is Driver-neutral so driverkit and every Driver can read it (ADR 0065,
-// issue #5179).
+// It is Driver-neutral so driverkit and every Driver can read it (ADR 0065).
 package hostop
 
 import (
@@ -18,38 +17,34 @@ type Event struct {
 	SpindriftOp *SpindriftOp `json:"spindrift_op,omitempty"`
 }
 
-// SpindriftOp is the payload of a synthetic "spindrift_op" stream-json event
-// (issue #2027). The orchestrator prints one per discrete operation onto the
-// same stdout that carries driver-exec's forwarded lines, so the heartbeat
-// Writer can show it live.
+// SpindriftOp is the payload of a synthetic "spindrift_op" stream-json event.
+// The orchestrator prints one per discrete operation onto the stdout that
+// carries driver-exec's forwarded lines, so the heartbeat Writer shows it live.
 type SpindriftOp struct {
 	// Op names the operation kind, one of the Op* constants.
 	Op   string `json:"op"`
 	Pass int    `json:"pass,omitempty"`
-	// Role names the pass's role on a pass_start op (issue #2037):
-	// "implement", "review", "fix", "land" (once per run, issues #2457,
-	// #2654), or "delta-review" (once, after land, issue #3246). Empty on every
-	// other op kind, and on the single-loop path's roleless pass_start.
+	// Role names the pass's role on a pass_start op: "implement", "review",
+	// "fix", "land", or "delta-review". Empty on every other op kind, and on the
+	// single-loop path's roleless pass_start.
 	Role    string `json:"role,omitempty"`
 	Verdict string `json:"verdict,omitempty"`
 	// Model and Effort name the exact model id and effort the pass runs with
-	// on a pass_model op (issue #6270). Empty on every other op kind.
+	// on a pass_model op. Empty on every other op kind.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
-	// Kind names the signal kind on a "signal" op (issue #3724): a buffered kind
-	// ("comment", "pr-intent", "issue-intent", "thread-reply"), a read route ("status", "issue"),
-	// or "unknown" (the sentinel for a path outside the known routes). Empty on
-	// every other op kind.
+	// Kind names the signal kind on a "signal" op: a buffered kind ("comment",
+	// "pr-intent", "issue-intent", "thread-reply"), a read route ("status",
+	// "issue"), or "unknown" for a path outside the known routes.
 	Kind string `json:"kind,omitempty"`
 	// Size is the signal's content byte count and Hash its content hash,
 	// "sha256:"-prefixed hex, on a "signal" op.
 	Size int    `json:"size,omitempty"`
 	Hash string `json:"hash,omitempty"`
-	// Decision is "continue" or "stop" on a "decision" op, "fire" or "skip" on
-	// a "delta_review_trigger" op (issue #3246), or "accept", "reject", "read",
-	// or "usage" on a "signal" op (issues #3724, #3867). "read" (the status and
-	// issue routes) carries no Reason; "usage" is a diagnostics-only route
-	// whose Reason is a Box-side client's usage error, never buffered.
+	// Decision is "continue" or "stop" on a "decision" op, "fire" or "skip" on a
+	// "delta_review_trigger" op, or "accept", "reject", "read", or "usage" on a
+	// "signal" op. "usage" is a diagnostics-only route whose Reason is a Box-side
+	// client's usage error, never buffered.
 	Decision string `json:"decision,omitempty"`
 	Reason   string `json:"reason,omitempty"`
 	Phase    string `json:"phase,omitempty"` // "read", "write", "findings_log", "dispositions_log", "dispositions_budget", "decisions_log", or "decisions_budget", for run_state_error
@@ -62,10 +57,9 @@ type SpindriftOp struct {
 	// Usage carries a pass's own end-of-pass token accounting on a
 	// "pass_usage" op; nil on every other op kind.
 	Usage *PassUsage `json:"usage,omitempty"`
-	// Delta carries the land pass's post-approval tree delta on a
-	// "land_delta" op (issue #3244); nil on every other op kind. It is
-	// landdelta.Delta itself so the orchestrator's emission and settle's PR
-	// body agree on Summary()'s wording and the counted/zero/unknown split.
+	// Delta carries the land pass's post-approval tree delta on a "land_delta"
+	// op. It is landdelta.Delta itself so the orchestrator's emission and
+	// settle's PR body agree on its wording.
 	Delta *landdelta.Delta `json:"delta,omitempty"`
 	// Start carries a Dispatch's identity on a "dispatch_start" op; nil on
 	// every other op kind.
@@ -78,12 +72,9 @@ type SpindriftOp struct {
 	Settled *DispatchSettled `json:"dispatch_settled,omitempty"`
 }
 
-// PromptHashes is the payload of a "prompt_hashes" SpindriftOp (issue #4786),
-// written by the Box once after prompt assembly. Unlike the host-written
-// DispatchStart it is Box-reported, so a consumer must treat it as untrusted;
-// RecordID is the one the host forwarded, which keys it to its Dispatch's
-// Record. Roles maps pass name to the template hash from
-// promptassembly.TemplateHashes.
+// PromptHashes is the payload of a "prompt_hashes" SpindriftOp. The Box
+// writes it, so a consumer must treat it as untrusted. Roles maps pass name to
+// the template hash from promptassembly.TemplateHashes.
 type PromptHashes struct {
 	RecordID string            `json:"record_id"`
 	Roles    map[string]string `json:"roles"`
@@ -98,7 +89,7 @@ const (
 	OpPassStart = "pass_start"
 	// OpPassModel names the model and effort a pass runs with. driver-exec
 	// prints it on stdout just before it runs the Driver, after the reviewer
-	// override; opencode's stream never carries the model (issue #6270).
+	// override; opencode's stream never carries the model.
 	OpPassModel = "pass_model"
 	// OpVerdict records a pass's verdict.
 	OpVerdict = "verdict"
@@ -127,10 +118,9 @@ const (
 	OpDispatchSettled = "dispatch_settled"
 )
 
-// DispatchSettled is the payload of a "dispatch_settled" SpindriftOp (issue
-// #4785), appended by the host to the primary Pass log when settle flushes the
-// Dispatch's terminal state. It is the only source a Dispatch Record takes its
-// outcome from; RecordID ties it to the dispatch_start stamp of that log.
+// DispatchSettled is the payload of a "dispatch_settled" SpindriftOp, appended
+// by the host to the primary Pass log when settle flushes the terminal state.
+// It is the only source a Dispatch Record takes its outcome from.
 type DispatchSettled struct {
 	RecordID string `json:"record_id"`
 	// State is forge.DispatchState.String(): complete, failed, recoverable, or
@@ -149,10 +139,9 @@ type DispatchSettled struct {
 	HostToken string `json:"host_token,omitempty"`
 }
 
-// DispatchStart is the payload of a "dispatch_start" SpindriftOp (issue
-// #4783), written by the host at the top of every Pass log of a Dispatch.
-// Started is when this particular log was created, so it tells the logs of
-// one Dispatch apart.
+// DispatchStart is the payload of a "dispatch_start" SpindriftOp, written by
+// the host at the top of every Pass log of a Dispatch. Started is when this
+// log was created, so it tells the logs of one Dispatch apart.
 type DispatchStart struct {
 	RecordID string `json:"record_id"`
 	// HostToken is a random value the host mints per log and never gives the
@@ -171,7 +160,7 @@ type DispatchStart struct {
 }
 
 // PassUsage is the orchestrator's end-of-pass token accounting, the payload of
-// a "pass_usage" SpindriftOp (issue #3156).
+// a "pass_usage" SpindriftOp.
 type PassUsage struct {
 	APICalls                 int                `json:"api_calls,omitempty"`
 	UncachedInputTokens      int                `json:"uncached_input_tokens,omitempty"`
@@ -182,7 +171,7 @@ type PassUsage struct {
 }
 
 // EncodeSpindriftOp returns one newline-terminated stream-json line encoding op
-// as a synthetic "spindrift_op" event (issue #2027), ready to write onto the
+// as a synthetic "spindrift_op" event, ready to write onto the
 // same stdout driver-exec's raw output flows through.
 func EncodeSpindriftOp(op SpindriftOp) string {
 	b, err := json.Marshal(Event{Type: TypeSpindriftOp, SpindriftOp: &op})

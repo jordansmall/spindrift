@@ -25,7 +25,7 @@ import (
 )
 
 // testRunClaimTimeout is the claim timeout every Sweep test below passes
-// explicitly (issue #3990).
+// explicitly.
 const testRunClaimTimeout = 6 * time.Hour
 
 // noRunEvery is the zero Every: it never blocks a due check
@@ -75,7 +75,7 @@ func withClassList(chores []chore.Chore, name string, classes ...string) []chore
 	return chores
 }
 
-// withPatchClasses is withClasses' patch-rung sibling (issue #4072, ADR
+// withPatchClasses is withClasses' patch-rung sibling (ADR
 // 0057).
 func withPatchClasses(chores []chore.Chore, name string, classes ...string) []chore.Chore {
 	for i, c := range chores {
@@ -129,7 +129,7 @@ func gitLogSubjects(t *testing.T, repo, ref string) []string {
 // promotableDispatcher builds a dispatch.Fake whose one relayed finding
 // carries class, one file, and a reviewer concurrence -- the shape that
 // clears every settle-side promotion gate whenever the host policy allows
-// class (issue #3880).
+// class.
 func promotableDispatcher(class string) *dispatch.Fake {
 	return intentsDispatcher(
 		fmt.Sprintf(`{"title":"bug found","body":"repro","dedupTerms":["a.go:Foo"],"class":%q,"concurrence":"agreed"}`, class),
@@ -422,12 +422,9 @@ func TestSweep_StaleClaimIsTakenOver(t *testing.T) {
 	}
 }
 
-// (d2) Stale-claim takeover end to end (issue #3877): a crashed run's claim
-// sits on top of an earlier done commit carrying lastSwept and a mid-tree
-// cursor. The next run, after the branch has moved, takes the stale claim
-// over rather than reporting NotDue, sweeps lastSwept..newHead, resumes the
-// tree walk strictly after the old cursor, and ends in a done commit.
-// head1/head2 are the branch tip before and after work lands (issue #3995).
+// (d2) A crashed run's claim sits on an earlier done commit carrying lastSwept
+// and a mid-tree cursor. The next run takes the stale claim over instead of
+// reporting NotDue and resumes the tree walk after the old cursor.
 func TestSweep_StaleClaimTakeoverEndToEnd(t *testing.T) {
 	t.Parallel()
 	const head1, head2 = "head1", "head2"
@@ -775,11 +772,9 @@ func TestSweep_BudgetSpentByAnotherEnabledChore(t *testing.T) {
 	}
 }
 
-// (k) The day a budget resets in runs against policy.Zone, not UTC or the
-// host's own zone: a run at 23:30 America/New_York is 04:30 UTC the *next*
-// date, so the instant lands on different calendar dates depending which
-// zone decides the boundary. 23:50 the same NY evening still finds the
-// budget spent; 00:10 the following NY morning finds a fresh day.
+// (k) A budget's day resets in policy.Zone, not UTC or the host's zone: 23:30
+// America/New_York is 04:30 UTC the next date, so the zone deciding the
+// boundary decides whether the budget is spent.
 func TestSweep_DayBoundaryUsesConfiguredZoneNotUTC(t *testing.T) {
 	t.Parallel()
 	const head1, head2 = "head1", "head2"
@@ -895,7 +890,7 @@ func TestSweep_PerSweepCapDropsExcessFindingsInLedger(t *testing.T) {
 // (l2) BUTLER_MAX_FINDINGS_PER_SWEEP=0 (no per-sweep limit) still bounds a
 // sweep at the day's remaining finding headroom, not an uncapped run: with
 // MaxFindingsPerDay=10 and 4 already filed today, a Box relaying more than 6
-// findings gets only 6 filed, the rest dropped (issue #3994).
+// findings gets only 6 filed, the rest dropped.
 func TestSweep_ZeroPerSweepCapStillBoundedByDayHeadroom(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -966,7 +961,7 @@ func TestSweep_ZeroPerSweepCapStillBoundedByDayHeadroom(t *testing.T) {
 // (m) BUTLER_MAX_PROMOTIONS_PER_DAY (Policy.Budgets.MaxPromotionsPerDay) defaults to
 // 0, so wiring the class allow-list alone (Chore.PromotionClasses) never promotes
 // anything -- a Consumer has to opt in to promotion itself, not just to a
-// Chore (issue #3880).
+// Chore.
 func TestSweep_PromotionDisabledByDefaultFilesUnlabelled(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1001,7 +996,7 @@ func TestSweep_PromotionDisabledByDefaultFilesUnlabelled(t *testing.T) {
 	}
 	// Promotion off (MaxPromotionsPerDay is 0): the Box must not be told a
 	// class list even though the Chore has PromotionClasses, since nothing it could
-	// hand back would ever promote (issue #3880).
+	// hand back would ever promote.
 	if len(gotChore.PromotionClasses) != 0 {
 		t.Errorf("dispatch.Chore.PromotionClasses = %v, want none with promotion off", gotChore.PromotionClasses)
 	}
@@ -1021,7 +1016,7 @@ func TestSweep_PromotionDisabledByDefaultFilesUnlabelled(t *testing.T) {
 
 // (n) With MaxPromotionsPerDay > 0, an allow-listed finding that clears
 // every other gate is filed carrying ready-for-agent, and the Ledger done
-// commit records its URL in Promoted (issue #3880).
+// commit records its URL in Promoted.
 func TestSweep_PromotionEnabledPromotesAllowedFinding(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1054,7 +1049,7 @@ func TestSweep_PromotionEnabledPromotesAllowedFinding(t *testing.T) {
 		t.Fatalf("PostIssueCalls = %+v, want one call carrying ready-for-agent", fc.PostIssueCalls)
 	}
 	// Promotion on: the Box is told its own Chore's host allow-list, so it
-	// knows which findings are worth a reviewer's turn (issue #3880).
+	// knows which findings are worth a reviewer's turn.
 	if want := []string{"error-handling"}; !slices.Equal(gotChore.PromotionClasses, want) {
 		t.Errorf("dispatch.Chore.PromotionClasses = %v, want %v", gotChore.PromotionClasses, want)
 	}
@@ -1069,7 +1064,7 @@ func TestSweep_PromotionEnabledPromotesAllowedFinding(t *testing.T) {
 
 // (n2) A Consumer-configured non-default work label (not ready-for-agent) is
 // the label a promoted finding actually carries end to end through Sweep's
-// run step (issue #3880).
+// run step.
 func TestSweep_PromotionUsesConfiguredWorkLabel(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1101,10 +1096,8 @@ func TestSweep_PromotionUsesConfiguredWorkLabel(t *testing.T) {
 }
 
 // (o) A day whose Ledger already holds MaxPromotionsPerDay promotions leaves
-// no room: the next otherwise-eligible finding still files, just unlabelled
-// (issue #3880). The earlier promotion is seeded before Sweep, so Sweep's
-// single Room walk at its start already sees it spent -- no second walk at
-// settle time (issue #3994).
+// no room: the next otherwise-eligible finding still files, just unlabelled.
+// Sweep's single Room walk sees the seeded promotion; settle walks no second.
 func TestSweep_PromotionBudgetSpentFilesUnlabelled(t *testing.T) {
 	t.Parallel()
 	const head1, head2 = "head1", "head2"
@@ -1148,7 +1141,7 @@ func TestSweep_PromotionBudgetSpentFilesUnlabelled(t *testing.T) {
 		t.Fatalf("PostIssueCalls = %+v, want one call with no ready-for-agent label (budget spent)", fc.PostIssueCalls)
 	}
 	// Room spent: the Box must not be told a class list even though promotion
-	// is on (issue #3994, butler.go's room.Promotions > 0 gate).
+	// is on (butler.go's room.Promotions > 0 gate).
 	if len(gotChore.PromotionClasses) != 0 {
 		t.Errorf("dispatch.Chore.PromotionClasses = %v, want none with today's promotion room spent", gotChore.PromotionClasses)
 	}
@@ -1163,7 +1156,7 @@ func TestSweep_PromotionBudgetSpentFilesUnlabelled(t *testing.T) {
 
 // (p) A class allow-listed only for a different Chore never promotes: the
 // allow-list is per Chore, so a Box relaying a class that is only on another
-// Chore's entry stays unlabelled (issue #3880).
+// Chore's entry stays unlabelled.
 func TestSweep_PromotionClassNotAllowlistedForChoreFilesUnlabelled(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1202,11 +1195,9 @@ func TestSweep_PromotionClassNotAllowlistedForChoreFilesUnlabelled(t *testing.T)
 	}
 }
 
-// (p) BUTLER_MAX_PATCHES_PER_DAY (Policy.Budgets.MaxPatchesPerDay) defaults
-// to 0, the patch rung off: the Box must not be told a patch class list
-// even though the Chore has PatchClasses, mirroring
-// TestSweep_PromotionDisabledByDefaultFilesUnlabelled for the patch rung
-// (issue #4072, ADR 0057).
+// (p) BUTLER_MAX_PATCHES_PER_DAY defaults to 0, the patch rung off: the Box
+// must not be told a patch class list even though the Chore has PatchClasses
+// (ADR 0057).
 func TestSweep_PatchRungOffByDefaultOmitsPatchClasses(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1236,7 +1227,7 @@ func TestSweep_PatchRungOffByDefaultOmitsPatchClasses(t *testing.T) {
 
 // (q) With MaxPatchesPerDay > 0, a configured patchForge, patch room
 // untouched, and promotion enabled with room, the Box is told its Chore's
-// host-side patch allow-list (issues #4072, #4074, ADR 0057).
+// host-side patch allow-list (ADR 0057).
 func TestSweep_PatchRungOnWithRoomForwardsPatchClasses(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1271,7 +1262,7 @@ func TestSweep_PatchRungOnWithRoomForwardsPatchClasses(t *testing.T) {
 // (q2) With MaxPatchesPerDay > 0 but promotion off (the default), the Box
 // must not be told a patch class list: the relay fragment only honours
 // CHORE_PATCH_CLASSES for a class also on CHORE_CLASSES, which is empty with
-// promotion off (issue #4072, ADR 0057).
+// promotion off (ADR 0057).
 func TestSweep_PatchRungOnPromotionOffOmitsPatchClasses(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1300,11 +1291,9 @@ func TestSweep_PatchRungOnPromotionOffOmitsPatchClasses(t *testing.T) {
 	}
 }
 
-// countingHistoryBackend wraps a ledger.Backend and counts History calls
-// whose since is exactly midnight -- the shape only a day's totals walk
-// (ledger.DayTotalsAll, via chore.Budgets.Room) makes; Sweep's own due-check
-// History call for a candidate's recent claims uses since =
-// whenNow.Add(-c.Every) instead, so the two are never confused.
+// countingHistoryBackend counts History calls whose since is exactly midnight,
+// the shape only a day's totals walk makes; Sweep's due-check History call
+// uses since = whenNow.Add(-c.Every) instead.
 type countingHistoryBackend struct {
 	ledger.Backend
 	midnight    time.Time
@@ -1320,7 +1309,7 @@ func (w *countingHistoryBackend) History(choreName string, since time.Time) ([]l
 
 // (q) One full Sweep with promotion enabled walks the day's totals exactly
 // once: Sweep's own Room computation up front, never a second walk inside
-// settle (issue #3994).
+// settle.
 func TestSweep_PromotionEnabledWalksDayTotalsOnce(t *testing.T) {
 	t.Parallel()
 	midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -1352,7 +1341,7 @@ func TestSweep_PromotionEnabledWalksDayTotalsOnce(t *testing.T) {
 // (q2) With two enabled Chores, the day's totals walk costs one History
 // call per Chore (DayTotalsAll folds one DayTotals per name) -- 2, never 4.
 // A single-Chore fixture can't tell "one walk, N Chores" from "N Chores
-// walked twice"; two Chores is where they diverge (issue #3994).
+// walked twice"; two Chores is where they diverge.
 func TestSweep_PromotionEnabledWalksDayTotalsOncePerChore(t *testing.T) {
 	t.Parallel()
 	midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -1382,13 +1371,8 @@ func TestSweep_PromotionEnabledWalksDayTotalsOncePerChore(t *testing.T) {
 }
 
 // TestSweep_RemoteBackendEndToEndAgainstHostedForgeShape drives a full Sweep
-// against a Remote Ledger backend wired the way a hosted-forge backend row
-// wires one -- ledger.NewRemote's scratch repo serving both the Tree (via
-// FetchTree) and the Ledger (issues #3876, #3990). It asserts the remote's
-// own refs/spindrift/butler/<chore> ref picked up the done commit and that
-// refs/heads/main on the remote never moved. Unlike every other Sweep test it
-// runs over real git, since it is the one case exercising the Ledger/Tree
-// wiring rather than Runner's own logic (issue #3995).
+// over real git against a Remote Ledger whose scratch repo serves both the
+// Tree (via FetchTree) and the Ledger, as a hosted-forge backend row wires it.
 func TestSweep_RemoteBackendEndToEndAgainstHostedForgeShape(t *testing.T) {
 	t.Parallel()
 	remoteRepo := ledgertest.NewRepo(t)
@@ -1432,7 +1416,7 @@ func TestSweep_RemoteBackendEndToEndAgainstHostedForgeShape(t *testing.T) {
 // never actually applied: fakeTree.CommitPatch answers a scripted result.
 const testPatchDiff = "--- a/docs/a.md\n+++ b/docs/a.md\n@@ -1 +1 @@\n-old\n+new\n"
 
-// patchDiffFor is testPatchDiff's per-path sibling (issue #4075): decide's
+// patchDiffFor is testPatchDiff's per-path sibling: decide's
 // site-key gate requires a patch's diff path to appear among the finding's
 // own dedup terms, so each finding needs its own path.
 func patchDiffFor(path string) string {
@@ -1452,7 +1436,7 @@ func patchableDispatcher(class string) *dispatch.Fake {
 // patchableDispatcherN is patchableDispatcher's multi-finding sibling: n
 // findings, same class, each with its own title/dedup term/patch (its own
 // docs/aN.md path, so decide's site-key gate holds for every one of them) so
-// a test can pit them against one sweep's shared patch room (issue #4074).
+// a test can pit them against one sweep's shared patch room.
 func patchableDispatcherN(class string, n int) *dispatch.Fake {
 	intents := make([]string, n)
 	for i := range intents {
@@ -1472,10 +1456,8 @@ type fakeDeleteCall struct{ branch, base string }
 
 // fakePatchForge is PatchForge's test double. The embedded IssueLabeler is
 // normally the same fake the test's IssueTracker is, so a fallback assertion
-// against fc.AddLabelsCalls sees the call whichever path it came through
-// (issue #4074). openPR*/delete* back landPatch's ambiguous-create recovery
-// (issue #4112): a lookup tells it apart from a real create failure, and the
-// branch is deleted only when no PR was found.
+// against fc.AddLabelsCalls sees the call whichever path it came through.
+// openPR*/delete* back landPatch's ambiguous-create recovery.
 type fakePatchForge struct {
 	forge.IssueLabeler
 
@@ -1528,7 +1510,7 @@ type fakePatchGateCall struct {
 	prURL string
 }
 
-// fakePatchGate is a no-op recording PatchGate (issue #4076), so
+// fakePatchGate is a no-op recording PatchGate, so
 // WithPatchForge never sees a nil gate. onCall, when set, runs before the
 // call is recorded.
 type fakePatchGate struct {
@@ -1560,11 +1542,9 @@ func patchTestPolicy() Policy {
 	return policy
 }
 
-// TestSweep_NoPatchForgeOmitsPatchClassesFromBox: room.Patches derives from
-// the raw BUTLER_MAX_PATCHES_PER_DAY budget alone (chore.Room), so it stays
-// positive with no WithPatchForge, but run() must still withhold
-// PatchClasses, or a non-write-capable host would have the Box spend its diff
-// budget on patches the host can never land (issue #4074).
+// room.Patches derives from the raw budget alone, so it stays positive with no
+// WithPatchForge; run() must still withhold PatchClasses, or the Box would
+// spend its diff budget on patches the host can never land.
 func TestSweep_NoPatchForgeOmitsPatchClassesFromBox(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1590,12 +1570,10 @@ func TestSweep_NoPatchForgeOmitsPatchClassesFromBox(t *testing.T) {
 	}
 }
 
-// (r) A patch-eligible finding lands as a draft PR (ADR 0057, issue #4074):
-// filed with agent-butler-finding + agent-butler-patch and no dispatch
-// label, pushed to the Consumer's own agent branch, and opened as a draft PR
-// onto the policy branch whose body closes the finding issue and quotes the
-// reviewer's concurrence. The Ledger done commit records the PR URL in
-// Patched, not Promoted.
+// (r) A patch-eligible finding lands as a draft PR (ADR 0057): filed with
+// agent-butler-finding + agent-butler-patch and no dispatch label, pushed to
+// the agent branch, and opened as a draft PR onto the policy branch whose body
+// closes the finding issue. The done commit records the PR URL in Patched.
 func TestSweep_PatchedFindingLandsDraftPR(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1767,10 +1745,8 @@ func TestSweep_PatchDiffNoLongerAppliesFilesPlainWithPromotionOff(t *testing.T) 
 }
 
 // (r4) CreateDraftPR errors after the push succeeded, and a lookup finds no
-// PR was created: the already-filed issue falls back to promotion via
-// IssueLabeler.AddLabels, since PostIssue already ran and cannot be redone
-// with different labels. ready-for-agent is added on top of its
-// agent-butler-patch label, and the orphaned branch is deleted (issue #4112).
+// PR: the already-filed issue falls back to promotion via AddLabels, since
+// PostIssue cannot be redone, and the orphaned branch is deleted.
 func TestSweep_PatchPRCreateFailsFallsBackToPromoteViaAddLabels(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1824,7 +1800,7 @@ func TestSweep_PatchPRCreateFailsFallsBackToPromoteViaAddLabels(t *testing.T) {
 	}
 }
 
-// (r5) Per-sweep patch budget (issue #4074): two patch-eligible findings
+// (r5) Per-sweep patch budget: two patch-eligible findings
 // compete for one sweep's single patch slot. The first spends it; decide's
 // own patch gate then sees zero Patches left for the second and falls
 // straight through to decidePromote, so it promotes instead of patching.
@@ -1834,7 +1810,7 @@ func TestSweep_PatchBudgetSpendsOncePerSweep(t *testing.T) {
 	tree := fakeTree{head: "headsha", files: []string{"a.go"}, commitPatch: PatchCommit{Dir: "/repo", Ref: "refs/butler/patch"}}
 
 	fc := forge.NewFake()
-	// Distinct per-finding URLs (issue #4074): a shared PostIssueURL could
+	// Distinct per-finding URLs: a shared PostIssueURL could
 	// not tell the Ledger's Patched entry apart from its Promoted one, since
 	// both findings would then file to the same URL.
 	fc.PostIssueURLForTitle = map[string]string{
@@ -1927,12 +1903,10 @@ func TestSweep_PatchPushFailsFallsBackToPromote(t *testing.T) {
 	}
 }
 
-// (r9, issue #4112) CreateDraftPR errors, but OpenPRForBranch finds the PR
-// was created anyway (a timeout/5xx after the server made it): landPatch
-// adopts it as if the create had succeeded. No fallback runs -- no delete,
-// no AddLabels, no promotion comment -- and the Ledger records the adopted
-// URL under Patched, same as an ordinary landed patch, with the merge gate
-// handed that URL too.
+// (r9) CreateDraftPR errors, but OpenPRForBranch finds the PR was created
+// anyway (a timeout/5xx after the server made it): landPatch adopts it as if
+// the create had succeeded. No fallback runs, and the Ledger and the merge
+// gate both get the adopted URL.
 func TestSweep_PatchPRCreateErrorsButPRWasCreatedAdopts(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -1983,7 +1957,7 @@ func TestSweep_PatchPRCreateErrorsButPRWasCreatedAdopts(t *testing.T) {
 	}
 }
 
-// (r10, issue #4112) CreateDraftPR errors and OpenPRForBranch itself errors:
+// (r10) CreateDraftPR errors and OpenPRForBranch itself errors:
 // the branch is kept (a PR might be live that the lookup just couldn't see),
 // and the create error still falls the finding back to promote.
 func TestSweep_PatchPRLookupErrorsFallsBackToPromoteKeepsBranch(t *testing.T) {
@@ -2027,7 +2001,7 @@ func TestSweep_PatchPRLookupErrorsFallsBackToPromoteKeepsBranch(t *testing.T) {
 	}
 }
 
-// (r11, issue #4112) CreateDraftPR errors, no PR was created, and the
+// (r11) CreateDraftPR errors, no PR was created, and the
 // cleanup DeleteBranch itself fails: cleanup failure is logged and best-
 // effort -- the finding still falls back to promote as usual.
 func TestSweep_PatchBranchCleanupFailsStillFallsBackToPromote(t *testing.T) {
@@ -2157,12 +2131,10 @@ func TestSweep_PatchFallbackCommentFailsStillCountsPromotion(t *testing.T) {
 	}
 }
 
-// (r10) ISSUE_TRACKER=local paired with a patch-capable CODE_FORGE (issue
-// #4074): the local tracker's PostIssue returns "local:"+slug and no issue
-// ID, so the patch rung must reject it before reaching patchForge -- no push,
-// no draft PR, no promotion -- and the sweep still reaches its done commit.
-// Production never hands local a PatchForge (it has no IssueLabeler), so
-// this pins the guard as defense in depth.
+// (r10) ISSUE_TRACKER=local paired with a patch-capable CODE_FORGE: the local
+// tracker's PostIssue returns no issue ID, so the patch rung must reject it
+// before reaching patchForge, and the sweep still reaches its done commit.
+// Production never hands local a PatchForge, so this pins defense in depth.
 func TestSweep_PatchLocalTrackerIssueURLLeavesFindingFiled(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2304,10 +2276,7 @@ func TestSweep_UnusableFiledURLIsRecordedAsAPlaceholder(t *testing.T) {
 }
 
 // patchGateDispatchLabels mirrors testDispatchLabels in internal/settle's
-// helpers_test.go: the DispatchLabels a real *settle.Settle needs to know
-// what "agent-complete"/"agent-failed" actually spell, even though an
-// unclaimed patch finding's issue never carries agent-in-progress in the
-// first place.
+// helpers_test.go: the DispatchLabels a real *settle.Settle needs.
 var patchGateDispatchLabels = forge.DispatchLabels{
 	Dispatchable: "ready-for-agent",
 	InProgress:   "agent-in-progress",
@@ -2315,12 +2284,9 @@ var patchGateDispatchLabels = forge.DispatchLabels{
 	Failed:       "agent-failed",
 }
 
-// newPatchGateSettle builds the same shape of *settle.Settle production
-// hands a landed butler patch PR to (issue #4076): MaxFixAttempts 0, since
-// there is no Dispatcher to run a fix pass against, and Unclaimed true,
-// since the finding issue was never claimed. fc backs both the tracker and
-// the code/PR forge, so the PR URL fakePatchForge.CreateDraftPR hands back
-// is the very URL this gate polls.
+// newPatchGateSettle builds the shape of *settle.Settle production hands a
+// landed butler patch PR to. fc backs both the tracker and the code forge, so
+// the URL fakePatchForge.CreateDraftPR returns is the one this gate polls.
 func newPatchGateSettle(fc *forge.Fake, mergeMode, guardPaths string) *settle.Settle {
 	cfg := settle.Config{
 		CompleteLabel:     "agent-complete",
@@ -2339,7 +2305,7 @@ func newPatchGateSettle(fc *forge.Fake, mergeMode, guardPaths string) *settle.Se
 // snapshotGate wraps a real PatchGate and records the Ledger's state
 // immediately before and after one SettlePatch call, so a test can pin
 // that a failed/no-op gate outcome writes no further Ledger commit on top
-// of the Chore's own Done commit (issue #4076).
+// of the Chore's own Done commit.
 type snapshotGate struct {
 	gate          PatchGate
 	backend       ledger.Backend
@@ -2371,11 +2337,9 @@ func sameLabelSet(got, want []string) bool {
 	return true
 }
 
-// (a) The gate is handed each landed patch's issue number/PR URL only after
-// the Chore's Done Ledger commit has actually landed (issue #4076): the
-// recording fake gate reads the Ledger from inside its own call and finds
-// the commit -- Phase done, claim released, Patched carrying the PR URL --
-// already there.
+// (a) The gate is handed each landed patch only after the Chore's Done Ledger
+// commit has landed: the recording fake gate reads the Ledger from inside its
+// own call and finds the commit already there.
 func TestSweep_PatchGateCalledAfterDoneCommit(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2426,7 +2390,7 @@ func TestSweep_PatchGateCalledAfterDoneCommit(t *testing.T) {
 // (b) A red gate on a landed patch PR must never write a second Ledger
 // commit on top of the Chore's own Done commit, and must leave the finding
 // issue at exactly its two filed labels -- no agent-failed, since there was
-// never an InProgress state for the gate to demote from (issue #4076).
+// never an InProgress state for the gate to demote from.
 func TestSweep_PatchGateRedLeavesLedgerAndLabelsUnchanged(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2469,7 +2433,7 @@ func TestSweep_PatchGateRedLeavesLedgerAndLabelsUnchanged(t *testing.T) {
 // (c) Under MERGE_MODE=immediate with a green gate, a landed patch PR
 // actually merges and its finding issue reaches agent-complete -- the one
 // tracker transition an unclaimed issue does commit, since it reflects the
-// PR having landed rather than a claim being released (issue #4076).
+// PR having landed rather than a claim being released.
 func TestSweep_PatchGateImmediateGreenMergesAndCompletes(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2509,7 +2473,7 @@ func TestSweep_PatchGateImmediateGreenMergesAndCompletes(t *testing.T) {
 
 // (d) Green but MERGE_MODE=manual/auto never actually lands the PR, so an
 // unclaimed finding issue's labels are left completely untouched -- there is
-// nothing for the gate to commit (issue #4076).
+// nothing for the gate to commit.
 func TestSweep_PatchGateManualAndAutoLeaveIssueUntouched(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2569,7 +2533,7 @@ func TestSweep_PatchGateManualAndAutoLeaveIssueUntouched(t *testing.T) {
 // (e) A merge guard hit on the landed patch's own PR downgrades it to
 // manual -- the PR is never merged, the guard posts its own comment, and the
 // finding issue's labels are left untouched, the same as an ordinary
-// manual-mode green gate (issue #4076).
+// manual-mode green gate.
 func TestSweep_PatchGateMergeGuardHitLeavesUnmerged(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2619,7 +2583,7 @@ func TestSweep_PatchGateMergeGuardHitLeavesUnmerged(t *testing.T) {
 }
 
 // captureSweepOutput points r's status-line writer at a buffer, runs fn, and
-// returns everything r printed (issue #4075) without swapping os.Stdout.
+// returns everything r printed without swapping os.Stdout.
 func captureSweepOutput(t *testing.T, r *Runner, fn func()) string {
 	t.Helper()
 	var buf bytes.Buffer
@@ -2628,12 +2592,10 @@ func captureSweepOutput(t *testing.T, r *Runner, fn func()) string {
 	return buf.String()
 }
 
-// (r11) A diff touching CLAUDE.md -- allow-matched by "*.md" but explicitly
-// denied by DefaultPatchPaths' own "!**/CLAUDE.md" entry (ADR 0057, issue
-// #4075) -- never reaches the Tree at all: decide's patchPaths gate rejects
-// it before CommitPatch is ever called, so the finding falls back to
-// exactly what promote would do with no Patch, logging the gate's own
-// reason as a patch-skipped status line.
+// (r11) A diff touching CLAUDE.md -- allow-matched by "*.md" but denied by
+// DefaultPatchPaths' "!**/CLAUDE.md" entry (ADR 0057) -- never reaches the
+// Tree: decide's patch paths gate rejects it before CommitPatch, so the finding
+// falls back to what promote would do with no Patch and logs the gate's reason.
 func TestSweep_PatchOutsidePatchPathsNeverReachesTree(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2681,11 +2643,9 @@ func TestSweep_PatchOutsidePatchPathsNeverReachesTree(t *testing.T) {
 	}
 }
 
-// patchableTopLevelDispatcher is patchableDispatcher's sibling for a
-// top-level file path (issue #4075): the two Sweep-level scanned-gate tests
-// below need a real on-disk repo, and git mktree -- ledgertest.NewRepo's own
-// fixture builder (see makeDiff's doc) -- only builds flat, single-segment
-// trees, so their tracked file can't live under docs/.
+// patchableTopLevelDispatcher is patchableDispatcher's sibling for a top-level
+// file path: the scanned-gate tests below need a real repo, and
+// ledgertest.NewRepo's git mktree fixture only builds flat trees.
 func patchableTopLevelDispatcher(path, diff string) *dispatch.Fake {
 	return intentsDispatcher(
 		fmt.Sprintf(`{"title":"fix typo","body":"repro","dedupTerms":[%q],"class":"docs-drift","concurrence":"agreed","patch":%q}`, path+":Foo", diff),
@@ -2693,11 +2653,9 @@ func patchableTopLevelDispatcher(path, diff string) *dispatch.Fake {
 }
 
 // TestSweep_PatchAppliesToBaseHeadButNotScannedFallsThrough is the Sweep-level
-// acceptance case for ADR 0057's ordered apply-check (issue #4075): newBox advances the
-// branch only after Sweep captured the scanned commit, so the diff applies to
-// the moved base head but not to what was scanned -- CommitPatch must still
-// reject it, falling through to promote, and the settle log names the gate.
-// Runs over a real GitTree, not fakeTree's scripted answer.
+// case for ADR 0057's ordered apply-check: newBox advances the branch only
+// after Sweep captured the scanned commit, so the diff applies to the moved
+// base head but not to what was scanned. Runs over a real GitTree.
 func TestSweep_PatchAppliesToBaseHeadButNotScannedFallsThrough(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}
@@ -2739,11 +2697,9 @@ func TestSweep_PatchAppliesToBaseHeadButNotScannedFallsThrough(t *testing.T) {
 	}
 }
 
-// TestSweep_PatchAppliesToScannedAndMovedBaseHeadLands is the Sweep-level
-// acceptance case's other half: a diff that applies to both the scanned
-// commit and the (moved) base head lands as a real patch commit and draft
-// PR, over a real GitTree/CommitPatch round trip rather than fakeTree's
-// scripted answer.
+// TestSweep_PatchAppliesToScannedAndMovedBaseHeadLands is the other half: a
+// diff that applies to both the scanned commit and the moved base head lands
+// as a patch commit and draft PR, over a real GitTree.
 func TestSweep_PatchAppliesToScannedAndMovedBaseHeadLands(t *testing.T) {
 	t.Parallel()
 	backend := ledger.Local{Repo: ledgertest.NewRepo(t)}

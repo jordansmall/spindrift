@@ -53,16 +53,17 @@ func (r *ResearchSettle) WithClearReleaseRecord(fn func(num string) error) *Rese
 	return r
 }
 
-// SettleBoxFailed moves num off in-progress to Failed after its Box failed (oom-killed when the out-of-memory killer fired in it), and returns the settlement recorded.
+// SettleBoxFailed moves num off in-progress to Failed after its Box failed
+// (oom-killed when the out-of-memory killer fired in it), and returns the
+// settlement recorded.
 func (r *ResearchSettle) SettleBoxFailed(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
 	return settleBoxFailed(d, r.it, num, result, r.clearReleaseRecord)
 }
 
 // Settle drives num to its terminal research label: a parsed verdict applies
-// CompleteVerdict, while a blocked, unparseable, or missing outcome line
-// transitions num to Failed so crash-retry and verdict-review stay separate
-// human queues. Under the comment relay a missing SPINDRIFT_COMMENT block
-// counts as a missing outcome line.
+// CompleteVerdict, while a blocked, unparseable, or missing outcome line goes
+// Failed, so crash-retry and verdict-review stay separate human queues. A
+// missing SPINDRIFT_COMMENT block counts as a missing outcome line.
 func (r *ResearchSettle) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
 	RecordSettleWarnings(d, num, "", result)
 	if !result.Resolved.Found {
@@ -98,9 +99,8 @@ func (r *ResearchSettle) Settle(d dispatch.Dispatcher, num string, result dispat
 		return Settlement{}
 	}
 	// The verdict (ADR 0022) rides in the note: the report protocol's state
-	// field is not research-verdict vocabulary. Settled inline, not through
-	// the transitionState latch: every research path reaches exactly one
-	// terminal state.
+	// field is not research-verdict vocabulary. Settled inline, not latched:
+	// every research path reaches exactly one terminal state.
 	st := SettledBy(d, dispatchkey.Issue(num), ForReason(dispatchrecord.ReasonVerdict), "verdict "+string(verdict))
 	r.progress.Step(Step{Key: num, Landing: o.Landing, Status: Status(o.Status), Detail: "note=" + o.Note})
 	return st

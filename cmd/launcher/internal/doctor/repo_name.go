@@ -6,9 +6,8 @@ import "fmt"
 const repoSlugKnobs = "REPO_SLUG / --repo-slug / forge.repoSlug"
 
 // RepoNameCheck warns when REPO_SLUG differs from the name the code forge
-// reports for the repository. Advisory: the daemon preflight reads doctor's
-// exit code, so a rename must warn, never fail. Compared with != because git's
-// path match is case-sensitive.
+// reports. Advisory: the daemon preflight reads doctor's exit code, so a
+// rename must warn, never fail. != because git's path match is case-sensitive.
 func RepoNameCheck(canonical, slug string) Check {
 	return Check{
 		Name: "repo-name",

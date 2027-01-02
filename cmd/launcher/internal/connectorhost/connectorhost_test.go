@@ -22,10 +22,9 @@ import (
 
 const fixturesEnv = "SPINDRIFT_CONNECTOR_FIXTURES_DIR"
 
-// sharedCache is one compilation cache dir for the whole test binary. The
-// compiler spends over a second on each multi-megabyte fixture; wazero keys
-// the cache on the module's hash, so tests loading different modules share it
-// safely and each module is compiled once.
+// sharedCache is one compilation cache dir for the whole test binary, since the
+// compiler spends over a second on each fixture. wazero keys it on the module's
+// hash, so tests loading different modules share it safely.
 var sharedCache string
 
 func TestMain(m *testing.M) {
@@ -268,12 +267,9 @@ const (
 	i64 = 0x7e
 )
 
-// wasmModule assembles a one-function wasm module whose function, of type
-// params -> results, is exported as connector_handshake and runs body; withMem
-// adds one page of memory exported as "memory". The Go toolchain cannot emit a
-// malformed Connector and no wat2wasm is on hand, so the tests build their own.
-// Each imports entry {module, name} adds a function import; imports come first
-// in the function index space, so the export's index follows them.
+// wasmModule assembles a one-function wasm module whose function is exported as
+// connector_handshake and runs body. The Go toolchain cannot emit a malformed
+// Connector, so the tests build one.
 func wasmModule(params, results, body []byte, withMem bool, imports ...[2]string) []byte {
 	pages := -1
 	if withMem {
@@ -546,9 +542,8 @@ func TestInitializeWithParameterIsErrExportNotTrap(t *testing.T) {
 }
 
 // A module that does not export its memory is refused at load. Its minimum is
-// over the cap so that were the export check dropped, the module would reach the
-// allocator, which panics inside wazero; the over-cap minimum check itself is
-// covered by "minimum memory past cap" above.
+// over the cap so that, were the export check dropped, the module would reach
+// the allocator, which panics inside wazero.
 func TestUnexportedMemoryIsRefusedWithoutPanic(t *testing.T) {
 	w := wasmModuleMem(nil, []byte{i64}, handshakeAt(0, 1), capPages+1)
 	entry := []byte("\x06memory\x02\x00") // name length, name, kind memory, index 0
@@ -917,10 +912,9 @@ func TestRecursingOperandStackIsRefusedBeforeItRuns(t *testing.T) {
 }
 
 // A frame just under the cap, recursed until the interpreter's call stack
-// overflows, is the most stack the host lets a guest hold; it must fail as a
-// trap with allocation bounded, not in the GiBs. 2000 frames of maxFrameSlots
-// 8-byte slots is about memoryCapBytes; growing and copying the stack slice
-// leaves total allocation within a small multiple of that, hence the 8x.
+// overflows, is the most stack a guest can hold; it must trap with allocation
+// bounded. 2000 frames of maxFrameSlots is about memoryCapBytes, and growing the
+// stack slice stays within a small multiple of that, hence the 8x.
 func TestRecursingFrameAtTheCapStaysBounded(t *testing.T) {
 	prefix := append(consts(connectorhost.MaxFrameSlots-1), 0x10, 0x00, 0x0f) // call 0; return
 	var err error
@@ -966,10 +960,9 @@ func allocatedBy(f func()) uint64 {
 	return after.TotalAlloc - before.TotalAlloc
 }
 
-// wazero's decoder reads one reader over the whole module and sums a body's
-// local counts before it checks them against the body's declared size, so locals
-// that run past a tiny body must be refused by the scan, not by the decoder
-// after it has sized and filled the slice.
+// wazero's decoder sums a body's local counts before checking them against the
+// body's declared size, so locals that run past a tiny body must be refused by
+// the scan, not by the decoder after it has sized the slice.
 func TestLocalsPastTheBodyAreRefused(t *testing.T) {
 	const locals = 1 << 26
 	content := append([]byte{1, 2, 1}, uleb(locals)...) // one body of 2 bytes: a decl count of 1 and a count byte

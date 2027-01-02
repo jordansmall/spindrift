@@ -191,8 +191,8 @@ mirror-path = "/other"
 	}
 }
 
-// Issue #3145: with no routes file, dispatch behaves exactly as a proxy-less
-// one; the scalar REGISTRY_PROXY_* knobs are retired (ADR 0044/0045).
+// With no routes file, dispatch behaves exactly as a proxy-less one (ADR
+// 0044/0045).
 func TestBuildRegistryProxyRoutes_NoRoutesFile_ReturnsNil(t *testing.T) {
 	c := config{}
 
@@ -708,8 +708,8 @@ func TestApplyToRoute_AllowDuplicatingDerivedPathIsNotRepeated(t *testing.T) {
 	}
 }
 
-// The pre-#3400 shape kept only one ecosystem's subtrees; on a host declaring
-// two ecosystems, one ecosystem's filter must not drop the other's tag.
+// On a host declaring two ecosystems, one ecosystem's filter must not drop
+// the other's tag.
 func TestApplyToRoute_EnforcedSubtreesKeepsEveryEcosystemTagFromMixedEcosystems(t *testing.T) {
 	route := registryproxy.Route{MatchHost: "host.example.com"}
 	sets := map[string]registrypathset.HostPathSet{
@@ -1170,11 +1170,10 @@ credential = { env = "SPINDRIFT_TEST_ROUTES_ORDER_ENV_CRED" }
 	})
 }
 
-// This pins the two-pass ordering itself: SSH_AUTH_SOCK is on
-// execCredentialEnv's allowlist, so the exec route could see it unless the env
-// route's Resolve (and its Unsetenv) ran first. A non-allowlisted name would
-// pass under either order for the wrong reason. Pass 1 unsets every env source
-// before any exec source runs in pass 2.
+// Pins the two-pass ordering: SSH_AUTH_SOCK is on execCredentialEnv's
+// allowlist, so the exec route could see it unless the env route's Resolve
+// (and its Unsetenv) ran first. A non-allowlisted name would pass under either
+// order for the wrong reason.
 func TestResolveRegistryRoutesFromFile_OrderOfSourcesDoesNotAffectResult(t *testing.T) {
 	argv := execEchoOrAbsentArgv("SSH_AUTH_SOCK")
 	envThenExec := fmt.Sprintf(`
@@ -1360,8 +1359,8 @@ match-host = "host.example.com"
 }
 
 // Issue #3310 AC3's other half: a reachable Accumulation repo whose baseBranch
-// snapshot declares no registry still fails the route closed, the same way the
-// pre-#3310 cwd-checkout path does for an unmatched host.
+// snapshot declares no registry still fails the route closed, as the
+// cwd-checkout path does for an unmatched host.
 func TestBuildRegistryProxyRoutes_HostRooted_Local_NoMatchingHost_FailsClosed(t *testing.T) {
 	accumRepo := mustLocalAccumulationRepo(t, "", "")
 

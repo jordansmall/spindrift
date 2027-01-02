@@ -58,7 +58,7 @@ func TestRecordArtifactPathFreshOnReadFailureAfterStat(t *testing.T) {
 }
 
 // TestRoundLogCheckBudget includes the zero-ceiling ("tripwire disabled")
-// case the findings roundLog relies on (issue #2982).
+// case the findings roundLog relies on.
 func TestRoundLogCheckBudget(t *testing.T) {
 	rl := roundLog{phase: "dispositions", meanCeiling: dispositionsMeanTokenCeiling, totalCeiling: dispositionsTotalTokenCeiling}
 

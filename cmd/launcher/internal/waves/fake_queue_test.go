@@ -204,8 +204,8 @@ func TestFakeQueue_Claim_IsIdempotent(t *testing.T) {
 	}
 }
 
-// EnsureLogDirExists must be a no-op that never touches the filesystem
-// (issue #3036), like every other in-memory FakeQueue method.
+// EnsureLogDirExists must be a no-op that never touches the filesystem,
+// like every other in-memory FakeQueue method.
 func TestFakeQueue_EnsureLogDirExists_ReturnsNil(t *testing.T) {
 	f := NewFakeQueue()
 

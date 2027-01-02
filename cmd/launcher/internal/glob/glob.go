@@ -72,11 +72,9 @@ func tokenizeSegments(pattern string) []segment {
 	return segs
 }
 
-// segmentsOverlap walks a bottom-up O(len(a)*len(b)) table where cell j of the
-// row for i means a[i:] and b[j:] can overlap (next is row i+1, cur row i).
-// Patterns are untrusted prompt input: a naive split-every-way recursion over
-// many "**" segments blows up exponentially. Two rolling rows keep memory
-// linear; scratch is shared so segmentOverlap allocates nothing per cell.
+// segmentsOverlap walks a bottom-up table where cell j of the row for i means
+// a[i:] and b[j:] can overlap. Patterns are untrusted prompt input, and a
+// naive recursion over many "**" segments blows up exponentially.
 func segmentsOverlap(a, b []segment) bool {
 	maxToks := 0
 	for _, segs := range [][]segment{a, b} {
@@ -106,10 +104,8 @@ func segmentsOverlap(a, b []segment) bool {
 }
 
 // segmentOverlap reports whether some name satisfies both single-segment
-// patterns, walking them as a product automaton with the same rolling-row
-// table as segmentsOverlap: O(len(a)*len(b)) however many "*" they hold.
-// scratch must hold 2*(len(b.toks)+1) bools; the caller sizes it for the
-// longest segment on either side. Stale scratch contents are never read.
+// patterns, with the same rolling-row table as segmentsOverlap. scratch must
+// hold 2*(len(b.toks)+1) bools; stale contents are never read.
 func segmentOverlap(a, b segment, scratch []bool) bool {
 	if a.pat == b.pat {
 		return true

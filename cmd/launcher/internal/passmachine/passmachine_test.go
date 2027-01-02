@@ -19,7 +19,7 @@ func TestRoleIsReview(t *testing.T) {
 }
 
 // transitionTestCases is TestTransition's table, covering every decision point
-// the orchestrator's two loops make (issue #2548). Each case names the exact
+// the orchestrator's two loops make. Each case names the exact
 // Reason and CapFired strings the source switches emit, because other tests
 // pin that op stream byte for byte. TestTransitionNeverReturnsEmptyReason
 // deliberately does not reuse this table; see its own comment for why.
@@ -624,7 +624,7 @@ var transitionTestCases = []struct {
 		},
 	},
 
-	// These cases cover the delta-review pass (issue #3246).
+	// These cases cover the delta-review pass.
 	{
 		name: "delta review: BLOCK with the approved commit unable to land stops outright, no fix lap",
 		in: Input{
@@ -703,7 +703,7 @@ var transitionTestCases = []struct {
 }
 
 // TestTransitionTerminalStatusesStopAfterImplementFix pins that only a
-// premature status=ready is waved through to review (issue #5972): every other
+// premature status=ready is waved through to review: every other
 // terminal status, and an outcome line with an empty or unknown status, still
 // stops the loop.
 func TestTransitionTerminalStatusesStopAfterImplementFix(t *testing.T) {
@@ -833,7 +833,7 @@ func TestPassKindString(t *testing.T) {
 }
 
 // TestPassKindManifestKind pins the pass-manifest entry's Kind field for every
-// PassKind (issue #2983). KindLegacy is the one that differs: String() returns
+// PassKind. KindLegacy is the one that differs: String() returns
 // "", which is right for the pass_start Role field but wrong for a manifest
 // field that must always name the pass shape.
 func TestPassKindManifestKind(t *testing.T) {
@@ -858,8 +858,8 @@ func TestPassKindManifestKind(t *testing.T) {
 	}
 }
 
-// TestRoleConstantsAreNamedType pins the Role constants to the named Role type
-// (issue #2766). The field is any, not Role: a []Role literal would implicitly
+// TestRoleConstantsAreNamedType pins the Role constants to the named Role type.
+// The field is any, not Role: a []Role literal would implicitly
 // convert an untyped string constant, so the check would pass either way. An
 // any-valued field keeps an untyped constant's default type (string) and a
 // declared one's type (Role), so reflect.TypeOf tells the two apart.

@@ -210,7 +210,7 @@ func TestReadPassesPerCallUnstampedUsageAfterStampedEventLeavesDurationUnset(t *
 }
 
 // An all-attempts-errored run has no KindStart; the first stamped event of any
-// kind anchors the span (issue #6271).
+// kind anchors the span.
 func TestReadPassesPerCallAnchorsOnEarliestEventWithoutStart(t *testing.T) {
 	got := readPasses(t, PassOptions{Totals: PerCallTotals}, "", nil,
 		[]Event{{Kind: KindModel, Timestamp: 1000}},

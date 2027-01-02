@@ -89,7 +89,7 @@ func TestCmdButler_StopBeforeBoxExitsSignalledStopWithNoClaim(t *testing.T) {
 }
 
 // A stop that coincides with a setup failure still exits 7, not ConfigInvalid:
-// the early returns before Sweep apply the same override dispatch does (#3522).
+// the early returns before Sweep apply the same override dispatch does.
 func TestCmdButler_StopWinsOverSetupError(t *testing.T) {
 	cases := []struct {
 		name   string

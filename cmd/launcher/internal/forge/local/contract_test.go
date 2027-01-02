@@ -8,10 +8,8 @@ import (
 	"spindrift.dev/launcher/internal/forge/forgetest"
 )
 
-// localHarness adapts LocalTracker to forgetest.Harness. Local has no native
-// dependency-relationship concept — DepsOf is always body-sourced — so this
-// harness does not implement forgetest.NativeCapable; the contract's non-
-// native DepsOf branch covers it instead.
+// localHarness adapts LocalTracker to forgetest.Harness. Local's DepsOf is
+// always body-sourced, so it does not implement forgetest.NativeCapable.
 type localHarness struct {
 	t    *testing.T
 	dir  string
@@ -34,10 +32,9 @@ func (h *localHarness) Tracker() forge.IssueTracker { return h.lt }
 // IsListedBodyCapable: the listing reads each issue file whole.
 func (h *localHarness) IsListedBodyCapable() {}
 
-// SeedIssue writes iss as a local issue file, stamping Created from a
-// monotonically increasing counter so insertion order — the order
-// forgetest's DispatchOrder scenario seeds in — matches the local adapter's
-// canonical created-time sort.
+// SeedIssue writes iss as a local issue file, stamping Created from an
+// increasing counter so insertion order matches the local adapter's canonical
+// created-time sort.
 func (h *localHarness) SeedIssue(iss forge.Issue) {
 	created := h.next
 	h.next = h.next.Add(time.Minute)

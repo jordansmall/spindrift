@@ -14,13 +14,10 @@ import (
 	"spindrift.dev/launcher/internal/registryroutes"
 )
 
-// registryRouteDriftRepoDirFn returns the launcher's working directory when it
-// is the top of a git checkout, else "". It deliberately does not walk up to an
-// ancestor checkout: a plain directory under an unrelated checkout is not the
-// Target repo. Callers must confirm the candidate with checkoutIsTargetRepo;
-// requiring a real checkout matters because registrydiscover.Extract returns
-// (nil, nil, nil) both for a config-less directory and for a checkout that
-// declares no registries.
+// registryRouteDriftRepoDirFn returns the working directory only when it is
+// the top of a git checkout: registrydiscover.Extract cannot tell a config-less
+// directory from a checkout that declares no registries. It never walks up to
+// an ancestor checkout, which need not be the Target repo.
 var registryRouteDriftRepoDirFn = func() (string, error) {
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -44,11 +41,10 @@ var registryRouteDriftOriginRemoteFn = func(root string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// checkoutIsTargetRepo reports whether root is a checkout of the Target repo
-// configured by c, by matching root's origin remote against c's Code Forge
-// identity. Without this guard the check would report a cwd checkout that is
-// really the Consumer flake as the Target repo's drift. A Code Forge with no
-// remote identity never matches.
+// checkoutIsTargetRepo matches root's origin remote against c's Code Forge
+// identity, so a cwd checkout that is really the Consumer flake is not
+// reported as the Target repo's drift. A Code Forge with no remote identity
+// never matches.
 func checkoutIsTargetRepo(root string, c config) bool {
 	remote := registryRouteDriftOriginRemoteFn(root)
 	if remote == "" {
@@ -77,13 +73,10 @@ func (src targetRepoSource) derive(rows []ecosystem.Strategy) func() ([]registry
 	}
 }
 
-// resolveTargetRepoSource keys on forgeStrategy(c.CodeForge).HostMediatedRemote,
-// the lookup checkoutIsTargetRepo also uses, not a codeForge == "local" compare
-// a future host-mediated backend would break. A host-mediated forge reads the
-// bare Accumulation repo at c.BaseBranch, the snapshot the launch derives
-// host-rooted routes from. Only ResolveRef runs eagerly and it materializes
-// nothing, so a fail-fast run that never reaches a Probe leaks no snapshot
-// dir. ok is false when no Target repo resolves.
+// resolveTargetRepoSource reads a host-mediated forge's bare Accumulation repo
+// at c.BaseBranch, the snapshot the launch derives from. Only ResolveRef runs
+// eagerly and it materializes nothing, so a run that never reaches a Probe
+// leaks no snapshot dir.
 func resolveTargetRepoSource(c config) (src targetRepoSource, ok bool) {
 	row, _ := forgeStrategy(c.CodeForge)
 	if row.HostMediatedRemote {

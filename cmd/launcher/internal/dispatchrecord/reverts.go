@@ -18,24 +18,10 @@ const RevertWindow = 14 * 24 * time.Hour
 
 var fullSHA = regexp.MustCompile(`^(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// FillMaturity settles, for every Record with a merge commit and no verdict
-// yet, whether a base-branch commit reverted that merge within RevertWindow
-// and how much of its added lines other commits rewrote in that window, and
-// stamps reverted, churn_14d and matured_at on the Record together. clone is a
-// git checkout of the forge's base branch, judged by refs/remotes/origin/HEAD
-// when it resolves and HEAD otherwise.
-//
-// A Record stays unfilled, without error, when the clone cannot yet answer for
-// it: the merge is not in the clone or not on its base branch, the window has
-// not elapsed at now, or the clone's tip predates the window's end (a stale
-// clone must never record a false "not reverted"). A revert is a commit in the
-// window carrying git revert's "This reverts commit <sha>" trailer, or whose
-// patch exactly inverts the merge's diff. A merge whose first parent is missing
-// (a shallow clone's boundary) cannot be checked for an inverse, so it stays
-// unfilled only when a candidate revert needs that check, and its churn stays
-// empty; churnWithinWindow judges churn. An error means git could not run or
-// the clone is unusable; a Record whose own check fails is skipped, and those
-// errors come back joined after every Record is tried.
+// FillMaturity stamps reverted, churn_14d and matured_at on every Record with a
+// merge commit and no verdict yet. A Record the clone cannot yet answer for
+// stays unfilled without error: a stale clone must never record a false "not
+// reverted". Per-Record failures come back joined.
 func (s *Store) FillMaturity(clone string, now time.Time) error {
 	rows, err := s.db.Query(`SELECT record_id, merge_commit FROM records WHERE merge_commit <> '' AND matured_at IS NULL ORDER BY record_id`)
 	if err != nil {

@@ -87,10 +87,8 @@ func TestButlerOutcomeErr(t *testing.T) {
 	}
 }
 
-// fakeBranchPusher/fakeDraftPRCreator are minimal stand-ins for
-// forge.BranchPusher/forge.DraftPRCreator -- just enough to populate
-// Capabilities and prove butlerPatchForge's gating and field wiring, not to
-// exercise the push/draft-PR mechanics themselves (issue #4074).
+// fakeBranchPusher/fakeDraftPRCreator are minimal stand-ins, just enough to
+// populate Capabilities and prove butlerPatchForge's gating and field wiring.
 type fakeBranchPusher struct{}
 
 func (fakeBranchPusher) PushBranch(srcDir, localRef, branch, base string) error { return nil }
@@ -102,16 +100,14 @@ func (fakeDraftPRCreator) CreateDraftPR(title, body, base, head string) (string,
 }
 
 // fakeIssueLabeler is a minimal stand-in for forge.IssueLabeler, the third
-// leg butlerPatchForge requires alongside push+draft-PR (issue #4074).
+// leg butlerPatchForge requires alongside push+draft-PR.
 type fakeIssueLabeler struct{}
 
 func (fakeIssueLabeler) AddLabels(num string, labels []string) error { return nil }
 
-// pushDraftForge wraps a forge.CodeForge with BranchPusher and DraftPRCreator
-// methods, a DeleteBranch delegating to the wrapped Fake (so the delete crosses
-// its Connector), and a real *forge.PRForgeFake, so forge.ResolveCapabilities
-// populates BranchPusher/DraftPRCreator/PRForge/BranchDeleter off a real type
-// assertion rather than a hand-built Capabilities (issues #4074, #4112).
+// pushDraftForge wraps a forge.CodeForge with the patch rung's capabilities, so
+// forge.ResolveCapabilities populates them off a real type assertion rather
+// than a hand-built Capabilities.
 type pushDraftForge struct {
 	forge.CodeForge
 	fakeBranchPusher
@@ -161,7 +157,7 @@ func TestButlerPatchForge(t *testing.T) {
 	githubDesc, _ := backend.ByName("github")
 	forgejoDesc, _ := backend.ByName("forgejo")
 
-	// (issue #4112) every other leg present, but no PRForge to look an open
+	// every other leg present, but no PRForge to look an open
 	// PR up with: the rung must stay off, since landPatch could never tell a
 	// create that genuinely failed from one that landed anyway.
 	t.Run("no PRForge", func(t *testing.T) {
@@ -175,7 +171,7 @@ func TestButlerPatchForge(t *testing.T) {
 		}
 	})
 
-	// (issue #4112) every other leg present, but no BranchDeleter: the rung
+	// every other leg present, but no BranchDeleter: the rung
 	// must stay off, since a genuinely failed create would leave an orphaned
 	// branch with no way to clean it up.
 	t.Run("no BranchDeleter", func(t *testing.T) {
@@ -216,7 +212,7 @@ func TestButlerPatchForge(t *testing.T) {
 		}
 	})
 
-	// (issue #4074) a github forge with a forgejo tracker: their issue numbers
+	// a github forge with a forgejo tracker: their issue numbers
 	// are foreign namespaces, so with both capabilities present the rung must
 	// still stay off, or "Closes #N" and agent/issue-N would name the wrong issue.
 	t.Run("mismatched tracker and forge namespaces", func(t *testing.T) {
@@ -230,11 +226,9 @@ func TestButlerPatchForge(t *testing.T) {
 		}
 	})
 
-	// (wiring) ISSUE_TRACKER=local paired with a push+draft-PR-capable
-	// CODE_FORGE: the local tracker's PostIssue returns "local:"+slug, not a
-	// forge issue number, so it implements no IssueLabeler. Resolving real
-	// Capabilities off that pair must come out nil here, not a hand-built
-	// Capabilities value that could paper over a missing IssueLabeler.
+	// (wiring) ISSUE_TRACKER=local paired with a push+draft-PR-capable CODE_FORGE:
+	// the local tracker implements no IssueLabeler, so real Capabilities resolved
+	// off that pair must come out nil.
 	t.Run("wiring: local tracker never resolves an issue labeler", func(t *testing.T) {
 		pushCf := pushDraftForge{CodeForge: cf, PRForgeFake: cf.PRForgeFake}
 		it := forge.NewFake().AsLocalIssueFiler()
@@ -247,10 +241,8 @@ func TestButlerPatchForge(t *testing.T) {
 		}
 	})
 
-	// (wiring) forgejo paired with forgejo: same backend on both axes, so
-	// the namespace leg passes and only the two capability legs matter.
-	// AsForgejoShaped's AddLabels (promoted like the real adapter's) proves
-	// the wiring resolves a real IssueLabeler, not a hand-built one.
+	// (wiring) forgejo paired with forgejo: same backend on both axes, so only the
+	// two capability legs matter, and the wiring resolves a real IssueLabeler.
 	t.Run("wiring: forgejo tracker paired with forgejo forge resolves", func(t *testing.T) {
 		pushCf := pushDraftForge{CodeForge: cf, PRForgeFake: cf.PRForgeFake}
 		it := forge.NewFake().AsForgejoShaped()
@@ -297,7 +289,7 @@ func TestCmdButler_RejectsChoreNotEnabled(t *testing.T) {
 
 // assertNoButlerLedgerClaims fails the test if repo holds any ref under
 // ledger.RefPrefix -- proof a butlerPreflight rejection never reaches the
-// Ledger claim (issue #3905).
+// Ledger claim.
 func assertNoButlerLedgerClaims(t *testing.T, repo string) {
 	t.Helper()
 	if out := mustGitOutput(t, repo, "for-each-ref", ledger.RefPrefix); out != "" {
@@ -306,9 +298,8 @@ func assertNoButlerLedgerClaims(t *testing.T, repo string) {
 }
 
 // testButlerLaunchContext builds an otherwise-complete launchContext for a
-// preflight-rejection test: every knob past butlerPreflight is at its schema
-// default and the factory is real, so a missing guard lets cmdButler reach
-// ledger.Claim rather than fail earlier on a zero-value config (issue #3905).
+// preflight-rejection test, so a missing guard lets cmdButler reach
+// ledger.Claim rather than fail earlier on a zero-value config.
 func testButlerLaunchContext(t *testing.T, repo, butlerChores string) *launchContext {
 	t.Helper()
 	return &launchContext{
@@ -330,11 +321,9 @@ func testButlerLaunchContext(t *testing.T, repo, butlerChores string) *launchCon
 	}
 }
 
-// (k2) cmdButler rejects a malformed BUTLER_CHORES entry before ever writing
-// a Ledger claim (issue #3905). "bad.name" is a legal git ref component (so a
-// claim would be writable if the name-format guard were missing) but fails
-// promptassembly.ValidChoreName, which is what butlerPreflight must catch
-// first.
+// (k2) cmdButler rejects a malformed BUTLER_CHORES entry before writing a
+// Ledger claim. "bad.name" is a legal git ref component, so a claim would be
+// writable, but fails promptassembly.ValidChoreName.
 func TestCmdButler_RejectsMalformedChoreName(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	repo := ledgertest.NewRepo(t)
@@ -351,7 +340,7 @@ func TestCmdButler_RejectsMalformedChoreName(t *testing.T) {
 }
 
 // (k3) cmdButler rejects an enabled chore absent from the baked CHORE_CATALOG
-// before writing a Ledger claim, same guarantee as above (issue #3905).
+// before writing a Ledger claim, same guarantee as above.
 func TestCmdButler_RejectsChoreMissingFromCatalog(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	useDoc(t, &inputdoc.Document{Artifacts: mustArtifacts(map[string]string{"CHORE_CATALOG": "docs-drift"})})
@@ -369,8 +358,8 @@ func TestCmdButler_RejectsChoreMissingFromCatalog(t *testing.T) {
 }
 
 // cmdButler refuses a config with no dispatch kind, rather than
-// letting config.kind()'s nil fallback file findings under the work label
-// (issue #5929), and does so before writing a Ledger claim.
+// letting config.kind()'s nil fallback file findings under the work label,
+// and does so before writing a Ledger claim.
 func TestCmdButler_RejectsUnsetDispatchKind(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	useDoc(t, &inputdoc.Document{Artifacts: mustArtifacts(map[string]string{"CHORE_CATALOG": "bugs"})})
@@ -388,10 +377,9 @@ func TestCmdButler_RejectsUnsetDispatchKind(t *testing.T) {
 }
 
 // cmdButler exits exitcode.ConfigInvalid, not 1, for a malformed BUTLER_EVERY,
-// BUTLER_CLAIM_TIMEOUT, or DAEMON_AWAKE_WINDOW too, even though each fails
-// past butlerPreflight: all three parse inside resolveButlerSettings, the
-// same config-validation prelude, so their errors get the same treatment
-// (issue #3920, keeps a config failure out of the daemon's shared breaker).
+// BUTLER_CLAIM_TIMEOUT, or DAEMON_AWAKE_WINDOW too: all three parse inside
+// resolveButlerSettings, which keeps a config failure out of the daemon's
+// shared breaker.
 func TestCmdButler_RejectsMalformedButlerSettings(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -469,10 +457,8 @@ func TestCmdButler_RejectsForgeWithNoLedger(t *testing.T) {
 	}
 }
 
-// (h2) A fresh Consumer -- BUTLER_CHORES left at its schema default, "" --
-// never starts a butler run for any built-in Chore: cmdButler must refuse
-// before ever touching lc.factory (left nil here), since a nil factory would
-// panic on NewChore.
+// (h2) A fresh Consumer, BUTLER_CHORES at its "" default, never starts a butler
+// run: cmdButler must refuse before touching lc.factory, left nil here.
 func TestCmdButler_FreshConsumerNeverStartsRun(t *testing.T) {
 	if def := inputdoc.SchemaDefault("BUTLER_CHORES"); def != "" {
 		t.Fatalf("inputdoc.SchemaDefault(BUTLER_CHORES) = %q, want \"\" (test assumes opt-in-only default)", def)
@@ -518,12 +504,9 @@ func TestButlerPreflight_TrackerCapability(t *testing.T) {
 	}
 }
 
-// (m) butlerPreflight guards codeForge, BUTLER_CHORES membership
-// (or non-emptiness with no --chore), BUTLER_CHORE_CLASSES syntax, the
-// BUTLER_PATCH_CLASSES cross-checks (ADR 0057, only when
-// butlerMaxPatchesPerDay > 0), host-side filing (issue #6343), and the Filer,
-// all before any Ledger claim: a run with no Filer (FILER_MODEL="") would
-// silently drop findings.
+// (m) butlerPreflight guards the Ledger-capable forge, BUTLER_CHORES
+// membership, the class knobs' syntax, host-side filing and the Filer, all
+// before any Ledger claim: a run with no Filer would silently drop findings.
 func TestButlerPreflight(t *testing.T) {
 	cases := []struct {
 		name                   string
@@ -601,9 +584,7 @@ func TestButlerPreflight(t *testing.T) {
 }
 
 // (m2) SPINDRIFT_PROMPT_DIR, when it names a real directory, overrides the
-// baked CHORE_CATALOG entirely for the prompt-exists check -- matching
-// internal/runner/mount.go's own candidateMount treatment of the same knob
-// (issue #3905).
+// baked CHORE_CATALOG entirely for the prompt-exists check.
 func TestButlerPreflight_PromptDirOverride(t *testing.T) {
 	cfgWith := func(promptDir string) config {
 		return config{Knobs: inputdoc.Knobs{
@@ -640,10 +621,8 @@ func TestButlerPreflight_PromptDirOverride(t *testing.T) {
 
 	t.Run("override dir with prompt path a directory is rejected", func(t *testing.T) {
 		dir := t.TempDir()
-		// promptassembly.choreSection reads the prompt file with os.ReadFile,
-		// which fails on a directory -- butlerPreflight must reject this
-		// before the claim, not let os.Stat's IsDir-agnostic success through
-		// (issue #3905).
+		// The prompt file is read with os.ReadFile, which fails on a directory, so
+		// butlerPreflight must reject one before the claim.
 		if err := os.MkdirAll(filepath.Join(dir, "chores", "bugs.md"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -665,7 +644,7 @@ func TestButlerPreflight_PromptDirOverride(t *testing.T) {
 	})
 }
 
-// (n) parseButlerArgs: --chore is optional (an empty return means "pick a
+// (n) parseUnitArgs: --chore is optional (an empty return means "pick a
 // due Chore") but, when given, takes one non-empty name at most once;
 // --no-build is the one other flag butler shares with dispatch/research.
 func TestParseButlerArgs(t *testing.T) {
@@ -722,10 +701,8 @@ func TestButlerEveryDefaultMatchesSchema(t *testing.T) {
 	t.Fatal("BUTLER_EVERY missing from inputdoc.SchemaFlags")
 }
 
-// The two host promotion knobs (BUTLER_MAX_PROMOTIONS_PER_DAY,
-// BUTLER_PROMOTION_MAX_FILES) resolve through the generated inputdoc.SchemaFlags
-// table and loadSchemaConfig, the same wiring every other schema knob uses
-// (issue #3880).
+// The two host promotion knobs resolve through the generated
+// inputdoc.SchemaFlags table and loadSchemaConfig like every other schema knob.
 func TestButlerPromotionKnobsParseFromSchema(t *testing.T) {
 	for _, tc := range []struct {
 		env  string
@@ -797,12 +774,9 @@ func TestButlerPatchKnobsParseFromSchema(t *testing.T) {
 	}
 }
 
-// The three host patch-bound knobs (BUTLER_PATCH_PATHS, BUTLER_PATCH_MAX_FILES,
-// BUTLER_PATCH_MAX_LINES) resolve through the generated inputdoc.SchemaFlags table and
-// loadSchemaConfig, same wiring every other schema knob uses (issue #4075,
-// ADR 0057). BUTLER_PATCH_PATHS' default must equal butler.DefaultPatchPaths
-// (the Go-side source of truth) and its doc must reproduce the built-in deny
-// set verbatim, per the issue's acceptance criteria.
+// The three host patch-bound knobs resolve like every other schema knob (ADR
+// 0057). BUTLER_PATCH_PATHS' default must equal butler.DefaultPatchPaths and
+// its doc must reproduce the built-in deny set verbatim.
 func TestButlerPatchBoundKnobsParseFromSchema(t *testing.T) {
 	wantDenyEntries := []string{
 		"docs/adr/**", "**/CLAUDE.md", "**/CONTEXT.md", "**/CONTRIBUTING.md",
@@ -889,10 +863,8 @@ func TestParseButlerClaimTimeout(t *testing.T) {
 }
 
 // promotableRunFunc builds a runner.Fake.RunFunc reporting one finding that
-// clears every promotion gate (allow-listed class, one file, non-blank
-// concurrence): the log-carrier equivalent of internal/butler's
-// promotableDispatcher, since cmdButler always drives a real
-// *dispatch.Dispatch via lc.factory.NewChore (issue #3993).
+// clears every promotion gate; cmdButler always drives a real
+// *dispatch.Dispatch, so the finding arrives through the log.
 func promotableRunFunc(class string) func(runner.Box) error {
 	return func(box runner.Box) error {
 		nonce := box.Env["RUN_NONCE"]
@@ -927,13 +899,9 @@ func butlerTestSchemaConfig(chores, codeForge string, knobs map[string]string, a
 	return sc
 }
 
-// cmdButler hands a promoted finding the operator's configured work label
-// through lc.config.workLabel (issue #3993, #4054). Every host-side gate
-// clears: "bugs" is allow-listed for class "error-handling", the finding
-// names one file, it carries a reviewer concurrence, and
-// BUTLER_MAX_PROMOTIONS_PER_DAY leaves room -- so the filed issue carries
-// both the configured label and the standing "agent-butler-finding"
-// provenance label.
+// cmdButler hands a promoted finding the operator's configured work label, so
+// the filed issue carries both it and the "agent-butler-finding" provenance
+// label.
 func TestCmdButler_PromotesFindingWithConfiguredWorkLabel(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	repo := ledgertest.NewRepo(t)
@@ -953,7 +921,7 @@ func TestCmdButler_PromotesFindingWithConfiguredWorkLabel(t *testing.T) {
 		capabilities: forge.Capabilities{HostPostedIssueFiler: testHostFiler(t)},
 		// This test never runs the patch rung (no PatchForge is wired), so
 		// the Fake's SettlePatch is never called; it only needs to satisfy
-		// butler.PatchGate for lc.merge (issue #4076).
+		// butler.PatchGate for lc.merge.
 		merge:      settle.NewFake(),
 		terminated: terminate.NewRegistry(),
 		cleanup:    func() {},
@@ -1032,10 +1000,8 @@ func TestConfigServesTuningKnobsToTheDigest(t *testing.T) {
 }
 
 // cmdButler hands the patch rung's finding the row's patch provenance label
-// through Policy.PatchLabel (ADR 0057), driving the real patch path: a real
-// Ledger tree applies the diff, and push-/draft-PR-capable fakes satisfy
-// butlerPatchForge. Only PostIssue's labels are asserted; the landing past it
-// is not this test's concern.
+// through Policy.PatchLabel (ADR 0057), driving the real patch path. Only
+// PostIssue's labels are asserted.
 func TestCmdButler_PatchFindingCarriesPatchLabel(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	// The forgejo Ledger site reads its credential from the row's source, so a

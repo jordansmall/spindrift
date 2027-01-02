@@ -17,10 +17,8 @@ type linkedIssueQueueEntry struct {
 }
 
 // LinkedIssues walks num's "## Blocked by" and parent: references
-// breadth-first, visiting each linked issue once at its shallowest depth. num
-// seeds the visited set, so a back-link to the subject terminates instead of
-// re-emitting it. A reference that fails to resolve becomes an entry with Err
-// set; only num's own read failure aborts the walk.
+// breadth-first, visiting each linked issue once. A reference that fails to
+// resolve becomes an entry with Err set; only num's own read failure aborts.
 func (lt *LocalTracker) LinkedIssues(num string) ([]forge.LinkedIssue, error) {
 	subjectLi, err := lt.readIssueFile(num)
 	if err != nil {

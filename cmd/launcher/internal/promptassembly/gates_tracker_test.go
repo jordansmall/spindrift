@@ -153,7 +153,7 @@ func TestGatesResearchVerdictRelayed(t *testing.T) {
 }
 
 // TestGatesJiraRelays pins that a jira dispatch relays in every kind (issue
-// #5245), and that the Filer files through the relay (issue #6354).
+// #5245), and that the Filer files through the relay.
 func TestGatesJiraRelays(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -201,7 +201,7 @@ func TestGatesIssueTrackerReachable(t *testing.T) {
 // TestGatesIssueTrackerLinksReadable pins the gates that select the
 // issue-read wording: they follow the host's BOX_SIGNAL_ISSUE_READ signal
 // alone, not the carrier or the backend row; local keeps its own folder
-// fragment with or without it (issues #6894, #6924).
+// fragment with or without it.
 func TestGatesIssueTrackerLinksReadable(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -242,7 +242,7 @@ func TestGatesIssueTrackerLinksReadable(t *testing.T) {
 // dedup step: a search reaches the Box through the host's
 // BOX_SIGNAL_ISSUE_SEARCH signal (any tracker whose host searcher exists,
 // jira included) or through local's own folder search; every other
-// combination takes the no-search arm (issues #6895, #6924).
+// combination takes the no-search arm.
 func TestGatesIssueTrackerSearchable(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -278,7 +278,7 @@ func TestGatesIssueTrackerSearchable(t *testing.T) {
 // TestGatesIssueTrackerWritable pins the inverse pair that selects the Filer's
 // relay reason: a tracker with no in-Box client (jira) never gets the
 // writable arm's "holds no tracker credential" wording, however the Filer
-// files (issues #6354, #7289).
+// files.
 func TestGatesIssueTrackerWritable(t *testing.T) {
 	for _, tc := range []struct {
 		tracker, read string

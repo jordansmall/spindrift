@@ -8,11 +8,10 @@ import (
 	"spindrift.dev/launcher/internal/bindregistry"
 )
 
-// Order is asserted, not just membership: box's apply/revert loop
-// iterates InTreeBindings(strategies) in whatever order it returns, so npm/yarn/pnpm
-// must match the Bundle's order (issue #3180, Strategies from issue
-// #2933). cargo is absent by design (issue #3201), pinned in its own package
-// by TestInTreeBindings_ExcludesCargo.
+// Order is asserted, not just membership: box's apply/revert loop iterates
+// InTreeBindings(strategies) in whatever order it returns, so npm/yarn/pnpm
+// must match the Bundle's order. cargo is absent by design, pinned in its own
+// package by TestInTreeBindings_ExcludesCargo.
 func TestInTreeBindingTableHasExpectedRows(t *testing.T) {
 	want := []struct {
 		name       string

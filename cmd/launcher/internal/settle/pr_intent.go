@@ -14,11 +14,9 @@ import (
 )
 
 // hostMediateDraftPR relays a read-only Box's finished branch and opens its
-// draft PR host-side (issue #1919). The relay runs even when the Box printed no
-// PR-intent line (issue #2447). branch comes from forge.AgentBranchName, never the
-// Box-controlled landing= (issue #1949). A non-nil error means no PR is open
-// and the caller skips the CI watch; errAbandoned also means a stop landed
-// during the relay's backoff, so the caller must post nothing (issue #3523).
+// draft PR host-side; branch never comes from the Box-controlled landing=. A
+// non-nil error means no PR is open, and on errAbandoned the caller must post
+// nothing.
 func (s *Settle) hostMediateDraftPR(num string, result dispatch.Result) (string, error) {
 	branch, m := s.mediationFor(num)
 
@@ -39,12 +37,10 @@ func (s *Settle) hostMediateDraftPR(num string, result dispatch.Result) (string,
 		}
 		return "", err
 	}
-	// created is false for an adopted box-authored PR (issue #2407), which
-	// never got the reconstructed text, and for the host's own earlier attempt
-	// (issue #5173), which did: hence adoptedOwn. Accepted edge: a failed
-	// first attempt that created nothing, then adopting a foreign PR already
-	// on the branch, is misread as the host's own; an OpenPRForBranch before
-	// every first attempt is not worth it.
+	// created is false for an adopted Box-authored PR, which never got the
+	// reconstructed text, and for the host's own earlier attempt, which did:
+	// hence adoptedOwn. Accepted edge: a failed first attempt that created
+	// nothing, then adopting a foreign PR, is misread as the host's own.
 	if source == TextSourceReconstructed && (created || m.adoptedOwn) {
 		s.cfg.Progress.Step(Step{Key: num, Landing: branch, Status: StatusReconstructed, Detail: "note=no PR-intent line found in the box's log; description derived host-side from the relayed branch's commits"})
 		// An operator reading only the issue must still see the hand-off was
@@ -57,12 +53,8 @@ func (s *Settle) hostMediateDraftPR(num string, result dispatch.Result) (string,
 }
 
 // relayBlockedWork relays a blocked Box's branch so the work is not lost, then
-// opens a draft PR if the Box left a PR-intent line (issue #1933). branch comes
-// from forge.AgentBranchName, never o.Landing (issue #1949). A push-only forge
-// lacks the DraftPRCreator Open requires, so its branch is relayed directly.
-// It returns errAbandoned when a stop landed during the relay's backoff, so the
-// caller posts nothing (issue #3523); any other failure only logs, since the
-// caller's blocked transition already recorded the outcome. It posts no thread
+// opens a draft PR if the Box left a PR-intent line. On errAbandoned the
+// caller posts nothing; any other failure only logs. It posts no thread
 // replies: blocked work has not done what its dispositions describe.
 func (s *Settle) relayBlockedWork(num string, result dispatch.Result) error {
 	branch, m := s.mediationFor(num)
@@ -126,10 +118,9 @@ func logBlockedHandoffRelayFailure(num string, err error) {
 }
 
 // blockHandoff posts a merge-blocked comment for a hostMediateDraftPR failure
-// other than an exhausted relay or a draft-PR create failure, and leaves the
-// issue agent-in-progress (issue #2046): agent-complete reads as merged and
-// green (issue #2036), and agent-failed would send the operator to `spindrift
-// recover`, which has no bundle to land here, unlike in those two cases.
+// that left no bundle to recover, and leaves the issue agent-in-progress:
+// agent-complete reads as merged and green, and agent-failed would send the
+// operator to `spindrift recover`, which has nothing to land here.
 func (s *Settle) blockHandoff(num, branch string, err error) {
 	s.cfg.Progress.Step(Step{Key: num, Landing: branch, Status: StatusMergeBlocked, Detail: fmt.Sprintf("!! %v", err)})
 	s.it.Comment(num, fmt.Sprintf("merge blocked: %v", err))
@@ -138,11 +129,9 @@ func (s *Settle) blockHandoff(num, branch string, err error) {
 	s.latchUnrecorded(num, ForReason(dispatchrecord.ReasonHandoffBlocked), "")
 }
 
-// parkRelayFailure fails an issue whose bundle relay failed (issue #4651).
-// Unlike blockHandoff's cases, the bundle is intact in the outbox, so
-// `spindrift recover` can land it; agent-failed is what routes the operator
-// there. A missing bundle (forge.ErrBundleNotFound) preserves nothing and never
-// reaches here.
+// parkRelayFailure fails an issue whose bundle relay failed. The bundle is
+// intact in the outbox, so `spindrift recover` can land it, and agent-failed
+// is what routes the operator there.
 func (s *Settle) parkRelayFailure(num, branch string, err error) {
 	s.cfg.Progress.Step(Step{Key: num, Landing: branch, Status: StatusRelayFailed, Detail: fmt.Sprintf("!! %v", err)})
 	next := relayFailureNext(num, err, fmt.Sprintf("run `spindrift recover %s` to retry relaying and landing it.", num))
@@ -169,27 +158,17 @@ func (s *Settle) parkDraftPRFailure(num, branch string, err error) {
 	s.transitionState(num, ForReason(dispatchrecord.ReasonDraftPRFailed), "draft PR create failed; work preserved in outbox")
 }
 
-// closingKeywords finds the nine default closing keywords (close, fix,
-// resolve and their inflections) case-insensitively. It is unanchored, so it
-// also hits inside "prefix" and "closest"; keywordBounded decides whole words.
-// Defusing splits the keyword, not the reference: the keyword set is closed,
-// reference syntaxes are open-ended (issues #2447, #7079, #7248). Rules:
-//   - Forgejo (modules/references/references.go): makeKeywordsPat wants the
-//     keyword right before the reference, so a split keyword defuses every
-//     form after it; mdstripper makes "**Closes** #N" and "_Closes #N_" live.
-//   - GitHub is closed-source and documents only "KEYWORD #N", "KEYWORD
-//     OWNER/REPO#N" and the colon variant. GH-N, !N, NBSP, scheme-less, www.
-//     and multi-/issues/N URLs rest unverified on one assumption: a U+200B
-//     inside the keyword stops it matching.
-//   - Not covered: Forgejo's configurable CLOSE_KEYWORDS, and HTML character
-//     references ("Clo&#115;es"), which pass through undecoded.
+// closingKeywords finds the nine default closing keywords, unanchored;
+// keywordBounded decides whole words. Defusing splits the keyword, not the
+// reference, whose syntaxes are open-ended; on GitHub that assumes a U+200B
+// inside the keyword stops the match. Not covered: Forgejo's configurable
+// CLOSE_KEYWORDS, and HTML character references.
 var closingKeywords = regexp.MustCompile(`(?i)close[sd]?|fix(?:e[sd])?|resolve[sd]?`)
 
 // keywordBounded reports whether s[start:end] is a whole word: RE2 has no
 // lookbehind, and consuming the boundary runes would swallow an adjacent
 // keyword ("fix fix"). Only ASCII letters and digits are non-boundaries, since
-// GitHub's boundary is unverified and a wider one would leave "见Closes #9"
-// live; "_", "*", "(", NBSP and U+200B all count as boundaries.
+// GitHub's boundary is unverified and a wider one would leave "见Closes #9" live.
 func keywordBounded(s string, start, end int) bool {
 	if start > 0 && isASCIIAlnum(s[start-1]) {
 		return false
@@ -205,11 +184,9 @@ func isASCIIAlnum(c byte) bool {
 }
 
 // defuseClosingKeywords inserts U+200B after the first letter of every closing
-// keyword in s, whatever follows it. s holds untrusted box-authored text, so
-// "fix: closes #999" would otherwise auto-close an unrelated issue on merge.
-// Identifiers and URL path segments split too ("close_fd", "fix-login.md"), and
-// a split link target breaks the link; the text is read on the forge, not
-// copied, so that cost is accepted.
+// keyword in s: s holds untrusted Box-authored text, so "fix: closes #999"
+// would otherwise auto-close an unrelated issue on merge. Identifiers and link
+// targets split too, an accepted cost.
 func defuseClosingKeywords(s string) string {
 	out, _ := defuseClosingKeywordsExcept(s, "")
 	return out
@@ -266,12 +243,10 @@ func followedByRef(rest, num string) bool {
 	return ok && refTerminator.MatchString(after)
 }
 
-// closeOnlyOwnIssue leaves body closing only the dispatched issue: body may
-// be Box-authored, so every closing keyword is defused (issue #7079) except
-// those naming "#<num>", and "Closes #<num>" is appended when none did. Unless
-// backend.ClosesRef (issues #2341, #7058) says the forge shares the tracker's
-// issue namespace, even those are defused and nothing is appended; the
-// prompt's PR_BODY_CLOSES gate reads the same predicate.
+// closeOnlyOwnIssue leaves body closing only the dispatched issue: every
+// closing keyword is defused except those naming "#<num>", and "Closes #<num>"
+// is appended when none did. Unless backend.ClosesRef says the forge shares
+// the tracker's issue namespace, even those are defused and nothing is appended.
 func closeOnlyOwnIssue(body, num string, forgeRow, trackerRow backend.Descriptor) string {
 	if !backend.ClosesRef(forgeRow, trackerRow) {
 		return defuseClosingKeywords(body)
@@ -287,9 +262,8 @@ func closeOnlyOwnIssue(body, num string, forgeRow, trackerRow backend.Descriptor
 }
 
 // parsePRIntent splits result's PR-intent payload into a title (the first
-// line) and a body (the rest, after an optional blank line). ok is false when
-// the payload is missing or has no title, which hostMediateDraftPR must block
-// on rather than pass an empty title to CreateDraftPR. An empty body is valid.
+// line) and a body. ok is false when the payload is missing or has no title;
+// an empty body is valid.
 func parsePRIntent(result dispatch.Result) (title, body string, ok bool) {
 	if !result.PRIntentFound || strings.TrimSpace(result.PRIntent) == "" {
 		return "", "", false

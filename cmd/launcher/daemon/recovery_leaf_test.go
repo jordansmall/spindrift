@@ -10,7 +10,7 @@ import (
 	"spindrift.dev/launcher/internal/recovery/record"
 )
 
-// The root recovery package will import settle (issue #8639), so the Daemon
+// The root recovery package will import settle, so the Daemon
 // must take records and Eligible only from the leaf.
 func TestDaemonReachesRecoveryOnlyThroughTheLeaf(t *testing.T) {
 	t.Parallel()

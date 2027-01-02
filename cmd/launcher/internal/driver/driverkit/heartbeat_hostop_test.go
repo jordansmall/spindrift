@@ -10,7 +10,7 @@ import (
 )
 
 // A decision op renders its decision and reason together, and drops the
-// trailing separator when the reason is empty (issue #2027).
+// trailing separator when the reason is empty.
 func TestFormatSpindriftOpDecision(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "decision", Decision: "stop", Reason: "max review rounds reached"})
 	if !strings.Contains(got, "stop: max review rounds reached") {
@@ -27,7 +27,7 @@ func TestFormatSpindriftOpDecision(t *testing.T) {
 }
 
 // A usage-decision signal op renders its own reason, not the default arm's
-// accept line, which would drop the client's usage error (issue #3867). It
+// accept line, which would drop the client's usage error. It
 // spells "rejected (usage):" as the driver-exec verb's own line does, so the
 // host log and the agent-visible line never drift apart.
 func TestFormatSpindriftOpSignalUsage(t *testing.T) {
@@ -40,7 +40,7 @@ func TestFormatSpindriftOpSignalUsage(t *testing.T) {
 
 // A delta_review_trigger op renders its own Decision and Reason on both the
 // fire and skip cases, rather than falling through to the default arm's bare
-// op-name rendering (issue #3246).
+// op-name rendering.
 func TestFormatSpindriftOpDeltaReviewTrigger(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "delta_review_trigger", Decision: "fire", Reason: "land delta touches lines beyond the reviewer's findings: run.go:42"})
 	if !strings.Contains(got, "fire: land delta touches lines beyond the reviewer's findings: run.go:42") {
@@ -53,7 +53,6 @@ func TestFormatSpindriftOpDeltaReviewTrigger(t *testing.T) {
 	}
 }
 
-// A run_state_error op renders its phase and error text (issue #2027).
 func TestFormatSpindriftOpRunStateError(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "run_state_error", Phase: "write", Error: "permission denied"})
 	if !strings.Contains(got, "run-state write failed: permission denied") {
@@ -61,9 +60,8 @@ func TestFormatSpindriftOpRunStateError(t *testing.T) {
 	}
 }
 
-// The "dispositions_budget" phase gets its own wording, not "run-state
-// dispositions_budget failed": the tripwire is a loud but non-fatal budget
-// notice, not a run-state read, write, or append failure (issue #2550 AC9).
+// The "dispositions_budget" phase gets its own wording: the tripwire is a loud
+// but non-fatal budget notice, not a run-state read, write, or append failure.
 func TestFormatSpindriftOpDispositionsBudget(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "run_state_error", Phase: "dispositions_budget", Error: "round 1 mean 283.0/entry (ceiling 40), total 283 tokens (ceiling 400)"})
 	if !strings.Contains(got, "dispositions budget: round 1 mean 283.0/entry (ceiling 40), total 283 tokens (ceiling 400)") {
@@ -74,9 +72,7 @@ func TestFormatSpindriftOpDispositionsBudget(t *testing.T) {
 	}
 }
 
-// The implementor-side counterpart of TestFormatSpindriftOpDispositionsBudget:
-// the "decisions_budget" phase gets its own wording, not "run-state
-// decisions_budget failed" (issue #2695).
+// The implementor-side counterpart of TestFormatSpindriftOpDispositionsBudget.
 func TestFormatSpindriftOpDecisionsBudget(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{Op: "run_state_error", Phase: "decisions_budget", Error: "round 1 mean 283.0/entry (ceiling 50), total 283 tokens (ceiling 400)"})
 	if !strings.Contains(got, "decisions budget: round 1 mean 283.0/entry (ceiling 50), total 283 tokens (ceiling 400)") {
@@ -102,8 +98,7 @@ func TestFormatSpindriftOpMarkerRetry(t *testing.T) {
 }
 
 // A pass_no_outcome op names the last verdict seen inline, so an operator can
-// tell a mid-turn cutoff after a BLOCK apart from one with no verdict at all
-// (issue #2036).
+// tell a mid-turn cutoff after a BLOCK apart from one with no verdict at all.
 func TestFormatSpindriftOpPassNoOutcome(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{Op: "pass_no_outcome", Pass: 3, Verdict: "BLOCK", Reason: "exit 0"})
 	if !strings.Contains(got, "pass 3 ended with no outcome") {
@@ -124,8 +119,7 @@ func TestFormatSpindriftOpPassNoOutcome(t *testing.T) {
 
 // A control character, newline, CSI/OSC escape, bidi control, or line separator
 // in a decision's reason or a run_state_error's error text must not break the
-// single-line row (issue #2027 AC: "Operation rows are sanitized to a single
-// line").
+// single-line row.
 func TestFormatSpindriftOpSanitizesDynamicFields(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{Op: "run_state_error", Phase: "read", Error: "bad\x1b[2J\nfake-row"})
 	if strings.Contains(got, "\n") {
@@ -150,8 +144,6 @@ func TestFormatSpindriftOpSanitizesDynamicFields(t *testing.T) {
 	}
 }
 
-// A pass_start op renders as one status row carrying the issue tag and pass
-// number (issue #2027).
 func TestFormatSpindriftOpPassStart(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{Op: "pass_start", Pass: 2})
 	if !strings.HasPrefix(got, "#42 ") {
@@ -162,9 +154,8 @@ func TestFormatSpindriftOpPassStart(t *testing.T) {
 	}
 }
 
-// A pass_start op names the pass's role (issue #2037) inline when Role is set,
-// so #2027's telemetry can tell a code-owned review pass apart from an
-// implement or fix pass.
+// A pass_start op names the pass's role inline when Role is set, so telemetry
+// can tell a code-owned review pass apart from an implement or fix pass.
 func TestFormatSpindriftOpPassStartWithRole(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{Op: "pass_start", Pass: 2, Role: "review"})
 	if !strings.Contains(got, "pass 2 (review) started") {
@@ -172,8 +163,6 @@ func TestFormatSpindriftOpPassStartWithRole(t *testing.T) {
 	}
 }
 
-// A pass_usage op renders its pass number, role, and aggregate totals as one
-// status row (issue #3156).
 func TestFormatSpindriftOpPassUsage(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{
 		Op:   "pass_usage",
@@ -251,9 +240,8 @@ func TestFormatSpindriftOpPassUsageNilUsage(t *testing.T) {
 	}
 }
 
-// An agent name carrying a control character or newline is sanitized like
-// every other dynamic field (issue #2027 AC): agent labels come from a
-// subagent_type field in the Box's own stream, which is untrusted content.
+// Agent labels come from a subagent_type field in the Box's own stream, which
+// is untrusted content, so they are sanitized like every other dynamic field.
 func TestFormatSpindriftOpPassUsageSanitizesAgentNames(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{
 		Op:   "pass_usage",
@@ -274,7 +262,7 @@ func TestFormatSpindriftOpPassUsageSanitizesAgentNames(t *testing.T) {
 
 // A land_delta op renders its counted, zero, and unknown cases as three
 // distinct lines: zero is never simply omitted, and an unknown delta names its
-// own Reason (issue #3244).
+// own Reason.
 func TestFormatSpindriftOpLandDelta(t *testing.T) {
 	counted := FormatSpindriftOp("42", hostop.SpindriftOp{
 		Op:   "land_delta",
@@ -326,7 +314,7 @@ func TestFormatSpindriftOpLandDeltaNilDelta(t *testing.T) {
 }
 
 // A Box-influenced Reason, such as one naming an unresolved base ref, is
-// sanitized like every other dynamic field (issue #2027 AC).
+// sanitized like every other dynamic field.
 func TestFormatSpindriftOpLandDeltaSanitizesReason(t *testing.T) {
 	got := FormatSpindriftOp("42", hostop.SpindriftOp{
 		Op:    "land_delta",
@@ -342,7 +330,7 @@ func TestFormatSpindriftOpLandDeltaSanitizesReason(t *testing.T) {
 }
 
 // A signal op renders its kind, byte count and content hash on accept, and its
-// kind plus the reject reason on reject (issue #3724).
+// kind plus the reject reason on reject.
 func TestFormatSpindriftOpSignal(t *testing.T) {
 	got := FormatSpindriftOp("7", hostop.SpindriftOp{
 		Op:       "signal",

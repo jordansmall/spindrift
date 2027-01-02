@@ -12,11 +12,10 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// TestRunContinuousDispatch_LauncherStaleTriggersImageStale is the regression
-// test for issue #1364: it proves runContinuousDispatch forwards
-// c.flakeLauncherAttr and c.loadedLauncherHash to freshness.Probe, not just the
-// image dimension. The fixture makes the image dimension fresh and the launcher
-// dimension stale, so only live launcher wiring can produce exit code 4.
+// TestRunContinuousDispatch_LauncherStaleTriggersImageStale proves
+// runContinuousDispatch forwards the launcher dimension to freshness.Probe: the
+// image is fresh and the launcher stale, so only live launcher wiring can
+// produce exit code 4.
 func TestRunContinuousDispatch_LauncherStaleTriggersImageStale(t *testing.T) {
 	const loadedImageHash = "11111111111111111111111111111111"    // 32 chars, the width Probe expects of a store hash
 	const loadedLauncherHash = "22222222222222222222222222222222" // 32 chars
@@ -71,11 +70,9 @@ func TestRunContinuousDispatch_LauncherStaleTriggersImageStale(t *testing.T) {
 	}
 }
 
-// TestRunContinuousDispatch_LauncherHashMatchAllowsDispatch pins the second
-// argument of the same #1364 wiring, c.loadedLauncherHash, which the test above
-// cannot: there the tip hash differs from both the real loaded hash and "", so
-// blanking the argument stays invisible. Here the tip launcher hash matches it,
-// so only correct wiring yields a fresh verdict and dispatches the open issue.
+// TestRunContinuousDispatch_LauncherHashMatchAllowsDispatch pins the
+// c.loadedLauncherHash argument, which the test above cannot: here the tip
+// launcher hash matches it, so only correct wiring yields a fresh verdict.
 func TestRunContinuousDispatch_LauncherHashMatchAllowsDispatch(t *testing.T) {
 	const loadedImageHash = "11111111111111111111111111111111"    // 32 chars, the width Probe expects of a store hash
 	const loadedLauncherHash = "44444444444444444444444444444444" // 32 chars
@@ -128,10 +125,8 @@ func TestRunContinuousDispatch_LauncherHashMatchAllowsDispatch(t *testing.T) {
 }
 
 // TestRunContinuousDispatch_GenuineFirstDiscoverErrorNeverReachesLaterStaleness
-// pins the masking worry from a research comment on issue #2780: a genuine
-// first discover() error must surface as exit 1, never be flattened into exit 4
-// by the errors.Is(err, waves.ErrImageStale) check. main.go's comment above that
-// check carries the proof that the two cannot coexist.
+// pins that a genuine first discover() error surfaces as exit 1, never
+// flattened into exit 4 by the errors.Is(err, waves.ErrImageStale) check.
 func TestRunContinuousDispatch_GenuineFirstDiscoverErrorNeverReachesLaterStaleness(t *testing.T) {
 	const loadedImageHash = "11111111111111111111111111111111" // 32 chars
 

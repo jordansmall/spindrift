@@ -25,10 +25,8 @@ import (
 	"spindrift.dev/launcher/internal/waves"
 )
 
-// parseButlerClaimTimeout parses BUTLER_CLAIM_TIMEOUT (schema key
-// butlerClaimTimeout, ADR 0056): a Go duration, required to be strictly
-// positive since a zero or negative timeout would make every claim
-// immediately stale.
+// parseButlerClaimTimeout parses BUTLER_CLAIM_TIMEOUT, which must be strictly
+// positive: a zero or negative timeout would make every claim immediately stale.
 func parseButlerClaimTimeout(value string) (time.Duration, error) {
 	d, err := time.ParseDuration(value)
 	if err != nil {
@@ -40,11 +38,9 @@ func parseButlerClaimTimeout(value string) (time.Duration, error) {
 	return d, nil
 }
 
-// parseUnitArgs parses a Ledger-keyed verb's own args: an optional
-// "--<flag> <name>" (butler's --chore, security's --source), given at most once
-// and non-empty, plus the shared --no-build flag. Such a verb takes no
-// positionals, so any other token is a usage error. An empty name return means
-// "pick a due unit", which is why an explicit empty value must fail here.
+// parseUnitArgs parses a Ledger-keyed verb's args: an optional "--<flag> <name>"
+// plus --no-build. An empty name means "pick a due unit", which is why an
+// explicit empty value must fail here.
 func parseUnitArgs(args []string, flag string) (unitName string, noBuild bool, err error) {
 	dash := "--" + flag
 	seen := false
@@ -96,10 +92,9 @@ func butlerOutcomeErr(verb, unit string, o butler.Outcome) error {
 	}
 }
 
-// choreCatalog is the baked CHORE_CATALOG artifact (lib/preambles.nix's
-// runArtifacts), parsed for butlerPreflight's prompt-exists check. known is
-// false when the key is absent (no --input, or an older document), and the
-// check is skipped. Present-but-empty means every enabled prompt is missing.
+// choreCatalog is the baked CHORE_CATALOG artifact, parsed for butlerPreflight's
+// prompt-exists check. known is false when the key is absent, which skips the
+// check; present-but-empty means every enabled prompt is missing.
 type choreCatalog struct {
 	names []string
 	known bool
@@ -115,17 +110,10 @@ func ledgerStrategy(verb string, cfg config) (backendkit.Strategy, error) {
 	return row, nil
 }
 
-// butlerPreflight holds the guards cmdButler checks before it claims
-// anything. It rejects a malformed BUTLER_CHORE_CLASSES, or
-// BUTLER_PATCH_CLASSES when BUTLER_MAX_PATCHES_PER_DAY > 0 (a Chore with no
-// entry just has an empty allow-list). It needs a Filer and host-side filing
-// (hostFiler, issue #6343): a butler Box relays findings only through the
-// Filer, so without either, settling would advance lastSwept and the cursor
-// past findings nobody filed. An empty chore needs a BUTLER_CHORES candidate.
-// It rejects a per-sweep cap above the day cap, which would trip chore.Check's
-// SweepFindingsExceedHeadroom at Filed=0 on every run. A malformed BUTLER_CHORES name or missing
-// chores/<name>.md would otherwise surface only in the Runner's Box, leaving
-// the claim standing for the full claim timeout (issue #3905).
+// butlerPreflight holds the guards cmdButler checks before it claims anything:
+// a fault surfacing only in the Box would leave the claim standing for the
+// full claim timeout, and without a Filer and host-side filing, settling would
+// advance the cursor past findings nobody filed.
 func butlerPreflight(cfg config, choreName string, filerEnabled bool, hostFiler forge.HostPostedIssueFiler, catalog choreCatalog) ([]chore.Chore, error) {
 	kind := cfg.ledgerKind()
 	names, verb := kind.Knobs, kind.Verb
@@ -224,10 +212,9 @@ func loadSecuritySources(cfg config) ([]chore.Chore, error) {
 	})
 }
 
-// checkRecordsDigests fails when a records-scoped catalog row, enabled or not,
-// has no registered Records digest: records Chores are built in, so a missing
-// Digest is a build wiring gap (ADR 0070 decision 5), caught at startup rather
-// than as a failed sweep.
+// checkRecordsDigests fails when a records-scoped catalog row has no registered
+// Records digest: a build wiring gap (ADR 0070), caught at startup rather than
+// as a failed sweep.
 func checkRecordsDigests(rows []chore.Row) error {
 	for _, r := range rows {
 		if !r.Records {
@@ -240,10 +227,9 @@ func checkRecordsDigests(rows []chore.Row) error {
 	return nil
 }
 
-// ledgerString and ledgerInt read a knob a Ledger-keyed kind row names. A row
-// that has no such rung leaves the name empty, read as ""/0. A non-empty name
-// that resolves to no knob is a bug in the generated row, and reading it as
-// ""/0 would quietly disable patching, so they panic instead.
+// ledgerString and ledgerInt read a knob a Ledger-keyed kind row names; an
+// empty name reads as ""/0. A non-empty name resolving to no knob is a bug in
+// the generated row and would quietly disable patching, so they panic.
 func (c config) ledgerString(env string) string {
 	if env == "" {
 		return ""
@@ -266,10 +252,8 @@ func (c config) ledgerInt(env string) int {
 	return v
 }
 
-// butlerBudgets builds a chore.Budgets from the budget knobs cfg's Ledger-keyed
-// kind names (the Butler's BUTLER_MAX_* family), the single spot both
-// butlerPreflight's Validate check and cmdButler's Policy build from, so the
-// two never drift.
+// butlerBudgets builds chore.Budgets from the kind's budget knobs: the one spot
+// butlerPreflight's Validate and cmdButler's Policy both build from.
 func butlerBudgets(cfg config) chore.Budgets {
 	names := cfg.ledgerKind().Knobs
 	n := cfg.ledgerInt
@@ -290,10 +274,8 @@ type butlerSettings struct {
 	window       *daemon.Window
 }
 
-// resolveButlerSettings runs every butler config check -- butlerPreflight's
-// guards (which also resolve BUTLER_CHORES, BUTLER_EVERY, BUTLER_CHORE_CLASSES
-// and, when the patch rung is on, BUTLER_PATCH_CLASSES, via chore.Load), then
-// BUTLER_CLAIM_TIMEOUT and DAEMON_AWAKE_WINDOW -- before any Ledger claim.
+// resolveButlerSettings runs every butler config check (butlerPreflight, then
+// BUTLER_CLAIM_TIMEOUT and DAEMON_AWAKE_WINDOW) before any Ledger claim.
 func resolveButlerSettings(cfg config, caps forge.Capabilities, choreName string) (butlerSettings, error) {
 	filerEnabled := resolveAgentPresenceSignals(cfg.connectors.Drivers(), cfg.driver).filerEnabled
 	chores, err := butlerPreflight(cfg, choreName, filerEnabled, caps.HostPostedIssueFiler, resolveChoreCatalog())
@@ -323,7 +305,7 @@ func resolveButlerSettings(cfg config, caps forge.Capabilities, choreName string
 
 // hostPatchForge adapts already-resolved Capabilities into butler.PatchForge:
 // every method comes from the fields forge.ResolveCapabilities populated only
-// when a write-capable adapter backs the forge (issue #4074, #4112).
+// when a write-capable adapter backs the forge.
 type hostPatchForge struct {
 	pr forge.PRForge
 	forge.BranchPusher
@@ -336,16 +318,10 @@ func (h hostPatchForge) OpenPRForBranch(branch string) (forge.PR, bool, error) {
 	return h.pr.OpenPRForBranch(branch)
 }
 
-// butlerPatchForge builds cmdButler's butler.PatchForge, opting the patch
-// rung on only when caps proves the forge can push a branch, open a draft PR
-// host-side, look that PR up and delete the branch (landPatch's
-// ambiguous-create recovery, issue #4112); the tracker can label an
-// already-filed issue; and tracker and forge are one backend.
-// Without a labeler (ISSUE_TRACKER=local posts "local:"+slug) a failed push or
-// PR-create could not fall the finding back to promote. A split backend
-// (forgejo tracker, github forge) would let "Closes #N" and agent/issue-N
-// close an unrelated issue, the hazard closeOnlyOwnIssue guards (#2341). Any
-// missing leg yields nil, which keeps the rung off (issue #4074).
+// butlerPatchForge builds cmdButler's butler.PatchForge, or nil to keep the
+// patch rung off when the forge or tracker lacks a leg. Tracker and forge must
+// be one backend: across a split pair "Closes #N" could close an unrelated
+// issue.
 func butlerPatchForge(caps forge.Capabilities) butler.PatchForge {
 	if !caps.HostCanOpenPR() || caps.IssueLabeler == nil ||
 		caps.PRForge == nil || caps.BranchDeleter == nil {
@@ -357,14 +333,10 @@ func butlerPatchForge(caps forge.Capabilities) butler.PatchForge {
 	return hostPatchForge{pr: caps.PRForge, BranchPusher: caps.BranchPusher, DraftPRCreator: caps.DraftPRCreator, IssueLabeler: caps.IssueLabeler, BranchDeleter: caps.BranchDeleter}
 }
 
-// cmdButler is the `butler [--chore <name>]` subcommand (ADR 0056, issues
-// #3875, #3877, #3880): it sweeps the first due Chore among the --chore one or
-// every BUTLER_CHORES entry in order, else reports "no work" with each
-// candidate's reason. A swept finding is auto-promoted to lc.config.workLabel
-// when it clears every host-side gate (allow-listed class, file limit, reviewer
-// concurrence, daily promotion room; BUTLER_MAX_PROMOTIONS_PER_DAY defaults
-// to 0, off). A resolveButlerSettings failure exits ConfigInvalid, not Failed,
-// so the daemon's breaker never counts a config problem as unclassified (#3920).
+// cmdButler is the Ledger-keyed sweep verb (ADR 0056): it sweeps the first due
+// unit among the named one or every enabled one. A resolveButlerSettings
+// failure exits ConfigInvalid, not Failed, so the daemon's breaker never
+// counts a config problem as unclassified.
 func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	defer lc.cleanup()
 
@@ -374,7 +346,7 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	defer stopCleanup()
 
 	// A signal coinciding with a setup error still exits 7, as at every early
-	// return of dispatch (#3522).
+	// return of dispatch.
 	earlyExit := func(a exitcode.Dispatch) int {
 		if waves.SignalledStopAlready(stopCh, abortCh) {
 			return int(exitcode.SignalledStop)
@@ -396,10 +368,8 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 	}
 	budgets := butlerBudgets(lc.config)
 
-	// Unlike internal/daemon/lock.go and status.go, which fall back to
-	// "unknown" on a Hostname failure, Host here is the claim's owner
-	// identity recorded in the Ledger: an "unknown" shared across hosts would
-	// make that identity ambiguous.
+	// No "unknown" fallback on a Hostname failure: Host is the claim's owner
+	// identity in the Ledger, and one shared across hosts would be ambiguous.
 	host, err := os.Hostname()
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: hostname: %v\n", verb, err)
@@ -473,9 +443,8 @@ func cmdButler(lc *launchContext, choreName string, stderr io.Writer) int {
 }
 
 // ledgerVerbHandler is the verb handler of a Ledger-keyed kind, split out so
-// its own flag-parsing errors are testable without going through bootstrap.
-// unitFlag names the flag that selects one unit: butler's --chore, security's
-// --source.
+// its flag-parsing errors are testable without bootstrap. unitFlag is butler's
+// --chore or security's --source.
 func ledgerVerbHandler(kind *dispatchkind.Descriptor, unitFlag string) verbHandler {
 	return func(connectors *connectorruntime.Runtime, args []string, stdout, stderr io.Writer) int {
 		unitName, noBuild, err := parseUnitArgs(args, unitFlag)

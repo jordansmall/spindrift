@@ -12,11 +12,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// TestFamilyLabels verifies the single label-family switch (issue #3872):
-// LabelsConfigured passes the caller's configured labels through unchanged,
-// LabelsResearch always returns the fixed research family regardless of what
-// configured carries, and LabelsNone (the butler, ADR 0056) always returns
-// the zero DispatchLabels -- it carries no lifecycle labels of its own.
+// TestFamilyLabels verifies the single label-family switch: LabelsConfigured
+// passes the configured labels through, LabelsResearch returns the fixed
+// research family, and LabelsNone (the butler, ADR 0056) the zero value.
 func TestFamilyLabels(t *testing.T) {
 	configured := forge.DispatchLabels{
 		Dispatchable: "ready-for-agent",
@@ -37,9 +35,8 @@ func TestFamilyLabels(t *testing.T) {
 }
 
 // TestFamilyLabelsUnknownFamilyPanics guards against a new
-// dispatchkind.LabelFamily value silently borrowing work's labels: it must be
-// wired into FamilyLabels explicitly instead. The zero value counts as
-// unknown too, so a Descriptor that omits Labels panics as well.
+// dispatchkind.LabelFamily value silently borrowing work's labels. The zero
+// value counts as unknown too, so a Descriptor that omits Labels panics.
 func TestFamilyLabelsUnknownFamilyPanics(t *testing.T) {
 	for _, f := range []dispatchkind.LabelFamily{0, 99} {
 		func() {

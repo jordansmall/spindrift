@@ -11,7 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// Clock is the injectable time seam, owned by the retry leaf (issue #2154).
+// Clock is the injectable time seam, owned by the retry leaf.
 type Clock = retry.Clock
 
 // RealClock returns a Clock backed by the real time.Now and time.Sleep.
@@ -36,7 +36,7 @@ type Factory struct {
 	genMu           sync.RWMutex
 	agentGeneration *runner.AgentGeneration
 
-	// killMu guards killLatches, the per-claim kill latches (issue #3521). A
+	// killMu guards killLatches, the per-claim kill latches. A
 	// reap by container name cannot match a Box whose container does not exist
 	// yet — the New-to-runner.Run window, and the transient-backoff hold — so
 	// Kill closes a latch the Dispatch checks before launching and waits on
@@ -63,7 +63,7 @@ func NewFactory(cfg Config, pwd string, r runner.Runner, drv driver.Driver, cloc
 }
 
 // New constructs a Dispatch for one issue, claiming its per-issue driver-cache
-// directory up front and minting its per-run nonce (issue #1937).
+// directory up front and minting its per-run nonce.
 func (f *Factory) New(number, title string) *Dispatch {
 	return f.newDispatch(issueSubject(number, title))
 }
@@ -78,7 +78,7 @@ func (f *Factory) NewClaimed(c *Claim, title string) *Dispatch {
 }
 
 // newDispatch derives the Dispatch's log/lock/cache key from subj rather than
-// taking one from the caller, so the two can never drift apart (issue #3954).
+// taking one from the caller, so the two can never drift apart.
 func (f *Factory) newDispatch(subj subject) *Dispatch {
 	key := subj.key.String()
 	cfg := f.cfg
@@ -117,7 +117,7 @@ func (f *Factory) NewChore(c Chore) *Dispatch {
 	return d
 }
 
-// newNonce mints an unpredictable per-run nonce (issue #1937) that lets the
+// newNonce mints an unpredictable per-run nonce that lets the
 // host tell a control-signal line produced by this run's own Box from one an
 // untrusted issue or comment author echoed into the log. crypto/rand.Read
 // fails only when the OS entropy source is broken, so this panics rather than

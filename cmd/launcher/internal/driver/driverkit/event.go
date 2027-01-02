@@ -8,9 +8,8 @@ import (
 )
 
 // Kind names one canonical event a Driver's decoder derives from a Pass log
-// line (ADR 0065). Drivers translate their CLI's own grammar into these kinds
-// at their own boundary; the shared readers (classification, usage, result
-// text, transcript, heartbeat) consume only Events and never see a grammar.
+// line (ADR 0065). The shared readers consume only Events and never see a
+// CLI's grammar.
 type Kind string
 
 const (
@@ -27,11 +26,10 @@ const (
 	KindText Kind = "text"
 
 	// KindReasoning is assistant reasoning or thinking. It counts as agent
-	// progress for the classifier but is never transcript or result text:
-	// decode a CLI's thinking output to this kind, never to KindText, or it
-	// would surface in the verdict scan. The heartbeat writer narrates it
-	// only under HeartbeatTracking.NarrateReasoning, when a message has no
-	// text. Fills Text, MessageID, Timestamp, Role.
+	// progress but is never transcript or result text: decoding thinking
+	// output to KindText would surface it in the verdict scan. The heartbeat
+	// writer narrates it only under HeartbeatTracking.NarrateReasoning, when a
+	// message has no text. Fills Text, MessageID, Timestamp, Role.
 	KindReasoning Kind = "reasoning"
 
 	// KindToolCall is the agent invoking a tool. Fills ToolID, ToolName,
@@ -41,9 +39,8 @@ const (
 
 	// KindToolResult is a tool's output coming back. Fills ToolID, ToolName,
 	// ToolTarget, ToolOutput, IsError (the tool failed), Subagent (a spawn
-	// tool's report), MessageID, Timestamp, Role; Text stays empty. The
-	// transcript renderer shows it; it counts as agent progress. A CLI that
-	// reports call and result in one record emits both kinds from it, call
+	// tool's report), MessageID, Timestamp, Role. It counts as agent progress.
+	// A CLI that reports call and result in one record emits both kinds, call
 	// first, the result repeating the call's ToolInput and ToolTarget.
 	KindToolResult Kind = "tool_result"
 
@@ -61,11 +58,10 @@ const (
 	KindModel Kind = "model"
 
 	// KindError is an error the CLI reported inside its grammar. Text keeps the
-	// error's raw text, because the classifier matches transient markers on
-	// it; ResetAt carries a rate-limit reset the payload names. The latest one
-	// not followed by agent progress decides the classification, or the first
-	// with ClassifyOptions.FirstMatch. A CLI that reports failures as plain
-	// text (claude) decodes every non-content line to this kind.
+	// raw text, because the classifier matches transient markers on it;
+	// ResetAt carries a rate-limit reset the payload names. A CLI that reports
+	// failures as plain text (claude) decodes every non-content line to this
+	// kind.
 	KindError Kind = "error"
 
 	// KindUnparsed is a line outside the grammar: stderr shares the Pass log,
@@ -106,10 +102,9 @@ type Event struct {
 
 	// Role is the role the decoder attributed: a subagent's, or for a
 	// top-level event the pass role in force (empty = the reader's default). A
-	// Driver whose CLI has no role attribution always leaves it "". The
-	// vocabulary carries no parent tool-use id, so a Driver whose grammar
-	// attributes role by one (claude) resolves Role in its
-	// stateful decoder.
+	// Driver whose CLI has no role attribution always leaves it "". A Driver
+	// whose grammar attributes role by a parent tool-use id (claude) resolves
+	// Role in its stateful decoder: the vocabulary carries no such id.
 	Role string
 
 	// InSubagent marks an event attributed to a subagent, so Role names it.
@@ -220,26 +215,14 @@ type Tokens struct {
 	CostUSD      float64
 }
 
-// Decoder turns one raw Pass log line (newline stripped) into zero or more
-// events. A line the grammar does not know yields none; a line outside it
-// yields one KindUnparsed. A strictly read field that fails to decode puts the
-// line outside the grammar: one KindUnparsed for the whole line, lost to every
-// reader but the classifier's terminal-marker match. A leniently read field
-// decodes as its zero value or a raw fallback the decoder documents, and the
-// line still yields its events. Every decoder must follow this strict/lenient
-// rule; which fields are lenient is each decoder's to document. Worked
-// examples: docs/reference.md, Host-side event layer; change this rule and
-// that section together.
-//
-// The line excludes its terminator, which framers strip: a Connector that takes
-// raw lines decodes a line ending in a newline as unparsed.
-//
-// A shared reader takes a `func() Decoder` factory rather than a Decoder so a
-// stateful decoder gets fresh state per scan or writer.
+// Decoder turns one raw Pass log line (terminator stripped) into zero or more
+// events. A line the grammar does not know yields none; a line outside it, or
+// one whose strictly read field fails to decode, yields one KindUnparsed. A
+// leniently read field decodes as its zero value or a documented fallback. See
+// docs/reference.md, Host-side event layer; change the rule and it together.
 type Decoder func(line string) []Event
 
-// A BatchDecoder decodes lines in order on one stateful decoder, returning one
-// result per line, each what a Decoder would return for it. It lets a decoder
-// that pays a fixed cost per call, as a Connector's does, take many lines at
-// once. Obtain one from Strategy.BatchDecoder.
+// A BatchDecoder decodes lines in order on one stateful decoder, one result
+// per line, for a decoder that pays a fixed cost per call, as a Connector's
+// does. Obtain one from Strategy.BatchDecoder.
 type BatchDecoder func(lines []string) [][]Event

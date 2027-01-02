@@ -8,9 +8,8 @@ import (
 )
 
 // gradlePropertiesValue returns the value of the first line naming key in
-// Java-properties content. Line continuations and "\uXXXX" escapes are not
-// implemented: a credential is a single-line token. A missing key or empty
-// value is an error, so the proxy never runs unauthenticated.
+// Java-properties content. Line continuations and unicode escapes are not
+// implemented. A missing key or empty value is an error.
 func gradlePropertiesValue(content []byte, sourceName, key string) (string, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 
@@ -45,9 +44,8 @@ func gradlePropertiesValue(content []byte, sourceName, key string) (string, erro
 }
 
 // splitGradleProperty splits a line at the earliest of "=", ":", or a run of
-// whitespace, matching java.util.Properties; splitting at the first "=" or ":"
-// would cut inside a whitespace-separated value such as a password with a
-// colon.
+// whitespace, as java.util.Properties does; splitting at the first "=" or ":"
+// would cut inside a whitespace-separated value containing a colon.
 func splitGradleProperty(line string) (key, value string, ok bool) {
 	idx := strings.IndexAny(line, "=: \t")
 	if idx < 0 {

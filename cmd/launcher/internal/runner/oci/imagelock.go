@@ -14,39 +14,33 @@ import (
 var imageLockDir = os.TempDir
 
 // imageLock is a held cross-process advisory lock on realizing one image tag
-// on this host. Unlike AccumulationLock (forge/local/lock.go), it blocks
-// rather than failing fast: issue #3632 wants a losing child to wait out
-// however long the winner's realize/load/re-tag takes, not bail with an
-// error.
+// on this host. It blocks rather than failing fast: a losing child waits out
+// however long the winner's realize, load and re-tag take (issue #3632).
 type imageLock struct {
 	path string
 	file *os.File
 }
 
-// imageLockFilePrefix and imageLockFileSuffix name the per-image lock file.
-// The file is never unlinked on Release: unlinking would race a waiter that
-// already holds an fd on the old inode. So the lock dir accumulates one
-// zero-byte file per distinct image realized, an accepted tradeoff.
+// imageLockFilePrefix and imageLockFileSuffix name the per-image lock file. It
+// is never unlinked on Release, which would race a waiter holding an fd on the
+// old inode.
 const (
 	imageLockFilePrefix = "spindrift-image-"
 	imageLockFileSuffix = ".lock"
 )
 
-// imageLockPath returns the lock file for image on this host. It hashes
-// image rather than sanitizing it: an image reference carries "/" and ":",
-// which a filename cannot hold directly, and a registry-qualified reference
-// can outrun the 255-byte filename limit. 16 hex chars (64 bits) is ample to
-// avoid collisions among the images one host realizes concurrently.
+// imageLockPath returns the lock file for image on this host. It hashes image
+// rather than sanitizing it: a reference carries "/" and ":" and can outrun the
+// 255-byte filename limit.
 func imageLockPath(image string) string {
 	sum := sha256.Sum256([]byte(image))
 	h := hex.EncodeToString(sum[:])[:16]
 	return filepath.Join(imageLockDir(), imageLockFilePrefix+h+imageLockFileSuffix)
 }
 
-// flockRetry runs flock(2) with how, retrying the EINTR that Go's own SIGURG
-// goroutine-preemption signal can raise against a blocked (or even a
-// non-blocking) call. It returns any other error — including EWOULDBLOCK for
-// a LOCK_NB caller — unchanged.
+// flockRetry runs flock(2) with how, retrying the EINTR that Go's SIGURG
+// goroutine preemption can raise. Any other error, EWOULDBLOCK included, is
+// returned unchanged.
 func flockRetry(fd, how int) error {
 	for {
 		err := syscall.Flock(fd, how)
@@ -56,12 +50,9 @@ func flockRetry(fd, how int) error {
 	}
 }
 
-// acquireImageLock serializes concurrent Dispatch children on one host that
-// would otherwise each realize, load, and re-tag the same absent image at
-// once (issue #3632). It tries a non-blocking lock first, then blocks without
-// timeout: a losing child waits out the winner's build however long it takes.
-// onWait, if non-nil, runs once before blocking, so the caller can explain a
-// wait that can run minutes.
+// acquireImageLock serializes concurrent Dispatch children that would each
+// realize, load and re-tag the same absent image. It blocks without timeout;
+// onWait, if non-nil, runs once before blocking.
 func acquireImageLock(image string, onWait func()) (*imageLock, error) {
 	path := imageLockPath(image)
 

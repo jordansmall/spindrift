@@ -108,10 +108,9 @@ func (f *Fake) IsReady() error {
 
 // Run records the box, then returns ErrAlreadyRunning, writing no output, if
 // box.Name is running; else it writes WriteToOutput and returns the scripted
-// error for this call index, or calls RunFunc when set. A Kill of box.Name
-// mid-RunFunc ends the Run with an ExitSIGKILL RunError. The refusal is not
-// atomic with the RunFunc Run going live, so concurrent same-name Runs can
-// both proceed.
+// error for this call index, or calls RunFunc when set. The refusal is not
+// atomic with a RunFunc Run going live, so concurrent same-name Runs can both
+// proceed.
 func (f *Fake) Run(box Box) error {
 	f.mu.Lock()
 	i := len(f.RunCalls)

@@ -14,10 +14,9 @@ import (
 
 // The launcher keeps PI_MODELS_TOKEN current in a file by same-dir rename, and
 // the operator's Provider apiKey is "!cat <file>". This proves pi runs that
-// command for every request rather than once per process: one pi run, whose
-// first tool call renames a new token over the file, must carry the new token
-// on its next Provider request. The stub rejects any key but the file's current
-// content with 401, so a cached key fails the run instead of passing silently.
+// command for every request rather than once per process. The stub rejects
+// any key but the file's current content with 401, so a cached key fails the
+// run instead of passing silently.
 func TestPiCommandAPIKeyIsResolvedPerRequest(t *testing.T) {
 	t.Parallel()
 	const (

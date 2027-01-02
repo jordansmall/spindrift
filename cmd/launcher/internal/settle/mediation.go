@@ -158,17 +158,13 @@ func (m *Mediation) Open(num, branch string, result dispatch.Result, fallback Fa
 }
 
 // droppedDeltaNotice leads the body of a PR opened after the bounded delta
-// review blocked the land pass's post-approval changes (issue #8549): the
-// body below it still comes from the land pass, which wrote it for changes
-// this PR no longer carries.
+// review blocked the land pass's post-approval changes: the body below it was
+// written by the land pass for changes this PR does not carry.
 const droppedDeltaNotice = "The bounded delta review blocked the land pass's post-approval changes, so they were dropped: this PR carries the approved commit rebased onto the base. The description below, written by the land pass, may mention changes this PR does not contain. The delta review's findings are in the run's outcome note, posted to the issue when possible."
 
-// withLandDeltaContext adds passes' land-delta context to body. Normally that
-// is the one-liner appended after it (issue #3244); when the delta review
-// blocked the delta and the approved commit landed instead (issue #8549), that
-// delta is not in the PR, so the line becomes part of a notice prepended to
-// body. A manifest from a Box built before either field existed adds nothing
-// and must still produce a byte-identical PR body.
+// withLandDeltaContext adds passes' land-delta context to body: a one-liner
+// appended after it, or, when the delta review blocked the delta, a notice
+// prepended to it. A manifest carrying neither leaves body byte-identical.
 func withLandDeltaContext(body string, passes []passmanifest.Entry) string {
 	line := landDeltaLine(passes)
 	if passmanifest.ApprovedCommitLanded(passes) {
@@ -190,10 +186,9 @@ func withLandDeltaContext(body string, passes []passmanifest.Entry) string {
 	return body + "\n\n" + line
 }
 
-// landDeltaLine returns the sanitized land-delta line for passes' land entry,
-// or "" when none carries one. It picks the last entry with a non-nil
-// LandDelta because the manifest is Box-authored advisory evidence (issue
-// #2983), so neither a single land entry nor a fixed position is guaranteed.
+// landDeltaLine returns the sanitized land-delta line from the last entry with
+// a non-nil LandDelta, or "". The manifest is Box-authored advisory evidence,
+// so neither a single land entry nor a fixed position is guaranteed.
 func landDeltaLine(passes []passmanifest.Entry) string {
 	idx := -1
 	for i := range passes {

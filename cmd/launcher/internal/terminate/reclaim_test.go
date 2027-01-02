@@ -26,7 +26,7 @@ func newFakeForge(t *testing.T) *forge.Fake {
 }
 
 // newReclaimFixture pairs that forge fake with the reaper half: a real
-// dispatch.Factory over a fake runner (issue #3519). dir is the factory's host
+// dispatch.Factory over a fake runner. dir is the factory's host
 // root, under which the terminal log line lands.
 func newReclaimFixture(t *testing.T) (fc *forge.Fake, fr *runner.Fake, factory *dispatch.Factory, dir string) {
 	t.Helper()
@@ -101,8 +101,8 @@ func TestReclaim_ReapsTransitionsAndComments(t *testing.T) {
 	}
 }
 
-// TestReclaim_MarksRegistry pins the mark in the shared termination registry
-// (issue #3519), the signal an in-flight settle loop checks at its next
+// TestReclaim_MarksRegistry pins the mark in the shared termination registry,
+// the signal an in-flight settle loop checks at its next
 // checkpoint.
 func TestReclaim_MarksRegistry(t *testing.T) {
 	fc, _, factory, _ := newReclaimFixture(t)
@@ -119,7 +119,7 @@ func TestReclaim_MarksRegistry(t *testing.T) {
 
 // TestReclaim_PropagatesKillError pins that a non-nil reaper Kill error
 // returns from Reclaim unmasked while every other best-effort step (both
-// transitions, the comment) still runs (issues #749, #3519).
+// transitions, the comment) still runs.
 func TestReclaim_PropagatesKillError(t *testing.T) {
 	fc, fr, factory, _ := newReclaimFixture(t)
 	fr.KillErr = errors.New("boom: kill failed")
@@ -175,10 +175,9 @@ func TestReclaim_NotesDanglingBranchWhenNoOpenPR(t *testing.T) {
 	}
 }
 
-// TestReclaim_NilReaperAndCodeForge_SafeAndNotesNone pins that a nil
-// interface reaper and a nil CodeForge are both safe (no panic), the
-// transitions and comment still run, and the comment falls back to the
-// "no open branch/PR found" note since there is no CodeForge to resolve one.
+// TestReclaim_NilReaperAndCodeForge_SafeAndNotesNone pins that a nil reaper
+// and a nil CodeForge are both safe: the transitions and comment still run,
+// with the "no open branch/PR found" note.
 func TestReclaim_NilReaperAndCodeForge_SafeAndNotesNone(t *testing.T) {
 	fc := newFakeForge(t)
 
@@ -197,11 +196,9 @@ func TestReclaim_NilReaperAndCodeForge_SafeAndNotesNone(t *testing.T) {
 	}
 }
 
-// TestReclaim_WordingNamesTrigger pins issue #3559: the comment and
-// terminal log line must name the trigger that actually fired Reclaim, not
-// always claim an operator-driven terminate. DrainDecline in particular must claim
-// no termination or kill, since it fires before any Box ever launched. Every
-// comment shares the terminate.CommentSuffix callers match.
+// TestReclaim_WordingNamesTrigger pins that the comment and terminal log line
+// name the trigger that actually fired Reclaim. DrainDecline must claim no
+// termination or kill, since it fires before any Box launched.
 func TestReclaim_WordingNamesTrigger(t *testing.T) {
 	tests := []struct {
 		name            string

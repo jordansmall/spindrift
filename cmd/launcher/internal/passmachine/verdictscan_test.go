@@ -128,7 +128,6 @@ func TestScanNonReview(t *testing.T) {
 			wantVerdict: VerdictNone,
 		},
 		{
-			// Ports TestFindVerdictPrefersBLOCKOnTie (run_test.go, pre-#2980).
 			// A single line carrying both words must resolve to BLOCK in
 			// scanSubagentReviewVerdict's own switch, not only through the
 			// cross-line sawBlock/sawApprove fold above.

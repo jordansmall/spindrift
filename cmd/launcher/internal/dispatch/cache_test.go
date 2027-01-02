@@ -73,7 +73,7 @@ func TestCache_NilReceiverIsNoop(t *testing.T) {
 	c.cleanup()  // must not panic
 }
 
-// Issue #5387: Box-created entries may be owned by a remapped subuid under
+// Box-created entries may be owned by a remapped subuid under
 // rootless podman, so a plain os.RemoveAll cannot delete them; both removals
 // must go through the injected remover.
 func TestCache_RemovalGoesThroughInjectedRemover(t *testing.T) {

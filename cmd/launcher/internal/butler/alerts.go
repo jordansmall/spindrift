@@ -18,12 +18,9 @@ import (
 	"spindrift.dev/launcher/internal/settle"
 )
 
-// alertsSource scopes a Chore to the forge's open security alerts (ADR 0083):
-// it owns which alerts need a decision, the digest of those, and the
-// per-alert dispositions the Ledger keeps.
-//
-// An alerts-scoped Chore has no file slice and no cursor: its input is the
-// digest, and the unit is due only when an alert needs a decision.
+// alertsSource scopes a Chore to the forge's open security alerts (ADR 0083).
+// Such a Chore has no file slice and no cursor: its input is the digest of the
+// alerts needing a decision, and the unit is due only when one does.
 type alertsSource struct {
 	chore string
 	// kind is the forge.SecurityAlerts kind the Chore reads.
@@ -51,11 +48,9 @@ type alertsSource struct {
 // changes contracts/demand/records.jsonl.
 var errSecuritySourceRefused = errors.New("the forge refused to read the Security source's alerts for lack of permission")
 
-// newAlertsSource fetches the open alerts and the state of each recorded
-// finding issue once, so the unit is judged due on the very alerts the digest
-// renders. A failed alerts fetch leaves the Ledger unclaimed; a scanner that
-// is off is never due and keeps its dispositions, a missing finding issue
-// counts as closed, and an unreadable one only warns.
+// newAlertsSource fetches the open alerts and each recorded finding issue's
+// state once, so the unit is judged due on the very alerts the digest renders.
+// A scanner that is off is never due and keeps its dispositions.
 func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, claimedAt time.Time) (alertsSource, error) {
 	if r.alerts == nil {
 		return alertsSource{}, fmt.Errorf("the forge serves no security-alert read, so Security source %q cannot be read", c.Name)
@@ -75,10 +70,9 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 		}
 	}
 	prior := tip.State.AlertDispositions
-	// An alert below the severity floor is dropped before anything reads it: it
-	// is never rendered, filed or counted as needing a decision. It is still
-	// open, so its prior disposition is carried and survives a floor that is
-	// raised and later lowered again.
+	// An alert below the severity floor is never rendered, filed or counted.
+	// It is still open, so its prior disposition is carried and survives a
+	// floor that is raised and later lowered again.
 	var belowFloor map[string]ledger.AlertDisposition
 	alerts = slices.DeleteFunc(slices.Clone(alerts), func(a forge.SecurityAlert) bool {
 		if alertsdigest.AtOrAboveFloor(a.Severity, c.SeverityFloor) {
@@ -135,11 +129,8 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 const alertFilingLimit = 2
 
 // classify sorts the open alerts into those needing a decision and the
-// dispositions to carry. closed says which recorded finding issues are
-// closed. An alert absent from alerts is no longer open, so it is absent from
-// carried. A needs entry keeps its prior disposition in carried, so settle can
-// count a second filing against it. graceEnds is the earliest instant a
-// below-grace alert leaves its grace period.
+// dispositions to carry. A needs entry keeps its prior disposition in carried,
+// so settle can count a second filing against it.
 func classify(alerts []forge.SecurityAlert, prior map[string]ledger.AlertDisposition, closed map[string]bool, now time.Time, grace time.Duration) (needs []alertsdigest.Item, carried map[string]ledger.AlertDisposition, graceEnds time.Time) {
 	carried = make(map[string]ledger.AlertDisposition, len(alerts))
 	need := func(a forge.SecurityAlert, reason string) {
@@ -156,11 +147,9 @@ func classify(alerts []forge.SecurityAlert, prior map[string]ledger.AlertDisposi
 		}
 		switch {
 		case hadPrior && d.State == ledger.AlertFiled:
-			// An open finding is never re-filed, and a filing whose URL was
-			// unusable cannot be checked, so neither needs a decision. A closed
-			// finding yields to a Fix PR that is not failing, so a later sweep
-			// resurfaces it only if that PR turns red or goes while the alert
-			// stays open.
+			// An open finding is never re-filed, and one whose URL was unusable
+			// cannot be checked. A closed finding yields to a Fix PR that is not
+			// failing, so it resurfaces only if that PR turns red or goes.
 			fixHolds := fix != nil && fix.Checks != forge.FixChecksFailing && alertsdigest.ValidFixPR(fix) == nil
 			if d.Issue != "" && closed[d.Issue] && d.Filings < alertFilingLimit && !fixHolds {
 				need(a, alertsdigest.ReasonResurfaced)
@@ -321,10 +310,8 @@ func (a *alertsSettle) dedupTerm(id string) string {
 }
 
 // dedup keys each cited alert on its filing generation instead of the Box's
-// own terms: those would match the alert's closed first finding, which the
-// zero policy keeps as a durable key, and suppress the one resurface. A
-// generation key matches only a filing of that same generation, such as one
-// whose done commit was lost.
+// own terms, which would match the alert's closed first finding and suppress
+// the one resurface.
 func (a *alertsSettle) dedup() settle.DedupPolicy {
 	return settle.DedupPolicy{
 		Terms: func(f settle.Finding) []string {
@@ -334,11 +321,9 @@ func (a *alertsSettle) dedup() settle.DedupPolicy {
 			}
 			return terms
 		},
-		// A skipped finding never reaches filed, yet the tracker holds this
-		// generation's issue, so record each alert under the backlog issue
-		// covering it or the alert needs a decision on every sweep. An alert
-		// covered by a same-run twin is already in filedNow under the twin's
-		// issue.
+		// A skipped finding never reaches filed, so record each alert under
+		// the backlog issue covering it, or the alert needs a decision on
+		// every sweep.
 		OnDuplicate: func(f settle.Finding, refByTerm map[string]forge.IssueRef) {
 			for _, id := range f.Cites {
 				if ref := refByTerm[a.dedupTerm(id)]; ref.ID != "" {

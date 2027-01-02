@@ -21,13 +21,9 @@ import (
 
 const dispatchkindDir = "internal/dispatchkind"
 
-// kindAxisConsts maps every tag axis of dispatchkind.Descriptor (each field
-// of an exported, package-declared integer type) to that type's exported
-// constants in dir's non-test files. A constant is typed by its spec
-// (`C Keying = ...`), a conversion (`C = Keying(3)`), or an iota run
-// inheriting either. Both halves are derived, so a new axis or value needs no
-// edit here; an axis with no constants is an error, as the scanner would have
-// nothing of that axis to look for.
+// kindAxisConsts maps every tag axis of dispatchkind.Descriptor to that
+// type's exported constants in dir's non-test files. Both halves are derived,
+// so a new axis or value needs no edit here.
 func kindAxisConsts(dir string) (map[string][]string, error) {
 	desc := reflect.TypeOf(dispatchkind.Descriptor{})
 	axes := map[string][]string{}
@@ -131,9 +127,8 @@ const (
 )
 
 // keyingWireValues is every distinct Keying.String() across the registry, the
-// DISPATCH_KEYING values a hand-spelled literal could duplicate. This and the
-// sets below are lazy, and cached because the scanner asks per file, for the
-// reason kindAxes is lazy.
+// DISPATCH_KEYING values a hand-spelled literal could duplicate. Lazy and
+// cached, like kindAxes, because the scanner asks per file.
 var keyingWireValues = sync.OnceValue(func() []string {
 	var wire []string
 	for _, d := range dispatchkind.All {
@@ -172,9 +167,7 @@ func kindVarName(rowName string) string {
 const settleDir = "internal/settle/"
 
 // TestKindAxesGuard walks the launcher module tree and fails on any use
-// scanKindAxisUses flags (descriptor-tag comparisons, hand-spelled wire values,
-// kind names outside the exemptions, and the like), and on an exemption whose
-// declaration no longer names a kind.
+// scanKindAxisUses flags, and on an exemption whose declaration names no kind.
 func TestKindAxesGuard(t *testing.T) {
 	scanned := map[string]bool{}
 	settleFiles := 0
@@ -562,10 +555,9 @@ type kindAxisHit struct {
 	Why string
 }
 
-// kindNameExemption lets one top-level declaration name a kind: file is
-// slash-relative to cmd/launcher, decl a top-level func (or method) or a
-// package-level var or const name. Only the kind-name rule is waived there;
-// tag comparisons stay forbidden.
+// kindNameExemption lets one top-level declaration in file (slash-relative to
+// cmd/launcher) name a kind. Only the kind-name rule is waived there; tag
+// comparisons stay forbidden.
 type kindNameExemption struct{ file, decl, reason string }
 
 var kindNameExemptions = []kindNameExemption{
@@ -803,17 +795,10 @@ func promptFileTest(be *ast.BinaryExpr) token.Token {
 	return token.ILLEGAL
 }
 
-// scanKindAxisUses reports each place src, read as filename (slash form,
-// relative to cmd/launcher), compares a descriptor tag, spells a wire value in
-// a case clause, hands a tag or wire value to slices.Contains or slices.Index,
-// looks a kind up by settle strategy, tests SelfContainedBase as a kind test,
-// writes a finding-label literal in settle, or names one kind outside the
-// kindNameExemptions.
-//
-// It reads the syntax tree, so line breaks, parentheses, conversions and a wire
-// value copied to a local do not hide a comparison. It is a tripwire against
-// the spellings the tree has used, not a proof: a tag compared through a type
-// alias, or a wire value passed through a struct field or a call, escapes it.
+// scanKindAxisUses reports each place src branches on a kind's tag, wire value
+// or name outside the kindNameExemptions. It is a tripwire, not a proof: a tag
+// compared through a type alias, or a wire value passed through a struct field
+// or a call, escapes it.
 func scanKindAxisUses(t *testing.T, filename string, src any) []kindAxisHit {
 	t.Helper()
 	fset := token.NewFileSet()

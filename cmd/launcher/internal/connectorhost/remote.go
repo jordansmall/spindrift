@@ -14,20 +14,16 @@ import (
 // closed before it kills it.
 const closeGrace = 5 * time.Second
 
-// LoadRemote is Load over an out-of-process connector host: it starts cmd, a
-// process running ServeSessions on its stdin and stdout, opens a session, sends
-// wasm and checks the handshake. The module runs under the limits Load applies,
-// in the host. cmd.Stderr is the caller's; the host logs there and nothing
-// else. The Connector owns cmd from here: Close ends it, and a failed load
-// kills it.
+// LoadRemote is Load over an out-of-process connector host: cmd, a process
+// running ServeSessions on its stdin and stdout. The Connector owns cmd from
+// here: Close ends it, and a failed load kills it.
 func LoadRemote(ctx context.Context, wasm []byte, cmd *exec.Cmd) (*Connector, error) {
 	return loadWith(ctx, wasm, processEngine(cmd), nil)
 }
 
-// LoadNetworkRemote is LoadNetwork over an out-of-process connector host. The
-// host is granted the Host call but never serves it: each http_request crosses
-// back to the Launcher, which applies n's Routes, attaches the credential and
-// audits, so the host never holds a credential.
+// LoadNetworkRemote is LoadNetwork over an out-of-process connector host. Each
+// http_request crosses back to the Launcher, which applies n's Routes, attaches
+// the credential and audits, so the host never holds a credential.
 func LoadNetworkRemote(ctx context.Context, wasm []byte, n Network, cmd *exec.Cmd) (*Connector, error) {
 	if err := checkGrant(n); err != nil {
 		return nil, err
@@ -128,9 +124,8 @@ func (p *processConnector) close(ctx context.Context) error {
 }
 
 // remoteEngine is the engine whose module runs in a connector host. The call
-// path alone writes frames and abort only ends the link (the whole host, or one
-// session of a shared host), so no lock guards the stream beyond the
-// Connector's mu.
+// path alone writes frames and abort only ends the link, so no lock guards the
+// stream beyond the Connector's mu.
 type remoteEngine struct {
 	link hostLink
 	// host serves the Host calls the host sends back; nil when the grant is none.

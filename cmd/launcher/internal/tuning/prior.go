@@ -39,11 +39,9 @@ type Prior struct {
 // most once per listed finding.
 type MergeLookup = recordsdigest.MergeLookup
 
-// priorFindings renders the newest PriorFindingsN findings of prior. A finding
-// whose closing work Dispatch merged, per its Record or per merged for a PR a
-// human landed after the Record settled, also gets that PR's merge commit
-// and its metric's figure over the Records settled after the merge beside
-// those settled before it.
+// priorFindings renders the newest PriorFindingsN findings of prior. A merged
+// one also gets its PR's merge commit and its metric's figure over the Records
+// settled after the merge beside those settled before it.
 func priorFindings(prior []Prior, records []dispatchrecord.Record, minSample int, merged MergeLookup) section {
 	byNumber := map[string]Prior{}
 	for _, p := range prior {
@@ -105,11 +103,9 @@ func splitKey(key string) (prefix string, n int, ok bool) {
 	return key[:i], n, err == nil
 }
 
-// mergingRecord is the latest settled work Record that merged issue's PR, with
-// the commit it landed as. A work PR closing a tuning finding is held for a
-// human, so its Record settles unmerged; merged asks the forge about the latest
-// PR-bearing Record, which covers a merge the late-merge sweep has not yet
-// upgraded or that fell outside its window.
+// mergingRecord is the latest settled work Record that merged issue's PR. A
+// work PR closing a tuning finding is held for a human, so its Record settles
+// unmerged; merged asks the forge about the latest PR-bearing Record.
 func mergingRecord(settled []dispatchrecord.Record, issue string, merged MergeLookup) (rec dispatchrecord.Record, commit string, ok bool) {
 	var held *dispatchrecord.Record
 	for _, r := range slices.Backward(settled) {
@@ -137,15 +133,10 @@ func mergingRecord(settled []dispatchrecord.Record, issue string, merged MergeLo
 	return dispatchrecord.Record{}, "", false
 }
 
-// mergeRow is the aggregate row the finding cites, recomputed over the Records
-// settled after merge (the window) against those settled before it (the
-// baseline). The row comes from the host's own aggregates, so a hand-edited
-// body can name which one but cannot supply text.
-//
-// No settle time is stored, so a Dispatch claimed before the merge but settled
-// after it counts as after. For a PR a human merged after its Record settled
-// held, the cutoff is that settle: Records settled between the hold and the
-// merge count as after.
+// mergeRow is the aggregate row the finding cites, recomputed after merge
+// against before it. The row comes from the host's own aggregates, so a
+// hand-edited body can name which one but cannot supply text. A Dispatch
+// claimed before the merge but settled after it counts as after.
 func mergeRow(settled []dispatchrecord.Record, merge dispatchrecord.Record, p Prior) (row, bool) {
 	if p.Metric == "" {
 		return row{}, false

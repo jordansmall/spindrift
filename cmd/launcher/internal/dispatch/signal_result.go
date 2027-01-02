@@ -10,7 +10,7 @@ import (
 
 // signalResultFromBuffer projects buf into the same field values the log
 // scanners produce from equivalent marker lines, so outcomeResult fills
-// Result identically from either carrier (issue #3725). A nil buf degrades to
+// Result identically from either carrier. A nil buf degrades to
 // every signal absent.
 func signalResultFromBuffer(buf *signalsocket.Buffer) (comment string, commentFound bool, prIntent string, prIntentFound bool, issueIntents []string) {
 	if buf == nil {

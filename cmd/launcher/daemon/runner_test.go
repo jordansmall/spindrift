@@ -122,7 +122,7 @@ func captureStdout(t *testing.T) func() []byte {
 
 // TestStartChild_OnRecordDeliversBoxAndSettledInOrder asserts a "box" and a
 // "settled" record written to fd 3 reach OnRecord in order, intact: a slot's
-// only live view of its child (issues #3545, #3627).
+// only live view of its child.
 func TestStartChild_OnRecordDeliversBoxAndSettledInOrder(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -224,10 +224,8 @@ func TestStartChild_MalformedLinesReportOnceThenValidArrives(t *testing.T) {
 }
 
 // TestStartChild_KindMismatchReportedPastMalformedLine drives a butler child
-// that writes a malformed line, then two issue-keyed records it may never
-// send: the malformed line's once-only diagnostic must not swallow the
-// mismatch, which gets exactly one diagnostic of its own, and no mismatched
-// record reaches OnRecord.
+// that writes a malformed line, then two issue-keyed records: the mismatch
+// gets its own single diagnostic, and no mismatched record reaches OnRecord.
 func TestStartChild_KindMismatchReportedPastMalformedLine(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -285,9 +283,8 @@ func TestStartChild_InvalidIssueRecordCarriesSingleDaemonPrefix(t *testing.T) {
 }
 
 // TestStartChild_ChildCommandErrorCarriesNoDaemonPrefix pins that a
-// ChildCommand/appFlakeref build error returned by StartChild carries no
-// "daemon: " of its own — runSlot's "run-child: " backoff reason wraps it
-// as-is. The empty Revision fails before StartChild reaches any exec seam.
+// ChildCommand build error carries no "daemon: " prefix, since runSlot wraps
+// it. The empty Revision fails before any exec seam.
 func TestStartChild_ChildCommandErrorCarriesNoDaemonPrefix(t *testing.T) {
 	r := mustHostRunner(t, hostRunnerConfig{repoPath: t.TempDir(), appAttr: ".#", baseBranch: "main", selfAttr: ".#daemon", nixSystem: "x86_64-linux", env: os.Environ()})
 	req := daemon.ChildRequest{Slot: 0, Kind: daemon.KindOf(dispatchkind.Work)}
@@ -305,8 +302,8 @@ func TestStartChild_ChildCommandErrorCarriesNoDaemonPrefix(t *testing.T) {
 }
 
 // TestStartChild_OverLongLineDiscardedThenValidArrives asserts a line past
-// report.MaxLine is neither buffered without limit nor wedges the reader
-// (issue #3627): reported once, and the next record still arrives.
+// report.MaxLine is neither buffered without limit nor wedges the reader:
+// reported once, and the next record still arrives.
 func TestStartChild_OverLongLineDiscardedThenValidArrives(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -339,10 +336,9 @@ func TestStartChild_OverLongLineDiscardedThenValidArrives(t *testing.T) {
 	}
 }
 
-// TestStartChild_SettledLongNoteDeliveredOneRecord pins issue #3627: a ~5KB
-// SPINDRIFT_OUTCOME note made the settled line exceed report.MaxLine, so the
-// whole record was discarded. The bytes come from the real report.Reporter,
-// not hand-rolled JSON, so report.emit's own clipping is what is exercised.
+// TestStartChild_SettledLongNoteDeliveredOneRecord pins that a ~5KB outcome
+// note still arrives as one settled record. The bytes come from the real
+// report.Reporter, so its own clipping is what is exercised.
 func TestStartChild_SettledLongNoteDeliveredOneRecord(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -401,9 +397,7 @@ func TestStartChild_SettledLongNoteDeliveredOneRecord(t *testing.T) {
 }
 
 // TestStartChild_StdoutRelayedUnchanged asserts a child's stdout reaches the
-// daemon's stderr byte-for-byte, including a line past bufio's 64 KiB
-// default, so no scanner line cap sits in between. literalLine matches the
-// deleted announce regex, so a relay that still parsed it would show.
+// daemon's stderr byte-for-byte, including a line past bufio's 64 KiB default.
 func TestStartChild_StdoutRelayedUnchanged(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -787,10 +781,9 @@ func TestStartChild_EnvKeepsAmbientForKeyWhoseDocumentValueDoesNotCount(t *testi
 	}
 }
 
-// TestStartChild_ChildInOwnProcessGroup asserts the child gets its own
-// process group, so a group-wide Ctrl-C never reaches it (issue #3538). The
-// child reports its own $$: reading cmd.Process from outside would race
-// cmd.Start().
+// TestStartChild_ChildInOwnProcessGroup asserts the child gets its own process
+// group. The child reports its own $$: reading cmd.Process from outside would
+// race cmd.Start().
 func TestStartChild_ChildInOwnProcessGroup(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -837,9 +830,7 @@ func TestStartChild_ChildInOwnProcessGroup(t *testing.T) {
 }
 
 // TestStartChild_StdinIsDevNull pins that StartChild never sets cmd.Stdin: in
-// its own process group a tty read stops with SIGTTIN (issues #3538, #3548).
-// Reading the captured Cmd's Stdin is race-free, since StartChild would set
-// it, if at all, before cmd.Start().
+// its own process group a tty read stops with SIGTTIN.
 func TestStartChild_StdinIsDevNull(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -950,10 +941,9 @@ func TestResolveTip_FetchesWithoutMutatingWorkingTree(t *testing.T) {
 	}
 }
 
-// TestResolveTip_ConcurrentCallsDoNotRace pins issue #3539: origin/main has
-// genuinely advanced, so each fetch must re-lock the ref, where unsynchronized
-// fetches raced the lock and interleaved on FETCH_HEAD. Every call must
-// return the same advanced tip.
+// TestResolveTip_ConcurrentCallsDoNotRace pins that concurrent calls never
+// race on the ref lock or FETCH_HEAD: origin/main has advanced, and every call
+// must return the same advanced tip.
 func TestResolveTip_ConcurrentCallsDoNotRace(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -1135,11 +1125,9 @@ func runTipOnce(t *testing.T, r *hostRunner, ctx context.Context, ceiling time.D
 	})
 }
 
-// TestFetchRevision_CancelHangingGitReturnsPromptly: a transport child holding
-// the output pipe must not keep fetchRevision blocked past a cancelled ctx
-// (issue #5278), and the whole process group goes with git. It drives the real
-// Remote against a stalled git, not a fake, so the bound it shows is the one
-// that ships.
+// TestFetchRevision_CancelHangingGitReturnsPromptly asserts a transport child
+// holding the output pipe cannot keep fetchRevision blocked past a cancelled
+// ctx, and git's whole process group goes with it. It drives the real Remote.
 func TestFetchRevision_CancelHangingGitReturnsPromptly(t *testing.T) {
 	for _, sub := range []string{"fetch", "rev-parse", "ls-remote"} {
 		t.Run(sub, func(t *testing.T) {
@@ -1221,10 +1209,9 @@ func TestFetchRevision_ZeroExitWithLingeringHelperSucceeds(t *testing.T) {
 	}
 }
 
-// waitForArmed polls until every path in armed exists: each is touched only
-// after the corresponding child's `trap` has run, so a signal landing
-// before that finds the default disposition and kills the child outright
-// (Exit -1, not 7) instead of proving delivery through the trap.
+// waitForArmed polls until every path in armed exists. Each is touched only
+// after its child's `trap` has run: a signal landing earlier kills the child
+// outright instead of proving delivery through the trap.
 func waitForArmed(t *testing.T, armed ...string) {
 	t.Helper()
 	for i := 0; i < 1000; i++ {
@@ -1248,12 +1235,9 @@ func waitForArmed(t *testing.T, armed ...string) {
 const childExitOnFirstSignal = `trap 'exit 7' TERM; : >"$0"; while :; do sleep 0.05; done`
 
 // childExitOnSecondSignal traps both SIGTERM and SIGINT, counts them, and
-// exits 7 only on the second — the Stop-then-Abort escalation contract.
-// Marker file as above. The loop spins on a builtin and never forks: on
-// aarch64-darwin /bin/sh is bash 3.2, whose SIGINT bookkeeping around a
-// reaped child dropped the INT trap whether the loop waited on `sleep` in
-// the foreground or through the `wait` builtin. With no child to reap, the
-// trap runs between builtins; the spin lasts only the test's ~200ms.
+// exits 7 only on the second: the Stop-then-Abort escalation contract. The
+// loop spins on a builtin and never forks: on aarch64-darwin /bin/sh is bash
+// 3.2, which drops the INT trap around a reaped child.
 const childExitOnSecondSignal = `
 n=0
 trap 'n=$((n+1)); if [ "$n" -ge 2 ]; then exit 7; fi' TERM INT
@@ -1279,7 +1263,7 @@ func startChild(t *testing.T, r *hostRunner, stop, abort <-chan struct{}) (<-cha
 }
 
 // TestStartChild_StopClosedSignalsSIGTERM asserts closing Stop delivers a
-// SIGTERM the child drains on, never a kill (issue #3538).
+// SIGTERM the child drains on, never a kill.
 func TestStartChild_StopClosedSignalsSIGTERM(t *testing.T) {
 	orig := runnerExecCommand
 	t.Cleanup(func() { runnerExecCommand = orig })
@@ -1498,11 +1482,9 @@ func TestStartChild_StopThenAbortDeliversDistinctKinds(t *testing.T) {
 	}
 }
 
-// TestStartChild_ChildStartedAfterBothLatchesClosedSeesBothKinds asserts two
-// distinct kinds, in order, when both latches closed before StartChild. It
-// reads them off the runnerSignal seam because a handler-less child can die on
-// the first signal before the second is observable. The child is a bare
-// sleep, the cheapest that still drives the real forwarding path.
+// TestStartChild_ChildStartedAfterBothLatchesClosedSeesBothKinds asserts both
+// signal kinds, in order, when both latches closed before StartChild. Read off
+// the runnerSignal seam: a handler-less child can die on the first signal.
 func TestStartChild_ChildStartedAfterBothLatchesClosedSeesBothKinds(t *testing.T) {
 	origExec := runnerExecCommand
 	origSignal := runnerSignal
@@ -1610,10 +1592,8 @@ func TestStartChild_NilStopAbortRunsNormally(t *testing.T) {
 	}
 }
 
-// TestResolveTip_SelfPathHappyPath points the eval seam at a scripted shell
-// command instead of nix, and asserts ResolveTip's self half comes back with
-// the trimmed stdout and no error. It needs a real (if minimal) git remote
-// so the fetch half ResolveTip runs first actually succeeds.
+// TestResolveTip_SelfPathHappyPath asserts ResolveTip's self half returns the
+// eval seam's trimmed stdout. The fetch half needs a real git remote.
 func TestResolveTip_SelfPathHappyPath(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -1635,11 +1615,9 @@ func TestResolveTip_SelfPathHappyPath(t *testing.T) {
 	}
 }
 
-// TestResolveTip_SelfPathEvalFailureCarriesStderr asserts a failing
-// evaluation's error folds in the captured stderr rather than reducing to a
-// bare "exit status 1" — the same shape fetchRevision's git fetch error
-// takes — and that ResolveTip wraps it as a *daemon.SelfEvalError, the
-// class the pool's backoff reason depends on.
+// TestResolveTip_SelfPathEvalFailureCarriesStderr asserts a failing eval's
+// error carries the captured stderr and is a *daemon.SelfEvalError, the class
+// the pool's backoff reason depends on.
 func TestResolveTip_SelfPathEvalFailureCarriesStderr(t *testing.T) {
 	se := selfEvalErrorT(t, "error: attribute missing")
 	if !strings.Contains(se.Error(), "attribute missing") {
@@ -1647,10 +1625,8 @@ func TestResolveTip_SelfPathEvalFailureCarriesStderr(t *testing.T) {
 	}
 }
 
-// TestResolveTip_EmptySelfAttrSkipsEval asserts that hostRunnerConfig.selfAttr
-// == "" (the self check off, per main.go's SPINDRIFT_DAEMON_PROGRAM handling)
-// makes ResolveTip skip the eval half entirely: runnerEvalCommand must never
-// be invoked, and the returned Tip.SelfPath is empty.
+// TestResolveTip_EmptySelfAttrSkipsEval asserts an empty selfAttr (the self
+// check off) skips the eval: no runnerEvalCommand call, empty Tip.SelfPath.
 func TestResolveTip_EmptySelfAttrSkipsEval(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
@@ -1749,10 +1725,8 @@ func TestResolveTip_ConcurrentCallersCoalesceIntoOneFetchAndOneEval(t *testing.T
 	}
 }
 
-// TestResolveTip_NoTTLSequentialCallsEachFetch asserts two sequential
-// ResolveTip calls — the second arriving after the first's flight has
-// already finished and cleared — each trigger their own `git fetch`: there
-// is no TTL caching a completed resolution.
+// TestResolveTip_NoTTLSequentialCallsEachFetch asserts two sequential calls
+// each run their own `git fetch`: a completed resolution is not cached.
 func TestResolveTip_NoTTLSequentialCallsEachFetch(t *testing.T) {
 	orig := runnerTipRemote
 	t.Cleanup(func() { runnerTipRemote = orig })
@@ -1809,11 +1783,9 @@ func TestResolveTip_SelfPathMemoisedPerRevision(t *testing.T) {
 	}
 }
 
-// TestResolveTip_Moved walks Tip.Moved through every case it must cover:
-// false on the first resolution ever, false while the revision
-// is unchanged, true on the resolution that first reports a new one, and
-// false again on the next one at that same new revision — then confirms
-// every caller sharing one flight sees the same value.
+// TestResolveTip_Moved walks Tip.Moved: false on the first resolution and
+// while the revision is unchanged, true once on a new one, and the same for
+// every caller sharing a flight.
 func TestResolveTip_Moved(t *testing.T) {
 	origTipRemote, origJoined := runnerTipRemote, runnerFlightJoined
 	t.Cleanup(func() { runnerTipRemote, runnerFlightJoined = origTipRemote, origJoined })
@@ -1952,9 +1924,7 @@ func TestResolveTip_FetchErrorReachesEveryJoiner(t *testing.T) {
 }
 
 // TestResolveTip_LeaderPanicReleasesJoiner asserts a panic in the leader's
-// resolveTipOnce still releases every joiner instead of stranding it: the
-// leader's cleanup (clear r.flight, close flight.done) runs via defer, so it
-// still fires while the panic unwinds.
+// resolveTipOnce still releases every joiner.
 func TestResolveTip_LeaderPanicReleasesJoiner(t *testing.T) {
 	origTipRemote, origJoined := runnerTipRemote, runnerFlightJoined
 	t.Cleanup(func() { runnerTipRemote, runnerFlightJoined = origTipRemote, origJoined })
@@ -2003,11 +1973,9 @@ func TestResolveTip_LeaderPanicReleasesJoiner(t *testing.T) {
 	}
 }
 
-// TestResolveTip_SelfEvalFailureDoesNotPoisonMemo asserts a self-eval
-// failure still returns Tip{Revision: <fetched revision>} alongside a
-// *daemon.SelfEvalError, and leaves the self-path memo untouched: the next
-// resolution at that same revision evaluates again rather than serving a
-// path it never got.
+// TestResolveTip_SelfEvalFailureDoesNotPoisonMemo asserts a self-eval failure
+// still returns the fetched revision and leaves the memo untouched: the next
+// resolution at that revision evaluates again.
 func TestResolveTip_SelfEvalFailureDoesNotPoisonMemo(t *testing.T) {
 	origTipRemote, origEval := runnerTipRemote, runnerEvalCommand
 	t.Cleanup(func() { runnerTipRemote, runnerEvalCommand = origTipRemote, origEval })
@@ -2142,9 +2110,8 @@ func TestRunDoctor_SeamFailure(t *testing.T) {
 // TestRunDoctor_ArgvIsDoctorCommand asserts the seam's argv is
 // DoctorCommand's: a pinned flakeref ending in "-- doctor", without
 // --max-jobs/--max-parallel (doctor dispatches nothing) or --verbose/-v (the
-// daemon relies on quiet-by-default doctor, #3777). Checked per token, since
-// DeepEqual against DoctorCommand would miss it growing a --verbose, and not
-// by substring, which could match inside a flakeref or revision.
+// daemon relies on quiet-by-default doctor). Checked per token: a substring
+// could match inside a flakeref or revision.
 func TestRunDoctor_ArgvIsDoctorCommand(t *testing.T) {
 	orig := runnerDoctorCommand
 	t.Cleanup(func() { runnerDoctorCommand = orig })
@@ -2188,7 +2155,7 @@ func TestRunDoctor_ArgvIsDoctorCommand(t *testing.T) {
 }
 
 // TestRunDoctor_ButlerAppendsFlag asserts the runner passes its configured
-// doctor flags through to the doctor argv (issue #3920). Which flags a run
+// doctor flags through to the doctor argv. Which flags a run
 // gets is doctorPreflightFlags's job, not the runner's.
 func TestRunDoctor_ButlerAppendsFlag(t *testing.T) {
 	orig := runnerDoctorCommand
@@ -2388,9 +2355,7 @@ func TestRunDoctor_UnparseableSpecSkipsSeam(t *testing.T) {
 }
 
 // TestRunDoctor_SignalKilledIsSeamFailure asserts a doctor ended by a signal
-// (Ctrl-C reaching it, or ctx tearing it down) is a seam error, not the
-// pseudo-exit-code -1: there is no doctor verdict to classify, and a caller
-// handed (-1, nil) would report "doctor exit -1" at a Ctrl-C.
+// is a seam error, not exit code -1: there is no verdict to classify.
 func TestRunDoctor_SignalKilledIsSeamFailure(t *testing.T) {
 	orig := runnerDoctorCommand
 	t.Cleanup(func() { runnerDoctorCommand = orig })
@@ -2497,10 +2462,9 @@ func TestRunDoctor_FeatureBranchAppendsBaseBranchArg(t *testing.T) {
 	}
 }
 
-// TestResolveTip_FetchesBaseBranchNotFeatureBranch pins that ResolveTip's
-// fetch and self eval track baseBranch, so a feature-branch merge never
-// halts the daemon self-changed (issue #3882). selfAttr is set so the eval
-// actually runs.
+// TestResolveTip_FetchesBaseBranchNotFeatureBranch pins that the fetch and
+// self eval track baseBranch, so a feature-branch merge never halts the
+// daemon self-changed.
 func TestResolveTip_FetchesBaseBranchNotFeatureBranch(t *testing.T) {
 	origTipRemote := runnerTipRemote
 	t.Cleanup(func() { runnerTipRemote = origTipRemote })
@@ -2537,7 +2501,7 @@ func TestResolveTip_FetchesBaseBranchNotFeatureBranch(t *testing.T) {
 }
 
 // scriptedFeatureBranchSeam is scriptedFetchSeam for the --feature-branch
-// check (issue #3883), except Fetch always succeeds: LsRemote runs onLsRemote
+// check, except Fetch always succeeds: LsRemote runs onLsRemote
 // and fails as git exiting lsRemoteExit (0 exists, 2 no matching ref, else a
 // remote error).
 func scriptedFeatureBranchSeam(t *testing.T, revision func() string, lsRemoteExit int, onLsRemote func()) func(context.Context, string) tipRemote {
@@ -2556,10 +2520,9 @@ func scriptedFeatureBranchSeam(t *testing.T, revision func() string, lsRemoteExi
 	})
 }
 
-// TestFetchRevision_FeatureBranchGoneReturnsTypedError pins ls-remote's exit
-// 2 ("no matching ref") turning into the typed *daemon.FeatureBranchGoneError
-// the loop halts the pool on, carrying the configured branch and remote
-// through untouched.
+// TestFetchRevision_FeatureBranchGoneReturnsTypedError pins ls-remote's exit 2
+// ("no matching ref") becoming the *daemon.FeatureBranchGoneError the loop
+// halts the pool on.
 func TestFetchRevision_FeatureBranchGoneReturnsTypedError(t *testing.T) {
 	orig := runnerTipRemote
 	t.Cleanup(func() { runnerTipRemote = orig })
@@ -3318,10 +3281,9 @@ exit 3`, marker, goFile)
 	}
 }
 
-// TestStartChild_AbandonedWaitDoesNotResendSIGTERM pins that a Wait resumed
-// after an abandon does not forward a stop it already forwarded: the child's
-// stopsignal.Relay counts deliveries, not kinds, so a second SIGTERM would
-// escalate a drain to an abort (issue #3538).
+// TestStartChild_AbandonedWaitDoesNotResendSIGTERM pins that a resumed Wait
+// does not resend a stop: the child counts deliveries, so a second SIGTERM
+// would escalate a drain to an abort.
 func TestStartChild_AbandonedWaitDoesNotResendSIGTERM(t *testing.T) {
 	origExec, origSignal := runnerExecCommand, runnerSignal
 	t.Cleanup(func() { runnerExecCommand = origExec; runnerSignal = origSignal })
@@ -3853,10 +3815,9 @@ func TestExecTarget(t *testing.T) {
 	}
 }
 
-// TestExecTarget_FeatureBranchNeverChoosesThePath drives a real ResolveTip with
-// a feature branch whose tip would evaluate to a different daemon than the
-// base tip's: only the base tip is ever evaluated, so a prebuild of the
-// feature branch's path is refused.
+// TestExecTarget_FeatureBranchNeverChoosesThePath asserts only the base tip is
+// ever evaluated, so a prebuild of the feature branch's daemon path is
+// refused.
 func TestExecTarget_FeatureBranchNeverChoosesThePath(t *testing.T) {
 	const (
 		baseRev  = "1111111111111111111111111111111111111111"

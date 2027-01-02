@@ -15,10 +15,9 @@ import (
 	"time"
 )
 
-// Resolver resolves a Credential reference (ADR 0045) to its value for a
-// registry route's host. Only the env-var adapter consumes its source on
-// Resolve (os.Unsetenv, so the credential never reaches a Box's snapshotted
-// environment); Peek lets doctor check a route without consuming it.
+// Resolver resolves a Credential reference (ADR 0045) to its value. Only the
+// env-var adapter consumes its source on Resolve, so the credential never
+// reaches a Box's snapshotted environment; Peek lets doctor check without that.
 type Resolver interface {
 	// Peek resolves the credential without consuming it.
 	Peek() (string, error)
@@ -39,9 +38,8 @@ func (r envResolver) Peek() (string, error) {
 }
 
 // ResolveUnsetsEnv reports whether resolving c unsets a process environment
-// variable. A caller ordering destructive sources before any exec helper
-// (issue #3151) asks this rather than testing c.FromEnv, so a second
-// env-consuming source cannot silently defeat that ordering.
+// variable. A caller ordering destructive sources before any exec helper asks
+// this rather than testing c.FromEnv.
 func ResolveUnsetsEnv(c Config) bool {
 	return c.FromEnv != ""
 }
@@ -58,10 +56,8 @@ func (r envResolver) Resolve() (string, error) {
 }
 
 // Config is a Credential reference (ADR 0045) plus the route facts its file
-// formats key on: UpstreamURL for netrc's host match, RegistryName for
-// cargo-credentials' table match, PropertyKey for gradle-properties' key
-// lookup. MatchHost is npmrc's lookup key (ADR 0045; npmrc has no
-// upstream-URL-shaped field) and names the route in an exec failure's error.
+// formats key on. MatchHost is npmrc's lookup key and names the route in an
+// exec failure's error.
 type Config struct {
 	FromFile     string
 	FromEnv      string
@@ -81,9 +77,8 @@ func (c Config) NamesNoSource() bool {
 }
 
 // New selects the Resolver adapter for a Credential reference (ADR 0045):
-// c.FromEnv, then c.FromFile ("" format means "raw"), then c.ExecArgv; the
-// precedence only matters to a caller skipping registryroutes.Parse. A Config
-// naming no source resolves to ("", nil).
+// c.FromEnv, then c.FromFile, then c.ExecArgv, a precedence that matters only
+// to a caller skipping registryroutes.Parse. No source resolves to ("", nil).
 func New(c Config) Resolver {
 	if c.FromEnv != "" {
 		return envResolver{name: c.FromEnv}

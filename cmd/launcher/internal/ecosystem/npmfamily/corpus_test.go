@@ -10,8 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/ecosystemtest"
 )
 
-// TestCorpus replays each corpus directory through the ecosystemtest kit
-// (issues #5654, #5655): one subtest per directory, one per case beneath it.
+// TestCorpus replays each corpus directory through the ecosystemtest kit:
+// one subtest per directory, one per case beneath it.
 // It walks testdata/corpus rather than naming Strategies, so a directory added there
 // is replayed without a second edit here.
 func TestCorpus(t *testing.T) {

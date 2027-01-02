@@ -25,9 +25,8 @@ func (e *execClient) OpenPRForBranch(branch string) (pr forge.PR, found bool, er
 }
 
 // BranchExists reports whether branch exists on the remote, independent of any
-// PR. matching-refs prefix-matches, so the result is filtered to an exact
-// "refs/heads/<branch>" match. An empty branch would query every ref under
-// heads/, so it is rejected.
+// PR. matching-refs prefix-matches, so the result is filtered to an exact match
+// and an empty branch, which would query every ref, is rejected.
 func (e *execClient) BranchExists(branch string) (bool, error) {
 	if branch == "" {
 		return false, fmt.Errorf("branch must not be empty")
@@ -36,10 +35,9 @@ func (e *execClient) BranchExists(branch string) (bool, error) {
 }
 
 // BranchProtected reports whether branch has protection, classic rule or
-// repository ruleset. A 404 "Branch not protected" rules out a classic rule,
-// so the ruleset count decides. A 403 (the documented fine-grained PAT lacks
-// Administration: read) means the classic rule went unread, so only a ruleset
-// count > 0 is definitive; zero is an error, never "unprotected".
+// repository ruleset. A 403 (a fine-grained PAT without Administration: read)
+// leaves the classic rule unread, so only a ruleset count > 0 is definitive
+// then; zero is an error, never "unprotected".
 func (e *execClient) BranchProtected(branch string) (bool, error) {
 	if branch == "" {
 		return false, fmt.Errorf("branch must not be empty")
@@ -76,9 +74,7 @@ func (e *execClient) CheckState(url string) (forge.RollupState, error) {
 
 // CheckRun implements forge.CIRunReporter. The run URL is the first Actions run
 // of the head commit still in flight, else the first one, so the link follows
-// live work rather than a finished sibling workflow. Only runs under the PR's
-// own host, owner and repo count. The forge view lacks the optional reporter
-// when the Connector does not declare forge.ciRun.
+// live work. Only runs under the PR's own host, owner and repo count.
 func (e *execClient) CheckRun(url string) (state forge.RollupState, run string, err error) {
 	err = e.forgeRead("read a PR's CI run", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.CIRunReporter == nil {
@@ -115,10 +111,8 @@ func (e *execClient) ReplyToThread(url, thread, body string) error {
 	})
 }
 
-// NeverStartedChecks implements forge.CIRerunner: it names the failing checks
-// the Connector flagged as cancelled before any step ran. The read is only
-// actionable where a re-run is served, so it needs the same forge.ciRerun
-// capability.
+// NeverStartedChecks implements forge.CIRerunner. The read is only actionable
+// where a re-run is served, so it needs the same forge.ciRerun capability.
 func (e *execClient) NeverStartedChecks(url string) (names []string, err error) {
 	err = e.forgeRead("read a PR's never-started checks", func(_ forge.CodeForge, caps forge.Capabilities) (rerr error) {
 		if caps.CIRerunner == nil {
@@ -135,37 +129,30 @@ func (e *execClient) HeadCommitSHA(url string) (string, error) {
 	return viaPR(e, "read a PR's head commit", func(pf forge.PRForge) (string, error) { return pf.HeadCommitSHA(url) })
 }
 
-// Mergeable returns the PR's content-mergeability state: the Connector's
-// mergeable/rebaseable fold (CONFLICTING if GitHub won't rebase-merge it), not
-// the statusCheckRollup that CheckState queries, so Merge can tell a genuine
-// conflict (CONFLICTING) apart from a PR merely blocked by pending or failing
-// checks (MERGEABLE).
+// Mergeable returns the PR's content-mergeability state, the Connector's
+// mergeable/rebaseable fold (CONFLICTING if GitHub won't rebase-merge it), so
+// Merge can tell a genuine conflict from a PR merely blocked by checks.
 func (e *execClient) Mergeable(url string) (forge.MergeableState, error) {
 	return viaPR(e, "read a PR's mergeability", func(pf forge.PRForge) (forge.MergeableState, error) { return pf.Mergeable(url) })
 }
 
-// NeedsUpdate reports whether the PR's base branch has commits its head branch
-// lacks, via the REST compare API's behind_by. GraphQL mergeStateStatus BEHIND
-// will not do: it only reports BEHIND when branch protection requires branches
-// to be up to date, which this project's PAT cannot even read (issue #936).
-// A fork-sourced head 404s here; the caller logs and swallows that error.
+// NeedsUpdate reports whether the PR's base branch has commits its head lacks,
+// via the REST compare API's behind_by: GraphQL mergeStateStatus reports BEHIND
+// only when branch protection requires up-to-date branches.
 func (e *execClient) NeedsUpdate(prURL string) (bool, error) {
 	return viaPR(e, "read how far a PR is behind", func(pf forge.PRForge) (bool, error) { return pf.NeedsUpdate(prURL) })
 }
 
-// ListPRFiles returns every path changed by the PR, added, modified, and
-// deleted alike, a deleted file under its old path. The REST pulls/files
-// endpoint works under a fine-grained PAT scoped to Pull requests RW; the
-// check-runs endpoint does not.
+// ListPRFiles returns every path changed by the PR, a deleted file under its
+// old path. The REST pulls/files endpoint works under a fine-grained PAT scoped
+// to Pull requests RW.
 func (e *execClient) ListPRFiles(url string) ([]string, error) {
 	return viaPR(e, "list a PR's files", func(pf forge.PRForge) ([]string, error) { return pf.ListPRFiles(url) })
 }
 
-// Merge merges the PR, then deletes its head branch as gh's --delete-branch
-// does. The delete is best effort: the PR has landed by then, and failing the
-// merge would turn it into a failed settle. A head already gone (a repository
-// that deletes merged heads itself) is done, not a fault, so it stays out of
-// the Connector log; any other failure is recorded there and warned.
+// Merge merges the PR, then deletes its head branch. The delete is best effort:
+// the PR has landed by then, and failing would turn it into a failed settle. A
+// head already gone is done, not a fault, and stays out of the Connector log.
 func (e *execClient) Merge(url string) error {
 	if err := e.requireRouteAndMergeMethod(); err != nil {
 		return err
@@ -239,10 +226,8 @@ func (e *execClient) MarkDraft(prURL string) error {
 }
 
 // Probe checks that the credential is accepted and the configured repository is
-// reachable, returning the resolved repo slug. It returns ErrAuthFailure,
-// ErrRepoNotFound, or ErrRateLimit. ErrRateLimit is mutually exclusive with
-// the other two, so a caller checking those first does not misreport a
-// throttled operator's real cause.
+// reachable, returning the resolved repo slug. ErrRateLimit is mutually
+// exclusive with ErrAuthFailure and ErrRepoNotFound.
 func (e *execClient) Probe() (string, error) {
 	slug, err := viaRead(e, connectorforge.ErrNoProbe, "resolve the repository", func(conn *connectorhost.Connector, target connectorforge.Target) (string, error) {
 		return connectorforge.Probe(conn, target)
@@ -267,13 +252,9 @@ func (e *execClient) CreateLabel(name, description, color string) error {
 	})
 }
 
-// Rebase syncs the PR's head branch onto its base and force-pushes. With sync
-// method "merge" (WithSyncMethod) it merges the base in instead. Returns
-// ErrMergeConflict only when the sync stops on unmerged paths; any other sync
-// failure is returned wrapping git's own output. A force-push that fails with a
-// transport or server fault, or that overruns the push's bound, wraps
-// ErrTransientPushFailure. The head comes from a guest Connector, so an
-// unpinned Rebase is refused; RebasePRHead is the way in.
+// Rebase syncs the PR's head branch onto its base and force-pushes. It returns
+// ErrMergeConflict only when the sync stops on unmerged paths. The head comes
+// from a guest Connector, so an unpinned Rebase is refused; use RebasePRHead.
 func (e *execClient) Rebase(prURL string) error {
 	return e.forgeWrite("rebase a PR", func(cf forge.CodeForge, _ forge.Capabilities) error {
 		return cf.Rebase(prURL)
@@ -355,10 +336,9 @@ func (e *execClient) setCommitIdentity(gitIn func(args ...string) *exec.Cmd) err
 	return nil
 }
 
-// hasUnmergedPaths reports whether the clone gitIn runs in has unmerged index
-// entries, i.e. a sync stopped on a genuine conflict. A failing ls-files reads
-// as no conflict, which fails safe: Rebase returns a plain error, so no
-// ResolveConflict Box is dispatched.
+// hasUnmergedPaths reports whether a sync stopped on a genuine conflict. A
+// failing ls-files reads as no conflict, which fails safe: Rebase returns a
+// plain error, so no ResolveConflict Box is dispatched.
 func hasUnmergedPaths(gitIn func(args ...string) *exec.Cmd) bool {
 	out, err := gitIn("ls-files", "-u").Output()
 	return err == nil && len(bytes.TrimSpace(out)) > 0

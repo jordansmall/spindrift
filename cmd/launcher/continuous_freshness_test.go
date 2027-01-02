@@ -9,7 +9,7 @@ import (
 )
 
 // TestExitCodeFor verifies the full error-to-exit-code mapping, including
-// the new exit 5 for errImageHostTainted (issue #2113) alongside the
+// the new exit 5 for errImageHostTainted alongside the
 // existing sentinels.
 func TestExitCodeFor(t *testing.T) {
 	cases := []struct {

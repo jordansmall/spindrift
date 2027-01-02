@@ -1,5 +1,5 @@
 // This file drives Dispatch's one-shot wave through the same cfg.Stop/
-// cfg.Abort seam continuous_test.go uses for RunContinuous (#3522), reusing
+// cfg.Abort seam continuous_test.go uses for RunContinuous, reusing
 // its killHook and waitOn helpers.
 package waves
 
@@ -51,12 +51,9 @@ func TestDispatch_StopPreClosed_NoLaunchesReturnsErrSignalledStop(t *testing.T) 
 	}
 }
 
-// TestDispatch_StopClosedMidWave_FinishesInFlightNoFurtherLaunch pins the
-// drain half of the first stage: a Box already running when Stop closes
-// still runs to completion and settles, but the slot it frees never launches
-// another issue. MaxParallel=1 blocks the second goroutine's Acquire until
-// the first's Release, so its Allowed check runs after Stop closed,
-// deterministically.
+// A Box already running when Stop closes still settles, but the slot it frees
+// never launches another issue. MaxParallel=1 blocks the second goroutine's
+// Acquire until the first's Release, so its Allowed check runs after Stop.
 func TestDispatch_StopClosedMidWave_FinishesInFlightNoFurtherLaunch(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -143,11 +140,9 @@ func TestDispatch_AbortPreClosed_NoLaunchesReturnsErrSignalledStop(t *testing.T)
 	}
 }
 
-// TestDispatch_ClaimedBlocked_StopPreClosed_ReturnsErrSignalledStopAndWritesMarker
-// pins #3522: OriginClaimed's blocked-issue return in drainMaxJobs is a bare
-// nil that never reaches dispatchWave's Gate. With #1 claimed and blocked by
-// open #3 and Stop pre-closed, Dispatch must report ErrSignalledStop, and the
-// blocked marker must still land: the release pipeline needs it.
+// OriginClaimed's blocked-issue return in drainMaxJobs is a bare nil that
+// never reaches dispatchWave's Gate. Dispatch must still report
+// ErrSignalledStop, and the blocked marker must land for the release pipeline.
 func TestDispatch_ClaimedBlocked_StopPreClosed_ReturnsErrSignalledStopAndWritesMarker(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
@@ -191,11 +186,9 @@ func TestDispatch_ClaimedBlocked_StopPreClosed_ReturnsErrSignalledStopAndWritesM
 	}
 }
 
-// TestDispatch_SelectiveAllBlocked_StopPreClosed_ReturnsErrSignalledStop is
-// the companion for the other pre-wave nil-adjacent return drainMaxJobs can
-// take: OriginSelective with everything held (here, overlap-deferred) returns
-// ErrOpenNoneDispatchable, a non-nil error but one dispatchWave's Gate never
-// observes either, since it is never called. Stop pre-closed must still win.
+// The companion pre-wave return: OriginSelective with everything held returns
+// ErrOpenNoneDispatchable, which dispatchWave's Gate never observes either.
+// Stop pre-closed must still win.
 func TestDispatch_SelectiveAllBlocked_StopPreClosed_ReturnsErrSignalledStop(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -239,11 +232,9 @@ func TestDispatch_SelectiveAllBlocked_StopPreClosed_ReturnsErrSignalledStop(t *t
 	}
 }
 
-// TestDispatch_AbortClosedWithBoxInFlight_ReclaimsNeitherFailsNorSettles pins
-// the second stage (#3522): an Abort closed while a Box is in flight reaps it,
-// moves the issue InProgress -> Dispatchable, marks Session's registry so the
-// Box's completion goroutine abandons rather than failing or settling, and
-// Dispatch reports ErrSignalledStop.
+// The second stage: an Abort closed while a Box is in flight reaps it, moves
+// the issue back to Dispatchable, and marks Session's registry so the Box's
+// completion goroutine abandons it.
 func TestDispatch_AbortClosedWithBoxInFlight_ReclaimsNeitherFailsNorSettles(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -312,11 +303,9 @@ func TestDispatch_AbortClosedWithBoxInFlight_ReclaimsNeitherFailsNorSettles(t *t
 	}
 }
 
-// TestDispatch_AbortClosedWithBoxInFlight_NilSession_ReclaimsNeitherFailsNorSettles
-// is the nil-Session twin of the test above: a nil Session makes dispatchWave
-// substitute a fresh registry, and its result switch must observe that
-// registry's mark, not the caller's nil, or a reclaimed issue gets a spurious
-// Failed transition on top of Reclaim's Dispatchable one (#3522).
+// The nil-Session twin of the test above: dispatchWave substitutes a fresh
+// registry, and its result switch must observe that registry's mark, or a
+// reclaimed issue gets a spurious Failed transition.
 func TestDispatch_AbortClosedWithBoxInFlight_NilSession_ReclaimsNeitherFailsNorSettles(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -389,7 +378,7 @@ func TestDispatch_AbortClosedWithBoxInFlight_NilSession_ReclaimsNeitherFailsNorS
 }
 
 // TestDispatch_NilStopAndAbort_OrdinarySuccessUnaffected covers the
-// nil-channel, nil-Session shape (#3522): with both channels nil, the Gate is
+// nil-channel, nil-Session shape: with both channels nil, the Gate is
 // inert, so ordinary dispatch must not regress for a caller that never opts
 // into the two-stage shutdown.
 func TestDispatch_NilStopAndAbort_OrdinarySuccessUnaffected(t *testing.T) {
@@ -440,11 +429,9 @@ func releasedTo(fc *forge.Fake, num, match string) (int, bool) {
 	return released, commented
 }
 
-// TestDispatch_ClaimedUnblocked_StopPreClosed_ReleasesInheritedClaim pins the
-// mirror image of the blocked-claim case above: #42 is already claimed by the
-// workflow and unblocked, so the wave's Allowed check declines before any
-// Claim and no marker is written. Unless the wave tells the Gate it inherited
-// the claim, #42 is stranded in-progress (#3522).
+// The mirror of the blocked-claim case: #42 is already claimed by the workflow
+// and unblocked, so the wave declines before any Claim and writes no marker.
+// Unless the wave tells the Gate it inherited the claim, #42 is stranded.
 func TestDispatch_ClaimedUnblocked_StopPreClosed_ReleasesInheritedClaim(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
@@ -557,7 +544,7 @@ func TestDispatch_StopAfterClaimBeforeLaunch_ReleasesOwnClaim(t *testing.T) {
 // TestDispatch_CycleErrorWithStopPreClosed_ReportsDisplacedCause pins what the
 // boundary override owes the operator: ErrSignalledStop still wins as the
 // return value, but the cycle error it displaces must not vanish unprinted
-// (#3522) -- exit 7 with no stated cause is undebuggable.
+// -- exit 7 with no stated cause is undebuggable.
 func TestDispatch_CycleErrorWithStopPreClosed_ReportsDisplacedCause(t *testing.T) {
 	c := baseConfig()
 	c.MaxParallel = 1
@@ -593,7 +580,7 @@ func TestDispatch_CycleErrorWithStopPreClosed_ReportsDisplacedCause(t *testing.T
 	}
 }
 
-// Each arm pinned on its own (#3639): the launcher only ever closes stop
+// Each arm pinned on its own: the launcher only ever closes stop
 // first, so no production-shaped fixture reaches the abort arm in isolation.
 func TestSignalledStopAlready(t *testing.T) {
 	closed := func() chan struct{} { c := make(chan struct{}); close(c); return c }

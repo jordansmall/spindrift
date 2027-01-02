@@ -118,10 +118,10 @@ func bundleProblems(reach map[string][]string, binaries []string, list string) [
 	return problems
 }
 
-// TestOnlyBinariesReachTheBundle pins issues #5541, #5545 and #5648: only the
-// binaries may reach the bundle, a Driver or
-// a non-core backend adapter (github, forgejo, jira) in their tests; every
-// library package tests through seamtest's Strategy or the forge fake.
+// TestOnlyBinariesReachTheBundle pins that only the binaries may reach the
+// bundle, a Driver or a non-core backend adapter (github, forgejo, jira) in
+// their tests; every library package tests through seamtest's Strategy or the
+// forge fake.
 func TestOnlyBinariesReachTheBundle(t *testing.T) {
 	t.Parallel()
 	names := driver.DescriptorNames()
@@ -163,7 +163,7 @@ func TestOnlyButlerBinariesReachTheHostBundle(t *testing.T) {
 
 // hostSidePackages are the packages the in-Box binaries' closures must not
 // link: the butler sweep's (hostbundle through butler), dispatch, and the
-// Records store, dispatchrecord (issue #5822). chore needs no entry: it
+// Records store, dispatchrecord. chore needs no entry: it
 // imports dispatchrecord, so any reach to it is already caught.
 var hostSidePackages = []string{
 	"hostbundle", "recordsdigest", "tuning", "settle", "butler", "dispatch", "dispatchrecord",

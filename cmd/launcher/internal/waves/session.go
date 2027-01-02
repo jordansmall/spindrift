@@ -6,15 +6,13 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// Session carries the state a caller shares with Dispatch and RunContinuous
-// (#1547). Every production caller sets Terminated. A nil Session is
+// Session carries the state a caller shares with Dispatch and RunContinuous.
+// Every production caller sets Terminated. A nil Session is
 // tests-only; see the field docs.
 type Session struct {
-	// Terminated tells RunContinuous and Dispatch's wave (#3522), after a Box
-	// exits, that the issue was terminated (a signalled abort or a drain
-	// decline), so it is neither failed nor settled; Reclaim already returned
-	// it to Dispatchable (ADR 0024, issue #649). Nil is tests-only: both
-	// substitute a fresh registry, which an abort's Reclaim can still mark.
+	// Terminated tells RunContinuous and Dispatch's wave that an exited Box's
+	// issue was terminated, so it is neither failed nor settled; Reclaim already
+	// returned it to Dispatchable (ADR 0024). Nil is tests-only.
 	Terminated *terminate.Registry
 
 	// Tally folds the Settlement each of this session's settles returns,

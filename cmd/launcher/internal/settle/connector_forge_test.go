@@ -45,11 +45,9 @@ func TestSettle_PushOnlyLanderThroughConnectorForge(t *testing.T) {
 }
 
 // Every MERGE_MODE settles through a Connector-backed PR forge exactly as it
-// does through a native one: the PR Lander is chosen, and the backend sees the
-// merge, the auto-merge enqueue, or nothing, per mode. A Connector without
-// "forge.autoMerge" cannot enqueue, so core's auto path blocks the merge with a
-// comment and leaves the PR open, as for a native forge whose CanAutoMerge is
-// false (the launcher preflight refuses that combination before dispatch).
+// does through a native one. A Connector without "forge.autoMerge" cannot
+// enqueue, so core's auto path blocks the merge with a comment and leaves the
+// PR open.
 func TestSettle_PRLanderThroughConnectorForge(t *testing.T) {
 	merged := Settlement{Verdict: ForReason(dispatchrecord.ReasonMerged)}
 	for _, tc := range []struct {
@@ -138,9 +136,8 @@ func TestSettle_PRLanderThroughConnectorForge(t *testing.T) {
 }
 
 // readOnlySettle settles issue 1's ready hand-off for a read-only Box whose
-// bundle sits in outbox. A nil cf is the tracker Fake itself, with the
-// capabilities it resolves: a PR forge with no BundleRelay, the native shape a
-// Connector without forge.draftPRs is held to (caps is then ignored).
+// bundle sits in outbox. A nil cf is the tracker Fake itself: a PR forge with
+// no BundleRelay, the shape a Connector without forge.draftPRs is held to.
 func readOnlySettle(t *testing.T, caps forge.Capabilities, cf forge.CodeForge, outbox string, maxRetries int) (Settlement, *forge.Fake, *ProgressRecorder) {
 	t.Helper()
 	fc := forge.NewFake(testDispatchLabels)
@@ -170,10 +167,9 @@ func statusesOf(rec *ProgressRecorder, among ...Status) []Status {
 }
 
 // A draft-PR create the forge refuses is retried, looked up once more, then
-// parked agent-failed with the relayed bundle still in the outbox, exactly as
-// for a native forge (issue #5144; TestSettle_PRLander pins the same schedule
-// via draftPRCases): the Connector relays in core's git, so the
-// branch is on the remote before the create is attempted.
+// parked agent-failed with the relayed bundle still in the outbox, as for a
+// native forge: the Connector relays in core's git, so the branch is on the
+// remote before the create is attempted.
 func TestSettle_FailedDraftPRCreateParksThroughConnectorForge(t *testing.T) {
 	parked := Settlement{Verdict: ForReason(dispatchrecord.ReasonDraftPRFailed), Note: "draft PR create failed; work preserved in outbox"}
 	for _, tc := range []struct {
@@ -212,9 +208,8 @@ func TestSettle_FailedDraftPRCreateParksThroughConnectorForge(t *testing.T) {
 }
 
 // A handshake without forge.draftPRs resolves to a forge that cannot
-// host-mediate, and a read-only hand-off through it settles exactly as through
-// a native PR forge lacking BundleRelay: Open's wiring error blocks the
-// hand-off in progress with a comment, and nothing reaches the forge.
+// host-mediate: Open's wiring error blocks the read-only hand-off in progress
+// with a comment, and nothing reaches the forge.
 func TestSettle_NoDraftPRCapabilityCannotHostMediateThroughConnectorForge(t *testing.T) {
 	h := connectorforgetest.NewHostMediationVariant(t, connectorforgetest.MinimalPRWasm)
 	caps := h.Capabilities()
@@ -328,9 +323,8 @@ func TestSettle_MergeGuardHoldsOnMalformedFileListThroughConnectorForge(t *testi
 }
 
 // Each merge-gate poll through a Connector-backed PR forge is one forge.checks
-// call: a Connector that sends the run link with the rollup is not asked for it
-// again through forge.ciRun. The fixture reads the backend's commit status once
-// per Connector call, so the backend's status reads count the calls.
+// call: a Connector that sends the run link with the rollup is not asked again
+// through forge.ciRun. The backend's status reads count the calls.
 func TestSettle_MergeGatePollMakesOneChecksCallThroughConnectorForge(t *testing.T) {
 	for _, tc := range []struct {
 		name      string

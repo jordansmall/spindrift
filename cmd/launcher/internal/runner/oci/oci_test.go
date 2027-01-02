@@ -22,10 +22,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// inspectJSONStdout builds `inspect --format={{json .}}` stdout: Id, Created
-// (RFC3339Nano) and a nested State.Status. `Id` against production's `ID` is
-// deliberate: it exercises encoding/json's case-insensitive match against the
-// key the runtimes emit, so do not "fix" it to the Go initialism.
+// inspectJSONStdout builds `inspect --format={{json .}}` stdout. `Id` against
+// production's `ID` is deliberate: it is the key the runtimes emit, matched
+// case-insensitively by encoding/json, so do not "fix" it.
 func inspectJSONStdout(t *testing.T, id, status string, created time.Time) string {
 	t.Helper()
 	body := struct {
@@ -216,9 +215,7 @@ func TestIsRuntimeUnusableError(t *testing.T) {
 	}
 }
 
-// looksLikeNameCollision gates Run's name-collision path, so its boundary
-// gets a direct pin. Both short-circuit arms are pinned, including the
-// substring over-match a bare strings.Contains accepts: deliberate, since Run
+// The substring over-match a bare strings.Contains accepts is deliberate: Run
 // proves the collision with a post-failure inspect.
 func TestLooksLikeNameCollision(t *testing.T) {
 	cases := []struct {
@@ -291,10 +288,8 @@ func TestContainerBuildCmd(t *testing.T) {
 	}
 }
 
-// containerBuildCmd prepends a safe.directory gitconfig prelude ahead of the
-// `nix build` invocation (issue #2196). The prelude is written directly via
-// printf under a writable HOME rooted at /build-output, so it does not depend
-// on a `git` CLI being present in the builder image.
+// The safe.directory prelude is written with printf under a writable HOME, so
+// it needs no `git` CLI in the builder image.
 func TestContainerBuildCmd_SafeDirectoryPreludePrecedesNixBuild(t *testing.T) {
 	attr := ".#packages.aarch64-linux.agent-image"
 	got := containerBuildCmd(attr)
@@ -511,10 +506,8 @@ func TestBuildRunArgs_SkillsDirPrintsMountMessage(t *testing.T) {
 	}
 }
 
-// TestBuildRunArgs_NeverRendersIssuesMount is a per-adapter rendering
-// regression guard (issue #3471): a zero-value mountParams must never render
-// an /issues mount. The discriminating pins live elsewhere, in mount_test.go
-// (structural) and main_test.go (end-to-end).
+// TestBuildRunArgs_NeverRendersIssuesMount is the per-adapter rendering guard;
+// the discriminating pins live in mount_test.go and main_test.go.
 func TestBuildRunArgs_NeverRendersIssuesMount(t *testing.T) {
 	a := &ociAdapter{
 		boxImg:      imageSpec{tag: "spindrift:test"},
@@ -590,11 +583,8 @@ func TestBuildRunArgs_MultipleSockets_TwoMountFlags(t *testing.T) {
 	}
 }
 
-// TestBuildRunArgs_OffArgvKeyRendersBareFlag: a box.Env key listed in
-// OffArgvKeys (shared with the bwrap adapter) renders as a bare `-e KEY`,
-// never `-e KEY=VALUE`, so the value never lands in argv, which ps/proc
-// exposes to any local user for the container's whole lifetime (issue #3111
-// finding A).
+// TestBuildRunArgs_OffArgvKeyRendersBareFlag: an OffArgvKeys key renders as a
+// bare `-e KEY`, so its value never lands in argv, which ps/proc exposes.
 func TestBuildRunArgs_OffArgvKeyRendersBareFlag(t *testing.T) {
 	a := &ociAdapter{cli: "podman", boxImg: imageSpec{tag: "spindrift:test"}}
 	box := runner.Box{Name: "agent-issue-1", Env: map[string]string{
@@ -652,10 +642,8 @@ func TestBuildRunArgs_SignalSocketSecretRendersBareFlag(t *testing.T) {
 	}
 }
 
-// TestOciRunEnv: ociRunEnv appends only the OffArgvKeys-listed keys present in
-// boxEnv, as KEY=VALUE, on top of the full os.Environ(), so the docker/podman
-// CLI process carries the value in its own environment (for a bare `-e KEY`
-// argv entry to forward) without it ever reaching the exec.Command args slice.
+// TestOciRunEnv: the CLI process carries each off-argv value in its own
+// environment, for the bare `-e KEY` entry to forward.
 func TestOciRunEnv(t *testing.T) {
 	boxEnv := map[string]string{
 		"REGISTRY_PROXY_TCP_SECRET": "s3cr3t-token",
@@ -667,9 +655,8 @@ func TestOciRunEnv(t *testing.T) {
 	got := ociRunEnv(boxEnv)
 
 	// Spelled out rather than derived from OffArgvKeys: deriving it would
-	// shrink the expectation and the actual together if a key were ever
-	// dropped from the set, leaving the length assert green. The membership
-	// guard below fails loudly in that case instead.
+	// shrink expectation and actual together if a key were dropped from the
+	// set.
 	offArgv := []string{"FORGEJO_TOKEN", "GH_TOKEN", "ISSUE_TEXT", "REGISTRY_PROXY_TCP_SECRET"}
 	for _, k := range offArgv {
 		if !runner.IsOffArgvKey(k) {
@@ -708,11 +695,9 @@ func TestOciRunEnv(t *testing.T) {
 	}
 }
 
-// TestBuildRunArgs_IssueTextAbsentOrEmpty covers issue #3470's two remaining
-// acceptance criteria on the OCI runner. An ISSUE_TEXT key absent from box.Env
-// emits no "-e ISSUE_TEXT" at all, since dispatch.go's IssueTextFor only sets
-// the key when the resolved text is non-empty. A present-but-empty value still
-// emits the bare flag, because that rendering never looks at the value.
+// TestBuildRunArgs_IssueTextAbsentOrEmpty: an absent ISSUE_TEXT emits no flag;
+// a present-but-empty one still emits the bare flag, since that rendering never
+// looks at the value.
 func TestBuildRunArgs_IssueTextAbsentOrEmpty(t *testing.T) {
 	a := &ociAdapter{cli: "podman", boxImg: imageSpec{tag: "spindrift:test"}}
 
@@ -738,11 +723,9 @@ func TestBuildRunArgs_IssueTextAbsentOrEmpty(t *testing.T) {
 	})
 }
 
-// TestOciRunEnv_IssueTextAbsentOrEmpty covers the same two cases on ociRunEnv:
-// absent from boxEnv appends no "ISSUE_TEXT=" entry; present-but-empty appends
-// an empty one, since the boxEnv lookup checks presence, not emptiness. The
-// "absent" subtest must blank the launcher's own ambient ISSUE_TEXT first:
-// ociRunEnv starts from os.Environ(), which can carry a real one already.
+// TestOciRunEnv_IssueTextAbsentOrEmpty: the "absent" subtest must blank the
+// launcher's own ambient ISSUE_TEXT first, since ociRunEnv starts from
+// os.Environ().
 func TestOciRunEnv_IssueTextAbsentOrEmpty(t *testing.T) {
 	t.Run("absent", func(t *testing.T) {
 		if orig, ok := os.LookupEnv("ISSUE_TEXT"); ok {
@@ -765,10 +748,8 @@ func TestOciRunEnv_IssueTextAbsentOrEmpty(t *testing.T) {
 	})
 }
 
-// TestBuildRunArgs_TCPHostAddHostMounted: a Box-derived TCP
-// RegistryProxy.Endpoint's host renders an --add-host <host>:host-gateway flag
-// (issue #3111). The guest needs an explicit host-gateway mapping for the
-// TCP-transport fallback, since plain Linux docker offers none by default.
+// TestBuildRunArgs_TCPHostAddHostMounted: plain Linux docker offers no
+// host-gateway mapping by default, so the TCP fallback needs an explicit one.
 func TestBuildRunArgs_TCPHostAddHostMounted(t *testing.T) {
 	a := &ociAdapter{cli: "podman", boxImg: imageSpec{tag: "spindrift:test"}}
 	box := runner.Box{Name: "agent-issue-1", Env: map[string]string{}, RegistryProxy: runner.RegistryProxyLocation{Endpoint: registrymanifest.NewTCPEndpoint("host.containers.internal", ""), TCPAddHost: true}}
@@ -788,11 +769,9 @@ func TestBuildRunArgs_TCPHostAddHostMounted(t *testing.T) {
 	}
 }
 
-// TestBuildRunArgs_TCPHostWithoutAddHost_OmitsAddHost pins the case the flag
-// exists for: a Box whose runtime resolves TCPHost on its own must NOT get an
-// --add-host mapping. The mapping is an override, not an addition: on a
-// VM-backed runtime it replaces a name that already points at the launcher
-// with the in-VM bridge gateway (measured: reachable without it, refused with).
+// TestBuildRunArgs_TCPHostWithoutAddHost_OmitsAddHost: the mapping is an
+// override, not an addition. On a VM-backed runtime it replaces a name that
+// already points at the launcher with the in-VM bridge gateway.
 func TestBuildRunArgs_TCPHostWithoutAddHost_OmitsAddHost(t *testing.T) {
 	a := &ociAdapter{cli: "docker", boxImg: imageSpec{tag: "spindrift:test"}}
 	box := runner.Box{Name: "agent-issue-1", Env: map[string]string{}, RegistryProxy: runner.RegistryProxyLocation{Endpoint: registrymanifest.NewTCPEndpoint("host.docker.internal", "5000")}}
@@ -825,10 +804,8 @@ func addHostCount(args []string) int {
 	return n
 }
 
-// A Box with only the Signal socket's TCP location set (no registry proxy at
-// all, so box.RegistryProxy stays the zero value) still gets its host-gateway
-// mapping (issue #3725): addHostTargets must not depend on RegistryProxy
-// being set.
+// addHostTargets must not depend on RegistryProxy being set: a Box with only
+// the Signal socket's TCP location still gets its host-gateway mapping.
 func TestBuildRunArgs_SignalSocketOnlyAddHost(t *testing.T) {
 	a := &ociAdapter{cli: "podman", boxImg: imageSpec{tag: "spindrift:test"}}
 	box := runner.Box{Name: "agent-issue-1", Env: map[string]string{}, SignalSocket: runner.SignalSocketLocation{
@@ -927,10 +904,8 @@ func TestHostGatewayHostname(t *testing.T) {
 	}
 }
 
-// TestRegistrySocketProbeArgs covers the pure arg-builder shape: --rm right
-// after "run", the socket mount rendered via the shared candidateSocketMount
-// path, and the driver-exec probe trailing command in place of the image's
-// default entrypoint, without exec'ing anything.
+// TestRegistrySocketProbeArgs pins the arg-builder shape without exec'ing
+// anything.
 func TestRegistrySocketProbeArgs(t *testing.T) {
 	sock := runnertest.NewTestSocket(t, "registry-proxy.sock")
 	a := &ociAdapter{cli: "podman", boxImg: imageSpec{tag: "spindrift:test"}}
@@ -958,11 +933,9 @@ func TestRegistrySocketProbeArgs(t *testing.T) {
 	}
 }
 
-// TestRegistryProbeArgs_OverrideImageEntrypoint pins that both throwaway probes
-// replace the image's own entrypoint rather than appending the verb to it.
-// lib/image.nix sets Entrypoint to /bin/bash, so "<image> driver-exec <verb>"
-// hands bash an ELF binary as a script and bash exits 126, neither the probe
-// contract's 0 (capable) nor its 1 (incapable), so dispatch aborts with no Box.
+// TestRegistryProbeArgs_OverrideImageEntrypoint: lib/image.nix sets Entrypoint
+// to /bin/bash, so appending the verb would hand bash an ELF binary as a script
+// and exit 126, which is no probe verdict.
 func TestRegistryProbeArgs_OverrideImageEntrypoint(t *testing.T) {
 	sock := runnertest.NewTestSocket(t, "registry-proxy.sock")
 	a := &ociAdapter{cli: "docker", boxImg: imageSpec{tag: "spindrift:test"}}
@@ -994,10 +967,8 @@ func TestRegistryProbeArgs_OverrideImageEntrypoint(t *testing.T) {
 	}
 }
 
-// TestRegistryProxyTransport_ScriptedCapableExit_ReportsSocketCapable:
-// RegistryProxyTransport reports capable when the probe container exits
-// registryprobe.ExitCapable, scripted via a fake CLI so no real container
-// runtime is ever started (issue #3111's own acceptance criterion).
+// TestRegistryProxyTransport_ScriptedCapableExit_ReportsSocketCapable scripts
+// the probe through a fake CLI, so no real container runtime starts.
 func TestRegistryProxyTransport_ScriptedCapableExit_ReportsSocketCapable(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitCapable})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1030,19 +1001,16 @@ func TestRegistryProxyTransport_ScriptedCapableExit_ReportsSocketCapable(t *test
 	}
 }
 
-// registryprobe.ExitIncapable from the socket probe is a clean "incapable"
-// answer, not a Go error, so a stat-only or unconnectable socket degrades
-// cleanly, as long as the live TCP-reachability sub-probe (issue #3111)
-// confirms the fallback route works. Scripts two calls: the socket
-// probe (ExitIncapable), then the TCP sub-probe (ExitCapable, reachable).
+// ExitIncapable from the socket probe is a clean answer, not a Go error, as
+// long as the TCP sub-probe confirms the fallback route. Scripts two calls: the
+// socket probe, then the TCP sub-probe.
 func TestRegistryProxyTransport_ScriptedIncapableExit_ReportsIncapableWithTCPHost(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitCapable})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
 
-	// a.cli is a fake-script path, not literally "podman", so
-	// hostGatewayHostname falls into its docker/nerdctl branch. Pin that literal
-	// rather than calling hostGatewayHostname(a.cli), which would make the
-	// assertion tautological against the function under test.
+	// a.cli is a fake-script path, so hostGatewayHostname takes its docker
+	// branch. The literal is pinned: calling hostGatewayHostname(a.cli) would
+	// be tautological.
 	const wantTCPHost = "host.docker.internal"
 
 	endpoint, addHost, err := a.RegistryProxyTransport()
@@ -1081,10 +1049,8 @@ func TestRegistryProxyTransport_ScriptedIncapableExit_ReportsIncapableWithTCPHos
 	}
 }
 
-// When the socket probe reports incapable AND the TCP sub-probe (issue #3111)
-// finds the --add-host route unreachable, RegistryProxyTransport must return
-// a hard error naming the CLI and the host, not trust a route nothing listens
-// on.
+// An unreachable --add-host route must be a hard error naming the CLI and the
+// host, not a trusted route nothing listens on.
 func TestRegistryProxyTransport_TCPReachabilitySubProbeIncapable_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitIncapable})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1119,11 +1085,9 @@ func TestRegistryProxyTransport_TCPReachabilitySubProbeIncapable_ReturnsError(t 
 	}
 }
 
-// The plain Linux docker case: the runtime does not resolve the TCP host on its
-// own, so the first sub-probe fails and the --add-host host-gateway mapping is
-// what makes the route work. The mapping must then be reported so the real Box
-// is launched with it. Scripts three calls: socket probe (ExitIncapable),
-// sub-probe without the mapping (ExitIncapable), sub-probe with it (ExitCapable).
+// The plain Linux docker case: only the --add-host mapping makes the route
+// work, and it must be reported so the real Box launches with it. Scripts the
+// socket probe, the sub-probe without the mapping, then with it.
 func TestRegistryProxyTransport_TCPNeedsAddHost_ReportsAddHost(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitCapable})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1146,11 +1110,9 @@ func TestRegistryProxyTransport_TCPNeedsAddHost_ReportsAddHost(t *testing.T) {
 	}
 }
 
-// When the probe reports socket-incapable AND networkMode denies host-loopback
-// reachability (no-host-loopback or none), RegistryProxyTransport must refuse
-// the TCP fallback with a descriptive error, not hand back a route the Box
-// cannot reach with no diagnostic (issue #3111 finding B). Scripts one call and
-// asserts callCount stays at 1: DeniesHostLoopback hard-errors before any more.
+// A mode that denies host loopback must refuse the TCP fallback, not hand back
+// a route the Box cannot reach. callCount stays at 1: the refusal precedes any
+// further probe.
 func TestRegistryProxyTransport_NoHostLoopback_SocketIncapable_ReturnsError(t *testing.T) {
 	for _, mode := range []runner.NetworkMode{runner.NetworkModeNoHostLoopback, runner.NetworkModeNone} {
 		t.Run(string(mode), func(t *testing.T) {
@@ -1177,21 +1139,17 @@ func TestRegistryProxyTransport_NoHostLoopback_SocketIncapable_ReturnsError(t *t
 	}
 }
 
-// The socket-incapable-but-TCP-capable behavior must be unchanged when
-// networkMode is "open" or unset, so this must not regress
-// TestRegistryProxyTransport_ScriptedIncapableExit_ReportsIncapableWithTCPHost.
-// Scripts two calls (socket ExitIncapable, TCP sub-probe ExitCapable); with one,
-// the repeat would give the sub-probe ExitIncapable and now correctly error.
+// Scripts two calls (socket ExitIncapable, TCP sub-probe ExitCapable); with
+// one, the repeat would give the sub-probe ExitIncapable and error.
 func TestRegistryProxyTransport_OpenOrUnsetNetworkMode_UnchangedBehavior(t *testing.T) {
 	for _, mode := range []runner.NetworkMode{"open", ""} {
 		t.Run("mode="+string(mode), func(t *testing.T) {
 			script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitCapable})
 			a := &ociAdapter{cli: script, network: runner.OCINetwork{Mode: mode}, boxImg: imageSpec{tag: "spindrift:test"}}
 
-			// a.cli is a fake-script path, not literally "podman", so
-			// hostGatewayHostname falls into its docker/nerdctl branch. Pin
-			// that literal rather than calling hostGatewayHostname(a.cli),
-			// which would make the assertion tautological.
+			// Pinned literal, not hostGatewayHostname(a.cli), which would be
+			// tautological; a.cli is a fake-script path, so the docker branch
+			// applies.
 			const wantTCPHost = "host.docker.internal"
 
 			endpoint, _, err := a.RegistryProxyTransport()
@@ -1208,10 +1166,8 @@ func TestRegistryProxyTransport_OpenOrUnsetNetworkMode_UnchangedBehavior(t *test
 	}
 }
 
-// Issue #3113's headline acceptance criterion: once a socket-capable verdict is
-// probed and cached under a given pwd, a second adapter sharing that pwd (and
-// the same cli/image/networkMode) replays it without starting another probe
-// container.
+// A second adapter sharing pwd, cli, image and networkMode replays the cached
+// verdict without starting another probe container.
 func TestRegistryProxyTransport_CachesSocketCapableVerdict(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitCapable})
 	pwd := t.TempDir()
@@ -1241,11 +1197,8 @@ func TestRegistryProxyTransport_CachesSocketCapableVerdict(t *testing.T) {
 	}
 }
 
-// Issue #3113's AC that a cached TCP verdict reproduces the exact transport an
-// inline probe would have selected, --add-host mode included. Scripts three
-// calls (socket ExitIncapable, sub-probe without the mapping ExitIncapable,
-// sub-probe with it ExitCapable) so the first call resolves tcpAddHost=true; a
-// second adapter sharing pwd must replay both without re-probing.
+// A cached TCP verdict must reproduce the exact transport, --add-host mode
+// included. Scripts three calls so the first resolves tcpAddHost=true.
 func TestRegistryProxyTransport_CachesTCPVerdictWithAddHostMode(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitIncapable}, runnertest.Call{Exit: registryprobe.ExitCapable})
 	pwd := t.TempDir()
@@ -1306,10 +1259,8 @@ func TestRegistryProxyTransport_RuntimeChangeInvalidatesCache(t *testing.T) {
 	}
 }
 
-// A cached verdict probed under one image reference is never replayed for a
-// different one sharing the same pwd: the image's own driver-exec, run as its
-// own user, measures the verdict, so a new image is re-probed rather than
-// trusting the old reading.
+// The image's own driver-exec measures the verdict, so a new image is
+// re-probed.
 func TestRegistryProxyTransport_ImageChangeInvalidatesCache(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitCapable})
 	pwd := t.TempDir()
@@ -1330,11 +1281,9 @@ func TestRegistryProxyTransport_ImageChangeInvalidatesCache(t *testing.T) {
 	}
 }
 
-// A verdict cached under one networkMode is never replayed for a different one
-// sharing the same pwd: oci.go's socket-incapable path branches on networkMode
-// and hard-errors under a host-loopback-denying mode instead of falling back to
-// TCP. "open" and "" both reach the live probe rather than DeniesHostLoopback's
-// hard-error branch, so both sides of this comparison actually probe.
+// The socket-incapable path branches on networkMode, so a verdict is not
+// replayed across modes. "open" and "" both reach the live probe, so both sides
+// of this comparison actually probe.
 func TestRegistryProxyTransport_NetworkModeChangeInvalidatesCache(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: registryprobe.ExitCapable})
 	pwd := t.TempDir()
@@ -1403,11 +1352,9 @@ func TestRegistryProxyTransport_ExecFailure_ReturnsError(t *testing.T) {
 	}
 }
 
-// A docker/podman "daemon error" exit (125, its convention for docker run
-// itself failing) must return a Go error, not the clean "incapable" verdict:
-// only registryprobe.ExitIncapable is probe-registry-socket's documented
-// incapable answer (issue #3111 finding 2, issue #3120). The single scripted
-// call repeats, so the control probe also exits 125 and callCount is 2.
+// Exit 125 (the runtime's own `run` failing) is no verdict: only
+// registryprobe.ExitIncapable is the incapable answer. The scripted call
+// repeats for the control probe, so callCount is 2.
 func TestRegistryProxyTransport_ScriptedExitCode125_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 125, Stdout: "boom"})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1427,11 +1374,10 @@ func TestRegistryProxyTransport_ScriptedExitCode125_ReturnsError(t *testing.T) {
 	}
 }
 
-// Pins issue #3120's core fix: an old driver-exec built before the probe verbs
-// existed falls through to flag parsing and exits 1, which is no longer
-// registryprobe.ExitIncapable (now 91), so it must return a hard error naming
-// the exit code and a launcher/image version mismatch. The single scripted call
-// repeats for the control probe, so callCount is 2 and the TCP probe never runs.
+// A driver-exec built without the probe verbs falls through to flag parsing and
+// exits 1, which is not a reserved verdict code, so the error names a
+// launcher/image version mismatch. callCount is 2: the control probe repeats
+// the script and the TCP probe never runs.
 func TestRegistryProxyTransport_ScriptedExitCode1_OldImageDrift_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 1})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1457,11 +1403,8 @@ func TestRegistryProxyTransport_ScriptedExitCode1_OldImageDrift_ReturnsError(t *
 	}
 }
 
-// The other half of issue #3120's contract: plain exit 0 is not a capable
-// verdict on its own, only registryprobe.ExitCapable (90) is. A bare
-// exit 0 must read as no-verdict, never as socket-capable. The single scripted
-// call repeats for the control probe too, so this is a no-verdict-from-both
-// outcome, matching the old-image-drift test's callCount shape.
+// A bare exit 0 is no verdict either: only registryprobe.ExitCapable is
+// capable. The scripted call repeats for the control probe.
 func TestRegistryProxyTransport_ScriptedZeroExit_NoVerdict_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1481,11 +1424,9 @@ func TestRegistryProxyTransport_ScriptedZeroExit_NoVerdict_ReturnsError(t *testi
 	}
 }
 
-// Pins issue #3466's core scenario: a macOS host whose runtime rejects the
-// socket mount itself (Rancher Desktop plus virtiofs) exits the socket probe
-// container at 125 before probe-registry-socket runs, so there is no verdict.
-// The control probe, identical minus the socket mount, then exits ExitIncapable,
-// which must read as a clean incapable verdict and fall through to the TCP probe.
+// A runtime that rejects the socket mount itself (Rancher Desktop plus
+// virtiofs) exits 125 before the probe runs. The control probe, identical minus
+// the mount, then reports incapable, which falls through to the TCP probe.
 func TestRegistryProxyTransport_SocketNoVerdict_ControlIncapable_ReportsTCP(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 125},
@@ -1538,10 +1479,9 @@ func TestRegistryProxyTransport_SocketZeroExit_ControlIncapable_ReportsTCP(t *te
 	}
 }
 
-// When the control probe, run without the socket mount, also produces no
-// verdict, this is a genuine infrastructure failure: the hard error names both
-// exit codes and keeps the "possible launcher/image version mismatch" hint,
-// unlike the control-confirmed-91 case above, which must carry no such hint.
+// Both probes giving no verdict is an infrastructure failure: the error names
+// both exit codes and keeps the version-mismatch hint, which the
+// control-confirmed case above must not carry.
 func TestRegistryProxyTransport_SocketAndControlBothNoVerdict_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 125}, runnertest.Call{Exit: 126})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1564,11 +1504,9 @@ func TestRegistryProxyTransport_SocketAndControlBothNoVerdict_ReturnsError(t *te
 	}
 }
 
-// The implausible-but-guarded case: a socket no-verdict result followed by the
-// control probe (nothing mounted) reporting ExitCapable. The error must name
-// that impossibility and must NOT carry socketErr's "version mismatch" hint,
-// which belongs only to the both-no-verdict case, not to a path where the
-// control probe did produce a verdict.
+// The implausible-but-guarded case: the control probe, with nothing mounted,
+// reports capable. The error must not carry the version-mismatch hint, which
+// belongs only to the both-no-verdict case.
 func TestRegistryProxyTransport_ControlReportsCapable_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 125}, runnertest.Call{Exit: registryprobe.ExitCapable})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1591,11 +1529,9 @@ func TestRegistryProxyTransport_ControlReportsCapable_ReturnsError(t *testing.T)
 	}
 }
 
-// The other half of issue #3466's deny-host-loopback AC: a control-confirmed
-// incapable verdict (socket no-verdict, control ExitIncapable) must hit the same
-// DeniesHostLoopback hard-error a direct ExitIncapable does, not fall through to
-// TCP because the verdict came from the control probe. Scripts two calls and
-// asserts callCount stays at 2: the TCP sub-probe must never run after that.
+// A control-confirmed incapable verdict must hit the same DeniesHostLoopback
+// refusal a direct one does. callCount stays at 2: the TCP sub-probe never
+// runs.
 func TestRegistryProxyTransport_NoHostLoopback_ControlConfirmedIncapable_ReturnsError(t *testing.T) {
 	for _, mode := range []runner.NetworkMode{runner.NetworkModeNoHostLoopback, runner.NetworkModeNone} {
 		t.Run(string(mode), func(t *testing.T) {
@@ -1622,12 +1558,9 @@ func TestRegistryProxyTransport_NoHostLoopback_ControlConfirmedIncapable_Returns
 	}
 }
 
-// Invariant: no network mode for which DeniesHostLoopback holds can get a TCP
-// endpoint from the live probe. The doctor check and Dispatch's signal-socket
-// resolver keep a TCP-under-no-host-loopback arm that a live probe can never
-// reach because of this (issue #3768). Each script ends in ExitCapable, which would
-// make the TCP sub-probe succeed if the guard ever let it run. Calls the live
-// probe directly: RegistryProxyTransport reads the on-disk cache first.
+// Each script ends in ExitCapable, which would make the TCP sub-probe succeed
+// if the guard ever let it run. Calls the live probe directly:
+// RegistryProxyTransport reads the cache first.
 func TestProbeRegistryProxyTransport_DeniesHostLoopbackNeverYieldsTCP(t *testing.T) {
 	outcomes := map[string][]runnertest.Call{
 		"socket-incapable":            {{Exit: registryprobe.ExitIncapable}, {Exit: registryprobe.ExitCapable}},
@@ -1654,10 +1587,8 @@ func TestProbeRegistryProxyTransport_DeniesHostLoopbackNeverYieldsTCP(t *testing
 	}
 }
 
-// Issue #3466's cache AC: a control-probe-confirmed TCP decision (socket
-// no-verdict, control ExitIncapable, tcp sub-probe ExitCapable) is cached
-// exactly like a direct-91 TCP decision. A second adapter sharing pwd replays
-// the endpoint and addHost without starting any of the three probe containers.
+// A control-confirmed TCP decision is cached like a direct one: a second
+// adapter sharing pwd starts none of the three probe containers.
 func TestRegistryProxyTransport_CachesControlConfirmedTCPVerdict(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 125},
@@ -1718,19 +1649,15 @@ func TestRegistryProxyTransport_BothNoVerdict_NeverCached(t *testing.T) {
 	}
 }
 
-// A wedged probe container (never exits) must return a Go error naming the
-// timeout rather than hanging dispatch (issue #3111 finding 1).
-// registryProxyProbeTimeout is overridden to a short duration, following the
-// execCommand-seam override idiom used elsewhere here. A socket-probe timeout
-// is a no-verdict outcome, so the control probe wedges too: callCount is 2.
+// A wedged probe container must return an error naming the timeout rather than
+// hang dispatch. A timeout is no verdict, so the control probe wedges too:
+// callCount is 2.
 func TestRegistryProxyTransport_ProbeTimesOut_ReturnsError(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "fake-cli")
 	callsFile := filepath.Join(dir, "calls.txt")
-	// The echo records the call before exec replaces this shell with sleep
-	// itself, so killing the *exec.Cmd's PID on timeout kills the sleeper
-	// immediately; WaitDelay would bound a surviving child anyway (see
-	// TestRegistryProbes_BoundedDespiteSurvivingChild).
+	// The echo records the call before exec replaces the shell with sleep, so
+	// killing the Cmd's PID on timeout kills the sleeper.
 	if err := os.WriteFile(script, []byte(fmt.Sprintf(
 		"#!/bin/sh\necho ok >> %q\nexec sleep 5\n", callsFile,
 	)), 0o755); err != nil {
@@ -1764,11 +1691,8 @@ func TestRegistryProxyTransport_ProbeTimesOut_ReturnsError(t *testing.T) {
 	}
 }
 
-// Calls probeRegistryTCPReachable directly, not through
-// RegistryProxyTransport's two-probe chain, so a wedged tcp-reachability
-// sub-probe is exercised in isolation, mirroring
-// TestRegistryProxyTransport_ProbeTimesOut_ReturnsError's coverage of the
-// first-stage probe's identical context.DeadlineExceeded branch.
+// Calls probeRegistryTCPReachable directly, so a wedged sub-probe is exercised
+// in isolation from the two-probe chain.
 func TestProbeRegistryTCPReachable_TimesOut_ReturnsError(t *testing.T) {
 	dir := t.TempDir()
 	script := filepath.Join(dir, "fake-cli")
@@ -1806,11 +1730,10 @@ func fakePodman(t *testing.T, script string) {
 // overshoots every bound by a wide margin.
 var holdStdoutBackground = fmt.Sprintf("sleep %d &", 5*int(cliWaitDelay/time.Second))
 
-// Go kills only the direct child on timeout, so a grandchild that inherited
-// stdout would hold CombinedOutput open for its whole life without WaitDelay.
-// The exit-0 rows are the other WaitDelay outcome: the CLI exited cleanly but
-// a grandchild still holds stdout (ErrWaitDelay), which is no verdict either.
-// Mutates registryProxyProbeTimeout, so no test using it may call t.Parallel().
+// Go kills only the direct child on timeout, so a grandchild holding stdout
+// would block CombinedOutput without WaitDelay. The exit-0 rows are
+// ErrWaitDelay, which is no verdict either. Mutates registryProxyProbeTimeout,
+// so not parallel.
 func TestRegistryProbes_BoundedDespiteSurvivingChild(t *testing.T) {
 	probes := map[string]func(a *ociAdapter, dir string) error{
 		"tcp": func(a *ociAdapter, _ string) error {
@@ -1861,11 +1784,9 @@ func TestRegistryProbes_BoundedDespiteSurvivingChild(t *testing.T) {
 	}
 }
 
-// A docker/podman "daemon error" exit (125) from the tcp-reachability sub-probe
-// must return a Go error, not the clean "not reachable" verdict: only
-// registryprobe.ExitIncapable is probe-registry-tcp's documented answer. The
-// no-verdict outcome also short-circuits (callCount stays at 1); there is no
-// reason to try the --add-host wiring when the route was never tested.
+// Exit 125 from the TCP sub-probe is no verdict, and short-circuits (callCount
+// stays at 1): there is no reason to try --add-host when the route was never
+// tested.
 func TestProbeRegistryTCPReachable_NonOneExitCode_ReturnsError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 125, Stdout: "boom"})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1882,10 +1803,9 @@ func TestProbeRegistryTCPReachable_NonOneExitCode_ReturnsError(t *testing.T) {
 	}
 }
 
-// Pins issue #3120's fix to the TCP sub-probe: an old driver-exec exits 1 on a
-// flag-parsing path, not because the route was tested, so it must not read as
-// "not reachable" and get an unprobed --add-host route summarised as
-// unreachable. The no-verdict error returns straight out; callCount stays 1.
+// A driver-exec without the probe verbs exits 1 from flag parsing, not because
+// the route was tested, so it must not read as "not reachable". callCount stays
+// 1.
 func TestProbeRegistryTCPReachable_OldImageDrift_ShortCircuits(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 1})
 	a := &ociAdapter{cli: script, boxImg: imageSpec{tag: "spindrift:test"}}
@@ -1914,10 +1834,8 @@ func TestProbeRegistryTCPReachable_ExecFailure_ReturnsError(t *testing.T) {
 	}
 }
 
-// Pins issue #3120's fix to probeRegistryTCPOnce's pre-flight listener bind: no
-// container dials anything if the bind never succeeds, so that failure must wrap
-// errProbeNoVerdict like every other untested-route outcome rather than falling
-// through toward the "not reachable" verdict.
+// No container dials anything if the listener never binds, so that failure must
+// wrap errProbeNoVerdict rather than read as "not reachable".
 func TestProbeRegistryTCPOnce_ListenFails_NoVerdict(t *testing.T) {
 	orig := listenTCPProbe
 	listenTCPProbe = func() (net.Listener, error) {
@@ -1935,11 +1853,8 @@ func TestProbeRegistryTCPOnce_ListenFails_NoVerdict(t *testing.T) {
 	}
 }
 
-// Pins issue #3077's acceptance criterion for this probe too: a $TMPDIR long
-// enough that an os.TempDir()-based candidate would overflow AF_UNIX's sun_path
-// limit once "spindrift-registry-probe-*/probe.sock" is appended must not error
-// out. probeSocketDir falls back to /tmp exactly as
-// dispatch.registryProxySocketDir already does for the real proxy socket.
+// A $TMPDIR long enough to overflow AF_UNIX's sun_path limit once the probe
+// socket path is appended must not error: probeSocketDir falls back to /tmp.
 func TestRegistryProxyTransport_LongTMPDIR_StillWorks(t *testing.T) {
 	longBase := filepath.Join(t.TempDir(), strings.Repeat("x", 200))
 	if err := os.MkdirAll(longBase, 0o755); err != nil {
@@ -1959,10 +1874,9 @@ func TestRegistryProxyTransport_LongTMPDIR_StillWorks(t *testing.T) {
 	}
 }
 
-// The writable cache mount, scoped to /home/agent/.claude/projects, must not
-// shadow /home/agent/.claude/skills baked into the image, the regression a mount
-// at the parent /home/agent/.claude causes. OCI has no host-side path to
-// re-mount baked skills over, unlike bwrap's agentFiles fallback.
+// The cache mount is scoped to /home/agent/.claude/projects: a mount at the
+// parent would shadow the skills baked into the image, which OCI has no
+// host-side path to re-mount.
 func TestBuildRunArgs_DriverCacheDirMounted_BakedSkillsSurvive(t *testing.T) {
 	dir := t.TempDir()
 	a := &ociAdapter{
@@ -2136,10 +2050,8 @@ func TestRun_ReapsByIDNotByName(t *testing.T) {
 	}
 }
 
-// The headline regression (issue #3633): a sibling's container still
-// "created" within midCreationGrace must not be force-removed. A guard keyed
-// on "running" alone destroyed it, and this launcher's `run` collided on the
-// name anyway.
+// A sibling's container still "created" within midCreationGrace must not be
+// force-removed: a guard keyed on "running" alone would destroy it.
 func TestRun_RecentlyCreatedContainerSkipsLaunchWithoutReap(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Stdout: inspectJSONStdout(t, "cid-created", "created", time.Now().Add(-5*time.Second))},
@@ -2182,10 +2094,8 @@ func TestRun_StaleCreatedContainerReapedThenLaunches(t *testing.T) {
 	}
 }
 
-// An inspect that exits 0 with an unparseable Created still proves the
-// container exists; with no usable timestamp, reapable treats the age as
-// infinite and reaps rather than wedging the issue undispatchable (issue
-// #3633).
+// With no usable Created timestamp, reapable treats the age as infinite and
+// reaps rather than wedging the issue undispatchable.
 func TestRun_UnparseableInspectOutputReapedThenLaunches(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Stdout: `{"Id":"cid-only","Created":"not-a-timestamp","State":{"Status":"created"}}`},
@@ -2210,9 +2120,7 @@ func TestRun_UnparseableInspectOutputReapedThenLaunches(t *testing.T) {
 }
 
 // A body that does not decode leaves no ID; removing by name would race a
-// sibling's create, so Run removes nothing and launches. If the name was
-// taken, the refusal, confirmed by a post-failure inspect, surfaces as
-// ErrAlreadyRunning, so the issue is skipped rather than failed (issue #3633).
+// sibling's create, so Run removes nothing and launches.
 func TestRun_UndecodableInspectBodyRemovesNothing(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Stdout: "not json at all"},
@@ -2255,10 +2163,8 @@ func TestRun_NoContainerLaunchesDirectly(t *testing.T) {
 	}
 }
 
-// A non-zero exit from the scripted `podman/docker run` invocation must return
-// a *RunError carrying that exit code, so later slices can detect signal-kill
-// exit codes (128+N) through a runtime-agnostic type instead of a raw
-// *exec.ExitError.
+// A *RunError carries the exit code, so callers detect signal-kill codes
+// (128+N) through a runtime-agnostic type.
 func TestRun_ExitCodeSurfacedAsRunError(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t,
 		runnertest.Call{Stdout: inspectJSONStdout(t, "cid-1", "exited", time.Now())},
@@ -2281,11 +2187,9 @@ func TestRun_ExitCodeSurfacedAsRunError(t *testing.T) {
 	}
 }
 
-// When inspect can't see the container (transient daemon blip, or a sibling
-// launcher's create is mid-flight and not yet visible) but the runtime still
-// refuses to create it because the name is taken, that refusal is itself the
-// concurrency signal: Run must report ErrAlreadyRunning, not a RunError, and
-// must never rm -f the name (issue #3633).
+// Inspect missed the container but the runtime refuses the taken name: that
+// refusal is the concurrency signal, so Run reports ErrAlreadyRunning and never
+// removes by name.
 func TestRun_LostCreateRacePodmanRefusalIsAlreadyRunning(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 1}, // inspect: container invisible to us
@@ -2327,11 +2231,9 @@ func TestRun_LostCreateRaceDockerRefusalIsAlreadyRunning(t *testing.T) {
 	}
 }
 
-// The genuine-failure regression: a Box that echoes attacker-controlled text
-// quoting the runtime's "is already in use" refusal and exits non-zero must
-// not become ErrAlreadyRunning on text alone. The post-failure inspect finds
-// its own container exited, not held live by a sibling, so Run surfaces a
-// RunError.
+// A Box that echoes the runtime's "is already in use" refusal and exits
+// non-zero must not become ErrAlreadyRunning on text alone: the post-failure
+// inspect finds its own container exited.
 func TestRun_EchoedCollisionTextWithGenuineFailureIsRunError(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 1}, // inspect: no pre-existing container
@@ -2358,11 +2260,8 @@ func TestRun_EchoedCollisionTextWithGenuineFailureIsRunError(t *testing.T) {
 	}
 }
 
-// The real lost-create-race, restated with the post-failure inspect proof
-// this issue adds: the pre-run inspect misses the container, the run itself
-// is refused by name, and the post-failure inspect finds it freshly
-// "created" (not yet "running") — still a live claim on the name, so Run
-// must report ErrAlreadyRunning.
+// The post-failure inspect finds the container freshly "created", not yet
+// "running": still a live claim on the name.
 func TestRun_LostCreateRacePostFailureInspectSeesCreated(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t,
 		runnertest.Call{Exit: 1}, // inspect: container invisible to us
@@ -2381,10 +2280,8 @@ func TestRun_LostCreateRacePostFailureInspectSeesCreated(t *testing.T) {
 	}
 }
 
-// The tee must forward the Box's run output to box.Output unchanged, even
-// past the retained head's bound, so callers relying on the full log
-// (waves/engine.go) are unaffected by the ErrAlreadyRunning detection added
-// for issue #3633.
+// The tee must forward the Box's output unchanged past the retained head's
+// bound: callers rely on the full log.
 func TestRun_TeesFullOutputToBoxOutput(t *testing.T) {
 	big := strings.Repeat("x", 8192) + "-tail-marker"
 	script, _ := runnertest.NewFakeCLI(t,
@@ -2497,10 +2394,8 @@ func TestReap_RemovesStaleCreatedContainer(t *testing.T) {
 	}
 }
 
-// The common settle-phase case (CI watch, merge gate): the initial Box already
-// exited successfully and Run's own reapAfterSuccess already removed it, so
-// there is no container left to kill. Runner.Kill's contract treats that as
-// success, not a failure Reclaim would otherwise misreport.
+// The common settle-phase case: Run's own reap already removed the exited Box,
+// and Kill treats that as success.
 func TestKill_MissingContainer_ReturnsNilNotError(t *testing.T) {
 	// Matched on stderr text, not exit code: podman exits 125, docker 1.
 	for _, tc := range []struct {
@@ -2720,10 +2615,8 @@ func TestIsRunning_ScriptedStatuses(t *testing.T) {
 	})
 }
 
-// container.reapable allowlists exited/stopped/dead regardless of age;
-// "running" is never safe; any other status only once it has outlived
-// midCreationGrace, so a slow-starting sibling fails safe toward "do not
-// destroy" while an abandoned one is still cleared (issue #3633).
+// A status that is neither terminal nor "running" is reapable only past
+// midCreationGrace, so a slow-starting sibling fails safe.
 func TestContainerReapable(t *testing.T) {
 	now := time.Now()
 	cases := []struct {
@@ -2756,10 +2649,8 @@ func TestContainerReapable(t *testing.T) {
 	}
 }
 
-// The image-absent branch: EnsureReady tries a host build first, and when that
-// fails with a builder-missing error, falls back to buildInContainer, which
-// emits the non-digest-pinned supply-chain warning for an unpinned builder
-// image.
+// A builder-missing host build falls back to buildInContainer, which warns
+// about an unpinned builder image.
 func TestEnsureReady_ImageAbsentFallsBackToContainerBuild(t *testing.T) {
 	redirectImageLockDir(t)
 	checkout := gitCheckout(t)
@@ -2900,10 +2791,8 @@ func TestEnsureReady_HostBuild_AnnouncesAndLoadsArchive(t *testing.T) {
 	}
 }
 
-// A missing builder falls back to a container build: the volume, builder image
-// and a throwaway staging dir reach the runtime, and the staged archive is
-// what gets loaded. A digest-pinned builder passes through verbatim, without
-// the supply-chain warning.
+// The staged archive is what gets loaded, and a digest-pinned builder passes
+// through without the supply-chain warning.
 func TestEnsureReady_ContainerFallback_RunArgvAndStagingDir(t *testing.T) {
 	redirectImageLockDir(t)
 	cliScript, cliDir := runnertest.NewFakeCLI(t,

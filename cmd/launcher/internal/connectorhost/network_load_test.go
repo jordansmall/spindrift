@@ -20,10 +20,8 @@ const (
 )
 
 // httpCallGuest is a network Connector whose connector_call sends req through
-// spindrift.http_request(reqOff, len(req), respPtr, respCap). With pass, it
-// returns the response buffer as its own envelope, so the Call result is the
-// body exactly as the guest saw it; without, it drops the host's answer and
-// returns a fixed envelope.
+// spindrift.http_request. With pass, it returns the response buffer as its own
+// envelope, so the Call result is the body exactly as the guest saw it.
 func httpCallGuest(req string, respPtr, respCap int64, pass bool) []byte {
 	if pass {
 		return httpCallGuestAnswering(req, respPtr, respCap, "")
@@ -37,10 +35,8 @@ func httpCallGuestAnswering(req string, respPtr, respCap int64, answer string) [
 	return httpCallsGuest(answer, guestRequest{req: req, respPtr: respPtr, respCap: respCap})
 }
 
-// guestRequest is one http_request a guest makes: the request bytes and the
-// response buffer it names. A nonzero reqLen is passed as the request length
-// in place of len(req), to name a request the engine must refuse before it
-// reads memory.
+// guestRequest is one http_request a guest makes. A nonzero reqLen replaces
+// len(req), to name a request the engine must refuse before it reads memory.
 type guestRequest struct {
 	req              string
 	respPtr, respCap int64
@@ -67,10 +63,9 @@ func failSendOn(path string) func(*http.Request) error {
 	}
 }
 
-// httpCallsGuest is a network Connector whose connector_call makes the
-// requests in order and drops every answer but the last. An empty answer
-// passes the last answer through as the envelope; otherwise the fixed
-// envelope answer is returned.
+// httpCallsGuest is a network Connector whose connector_call makes the requests
+// in order and drops every answer but the last. An empty answer passes the last
+// answer through as the envelope.
 func httpCallsGuest(answer string, first guestRequest, rest ...guestRequest) []byte {
 	return buildHTTPGuest(answer, append([]guestRequest{first}, rest...), nil)
 }
@@ -475,7 +470,6 @@ func TestNetworkConnectorSendFailureReasonSurvivesARefusedHeaderLookup(t *testin
 	}
 }
 
-// Pointers outside module memory fail closed and are audited once.
 func TestNetworkConnectorOutOfBoundsHostCallFailsClosed(t *testing.T) {
 	b := newBackend(t, func(w http.ResponseWriter, r *http.Request) {})
 	req := fmt.Sprintf(`{"method":"GET","url":"%s/repos"}`, b.URL)
@@ -575,7 +569,6 @@ func TestAuditLogRecordReportsAWriteFailure(t *testing.T) {
 	}
 }
 
-// A request the log cannot record must not hand its answer to the guest.
 func TestNetworkConnectorUnrecordableRequestFailsClosed(t *testing.T) {
 	b := newBackend(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, `{"result":"x"}`) })
 	n := netFor(b, new(bytes.Buffer), connectorhost.Route{Method: "GET", Host: b.host(), Path: "/repos"})

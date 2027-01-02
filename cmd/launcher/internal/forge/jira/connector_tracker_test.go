@@ -344,10 +344,9 @@ func TestConnectorTracker_FailedIssueReadReportsTransient(t *testing.T) {
 // a test binary has no runner to start a sandbox on; a test swaps it.
 var harnessSandbox connectorsandbox.Loader = connectorsandboxtest.InProcess()
 
-// newRuntime is the Connector runtime over set and the
-// harnessSandbox, closed with the test. Credentials read the
-// process environment but for the identity, which comes from the knobs, as the
-// launcher's lookup does.
+// newRuntime is the Connector runtime over set and the harnessSandbox, closed
+// with the test. Credentials read the process environment but for the
+// identity, which comes from the knobs, as the launcher's lookup does.
 func newRuntime(t *testing.T, set backendrows.Set, knobs map[string]string) *connectorruntime.Runtime {
 	t.Helper()
 	creds := credsourcetest.EnvRows(set.All()...)

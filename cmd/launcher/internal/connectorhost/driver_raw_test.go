@@ -194,10 +194,9 @@ var (
 	fuzzSetup error
 )
 
-// FuzzDecodeRaw feeds arbitrary lines through the raw path and checks each
-// against the JSON path, which carries the same line escaped: the answers must
-// match, invalid UTF-8 included, since both reach the guest as the same text. A
-// line holding a newline must be refused instead: unparsed, never split.
+// FuzzDecodeRaw checks each line's raw-path answer against the JSON path's,
+// invalid UTF-8 included. A line holding a newline must be refused instead:
+// unparsed, never split.
 func FuzzDecodeRaw(f *testing.F) {
 	for _, l := range rawLines() {
 		f.Add(l, "tail")
@@ -280,8 +279,6 @@ func TestDriverWithoutDecodeRawBatchesAsJSON(t *testing.T) {
 	sameEvents(t, "split JSON batch", lines, js.NewBatchDecoder()(lines), want)
 }
 
-// A raw batch answer with the wrong element count fails every line of its
-// request, as a decodeBatch one does.
 func TestDriverRawWrongCountFailsEveryLine(t *testing.T) {
 	c, err := load(t, "driver.wasm")
 	if err != nil {

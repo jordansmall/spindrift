@@ -51,14 +51,9 @@ func TestLyingSeedsAreRefusedByThePreScan(t *testing.T) {
 	}
 }
 
-// FuzzLoad runs arbitrary module bytes through Load: the declared-size
-// pre-scan, compile, instantiate, _initialize and the handshake, on the
-// interpreter as production uses it. Every input must load or fail with a
-// named error. The seeds are the fixture Connectors in
-// SPINDRIFT_CONNECTOR_FIXTURES_DIR (when set) plus hand-built modules that lie
-// about their sizes, built at run time rather than committed under
-// testdata/fuzz because the fixtures are multi-MB Nix outputs. See
-// FuzzHandshake for the -fuzzminimizetime=0 advice on long sessions.
+// FuzzLoad runs arbitrary module bytes through Load on the interpreter: every
+// input must load or fail with a named error. The seeds are built at run time
+// because the fixture Connectors are multi-MB Nix outputs.
 func FuzzLoad(f *testing.F) {
 	f.Add(handshakeModule(goodHandshake))
 	for _, w := range lyingSeeds(f) {

@@ -95,10 +95,8 @@ func TestGitTreeTrackedFilesEmptyTree(t *testing.T) {
 }
 
 // TestFetchTree_FetchesBranchAndReturnsTreeOverScratch drives FetchTree
-// against a bare repo standing in for a hosted forge's remote: an
-// already-initialized bare scratch repo (mirroring the state remoteLedger
-// hands FetchTree after ledger.NewRemote's own git init --bare), then
-// FetchTree fetches "main" into it exactly once.
+// against a bare repo standing in for a hosted forge's remote, into the
+// already-initialized bare scratch repo ledger.NewRemote leaves.
 func TestFetchTree_FetchesBranchAndReturnsTreeOverScratch(t *testing.T) {
 	t.Parallel()
 	remote, head := newTreeBareRepo(t, "a.go", "b.go")
@@ -128,11 +126,9 @@ func TestFetchTree_FetchesBranchAndReturnsTreeOverScratch(t *testing.T) {
 	}
 }
 
-// makeDiff checks out commit into a throwaway linked worktree of bare (a bare
-// repo has no primary checkout to conflict with), overwrites path with
-// newContent, and returns `git diff`'s text -- a real diff guaranteed to match
-// commit, rather than a hand-authored one that would silently drift from
-// ledgertest.NewRepo's fixture format.
+// makeDiff overwrites path in a throwaway worktree of bare at commit and
+// returns `git diff`'s text: a real diff guaranteed to match commit, where a
+// hand-authored one would drift from ledgertest.NewRepo's fixture format.
 func makeDiff(t *testing.T, bare, commit, path, newContent string) string {
 	t.Helper()
 	wt := t.TempDir()
@@ -234,10 +230,8 @@ func TestGitTreeCommitPatch_CommitsCleanDiffOnTip(t *testing.T) {
 }
 
 // TestGitTreeCommitPatch_StaleDiffErrorsAndWritesNoRef advances branch past
-// the tip the diff was built against, so the diff's context still matches
-// scanned (the diff's own origin) but no longer matches the base head gate:
-// CommitPatch must fail with an error naming "base head" and must leave
-// patchRef untouched (never partially write it).
+// the tip the diff was built against, so the diff still matches scanned but
+// not the base head: CommitPatch must fail and leave patchRef untouched.
 func TestGitTreeCommitPatch_StaleDiffErrorsAndWritesNoRef(t *testing.T) {
 	t.Parallel()
 	bare, tip := newTreeBareRepo(t)
@@ -259,10 +253,8 @@ func TestGitTreeCommitPatch_StaleDiffErrorsAndWritesNoRef(t *testing.T) {
 }
 
 // TestGitTreeCommitPatch_FailsWhenDiffDoesNotApplyToScannedCommit pins the
-// other half of ADR 0057's ordered gate: a diff that applies cleanly to the
-// current base head but not to the scanned commit must still fail -- named
-// "scanned commit" -- and leave patchRef untouched: it was never what the
-// Box actually reviewed.
+// other half of ADR 0057's ordered gate: a diff that applies to the base head
+// but not to the scanned commit was never what the Box reviewed.
 func TestGitTreeCommitPatch_FailsWhenDiffDoesNotApplyToScannedCommit(t *testing.T) {
 	t.Parallel()
 	bare, scanned := newTreeBareRepo(t)
@@ -283,13 +275,9 @@ func TestGitTreeCommitPatch_FailsWhenDiffDoesNotApplyToScannedCommit(t *testing.
 	}
 }
 
-// TestGitTreeCommitPatch_RefetchesBeforeApplying pins that CommitPatch, when
-// URL is set, re-fetches branch's tip rather than trusting scratch's ref from
-// the earlier FetchTree: an upstream commit landing between FetchTree and
-// CommitPatch is the parent CommitPatch commits on top of. The
-// advance touches only b.go, leaving a.go -- the diff's own file -- matching
-// between scanned and the refetched tip, so the scanned gate and the refetch
-// are each pinned independently.
+// TestGitTreeCommitPatch_RefetchesBeforeApplying pins that CommitPatch commits
+// on an upstream commit landed after FetchTree. The advance touches only b.go,
+// so the diff's a.go still matches scanned and the two gates stay independent.
 func TestGitTreeCommitPatch_RefetchesBeforeApplying(t *testing.T) {
 	t.Parallel()
 	upstream, origTip := newTreeBareRepo(t, "a.go", "b.go")
@@ -343,13 +331,9 @@ index 1111111..2222222 100644
 +line2changed
 `
 
-// TestVerifyDiffMatchesGit_RefusesReviewerAttacks pins the defense-in-depth
-// gate independent of the parser: each diff smuggles a write to CLAUDE.md
-// past a section signalwire's pre-fix parser dropped (A: a binary-looking
-// "Files ... differ" line; B: the legacy "rename old"/"rename new" header
-// pair), so entries is hand-built as what that parser returned: only the
-// unrelated docs/x.md entry. git's own reading reports CLAUDE.md too, and
-// verifyDiffMatchesGit must refuse on that disagreement alone (issue #4075).
+// TestVerifyDiffMatchesGit_RefusesReviewerAttacks pins the gate independent of
+// the parser: each diff smuggles a write to CLAUDE.md past a section a lax
+// parser drops, so entries is hand-built as only the unrelated docs/x.md.
 func TestVerifyDiffMatchesGit_RefusesReviewerAttacks(t *testing.T) {
 	t.Parallel()
 	bare, _ := newTreeBareRepo(t)
@@ -393,7 +377,7 @@ func TestVerifyDiffMatchesGit_AcceptsMatchingModification(t *testing.T) {
 
 // TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape pins parser/git
 // agreement on the plain-section create/delete inference from hunk shape
-// alone (issue #4116): git reports a summary line exactly where the parser
+// alone: git reports a summary line exactly where the parser
 // reports a create/delete, which the modification-only gate catches first.
 func TestVerifyDiffMatchesGit_AgreesWithParserOnHunkShape(t *testing.T) {
 	t.Parallel()

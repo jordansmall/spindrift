@@ -33,11 +33,9 @@ func (s *Settle) bundlePath(num string) (string, bool) {
 	return filepath.Join(s.cfg.OutboxDir(num), seambundle.FileName), true
 }
 
-// removeLandedBundle deletes num's seam.bundle once its work has merged. A
-// bundle left behind reads as unlanded work to recover's queue mode and the
-// outbox Demand (issue #4652). Only the bundle goes: the outbox also holds the
-// pass manifest. Best-effort, since a leftover file must never fail a landing
-// that already merged (issue #4653).
+// removeLandedBundle deletes num's seam.bundle once its work has merged: one
+// left behind reads as unlanded work to recover's queue mode and the outbox
+// Demand. Best-effort, since a leftover file must never fail a merged landing.
 func (s *Settle) removeLandedBundle(num string) {
 	path, ok := s.bundlePath(num)
 	if !ok {
@@ -49,9 +47,8 @@ func (s *Settle) removeLandedBundle(num string) {
 }
 
 // isSuccessSelfReport reports whether a driver self-report's Status means the
-// run succeeded. Only outcome.StatusReady counts: the bare word "success" was
-// never in outcome.WorkStatuses, so per #2981 it is no longer accepted here,
-// deliberately narrowing the self-report side of #2223's adoption path.
+// run succeeded. Only outcome.StatusReady counts: the bare word "success" is
+// not in outcome.WorkStatuses, so it is not accepted here (issue #2981).
 func isSuccessSelfReport(status string) bool {
 	return status == outcome.StatusReady
 }

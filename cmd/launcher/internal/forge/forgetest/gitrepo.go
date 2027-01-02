@@ -84,9 +84,8 @@ func (g *GitRepoFixture) SeedBranch(branch, num string) {
 
 // SeedRebaseOnlyConflict creates branch with two commits that rewrite
 // base.txt (base -> middle -> final), then moves the base branch to the same
-// final content. The branch's tree merges cleanly with base, but its first
-// commit conflicts when replayed onto it, so a rebase fails where a merge
-// does not.
+// final content: the trees merge cleanly, but the branch's first commit
+// conflicts when replayed, so a rebase fails where a merge does not.
 func (g *GitRepoFixture) SeedRebaseOnlyConflict(branch string) {
 	g.t.Helper()
 	work := g.t.TempDir()

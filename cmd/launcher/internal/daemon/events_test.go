@@ -72,8 +72,8 @@ func TestEmitterEmit(t *testing.T) {
 	}
 }
 
-// TestEventMarshalJSONProjectsKeyOntoIssueOrChore pins the wire shape
-// (issue #3988): Key never appears as "key" on the wire, only as the
+// TestEventMarshalJSONProjectsKeyOntoIssueOrChore pins the wire shape:
+// Key never appears as "key" on the wire, only as the
 // "issue"/"chore" pair report.Record's own MarshalJSON already documents,
 // and a keyless event (e.g. shutdown) carries neither.
 func TestEventMarshalJSONProjectsKeyOntoIssueOrChore(t *testing.T) {

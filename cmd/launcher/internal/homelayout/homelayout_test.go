@@ -302,7 +302,7 @@ func TestPopulateHome(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			mode os.FileMode
-			// slash: sessionCacheDir given with a trailing slash (#2845).
+			// slash: sessionCacheDir given with a trailing slash.
 			slash bool
 		}{
 			{"755", 0o755, false},

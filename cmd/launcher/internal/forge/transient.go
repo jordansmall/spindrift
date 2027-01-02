@@ -5,13 +5,13 @@ import (
 	"strings"
 )
 
-// http5xxPattern matches gh CLI error text such as "HTTP 502: Bad Gateway".
+// http5xxPattern matches forge error text such as "HTTP 502: Bad Gateway".
 var http5xxPattern = regexp.MustCompile(`HTTP 5\d\d`)
 
 // isTransientForgeError reports whether err is a 5xx response or a network
 // blip, so recover retries PR resolution instead of failing (issue #2323).
-// It matches English substrings of gh's current wording, so a gh rewording
-// or a non-English locale defeats it.
+// It matches English substrings of the error text, so a rewording or a
+// non-English locale defeats it.
 func isTransientForgeError(err error) bool {
 	if err == nil {
 		return false

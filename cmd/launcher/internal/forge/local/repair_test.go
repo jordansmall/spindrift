@@ -24,9 +24,8 @@ func writeAndCommit(t *testing.T, dir, name, contents string) {
 }
 
 // An unknown sha gives merged=false and no error: `git cherry` exits nonzero
-// ("fatal: unknown commit") instead of reporting a "+"/"-" verdict, and that
-// matches the "not merged" answer isMergedIntoIntegration gives an unknown
-// sha (issue #1890).
+// instead of reporting a verdict, which matches isMergedIntoIntegration's
+// answer for an unknown sha.
 func TestPatchEquivalentToIntegration_FalseForUnknownSHA(t *testing.T) {
 	setGitIdentityEnv(t)
 

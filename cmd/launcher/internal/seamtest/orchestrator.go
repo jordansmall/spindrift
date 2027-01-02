@@ -48,11 +48,9 @@ func execClaude(argv []string, stdout, stderr io.Writer) int {
 	return fakeConfigExit
 }
 
-// orchestratorFake stands in for the in-box orchestrator on one pass. It
-// records its argv, reads only --prompt-file, --session-file and --log-path,
-// and runs the Driver as `<session file words> -p <prompt>`, the shape the
-// claude Driver's CLI gets. The Driver's stdout is teed to --log-path and the
-// fake's own stdout; the Driver's exit code is the fake's.
+// orchestratorFake stands in for the in-box orchestrator on one pass. It runs
+// the Driver as `<session file words> -p <prompt>`, the shape the claude
+// Driver's CLI gets, tees its stdout to --log-path and exits with its code.
 func orchestratorFake(args []string, stdout, stderr io.Writer, drive driverRunner) int {
 	var cfg OrchestratorConfig
 	if err := loadConfig("orchestrator", &cfg); err != nil {

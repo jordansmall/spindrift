@@ -107,8 +107,8 @@ gradle.projectsEvaluated {
 	}
 }
 
-// TestInitScript_PrefixInterpolated proves the route prefix (issue
-// #3142), not just the port, reaches the rendered spindriftMavenUrl.
+// TestInitScript_PrefixInterpolated proves the route prefix, not just the
+// port, reaches the rendered spindriftMavenUrl.
 func TestInitScript_PrefixInterpolated(t *testing.T) {
 	base, _ := initScript(27182, "r0", gradleDeclaredRoutes())
 	for _, prefix := range []string{"artifactory-gradle", "r1"} {
@@ -120,14 +120,9 @@ func TestInitScript_PrefixInterpolated(t *testing.T) {
 	}
 }
 
-// TestInitScript_NoDeclaredPathIsInert pins the fallback (issue #3259).
-// Gradle has no InTreeConfigPath and registrypathset.Derive never tags
-// "gradle", so a route with no declared gradle path renders an inert script
-// rather than a bare-route-root redirect, which would 404 against the
-// Forwarder's path-set enforcement.
-//
-// No test feeds an unknown ecosystem's block: Parse refuses one before it
-// reaches the renderer, and a real neighbour's block is a corpus case.
+// TestInitScript_NoDeclaredPathIsInert pins the fallback: a route with no
+// declared gradle path renders an inert script rather than a bare-route-root
+// redirect, which would 404 against the Forwarder's path-set enforcement.
 func TestInitScript_NoDeclaredPathIsInert(t *testing.T) {
 	got, bound := initScript(27182, "r0", []registrymanifest.Route{{Prefix: "r0"}})
 	if bound {

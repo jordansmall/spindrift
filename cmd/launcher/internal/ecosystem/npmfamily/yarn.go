@@ -127,15 +127,10 @@ func isYarnV1Lockfile(content []byte) bool {
 }
 
 // npmrcEnvRefs mirrors what yarn 1.x does to .npmrc: npm `ini` 1.3.x parses it,
-// then envReplace runs on each top-level string value only. A ref in a section,
-// an array, a key, or text `ini` drops as an inline comment is never
-// substituted, so exporting it would be noise. Only credential keys (see
-// yarnAuthKeys) count: the placeholder only stands in for a credential the
-// Registry proxy replaces, and one for e.g. `cache=${XDG_CACHE_HOME}/npm` would
-// corrupt that variable Box-wide (issue #7971). Names that aren't shell
-// identifiers (`${A?}`, npm's optional form, which yarn classic lacks) can't be
-// exported and are skipped.
-// Returns names deduped in first-seen order.
+// then envReplace runs on each top-level string value only. Only credential
+// keys (yarnAuthKeys) count: a placeholder for e.g. `cache=${XDG_CACHE_HOME}`
+// would corrupt that variable Box-wide. Names that aren't shell identifiers
+// are skipped. Returns names deduped in first-seen order.
 func npmrcEnvRefs(content string) []string {
 	var names []string
 	seen := map[string]bool{}

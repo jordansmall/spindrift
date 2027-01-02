@@ -16,8 +16,8 @@ import (
 	"spindrift.dev/launcher/internal/flock"
 )
 
-// TestAcquireCheckoutLock_SucceedsThroughMomentarySharedProbe pins issue
-// #3545: a daemon starting while a status reader's LOCK_SH probe is held
+// TestAcquireCheckoutLock_SucceedsThroughMomentarySharedProbe pins that
+// a daemon starting while a status reader's LOCK_SH probe is held
 // must not mistake it for a second daemon. The simulated probe is released
 // from the first between-retry sleep, so the first attempt fails and the
 // retry wins with no wall-clock race a loaded CI runner can lose.
@@ -85,7 +85,7 @@ func TestAcquireCheckoutLock_SecondAcquireInSameProcessRefused(t *testing.T) {
 	defer first.Release()
 
 	// first genuinely holds LOCK_EX for the rest of the test, so the
-	// second acquire must exhaust the retry added for issue #3545 and
+	// second acquire must exhaust the grace retry and
 	// still refuse. Bound the retries by count, not wall clock: each sleep
 	// lasts at least acquireGraceStep, so a loaded CI runner can only
 	// lower the count, never push it past the bound.

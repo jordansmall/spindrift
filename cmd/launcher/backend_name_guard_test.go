@@ -28,14 +28,10 @@ type backendNameHit struct {
 	Value string
 }
 
-// scanBackendNameComparisons reports each backend-name string literal that is
-// an operand of == or !=, a case label, or an argument to slices.Contains or
-// slices.Index in src. Walking the AST skips comments, and
-// exec.Command("git", ...) arguments or assignments are not comparisons, so
-// only a branch on a backend name is flagged. It is a tripwire, not a proof:
-// map-key lookups, a backend name held in a named constant, an aliased slices
-// import, slices.ContainsFunc, and strings.Contains-style helpers, for example,
-// escape it. Keep in sync with dashboard/backend_name_guard_test.go.
+// scanBackendNameComparisons reports each backend-name string literal in src
+// that is compared or passed to slices.Contains or slices.Index. It is a
+// tripwire, not a proof: a map key or a named constant escapes it. Keep in sync
+// with dashboard/backend_name_guard_test.go.
 func scanBackendNameComparisons(t *testing.T, filename string, src any, names map[string]bool) []backendNameHit {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -91,15 +87,9 @@ func registeredBackendNames() map[string]bool {
 }
 
 // TestCoreDoesNotCompareBackendNames fails when a core file branches on a
-// registered backend name (ADR 0068): behavior varies through backendkit
-// Strategies and descriptor facts, never a name test. Exempt: the backend
-// packages internal/forge/<name>, the Bundle, and generated files. Names come
-// from backend.Registry, so a new row is covered with no edit here.
-//
-// _test.go files are skipped: a test asserts per-backend outcomes
-// (`if got != "local"` checks an expected value) rather than branching
-// production behavior. The walk stops at cmd/launcher because dashboard/ is a
-// separate Go module; dashboard/backend_name_guard_test.go is its counterpart.
+// registered backend name (ADR 0068). _test.go files are exempt because they
+// assert per-backend outcomes; dashboard/ is a separate module with its own
+// counterpart test.
 func TestCoreDoesNotCompareBackendNames(t *testing.T) {
 	names := registeredBackendNames()
 	if len(names) == 0 {

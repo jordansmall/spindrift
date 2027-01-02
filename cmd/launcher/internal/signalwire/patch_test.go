@@ -61,7 +61,7 @@ index 1234567..89abcde 100644
 		},
 		{
 			// Atoi overflow must read as a malformed header, not be clamped
-			// into a count disagreement (issue #4072).
+			// into a count disagreement.
 			"hunk header count overflows",
 			"--- a/foo.go\n+++ b/foo.go\n@@ -1,99999999999999999999 +1,1 @@\n-a\n+b\n",
 			true, "malformed",
@@ -69,7 +69,7 @@ index 1234567..89abcde 100644
 		{
 			// git apply takes an empty line in a hunk body as empty context
 			// (whitespace-stripping transports produce it); it counts against
-			// both sides (issue #4072).
+			// both sides.
 			"empty line inside hunk body is a context line",
 			"--- a/foo.go\n+++ b/foo.go\n@@ -1,3 +1,3 @@\n a\n\n-b\n+c\n",
 			false, "",
@@ -94,7 +94,7 @@ index 1234567..89abcde 100644
 		},
 		{
 			// The legacy "Files ... differ" binary marker, which `diff` still
-			// emits and git apply accepts, is rejected too (issue #4075).
+			// emits and git apply accepts, is rejected too.
 			"legacy Files ... differ binary marker",
 			"diff --git a/foo.bin b/foo.bin\nindex 1234567..89abcde 100644\nFiles a/foo.bin and b/foo.bin differ\n",
 			true, "binary",
@@ -102,14 +102,14 @@ index 1234567..89abcde 100644
 		{
 			// The legacy "rename old "/"rename new " headers must be
 			// recognised, not tolerated as junk; the companion hunk clears
-			// "no hunk" (issue #4075).
+			// "no hunk".
 			"legacy rename old/new headers recognised",
 			"diff --git a/old.go b/new.go\nsimilarity index 100%\nrename old old.go\nrename new new.go\ndiff --git a/bar.go b/bar.go\nindex 1234567..89abcde 100644\n--- a/bar.go\n+++ b/bar.go\n@@ -1 +1 @@\n-a\n+b\n",
 			false, "",
 		},
 		{
 			// An unknown line in the extended-header zone fails closed, or a
-			// smuggled path could ride past every gate under it (issue #4075).
+			// smuggled path could ride past every gate under it.
 			"unrecognised extended header line fails closed",
 			"diff --git a/CLAUDE.md b/docs/evil.md\nbogus header line\ndiff --git a/bar.go b/bar.go\nindex 1234567..89abcde 100644\n--- a/bar.go\n+++ b/bar.go\n@@ -1 +1 @@\n-a\n+b\n",
 			true, "unrecognised",
@@ -121,15 +121,15 @@ index 1234567..89abcde 100644
 		},
 		{
 			// A quoted path (core.quotePath) is a path problem, not a
-			// structural one: the socket must not reject the intent over it
-			// (issue #4075). ParseUnifiedDiff still fails closed on it below.
+			// structural one: the socket must not reject the intent over it.
+			// ParseUnifiedDiff still fails closed on it below.
 			"quoted path is structurally fine",
 			"--- \"a/foo bar.go\"\n+++ \"b/foo bar.go\"\n@@ -1 +1 @@\n-a\n+b\n",
 			false, "",
 		},
 		{
 			// A --no-prefix diff is likewise a path problem the socket lets
-			// through (issue #4075).
+			// through.
 			"no-prefix diff is structurally fine",
 			"diff --git CLAUDE.md CLAUDE.md\nindex 1234567..89abcde 100644\n--- CLAUDE.md\n+++ CLAUDE.md\n@@ -1 +1 @@\n-old\n+new\n",
 			false, "",
@@ -163,7 +163,7 @@ index 1234567..89abcde 100644
 }
 
 // TestParseUnifiedDiff pins the per-file path, change kind and line counts
-// the butler's patch gate enforces its caps and allow-list on (issue #4075).
+// the butler's patch gate enforces its caps and allow-list on.
 func TestParseUnifiedDiff(t *testing.T) {
 	cases := []struct {
 		name       string
@@ -201,7 +201,7 @@ func TestParseUnifiedDiff(t *testing.T) {
 		},
 		{
 			// A /dev/null header decides create/delete outright; the
-			// hunk-shape guess never overrides it (issue #4116).
+			// hunk-shape guess never overrides it.
 			"plain --- /dev/null add with a delete-shaped hunk",
 			"--- /dev/null\n+++ b/x.go\n@@ -1 +0,0 @@\n-line\n",
 			[]DiffFile{{Path: "x.go", Change: "added", Added: 0, Removed: 1}},
@@ -236,8 +236,7 @@ func TestParseUnifiedDiff(t *testing.T) {
 			false, "",
 		},
 		{
-			// Differing ---/+++ paths outrank the hunk-shape delete guess
-			// (issue #4116).
+			// Differing ---/+++ paths outrank the hunk-shape delete guess.
 			"rename outranks a delete-shaped hunk",
 			"--- a/old.txt\n+++ b/new.txt\n@@ -1 +0,0 @@\n-x\n",
 			[]DiffFile{{Path: "new.txt", Change: "renamed", Added: 0, Removed: 1}},
@@ -294,16 +293,16 @@ func TestParseUnifiedDiff(t *testing.T) {
 			nil, true, "binary",
 		},
 		{
-			// Attack (issue #4075): before the fix, an unrecognised legacy binary
-			// marker dropped its section, so gates cleared a diff smuggling a binary
-			// CLAUDE.md change behind docs/x.md.
+			// Attack: a legacy binary marker that dropped its section
+			// would let gates clear a diff smuggling a binary CLAUDE.md change
+			// behind docs/x.md.
 			"legacy Files ... differ binary marker does not slip past a companion hunk",
 			"diff --git a/CLAUDE.md b/CLAUDE.md\nindex 1234567..89abcde 100644\nFiles a/CLAUDE.md and b/CLAUDE.md differ\ndiff --git a/docs/x.md b/docs/x.md\nindex 1234567..89abcde 100644\n--- a/docs/x.md\n+++ b/docs/x.md\n@@ -1 +1 @@\n-c\n+d\n",
 			nil, true, "binary",
 		},
 		{
-			// Attack (issue #4075): before the fix, unrecognised legacy rename
-			// headers dropped the section while git apply renamed CLAUDE.md away.
+			// Attack: legacy rename headers that dropped the section
+			// would hide it while git apply renamed CLAUDE.md away.
 			"legacy rename old/new headers surface as a renamed entry",
 			"diff --git a/CLAUDE.md b/docs/evil.md\nrename old CLAUDE.md\nrename new docs/evil.md\ndiff --git a/docs/x.md b/docs/x.md\nindex 1234567..89abcde 100644\n--- a/docs/x.md\n+++ b/docs/x.md\n@@ -1 +1 @@\n-c\n+d\n",
 			[]DiffFile{{Path: "docs/evil.md", Change: "renamed"}, {Path: "docs/x.md", Added: 1, Removed: 1}},
@@ -339,7 +338,7 @@ func TestParseUnifiedDiff(t *testing.T) {
 			nil, true, "no hunk",
 		},
 		{
-			// git apply --summary reports " delete f.txt" here (issue #4116).
+			// git apply --summary reports " delete f.txt" here.
 			"plain single-hunk delete inferred without /dev/null header",
 			"--- a/f.txt\n+++ b/f.txt\n@@ -1 +0,0 @@\n-a\n",
 			[]DiffFile{{Path: "f.txt", Change: "deleted", Added: 0, Removed: 1}},

@@ -14,7 +14,7 @@ import (
 )
 
 // LockfileHit is one git-tracked lockfile pinning the run's Forwarder URL, a
-// stale pin left by a prior run or a manual edit (issue #3199).
+// stale pin left by a prior run or a manual edit.
 type LockfileHit struct {
 	Path       string // repo-relative
 	Ecosystem  string
@@ -22,15 +22,9 @@ type LockfileHit struct {
 }
 
 // ScanLockfilesForForwarder reports every git-tracked lockfile under repoDir
-// whose working-tree content or HEAD blob contains the literal
-// "127.0.0.1:<port>". The HEAD blob is what bundle-out ships: with the
-// lockfile filter armed the working tree names the Forwarder by design, and
-// once disarmed it can read clean while HEAD still carries a stale pin. It
-// matches by basename across every tracked path, since lockfiles nest in
-// workspace members and nested Go modules. One hit per path; hits come in
-// Strategies order, then path order. Only the HEAD tip is read: a pin fixed by
-// a later commit still ships in the bundle history, and a staged `git rm`
-// leaves ls-files while HEAD still holds the pin; neither is flagged.
+// whose working-tree content or HEAD blob contains "127.0.0.1:<port>". HEAD is
+// what bundle-out ships, and can carry a stale pin while the working tree reads
+// clean. Only the HEAD tip is read, not earlier bundle history.
 func ScanLockfilesForForwarder(repoDir string, port int, rows []ecosystem.Strategy) ([]LockfileHit, error) {
 	needle := fmt.Sprintf("127.0.0.1:%d", port)
 
@@ -92,9 +86,8 @@ func ScanLockfilesForForwarder(repoDir string, port int, rows []ecosystem.Strate
 }
 
 // headBlobsContaining returns the paths whose HEAD blob contains needle, read
-// through one `git cat-file --batch`. A path absent from HEAD (or a repo with
-// no HEAD commit yet) has no blob and is not an error. A path containing a
-// newline cannot be named on --batch's line input, so it is skipped.
+// through one `git cat-file --batch`. A path absent from HEAD is not an error;
+// one containing a newline cannot be named on --batch's input and is skipped.
 func headBlobsContaining(repoDir string, paths []string, needle string) (map[string]bool, error) {
 	var asked []string
 	for _, p := range paths {

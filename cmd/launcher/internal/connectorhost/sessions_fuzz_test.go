@@ -39,11 +39,9 @@ func (w *sentWriter) Write(p []byte) (int, error) {
 	return w.WriteCloser.Write(p)
 }
 
-// probeSession runs a call over ss with a recording Host-call handler, so a
-// frame of the host's that reaches the session is served as the engine serves
-// it; done closes once the call ends, which it does when the session does. It
-// returns once the call is on the wire, so a host that then fails the stream
-// cannot beat the call to its first write.
+// probeSession runs a call over ss with a recording Host-call handler; done
+// closes once the call ends. It returns once the call is on the wire, so a host
+// that then fails the stream cannot beat the call to its first write.
 func probeSession(ss *session) (rec *recordingCalls, done <-chan struct{}) {
 	rec = &recordingCalls{}
 	w := &sentWriter{WriteCloser: ss, sent: make(chan struct{})}
@@ -64,13 +62,9 @@ func httpRequestChunk(id uint32) []byte {
 }
 
 // FuzzSessionsDemux feeds arbitrary bytes to the Launcher as a hostile host's
-// stream after a valid hello, with two sessions open, each serving its own
-// Host-call handler: the demux must end, fail the host and leave no session able
-// to block a read or a wait. A chunk for a session the pipe never issued must
-// fail it, no byte of it may reach a session of another pipe, and a handler
-// only ever serves a frame of a chunk naming its own session. Seeds are whole
-// chunks, truncated and over-cap ones, http_request frames for sessions of
-// either kind, and chunks for sessions never opened or already ended.
+// stream, with two sessions open: the demux must end, fail the host and leave
+// no session blocked. A chunk for a session the pipe never issued must fail it,
+// and no byte may reach a handler of another session.
 func FuzzSessionsDemux(f *testing.F) {
 	chunk := func(id uint32, body string) []byte {
 		return chunkOf(id, []byte(body))

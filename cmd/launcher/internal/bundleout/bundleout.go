@@ -1,9 +1,6 @@
-// Package bundleout is the harness-owned code-out step (ADR 0033, issues
-// #1808, #2082) for a Box whose outbox is mounted host-side —
-// CODE_FORGE=local, or a read-only relay: it bundles the base..branch commit
-// range into the outbox instead of asking the Agent to run `git bundle
-// create` itself, so the Agent's contract is just "commit on the branch,"
-// identical to every other Code Forge.
+// Package bundleout is the harness-owned code-out step (ADR 0033) for a Box
+// whose outbox is mounted host-side: it bundles base..branch into the outbox,
+// so the Agent's contract stays "commit on the branch".
 package bundleout
 
 import (
@@ -35,10 +32,9 @@ type Config struct {
 }
 
 // Run bundles Base..Branch from Repo into OutboxDir/seambundle.FileName. An
-// empty range after the Agent claimed status=ready writes no bundle and
-// prints a corrective status=blocked SPINDRIFT_OUTCOME line to w, which
-// outcome.Resolve's last-line-wins scan picks up; after any other status it
-// writes nothing.
+// empty range after the Agent claimed status=ready writes no bundle and prints
+// a corrective status=blocked line to w, which outcome.Resolve's
+// last-line-wins scan picks up.
 func Run(cfg Config, w io.Writer) error {
 	// Base and Branch interpolate into a `base..branch` range spec, so guard
 	// them even though the harness controls both today.

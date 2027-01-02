@@ -19,17 +19,10 @@ import (
 )
 
 // Strategy binds nuget.config in place: ApplyInTreeBinding repoints each routed
-// source at the Forwarder, rewriteNuGetConfig marks it allowInsecureConnections
-// (the loopback endpoint is HTTP, which a .NET 9+ SDK refuses with NU1302) and
-// drops its packageSourceCredentials entry, and the run's revert restores the
-// committed file. The binding takes the first spelling present in
-// DiscoveryConfigPaths, NuGet's own probe order on a case-sensitive
-// filesystem; NestedConfigs extends that to a config in any subdirectory, where
-// NuGet also looks. With no route-declaration hook, a route's ecosystems block
-// accepts only the generic path key. A repo's own
-// packageSourceCredentials is never read, only removed from a routed source so
-// NuGet's client-side credential handling cannot abort before the request
-// reaches the proxy.
+// source at the Forwarder, and rewriteNuGetConfig marks it
+// allowInsecureConnections (a .NET 9+ SDK refuses the HTTP loopback endpoint
+// with NU1302) and drops its packageSourceCredentials entry, which is never
+// read, so NuGet's credential handling cannot abort before the proxy.
 var Strategy = ecosystem.Strategy{
 	Name:                 nameNuGet,
 	Runtime:              runtimetrust.DotNet,
@@ -121,11 +114,9 @@ func newConfigDecoder(content string) *xml.Decoder {
 
 // parseNuGetConfig is NuGet's ConfigParser. It keeps only enabled, absolute
 // http(s) v3 sources, which NuGet recognises by protocolVersion="3" or a URL
-// ending in ".json" (any case); a v2 feed, a local path, or a URL with
-// userinfo is skipped, not an error. nuget.org is declared Public and not
-// counted as a named registry. The declared URL, whose path is the path-set,
-// is the service index's directory for a ".json" URL and the URL itself
-// otherwise, minus any query or fragment.
+// ending in ".json"; anything else is skipped, not an error. nuget.org is
+// declared Public. The declared URL is the service index's directory for a
+// ".json" URL and the URL itself otherwise, minus any query or fragment.
 func parseNuGetConfig(content string) ([]ecosystem.Declaration, bool, error) {
 	var raw nugetConfig
 	if err := newConfigDecoder(content).Decode(&raw); err != nil {
@@ -172,9 +163,7 @@ func removal(start, end int) textEdit { return textEdit{start: start, end: end} 
 
 // rewriteNuGetConfig is nuget's InTreeRewrite. It edits the text in place
 // rather than re-marshalling, so everything outside the edits stays
-// byte-identical. Each <add> under packageSources whose value points at one
-// of localURLs gains allowInsecureConnections="true", and that source's
-// packageSourceCredentials entry is removed.
+// byte-identical.
 func rewriteNuGetConfig(content string, localURLs []string) (string, error) {
 	dec := newConfigDecoder(content)
 	sourcesPath := []string{"configuration", "packageSources", "add"}

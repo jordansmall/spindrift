@@ -61,12 +61,10 @@ func testLockHeldByAnother(t *testing.T, probe runnertest.Call) {
 		t.Fatalf("acquireImageLock (holder): %v", err)
 	}
 
-	// call 0: the outside-the-lock probe, before this child even tries to
-	// acquire — must see absent, or it would never attempt the lock at all.
-	// The slow case delays it past the old fixed 200 ms release, reproducing
-	// the flake in issue #7304.
+	// call 0: the outside-the-lock probe, which must see absent or the child
+	// would never attempt the lock; the slow case delays it (issue #7304).
 	// call 1+: the re-probe under the lock, taken only after the holder
-	// releases — scripted present, standing in for "the winner finished".
+	// releases, scripted present to stand in for "the winner finished".
 	cliScript, cliDir := runnertest.NewFakeCLI(t, probe, runnertest.Call{Exit: 0})
 
 	origExec := execCommand

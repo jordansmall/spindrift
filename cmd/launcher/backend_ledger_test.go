@@ -20,7 +20,7 @@ import (
 )
 
 // TestBackendRows_NewLedgerCoverage pins which CODE_FORGE rows can host a
-// butler Ledger (issue #3876): local, github, and forgejo do; git and jira
+// butler Ledger: local, github, and forgejo do; git and jira
 // (jira is tracker-only, never a CODE_FORGE) do not yet.
 func TestBackendRows_NewLedgerCoverage(t *testing.T) {
 	cases := []struct {
@@ -45,11 +45,8 @@ func TestBackendRows_NewLedgerCoverage(t *testing.T) {
 }
 
 // TestRemoteLedger_FetchesBaseBranchAndCleansUp drives remoteLedger against a
-// local bare repo standing in for a hosted forge's remote (no network). It
-// checks the three things cmdButler relies on: the returned Tree resolves
-// refs/heads/<base> to the remote's head, the returned backend reads a zero
-// Tip for an unclaimed chore, and cleanup removes the scratch dir (the Tree
-// can no longer resolve anything once it's gone).
+// local bare repo standing in for a hosted forge's remote and checks what
+// cmdButler relies on.
 func TestRemoteLedger_FetchesBaseBranchAndCleansUp(t *testing.T) {
 	remoteRepo := ledgertest.NewRepo(t)
 	head := mustGitOutput(t, remoteRepo, "rev-parse", "refs/heads/main")
@@ -82,9 +79,7 @@ func TestRemoteLedger_FetchesBaseBranchAndCleansUp(t *testing.T) {
 }
 
 // trace2Event is the subset of a GIT_TRACE2_EVENT JSON line this file reads:
-// "start" events carry the full argv for their sid (git's per-process
-// session id, hierarchical for child processes); "cmd_name" events carry the
-// dispatched subcommand name for that same sid.
+// "start" events carry a sid's full argv, "cmd_name" events its subcommand.
 type trace2Event struct {
 	Event string   `json:"event"`
 	SID   string   `json:"sid"`
@@ -113,10 +108,8 @@ func readTrace2Events(t *testing.T, path string) []trace2Event {
 	return events
 }
 
-// countCmdArgv counts top-level (cmd_name) processes named cmd whose argv
-// (looked up by matching sid against a "start" event) contains substr, e.g.
-// distinguishing a Ledger-refspec fetch from a base-branch fetch by which
-// ref pattern the argv carries.
+// countCmdArgv counts top-level processes named cmd whose argv contains substr,
+// which tells a Ledger-refspec fetch from a base-branch fetch.
 func countCmdArgv(events []trace2Event, cmd, substr string) int {
 	argvBySID := map[string][]string{}
 	for _, ev := range events {
@@ -139,13 +132,10 @@ func countCmdArgv(events []trace2Event, cmd, substr string) int {
 	return count
 }
 
-// TestRemoteLedger_CountsOneFetchAndOnePushPerSweep drives a full
-// butler.Sweep against a remoteLedger-built backend/tree -- the same wiring
-// cmdButler uses for the github and forgejo rows -- with GIT_TRACE2_EVENT
-// tracing. It asserts exactly two fetches (ledger.NewRemote's
-// construction-time sync of the Ledger refspec, and butler.FetchTree's fetch
-// of the base branch, issue #3995's "syncs once" for each), and one push per
-// Ledger commit the run makes: Claim then Finish, two, with promotion off.
+// TestRemoteLedger_CountsOneFetchAndOnePushPerSweep drives a full butler.Sweep
+// over remoteLedger's backend and tree. It expects two fetches (the Ledger
+// refspec's sync at construction and the base branch's) and one push per
+// Ledger commit: Claim then Finish, with promotion off.
 func TestRemoteLedger_CountsOneFetchAndOnePushPerSweep(t *testing.T) {
 	remoteRepo := ledgertest.NewRepo(t)
 

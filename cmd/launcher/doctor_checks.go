@@ -13,20 +13,15 @@ import (
 // format.
 var doctorStrategyRows = ecosystem.Registered
 
-// doctorCheckSets builds the classify and report halves (issue #3144).
-// memoizeCheckProbes shares one *sync.Once per row, so a credential Peeks at
-// most once per set; readContext.validation() is the one caller running both
-// halves over one set. classify leaves out the drift, profile, transport and
-// Connector Route rows (issue #6806) and the runner's launch-gate
-// prerequisites, which must never make validateConfig exit 2 (issues #2671,
-// #3114, #3728, ADR 0045); per-route rows stay, so a bad credential still exits
-// 2, and the runner's doctor-only prerequisites join classify (issue #3544).
+// doctorCheckSets builds the classify and report halves over one memoized set
+// of rows. classify leaves out the advisory rows and the runner's launch-gate
+// prerequisites, which must never make validateConfig exit 2.
 func doctorCheckSets(c config) (classify, report []doctor.Check) {
 	rows := doctorStrategyRows()
 	extra := doctorExtraChecks(c)
 	var perRoute, advisory []doctor.Check
 	// A config that declares no routes gets no route rows at all, not an
-	// empty-routes report (issue #3145).
+	// empty-routes report.
 	if c.RegistryProxyRoutesFile != "" {
 		extra = replaceCheckByName(extra, registryProxyRoutesCheckName, registryProxyRoutesCheck(c, false))
 		// One parse feeds both row families. A read or parse failure
@@ -92,10 +87,9 @@ func memoizeCheckProbes(checks []doctor.Check) []doctor.Check {
 	return out
 }
 
-// replaceCheckByName returns a copy of checks with the row named name
-// replaced, unchanged if no row matches. It copies rather than mutates so it
-// never aliases doctorExtraChecks(c)'s array: that caller must keep getting
-// the peeking variant.
+// replaceCheckByName returns a copy of checks with the row named name replaced.
+// It copies so it never aliases doctorExtraChecks(c)'s array, whose other
+// caller must keep the peeking variant.
 func replaceCheckByName(checks []doctor.Check, name string, replacement doctor.Check) []doctor.Check {
 	out := make([]doctor.Check, len(checks))
 	copy(out, checks)

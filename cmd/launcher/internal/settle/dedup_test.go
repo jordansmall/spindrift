@@ -94,10 +94,9 @@ func TestUsableDedupTerm_AgreesWithNormalizeDedupTerm(t *testing.T) {
 	}
 }
 
-// Punctuation folding must never manufacture a "--": folding onto "-"
-// instead of ":" would turn a term already carrying a hyphen next to a
-// folded separator into a rejected term. Folding onto ":" keeps both terms
-// accepted, with no "--" anywhere in the normalized form.
+// Punctuation folding must never manufacture a "--": folding onto "-" instead
+// of ":" would turn a term carrying a hyphen next to a folded separator into
+// a rejected term.
 func TestNormalizeDedupTerm_PunctuationFoldNeverManufacturesDoubleDash(t *testing.T) {
 	for _, in := range []string{"a-:-b", "a- . -b"} {
 		got, ok := normalizeDedupTerm(in)
@@ -111,9 +110,8 @@ func TestNormalizeDedupTerm_PunctuationFoldNeverManufacturesDoubleDash(t *testin
 }
 
 // A heading with a spaced dash slugs to a "--" on GitHub, and the host drops
-// any term containing "--" (it could close the marker's HTML comment), which
-// would lose the doc file from DedupFiles (issue #6395). The prompts therefore
-// fold each run of spaces and hyphens to one hyphen; this pins both halves.
+// any term containing "--", which would lose the doc file from DedupFiles. The
+// prompts therefore fold each run of spaces and hyphens to one hyphen.
 func TestDedupFiles_SpacedDashHeadingAnchorMustBeFolded(t *testing.T) {
 	const doc = "docs/adr/0055-structural-scoping-is-the-outcome-freshness-boundary-nonce-is-only-for-mid-run-signals.md"
 	folded := doc + ":what-the-nonce-proves-and-what-it-does-not"
@@ -150,10 +148,9 @@ func TestDedupFiles_BarePathKeyForTextAboveFirstHeading(t *testing.T) {
 	}
 }
 
-// A site named with "." in one filing and ":" in another (issue
-// #3957/#3958's exact pair) normalizes to the same dedup key, so
-// splitDedupTerms' new-intent key set matches an old-style marker already
-// sitting in the backlog via parseDedupMarker/backlogDedupIndex/matchDedup.
+// A site named with "." in one filing and ":" in another normalizes to the
+// same dedup key, so a new intent's key set matches an old-style marker
+// already in the backlog.
 func TestMatchDedup_AcrossOldAndNewSeparatorStyle(t *testing.T) {
 	newIntentTerm := "cmd/launcher/internal/runner/mount.go:mountParams:boxForgeAndIssueAccess"
 	keys, dropped := splitDedupTerms([]string{newIntentTerm})
@@ -287,10 +284,9 @@ func TestDedupMarker_RoundTripsDropsInvalidTerm(t *testing.T) {
 	}
 }
 
-// A body that quotes a marker line (e.g. a finding about this feature fenced
-// in a code block) followed by the filer's own appended marker parses to the
-// filer's terms only -- the quoted marker must never hijack the key set
-// (issue #3609).
+// A body that quotes a marker line followed by the filer's own appended
+// marker parses to the filer's terms only: the quoted marker must never
+// hijack the key set.
 func TestParseDedupMarker_LastMarkerWinsOverQuoted(t *testing.T) {
 	quoted := "```\n" + buildDedupMarker([]string{"quoted", "placeholder"}) + "\n```"
 	real := buildDedupMarker([]string{"real term"})
@@ -347,9 +343,8 @@ func TestBuildDedupMarker_AllInvalidTermsProducesEmpty(t *testing.T) {
 }
 
 // A multi-site intent must file when even one site is untracked, so matchDedup
-// answers three ways, not with an any-hit boolean: full decides skip versus
-// file, covered names the tracked sites, refs every distinct issue tracking
-// them.
+// answers three ways: full decides skip versus file, covered names the
+// tracked sites, refs every distinct issue tracking them.
 func TestMatchDedup(t *testing.T) {
 	// Both keys covered by the same issue: full, refs names it once.
 	index := map[string]dedupRef{"site a": backlogRef("42"), "site b": backlogRef("42")}
@@ -478,9 +473,7 @@ func TestDedupLineOverlap(t *testing.T) {
 }
 
 // When two run keys both overlap one intent key, the smallest run key's ref
-// must win regardless of Go's randomized map order. Looped, like
-// TestMatchDedup_DeterministicRefsAcrossManyCoveredKeys, to pin this against
-// map-order flakiness.
+// must win regardless of Go's randomized map order, hence the loop.
 func TestApplyRunLineOverlap_DeterministicRefAcrossOverlappingRunKeys(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		dedupIndex := map[string]dedupRef{}
@@ -544,9 +537,8 @@ type backlogListerCall struct {
 }
 
 // labeledBacklogListerStub wraps forge.IssueTrackerFake with
-// forge.LabeledBacklogLister so backlogDedupIndex's capability path (issues
-// #3609, #3873) has something to prefer. issues and errs are keyed by state so
-// a test scripts the open and closed lookups independently.
+// forge.LabeledBacklogLister. issues and errs are keyed by state so a test
+// scripts the open and closed lookups independently.
 type labeledBacklogListerStub struct {
 	*forge.IssueTrackerFake
 	calls  []backlogListerCall
@@ -634,9 +626,8 @@ func TestBacklogDedupIndex_FallsBackToListOpenIssues(t *testing.T) {
 }
 
 // Both LabeledBacklogLister lookups failing is non-fatal: backlogDedupIndex
-// warns twice, in the same "?? #<num>" style as the sibling degradations in
-// this package, and falls back to an empty index rather than erroring the
-// whole filing pass (issue #3609).
+// warns twice and falls back to an empty index rather than erroring the whole
+// filing pass.
 func TestBacklogDedupIndex_ListFailureWarnsAndReturnsEmpty(t *testing.T) {
 	stub := &labeledBacklogListerStub{
 		IssueTrackerFake: forge.NewFake().IssueTrackerFake,
@@ -1157,9 +1148,8 @@ func TestIndexFindingIssues_NotPlannedExpiryIsScopedToTheChore(t *testing.T) {
 }
 
 // A route-scoped instance's dedup index and butler prior-findings read ignore
-// another route's finding but still see the findings it filed itself, which
-// carry the route stamp (issue #7332). Driven through the real local tracker:
-// the fake's ListOpenIssues is unrouted and would pass without the route.
+// another route's finding but still see its own. Driven through the real local
+// tracker: the fake's ListOpenIssues is unrouted and would pass regardless.
 func TestBacklogDedupIndex_HonoursTheIssueRoute(t *testing.T) {
 	dir := t.TempDir()
 	finding := dispatchkind.Work.FindingLabel

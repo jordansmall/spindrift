@@ -17,9 +17,8 @@ import (
 )
 
 // fakeVacuumInto stubs execCommand so a sqlite3 call writes content to the temp
-// path named in its VACUUM INTO statement and exits with code; every other
-// command is the scripted fake. onVacuum, if non-nil, runs before the write
-// with the parsed temp path.
+// path in its VACUUM INTO statement and exits with code. onVacuum, if non-nil,
+// runs before the write.
 func fakeVacuumInto(t *testing.T, script, content string, code int, onVacuum func(tmp string)) {
 	t.Helper()
 	orig := execCommand
@@ -120,10 +119,9 @@ func TestVacuumStoreDBInto_SweepLeavesLiveVacuumJournal(t *testing.T) {
 	}
 }
 
-// installVacuumTempSweepHook installs a vacuumTempRaceWindowHook that unlinks every
-// vacuum temp in dir, as a concurrent sweepStaleVacuumTemps would inside the
-// CreateTemp-to-Flock window. onlyFirst limits it to the first call. It returns
-// the call counter; t.Cleanup restores the hook.
+// installVacuumTempSweepHook makes vacuumTempRaceWindowHook unlink every vacuum
+// temp in dir, as a concurrent sweep would inside the CreateTemp-to-Flock
+// window, and returns the call counter.
 func installVacuumTempSweepHook(t *testing.T, dir string, onlyFirst bool) *int {
 	t.Helper()
 	orig := vacuumTempRaceWindowHook
@@ -206,10 +204,8 @@ func TestVacuumStoreDBInto_RemovesJournalOnSqliteFailure(t *testing.T) {
 	}
 }
 
-// With no prior snapshot, a failed VACUUM INTO that left partial bytes must
-// leave dest absent (issue #4817): prepareSnapshotVersion's existence check would
-// otherwise trust the partial file forever, and a second call must re-run
-// sqlite3 rather than skip.
+// A failed VACUUM INTO that left partial bytes must leave dest absent: the
+// existence check would otherwise trust the partial file forever.
 func TestSnapshotGeneration_FailedVacuumLeavesNoDestAndRetries(t *testing.T) {
 	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	fakeVacuumInto(t, script, "partial", 1, nil)
@@ -270,11 +266,8 @@ func TestSnapshotGeneration_DoesNotReplaceConcurrentlyInstalledSnapshot(t *testi
 	}
 }
 
-// Issue #2682 slice 2: a hot-swap never wrote the nix-var store-DB snapshot
-// generation it went on to name, since IsReady/Run only read generations
-// EnsureReady wrote. SnapshotGeneration is the run-time counterpart: it
-// derives the same generation label NewAgentGeneration does and vacuums the
-// host nix store DB into that generation's own dir.
+// SnapshotGeneration must write into the generation dir NewAgentGeneration
+// names, since Run only reads a generation something wrote.
 func TestSnapshotGeneration_WritesDBAtDerivedGenerationDir(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -321,11 +314,8 @@ func TestSnapshotGeneration_WritesDBAtDerivedGenerationDir(t *testing.T) {
 	}
 }
 
-// Issue #2682: generations are immutable once created, and a
-// generation already snapshotted by an earlier swap to the same closure (a
-// revert, say) may be --overlay-src-mounted by a live Box. VacuumStoreDBInto
-// would replace the existing db.sqlite with a fresh one, which ADR
-// 0043 forbids, so a repeat call must skip the vacuum entirely.
+// A generation already snapshotted by an earlier swap to the same closure may
+// be mounted by a live Box, so a repeat call must skip the vacuum (ADR 0043).
 func TestSnapshotGeneration_SkipsVacuumWhenAlreadySnapshotted(t *testing.T) {
 	script, dir := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
 	orig := execCommand
@@ -424,11 +414,8 @@ func TestNixVarSnapshotDir_EmptyGenerationProducesFlatPath(t *testing.T) {
 	}
 }
 
-// ClosureGeneration must fall back to "" (the pre-#2680 flat path) whenever
-// filepath.Base(imageTag) is not a safe single path component: imageTag comes
-// from an environment variable an untrusted source can influence, and the
-// generation is threaded into a path reclaimStaleSnapshots os.RemoveAll's
-// (issue #2680). A rejected non-empty tag warns and names it (issue #2967).
+// imageTag is untrusted and the generation becomes a path reclaim RemoveAlls,
+// so an unsafe name falls back to "" (the pre-#2680 flat path) and warns.
 func TestClosureGeneration_RejectsUnsafeGenerationNames(t *testing.T) {
 	cases := []struct {
 		name     string

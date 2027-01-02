@@ -1,17 +1,7 @@
 // Package connectorruntime owns what a Launcher process needs to host
 // Connectors: the backend rows, each row's credential source, the sandboxes it
-// loads them into (one per row, since every row holds a credential), and the
-// live sessions, closed together. The sandbox is the runtime's own, given at
-// construction; a runtime built with none fails every load with
-// connectorsandbox.ErrNoConnectorSandbox, so no load falls back to loading
-// in-process.
-//
-// A session is the one Connector a (row, Target) pair keeps alive, whichever
-// axis (tracker, Code Forge or read-only forge view) or direct request for the
-// Connector asks for it. It owns, for every backend, the
-// load, the reload of a Connector that died, the cooldown after repeated load
-// failures, the failure note (unless the backend notes its own), and the
-// check, on every call, of the capabilities that call's backend requires.
+// loads them into, and the live sessions. A session is the one Connector a
+// (row, Target) pair keeps alive.
 package connectorruntime
 
 import (
@@ -84,19 +74,17 @@ type sessionKey struct {
 	target connectortracker.Target
 }
 
-// New is a runtime over rows and their credential sources that loads
-// Connectors into sandbox; a nil sandbox is none, and every load fails with
-// connectorsandbox.ErrNoConnectorSandbox. A sandbox that starts sandboxes of
-// its own (connectorsandbox.OwningLoader) hosts each row in one of its own,
-// started by the row's first load; any other Loader is shared by every row.
+// New is a runtime over rows and their credential sources that loads Connectors
+// into sandbox; with a nil sandbox every load fails with
+// connectorsandbox.ErrNoConnectorSandbox. A connectorsandbox.OwningLoader hosts
+// each row in a sandbox of its own; any other Loader is shared by every row.
 func New(rows backendrows.Set, creds map[string]credsource.Row, sandbox connectorsandbox.Loader) *Runtime {
 	return &Runtime{rows: rows, creds: creds, sandbox: sandbox, now: time.Now, sessions: map[sessionKey]*session{}, owned: map[string]connectorsandbox.Sandbox{}}
 }
 
 // InProcess is the Box's runtime: no backend rows, no credentials and no
-// sandbox, offering the Drivers rows names loaded in-process, first-party
-// Connectors only (driverrows.Rows.InProcess). Any load through Load fails with
-// connectorsandbox.ErrNoConnectorSandbox.
+// sandbox, offering the first-party Drivers rows names, loaded in-process. Any
+// load through Load fails with connectorsandbox.ErrNoConnectorSandbox.
 func InProcess(rows driverrows.Rows) *Runtime {
 	r := New(backendrows.Set{}, nil, nil)
 	r.drivers = rows.InProcess()
@@ -131,10 +119,8 @@ func (r *Runtime) Load(ctx context.Context, wasm []byte) (*connectorhost.Connect
 }
 
 // UseDriverRows makes the runtime's Drivers each row's Driver, a Connector
-// Driver loading into the runtime's own shared
-// sandbox (for an OwningLoader its own Load, which every Driver Connector
-// shares). With no sandbox such a load fails with
-// connectorsandbox.ErrNoConnectorSandbox. Call it before the first Drivers.
+// Driver loading into the runtime's shared sandbox. Call it before the first
+// Drivers.
 func (r *Runtime) UseDriverRows(rows driverrows.Rows) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -319,10 +305,9 @@ func (r *Runtime) Tracker(row backendrows.Row, spec TrackerSpec) (forge.IssueTra
 	}
 	it, err := connectortracker.NewCalling(c, s.call, spec.Lifecycle, spec.Target, spec.Clock)
 	if err != nil {
-		// A refusal or guest error leaves the Connector serving the session's
-		// other consumers. Only a dead one (the count interval call can kill it)
-		// is dropped; live() then reloads without a reload note, since the
-		// failure is recorded below (or by the backend, under NotesOperations).
+		// A refusal or guest error leaves the Connector serving the session's other
+		// consumers. Only a dead one is dropped; live() then reloads without a reload
+		// note, since the failure is recorded below.
 		if c.Err() != nil {
 			s.drop(c)
 		}
@@ -332,10 +317,9 @@ func (r *Runtime) Tracker(row backendrows.Row, spec TrackerSpec) (forge.IssueTra
 	return it, nil
 }
 
-// ForgeSpec is what a Code Forge needs of its backend beyond the row. Its
-// fields are those of connectorforge.Git but Credential, which the runtime
-// reads from the row's source, and Note, which the session supplies:
-// it already notes every failed guest call by method.
+// ForgeSpec is what a Code Forge needs of its backend beyond the row:
+// connectorforge.Git less Credential, which the runtime reads from the row's
+// source, and Note, which the session supplies.
 type ForgeSpec struct {
 	SessionSpec
 	Plumbing func(cloneURL string, cred gitexec.Credential) forge.CodeForge
@@ -346,8 +330,7 @@ type ForgeSpec struct {
 
 // CodeForge is a live Code Forge for row and spec.Target, sharing the
 // (row, Target) session with Trackers: one row serving both axes loads one
-// Connector, and a dead one reloads before the next call, whichever axis makes
-// it.
+// Connector.
 func (r *Runtime) CodeForge(row backendrows.Row, spec ForgeSpec) (forge.CodeForge, error) {
 	s, err := r.session(row, spec.SessionSpec)
 	if err != nil {
@@ -371,10 +354,9 @@ func (r *Runtime) CodeForge(row backendrows.Row, spec ForgeSpec) (forge.CodeForg
 	return cf, nil
 }
 
-// ForgeReader is a read-only Code Forge view of row and spec.Target for a host
-// that reads through the Connector alone (connectorforge.NewReader). It shares
-// the (row, Target) session with Trackers and Code Forges, so it survives a
-// reload.
+// ForgeReader is a read-only Code Forge view of row and spec.Target
+// (connectorforge.NewReader). It shares the (row, Target) session with Trackers
+// and Code Forges, so it survives a reload.
 func (r *Runtime) ForgeReader(row backendrows.Row, spec SessionSpec, webHost string) (forge.CodeForge, error) {
 	s, err := r.session(row, spec)
 	if err != nil {
@@ -557,10 +539,9 @@ func (s *session) note(op string, err error) {
 	}
 }
 
-// call passes every failure the Connector causes to the failure note, by
-// method (unless the backend notes its own, SessionSpec.NotesOperations): a
-// failed reload, a refused retry, or a failed call. Errors core
-// raises itself, such as a refused lifecycle transition, never reach it.
+// call passes every failure the Connector causes to the failure note, by method
+// (unless SessionSpec.NotesOperations). Errors core raises itself, such as a
+// refused lifecycle transition, never reach it.
 func (s *session) call(ctx context.Context, method string, params, result any) error {
 	err := s.callOnce(ctx, method, params, result)
 	if err != nil {

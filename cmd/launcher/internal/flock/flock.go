@@ -14,10 +14,8 @@ import (
 var ErrHeld = errors.New("flock: lock is held")
 
 // TryExclusive takes LOCK_EX|LOCK_NB on f. A contended lock returns an error
-// wrapping both ErrHeld and syscall.EWOULDBLOCK; any other flock error is
-// returned as-is. EINTR is not retried: a LOCK_NB flock never sleeps, so no
-// blocking window exists for a signal to interrupt (and Go installs its
-// handlers with SA_RESTART).
+// wrapping both ErrHeld and syscall.EWOULDBLOCK. EINTR is not retried: a
+// LOCK_NB flock never sleeps, so no signal can interrupt it.
 func TryExclusive(f *os.File) error {
 	err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
 	if errors.Is(err, syscall.EWOULDBLOCK) {
@@ -27,10 +25,8 @@ func TryExclusive(f *os.File) error {
 }
 
 // FDMatchesPath reports whether f, an fd a caller just flocked, still
-// identifies whatever currently sits at path. A successful flock proves the fd
-// is locked, not that it still names path: a concurrent remove/recreate can win
-// the window between the caller's open and its flock (issues #2680, #3005). Any
-// stat failure counts as a mismatch.
+// identifies whatever sits at path: a concurrent remove/recreate can win the
+// window between the caller's open and its flock.
 func FDMatchesPath(f *os.File, path string) bool {
 	fdStat, err := f.Stat()
 	if err != nil {

@@ -146,10 +146,9 @@ func TestRewriteCargoDL_PreservesOtherFields(t *testing.T) {
 	}
 }
 
-// This test pins issue #3257. A route's upstream is always a bare origin
-// (registryproxy.New rejects any other kind), so the route-relative remainder
-// is the dl's full absolute path on the upstream host, the same shape a
-// Subtree's Path uses.
+// A route's upstream is always a bare origin (registryproxy.New rejects any
+// other kind), so the route-relative remainder is the dl's full absolute path
+// on the upstream host, the same shape a Subtree's Path uses.
 func TestRewriteCargoDL_LearnedPath(t *testing.T) {
 	tests := []struct {
 		name string

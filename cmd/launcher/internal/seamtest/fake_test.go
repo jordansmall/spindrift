@@ -13,9 +13,7 @@ import (
 )
 
 // captureTB records Fatalf instead of failing, so ReadRecord can run off the
-// test goroutine; Goexit stops the reader the way a real Fatalf would. It
-// covers only Fatalf, ReadRecord's one failure path: any other failing method
-// reaches the real test from the wrong goroutine.
+// test goroutine. It covers only Fatalf, ReadRecord's one failure path.
 type captureTB struct {
 	testing.TB
 	failure string

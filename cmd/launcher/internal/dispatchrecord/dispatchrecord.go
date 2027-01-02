@@ -36,13 +36,13 @@ const (
 	// than one a Dispatch wrote itself.
 	AttributionInferred = "inferred"
 	// AttributionStamped marks a Record whose logs carry the host's own
-	// dispatch_start stamp (issue #4783), so nothing about it is inferred.
+	// dispatch_start stamp, so nothing about it is inferred.
 	AttributionStamped = "stamped"
 	// OutcomeUnknown is the value of a Record's outcome field when the log
 	// does not say how the Dispatch ended; unrelated to KindUnknown.
 	OutcomeUnknown = "unknown"
 	// OutcomeSourceSettled marks an Outcome taken from the host's dispatch_settled
-	// op (issue #4785), the only source an Outcome has.
+	// op, the only source an Outcome has.
 	OutcomeSourceSettled = "dispatch_settled"
 	// OutcomeSourceNone marks a Record no log gave an Outcome.
 	OutcomeSourceNone = "none"
@@ -163,12 +163,9 @@ var chainName = regexp.MustCompile(`^issue-(.+)\.log(?:\.prior-run\.\d+)?$`)
 // belongs to whichever Dispatch of its key was running when it began.
 var satelliteName = regexp.MustCompile(`^issue-(.+?)(?:-fix-\d+|-conflict-resolve)\.log(?:\.\d+)?(?:\.prior-run\.\d+)?$`)
 
-// ChainKey classifies the base name of a log file. ok is false for names that
-// are no Dispatch log. A primary log, issue-<key>.log or its
-// issue-<key>.log.prior-run.N quarantine, is a Dispatch of its own; a
-// satellite (issue-<key>-fix-P.log, issue-<key>-conflict-resolve.log, with an
-// optional .N or .prior-run.N suffix) carries more passes of a Dispatch that
-// a primary log names.
+// ChainKey classifies the base name of a log file. A primary log
+// (issue-<key>.log or its .prior-run.N quarantine) is a Dispatch of its own; a
+// satellite (-fix-P, -conflict-resolve) carries more passes of one.
 func ChainKey(name string) (key string, satellite, ok bool) {
 	if m := satelliteName.FindStringSubmatch(name); m != nil {
 		return m[1], true, true
@@ -246,15 +243,10 @@ func RecordID(kind, key string, claim time.Time) string {
 	return fmt.Sprintf("%s:%s@%s", kind, key, claim.UTC().Format("2006-01-02T15:04:05.000Z"))
 }
 
-// ParseLog infers a Record from the pass log at path. A log whose first event
-// is a dispatch_start stamp yields a stamped Record, whatever its name; any
-// other log must be named like a ChainKey file (else ErrUnstamped) and yields an
-// inferred one, whose claim time is the first timestamped event in file order
-// so later appends cannot move it; for a satellite that is its own start, which
-// the store windows into its Dispatch. A log with no non-blank line yields
-// ErrEmptyLog. provisional reports that no event carried a timestamp, so the
-// claim time fell back to the file mtime and appended output can move the ID.
-// The stamp's Driver resolves through drivers.
+// ParseLog infers a Record from the pass log at path: stamped when the log
+// opens with a dispatch_start stamp, else inferred from a ChainKey name.
+// provisional reports that the claim time fell back to the file mtime, so
+// appended output can move the ID.
 func ParseLog(path string, drivers *driver.Set) (rec Record, provisional bool, err error) {
 	rec, provisional, _, err = parseLog(path, drivers)
 	return rec, provisional, err
@@ -266,12 +258,9 @@ func isStamp(op *hostop.SpindriftOp) bool {
 	return op != nil && op.Op == hostop.OpDispatchStart && op.Start != nil && op.Start.RecordID != ""
 }
 
-// ReadStamp returns the log's leading dispatch_start stamp, false when the log is
-// missing, empty, or does not open with one. It takes the first line that parses
-// as a typed event, a looser rule than the Driver-decoded events parseLog's loop
-// counts, so parseLog checks the stamp the loop accepts still names the Driver
-// ReadStamp chose. It reads through logscan so an oversized line is skipped
-// exactly as the parse loop skips it.
+// ReadStamp returns the log's leading dispatch_start stamp. It takes the first
+// line that parses as a typed event, a looser rule than parseLog's
+// Driver-decoded loop, which therefore re-checks the stamp.
 func ReadStamp(path string) (stamp hostop.DispatchStart, ok bool) {
 	_ = logscan.ForEachLineUntil(path, logscan.SkipOversized, func(line string) bool {
 		var ev hostop.Event
@@ -380,12 +369,10 @@ func parseLog(path string, drivers *driver.Set) (rec Record, provisional bool, s
 				maps.Copy(hashes[h.RecordID], h.Roles)
 			}
 		case hostop.OpDispatchSettled:
-			// An op naming another Record is not this log's to claim, and
-			// must not displace one that is. The Box shares this log and
-			// knows the Record ID, so a tokened stamp also demands the host
-			// token, which the Box never learns: it cannot read its pass log
-			// (runner mounts never bind .spindrift/logs). A legacy token-less
-			// stamp falls back to the ordering rule above alone.
+			// An op naming another Record is not this log's to claim. The Box shares
+			// this log and knows the Record ID, so a tokened stamp also demands the
+			// host token, which the Box never learns (runner mounts never bind
+			// .spindrift/logs). A token-less stamp relies on the ordering rule above.
 			if op.Settled != nil && stamp != nil && op.Settled.RecordID == stamp.RecordID &&
 				(stamp.HostToken == "" || op.Settled.HostToken == stamp.HostToken) {
 				settled = op.Settled
@@ -555,16 +542,9 @@ func nonNil(s []string) []string {
 	return s
 }
 
-// sessionSeed is the session baselines a log starts from. A work Dispatch's
-// logs after its first resume the session its earlier logs ran (a fix or
-// conflict-resolve log, or a hold/backoff retry of the primary), and the CLI
-// reports that session's cumulative totals, so its first result must be
-// rebased against the last of them (issue #6706). Research and butler retries
-// re-pin the same session id; seeding is still right, since the transcript is
-// cached within a Run so the counters continue, and a genuine restart trips the
-// counter-decrease rule. The earlier logs are the same stamped Dispatch's that
-// started before this one, matched by record_id (quarantine suffixes are
-// numbered per file). Keep in step with dispatch.attemptReports.
+// sessionSeed is the session baselines a log starts from: a Dispatch's later
+// logs resume the earlier session and the CLI reports cumulative totals, so
+// the first result must be rebased. Keep in step with dispatch.attemptReports.
 func sessionSeed(path string, stamp hostop.DispatchStart, stamped bool, d driver.Driver) (driverkit.SessionBaselines, error) {
 	dir, name := filepath.Split(path)
 	key, _ := logKey(name)

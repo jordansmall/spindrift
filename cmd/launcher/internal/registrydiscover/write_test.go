@@ -496,10 +496,9 @@ func TestRender_MixedOriginRoutesRoundTripThroughParse(t *testing.T) {
 	}
 }
 
-// TestRender_BlockGrammarRoundTripsRenderParseRender pins issue #3405,
-// including that the output carries no per-ecosystem key the launch gate
-// refuses: Render's output would still parse with one, so nothing else
-// would catch it.
+// TestRender_BlockGrammarRoundTripsRenderParseRender also pins that the output
+// carries no per-ecosystem key the launch gate refuses: Render's output would
+// still parse with one, so nothing else would catch it.
 func TestRender_BlockGrammarRoundTripsRenderParseRender(t *testing.T) {
 	routes := []Route{{
 		MatchHost:        "registry.acme.example",

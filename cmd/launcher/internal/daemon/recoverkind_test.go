@@ -11,7 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatchkind"
 )
 
-// quadKindConfig is triKindConfig's four-kind sibling (issue #4656): every
+// quadKindConfig is triKindConfig's four-kind sibling: every
 // kind the daemon can draw, in dispatchkind.All's declaration order.
 func quadKindConfig(slots int) Config {
 	cfg := testConfig(slots)
@@ -41,7 +41,7 @@ func runQuadKind(t *testing.T, byKind map[Kind][]ChildResult, stopWhen func(r *s
 	return kinds
 }
 
-// TestPoolRecoverIsTriedBeforeEveryOtherKind pins issue #4656's first tier:
+// TestPoolRecoverIsTriedBeforeEveryOtherKind pins the first tier:
 // with every kind holding work, a free slot picks recover ahead of work, so
 // stranded finished work lands before a new Box starts.
 func TestPoolRecoverIsTriedBeforeEveryOtherKind(t *testing.T) {
@@ -108,8 +108,8 @@ func kindStrings(ks []Kind) []string {
 	return out
 }
 
-// TestLoopRecoverOutboxDemandStartsNoChildUntilBundleAppears pins issue
-// #4657: a probed recover kind is drawn by the host's outbox count, so an
+// TestLoopRecoverOutboxDemandStartsNoChildUntilBundleAppears pins that
+// a probed recover kind is drawn by the host's outbox count, so an
 // empty outbox starts no recover child (other kinds still run), and the child
 // starts within one probe interval of an eligible bundle appearing.
 func TestLoopRecoverOutboxDemandStartsNoChildUntilBundleAppears(t *testing.T) {

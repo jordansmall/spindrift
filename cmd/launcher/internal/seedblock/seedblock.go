@@ -1,7 +1,6 @@
 // Package seedblock builds the pass-specific text the orchestrator appends
-// to a prompt (issue #3445) from a run state and the files it records. It
-// writes nothing, so the composition report can count the exact bytes a pass
-// receives.
+// to a prompt. It writes nothing, so the composition report can count the
+// exact bytes a pass receives.
 package seedblock
 
 import (
@@ -26,16 +25,12 @@ func pathExists(path string) bool {
 	return err == nil
 }
 
-// reviewedCommitAnchorRe matches a plausible git commit SHA. The 7-character
-// floor sits above git's unambiguous-abbreviation minimum (as low as 4), and
-// 64 covers a SHA-256 repo as well as SHA-1's 40, so a real HEAD is never
-// rejected on format grounds.
+// reviewedCommitAnchorRe matches a plausible git commit SHA: at least 7
+// characters, and up to 64 so a SHA-256 repo's HEAD is never rejected.
 var reviewedCommitAnchorRe = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 
 // ValidReviewedCommitAnchor reports whether anchor looks like a git commit
-// SHA (issue #2551). A format check, not a git lookup: seeding is pure and
-// file-based, so malformed input degrades to "as if absent" the way
-// ReadRunState treats corrupt state.
+// SHA. A format check, not a git lookup: seeding is pure and file-based.
 func ValidReviewedCommitAnchor(anchor string) bool {
 	return reviewedCommitAnchorRe.MatchString(anchor)
 }
@@ -44,10 +39,8 @@ func ValidReviewedCommitAnchor(anchor string) bool {
 // prompt, Separator included, or "" when state carries nothing to hand off.
 // original + Handoff(state) is the whole seeded prompt.
 func Handoff(state runstate.RunState) string {
-	// A missing decisions record degrades to no content (issue #2695 AC4).
-	// IsEmpty() excludes DecisionsLogPath, so the record is read first: a
-	// state holding only a stale path must not render a bullet-less
-	// "Run-state handoff" header.
+	// IsEmpty() excludes DecisionsLogPath, so the record is read first: a state
+	// holding only a stale path must not render a bullet-less header.
 	var decisionsContent string
 	if state.DecisionsLogPath != "" {
 		// TrimSpace: a header-only round log must degrade like an empty file.
@@ -110,11 +103,10 @@ func Handoff(state runstate.RunState) string {
 	return b.String()
 }
 
-// ThreadDispositions returns the "### Thread dispositions so far" section
-// (issue #8154), or "" when the record is unset, unreadable, or blank. The
-// review prompt's THREAD DISPOSITIONS fragment reads an absent block as "no
-// disposition was recorded", so every review pass must carry it: Review,
-// FirstReview, and the delta review prompt all embed this one rendering.
+// ThreadDispositions returns the "### Thread dispositions so far" section,
+// or "" when the record is unset, unreadable, or blank. The review prompt
+// reads an absent block as "no disposition was recorded", so every review
+// pass must carry it.
 func ThreadDispositions(state runstate.RunState) string {
 	if state.ThreadDispositionsPath == "" {
 		return ""
@@ -146,12 +138,9 @@ func FirstReview(state runstate.RunState) string {
 }
 
 // Review returns the prior-round claims block for a review pass, Separator
-// included, or "" when state carries nothing to verify. Exactly four inputs
-// reach the reviewer: the prior verdict, the append-only dispositions log
-// (both issue #2550), the Thread dispositions record (ThreadDispositions), and
-// a delta-focus section from state.ReviewedCommitAnchor (issue #2551).
+// included, or "" when state carries nothing to verify.
 func Review(state runstate.RunState) string {
-	// The append-only log (issue #2550 AC8), not the latest DispositionsPath
+	// The append-only log, not the latest DispositionsPath
 	// file: a round-N reviewer must see every won't-fix decided so far, not
 	// only the most recent round's. Any read failure degrades to no content.
 	var dispositions string

@@ -1,10 +1,7 @@
-// Package outcomebackstop decides what a Box emits when the Driver's run, plus
-// any resume passes the marker format-retry cap allowed, produced no parseable
-// SPINDRIFT_OUTCOME line (issue #2157). The status comes from the git-observed
-// evidence Run gathers while salvaging, never from the driver's own possibly
-// malformed text, so a run that landed clean still resolves to ready (issue
-// #2380). It also demotes a status=already-resolved line the same evidence
-// contradicts (issue #4016).
+// Package outcomebackstop decides what a Box emits when the Driver's run
+// produced no parseable SPINDRIFT_OUTCOME line. The status comes from
+// git-observed evidence, never the Driver's text, so a run that landed clean
+// still resolves to ready.
 package outcomebackstop
 
 import (
@@ -43,7 +40,7 @@ type Config struct {
 	Git func(args ...string) (string, string, error)
 	// RunStateFilePath points at the run-state handoff artifact carrying the
 	// reviewer's last verdict word. Empty, missing, unreadable, or unparseable
-	// all quietly mean "no verdict known", never an error (issue #2459).
+	// all quietly mean "no verdict known", never an error.
 	RunStateFilePath string
 }
 
@@ -60,10 +57,8 @@ func (cfg Config) relayNote() string {
 }
 
 // Run salvages a dirty tree and always emits one synthetic SPINDRIFT_OUTCOME
-// line so the launcher gets a terminal signal to classify (issue #593). Status
-// lands on "ready" only when the tree ended up clean, there was work to
-// preserve, and it was relayed; every other case stays "blocked" (issue #2380,
-// ADR 0036).
+// line (ADR 0036). Status is "ready" only when the tree ended clean, there was
+// work to preserve, and it was relayed; otherwise "blocked".
 func Run(cfg Config, w io.Writer) error {
 	git := cfg.Git
 	if git == nil {
@@ -116,7 +111,7 @@ func Run(cfg Config, w io.Writer) error {
 	return emit(w, cfg.Issue, cfg.Branch, status, note)
 }
 
-// emit writes the final SPINDRIFT_OUTCOME line, flagged synthetic (issue #2223)
+// emit writes the final SPINDRIFT_OUTCOME line, flagged synthetic
 // because the backstop manufactured it. Synthetic marks who emitted the line,
 // not what it says, so status is unconditional on it.
 func emit(w io.Writer, issue, landing, status, note string) error {
@@ -132,10 +127,9 @@ func emit(w io.Writer, issue, landing, status, note string) error {
 	return err
 }
 
-// salvage commits any dirty tree before the commit-count check runs, so that
-// check sees the salvaged state too. A failure never aborts the caller: a
-// needless note beats skipping the always-emit outcome invariant (#593). It
-// reports false unless the tree is known clean or was salvaged.
+// salvage commits any dirty tree before the commit-count check, so that check
+// sees the salvaged state. A failure never aborts the caller: a needless note
+// beats skipping the always-emit outcome.
 func salvage(git func(args ...string) (string, string, error), note string) (string, bool) {
 	stdout, _, err := git("status", "--porcelain")
 	if err != nil {

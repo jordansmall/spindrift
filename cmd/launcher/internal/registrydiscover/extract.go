@@ -14,18 +14,10 @@ import (
 	"spindrift.dev/launcher/internal/ecosystem"
 )
 
-// Extract owns every bit of I/O and stamping that a Strategy's ConfigParser hook
-// must not do itself. rows is a parameter so a caller can pass a fake Strategy
-// rather than mutate a global. Order is deterministic: Strategy order, then
-// root file(s) before nested ones (sorted by path), then declaration order within
-// a file (cargo's TOML map has no source order, so its parser sorts by name).
-//
-// Nested configs come from the git index, never a filesystem walk, so an
-// untracked, ignored, or submodule file cannot widen what discovery reads: the
-// same set the in-tree binding binds. Outside a work tree only the root is read.
-// A nested symlink is never read (the index drops mode 120000), unlike the
-// root probe, which follows an in-tree symlink: a nested link could name a
-// file outside the checkout.
+// Extract owns the I/O and stamping a Strategy's ConfigParser hook must not do,
+// in a deterministic order. Nested configs come from the git index, so an
+// untracked, ignored, submodule or symlinked file is never read; the root
+// probe does follow an in-tree symlink.
 func Extract(repoDir string, rows []ecosystem.Strategy) ([]ecosystem.Declaration, []ecosystem.Note, error) {
 	var tracked []string
 	if slices.ContainsFunc(rows, func(r ecosystem.Strategy) bool { return r.NestedConfigs }) {
@@ -89,10 +81,9 @@ func extract(repoDir string, rows []ecosystem.Strategy, nestedCandidates []strin
 }
 
 // extractFile reads, parses, and stamps one config file. A file that routes
-// nothing returns a Note; Skipped separates "named nothing" from "named
-// registries, none usable". A file that routes some declarations but names
-// unreadable ones returns both, so a literal URL is never held back by a
-// neighbouring one the parser could not read.
+// some declarations but names unreadable ones returns both declarations and a
+// Note, so a literal URL is never held back by a neighbour the parser could
+// not read.
 func extractFile(repoDir, path string, row ecosystem.Strategy) ([]ecosystem.Declaration, *ecosystem.Note, error) {
 	data, err := os.ReadFile(filepath.Join(repoDir, path))
 	if err != nil {

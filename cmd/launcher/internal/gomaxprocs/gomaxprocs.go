@@ -1,11 +1,7 @@
 // Package gomaxprocs bounds the Box's own long-lived Go programs to a small
-// scheduler width. The Box has no CPU quota, so Go sizes to every host core,
-// and each extra P can spawn OS threads that count against the Box's pids.max.
-// These programs are mostly-idle I/O supervisors, so two is plenty.
-//
-// The bound is set in-process and never exported: a GOMAXPROCS environment
-// variable would be inherited by the agent, hooks and go commands, which must
-// size themselves from their own environment.
+// scheduler width: the Box has no CPU quota, and each extra P can spawn OS
+// threads that count against its pids.max. The bound is never exported as
+// GOMAXPROCS, which the agent and its hooks would inherit.
 package gomaxprocs
 
 import (

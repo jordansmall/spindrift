@@ -11,11 +11,9 @@ import (
 )
 
 // dispatchStamp is the deployment facts every Pass log's dispatch_start
-// carries (issue #4783). Knobs holds the effective value of every non-secret
-// schema knob, with any URL userinfo stripped; inputdoc.SecretKnobs never enter
-// inputdoc.SchemaFlags, and the explicit skip keeps that true if the generator ever
-// changes. reviewModel is the dispatch-time REVIEW_MODEL, the same value
-// dispatchConfig hands ReviewModelOverride.
+// carries. Knobs holds every non-secret schema knob with any URL userinfo
+// stripped; the explicit inputdoc.SecretKnobs skip holds even if the
+// generator changes.
 func dispatchStamp(reviewModel string) hostop.DispatchStart {
 	secret := make(map[string]bool, len(inputdoc.SecretKnobs))
 	for _, s := range inputdoc.SecretKnobs {

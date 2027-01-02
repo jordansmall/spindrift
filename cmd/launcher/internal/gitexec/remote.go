@@ -35,14 +35,9 @@ const (
 	FetchShallow
 )
 
-// Remote is one network repository a host reads or writes: clone, mirror,
-// fetch, ls-remote, push and force push. Every operation runs bounded
-// (RunBounded) with the credential applied through the environment, so a
-// stalled transport cannot hang the host and a token never reaches argv, the
-// URL or a config file, provided the caller's url carries no userinfo. Remote
-// offers no way to run an arbitrary command and no unbounded path. An operation
-// also ends, its process group killed, when the context given to WithContext
-// is cancelled, except RefreshMirror's local branch check, which has no context.
+// Remote is one network repository a host reads or writes. Every operation
+// runs bounded, with the credential applied through the environment, provided
+// the caller's url carries no userinfo. Remote offers no arbitrary command.
 type Remote struct {
 	name    string
 	url     string
@@ -52,10 +47,9 @@ type Remote struct {
 	ctx     context.Context // nil means context.Background()
 }
 
-// NewRemote returns a Remote for url. name prefixes its errors (the caller's
-// own name, such as "github"); ForcePush errors carry no prefix, and the
-// caller adds its own. timeout bounds each operation, and a
-// non-positive timeout expires at once rather than meaning unbounded.
+// NewRemote returns a Remote for url. name prefixes its errors, except
+// ForcePush's. A non-positive timeout expires at once rather than meaning
+// unbounded.
 func NewRemote(name, url string, cred Credential, timeout time.Duration) Remote {
 	return Remote{name: name, url: url, cred: cred, timeout: timeout}
 }
@@ -67,10 +61,9 @@ func (r Remote) WithGitArgs(args ...string) Remote {
 	return r
 }
 
-// WithContext returns r whose operations also end when ctx is cancelled,
-// whichever comes first with the timeout. A cancel is reported as the exec
-// failure, not as a timeout. RefreshMirror's local HasBranch check is the one
-// step ctx does not reach.
+// WithContext returns r whose operations also end when ctx is cancelled. A
+// cancel is reported as the exec failure, not as a timeout. RefreshMirror's
+// local HasBranch check is the one step ctx does not reach.
 func (r Remote) WithContext(ctx context.Context) Remote {
 	r.ctx = ctx
 	return r
@@ -96,10 +89,8 @@ func (r Remote) Clone(op, dir string, shape CloneShape) error {
 }
 
 // RefreshMirror makes dir a bare mirror of every branch on the remote, HEAD at
-// baseBranch, initialising dir first when it holds no repository and pruning
-// branches the remote has dropped. Its errors name the failing step alone, with
-// no name/op prefix. The fetch pins auto gc and maintenance off at command
-// scope (-c), so nothing is persisted into the mirror's config.
+// baseBranch. Its errors name the failing step alone. The fetch pins auto gc
+// and maintenance off with -c, so nothing is persisted into the mirror.
 func (r Remote) RefreshMirror(dir, baseBranch string) error {
 	redacted := RedactURLCredentials(r.url)
 	if _, err := os.Stat(filepath.Join(dir, "HEAD")); os.IsNotExist(err) {
@@ -177,10 +168,9 @@ func (r Remote) PushLease(op, dir, src, ref, old string) error {
 	return err
 }
 
-// LsRemote runs git ls-remote with patterns after the url. heads restricts it
-// to branch heads and makes git exit 2 when none match. It returns git's
-// combined output even on failure, and a failure wraps the *exec.ExitError, so
-// a caller can read the exit code through errors.As.
+// LsRemote runs git ls-remote with patterns after the url. heads makes git
+// exit 2 when none match. The output is returned even on failure, which wraps
+// the *exec.ExitError.
 func (r Remote) LsRemote(op string, heads bool, patterns ...string) ([]byte, error) {
 	args := []string{"ls-remote"}
 	if heads {
@@ -189,13 +179,9 @@ func (r Remote) LsRemote(op string, heads bool, patterns ...string) ([]byte, err
 	return r.run(op, "ls-remote", append(append(args, r.url), patterns...))
 }
 
-// ForcePush runs `git push --force-with-lease extraArgs...` in dir, with the
-// credential scoped to the Remote's url; the push target is whatever extraArgs
-// and dir's remotes name. An extraArg naming a program for git to run
-// (--receive-pack, --exec) is refused without running git. The returned output
-// is git's raw combined output, unredacted, so the caller can classify forge
-// stderr markers; the caller redacts it before embedding it in an error. An
-// overrun's error wraps context.DeadlineExceeded.
+// ForcePush runs `git push --force-with-lease extraArgs...` in dir. An
+// extraArg naming a program for git to run is refused. The output is raw and
+// unredacted so the caller can classify forge stderr markers.
 func (r Remote) ForcePush(dir string, extraArgs ...string) ([]byte, error) {
 	for _, a := range extraArgs {
 		if strings.HasPrefix(a, "--receive-pack") || strings.HasPrefix(a, "--exec") {
@@ -239,9 +225,8 @@ type RemoteError struct {
 	// Err is RunBounded's failure: a timeout error wrapping
 	// context.DeadlineExceeded, or git's *exec.ExitError.
 	Err error
-	// Output is git's raw combined output (stderr alone for RefID),
-	// unredacted; redact it before
-	// rendering.
+	// Output is git's raw combined output (stderr alone for RefID), unredacted;
+	// redact it before rendering.
 	Output []byte
 }
 
@@ -294,10 +279,8 @@ func (r Remote) fail(op, verb string, err error, out []byte) error {
 }
 
 // git runs one bounded git command with the credential applied. It reports
-// success whenever git itself exited 0: a descendant (an ssh ControlPersist
-// master) holding the output pipe surfaces as ErrWaitDelay, or as a timeout
-// when the deadline lands inside RunBounded's WaitDelay window, and neither
-// says git failed.
+// success whenever git itself exited 0: a descendant holding the output pipe
+// surfaces as ErrWaitDelay or a timeout, and neither says git failed.
 func (r Remote) git(args []string) ([]byte, error) {
 	var cmd *exec.Cmd
 	out, err := runBounded(r.parent(), r.timeout, func(ctx context.Context) *exec.Cmd {

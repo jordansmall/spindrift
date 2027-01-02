@@ -115,11 +115,9 @@ func countEvents(stdout, event string) int {
 	return strings.Count(stdout, `"event":"`+event+`"`)
 }
 
-// TestSeamDaemonRunsEachHoldOneSandbox drives a daemon with two runs in flight
-// at once. Each run is its own launcher process, so each holds one Connector
-// sandbox, and the sandbox is stopped once, with the run, however the daemon
-// ends: when the runs settle on their own, or when the daemon is stopped with
-// both still in flight.
+// TestSeamDaemonRunsEachHoldOneSandbox drives a daemon with two runs in flight.
+// Each run is its own launcher process holding one Connector sandbox, stopped
+// once with the run, whether the runs settle or the daemon is stopped mid-run.
 func TestSeamDaemonRunsEachHoldOneSandbox(t *testing.T) {
 	t.Parallel()
 	for _, runtime := range []string{"podman", "bwrap"} {
@@ -139,8 +137,7 @@ func TestSeamDaemonRunsEachHoldOneSandbox(t *testing.T) {
 // TestSeamDaemonShutdownSettlesThroughSandbox stops a daemon with a run in
 // flight whose tracker is the github Connector in the sandbox. The child's
 // settle is a tracker write through that sandbox, so the fake backend seeing
-// it, and the child's log free of a dead host, prove the sandbox outlived the
-// settle as it does in an in-process run (issue #7302).
+// it proves the sandbox outlived the settle.
 func TestSeamDaemonShutdownSettlesThroughSandbox(t *testing.T) {
 	t.Parallel()
 	for _, runtime := range []string{"podman", "bwrap"} {
@@ -151,20 +148,16 @@ func TestSeamDaemonShutdownSettlesThroughSandbox(t *testing.T) {
 	}
 }
 
-// daemonSandboxOpts is what runDaemonSandboxes varies; a struct so its flags
-// cannot be swapped silently (issue #3060). stopInFlight stops the daemon with
-// its runs held mid-run; tracker runs newDaemonTrackerRig's one run instead of
-// daemonSlots local ones.
+// daemonSandboxOpts is what runDaemonSandboxes varies. stopInFlight stops the
+// daemon with its runs held mid-run; tracker runs newDaemonTrackerRig's one run
+// instead of daemonSlots local ones.
 type daemonSandboxOpts struct {
 	stopInFlight, tracker bool
 }
 
-// daemonRuns lets one runDaemonSandboxes run at a time. Each is a daemon, its
-// child launchers and their Connector hosts, about 115 tasks at GOMAXPROCS=4.
-// The Box's task limit (~512, threads included) is shared with the other
-// packages' seam jobs, which peak near 377 tasks with one run in flight, so a
-// second would leave no headroom; at four wide a fork fails with EAGAIN.
-// TestSeamDaemonStartReapsOrphanedSandboxes starts no children and skips it.
+// daemonRuns lets one runDaemonSandboxes run at a time: each is about 115
+// tasks, and the Box's task limit (~512) is shared with the other packages'
+// seam jobs, so at four wide a fork fails with EAGAIN.
 var daemonRuns = make(chan struct{}, 1)
 
 func holdDaemonRun(t *testing.T) {
@@ -326,10 +319,8 @@ func setDocSettings(t *testing.T, path string, set map[string]string) {
 
 // TestSeamDaemonStartReapsOrphanedSandboxes starts a daemon while the runtime
 // still lists a sandbox a hard-killed launcher left behind and no issue is
-// ready, so the daemon never starts a child launcher. The daemon's startup
-// `doctor` preflight must sweep the orphan itself, and only it. The Box image
-// is absent, as after an upgrade changed its tag: listing and killing
-// sandboxes needs no image, so the sweep must not wait for a build.
+// ready, so its startup `doctor` preflight must sweep the orphan, and only it.
+// The Box image is absent: the sweep must not wait for a build.
 func TestSeamDaemonStartReapsOrphanedSandboxes(t *testing.T) {
 	t.Parallel()
 	orphan, others := stageOrphan(t)

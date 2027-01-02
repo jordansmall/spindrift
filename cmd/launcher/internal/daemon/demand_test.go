@@ -1015,11 +1015,10 @@ func TestLoopJamLiftWakesParkedSiblings(t *testing.T) {
 }
 
 // requireOnlyProbeIntervalReparks is requireNoRepark for a test whose onStart
-// lowers Demand before announcing: a slot probing between that label swap
-// and the claim's fold reads the claimed item still in flight and parks
-// for the whole probe interval, which only the claim's wake ends. Every
-// wait past the first slots waits (the jam-backoff parks) must be exactly
-// that interval.
+// lowers Demand before announcing: a slot probing between that label swap and
+// the claim's fold reads the claimed item still in flight and parks for the
+// probe interval. Every wait past the first slots waits (the jam-backoff
+// parks) must be exactly that interval.
 func requireOnlyProbeIntervalReparks(t *testing.T, clk *testClock, slots int, interval time.Duration) {
 	t.Helper()
 	waits := clk.waits()

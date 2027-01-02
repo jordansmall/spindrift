@@ -1,8 +1,6 @@
 // Package branchrecovery is the Box's pre-work branch positioning: adopt or
-// force-reset a prior run's agent branch, check it out, rebase it onto the
-// latest base, and own the single decision of how a rebased branch is
-// published. Git runs for real in Config.WorkDir; whether the branch has an
-// open PR is injected.
+// force-reset a prior run's agent branch, rebase it onto the latest base, and
+// own the single decision of how a rebased branch is published.
 package branchrecovery
 
 import (
@@ -43,15 +41,9 @@ type Outcome struct {
 	Adopted bool
 }
 
-// Recover positions cfg.Branch for the agent: fresh from origin/base, adopted
-// from an open PR, or force-reset when stale. It then rebases onto
-// origin/base and publishes at once when nothing is left to resolve. An error
-// means the Box must abort.
-//
-// openPR nil means the forge cannot be asked
-// (backendkit.Strategy.HostAnswersOpenPR); it is consulted only when
-// origin/Branch exists. Its error must abort: a failed query read as "no PR"
-// would force-reset a branch with an open PR.
+// Recover positions cfg.Branch for the agent and rebases it onto origin/base.
+// openPR nil means the forge cannot be asked; its error must abort, since a
+// failed query read as "no PR" would force-reset a branch with an open PR.
 func Recover(cfg Config, openPR func() (bool, error), w io.Writer) (Outcome, error) {
 	var out Outcome
 	base := "origin/" + cfg.BaseBranch
@@ -112,7 +104,7 @@ func Recover(cfg Config, openPR func() (bool, error), w io.Writer) (Outcome, err
 	return out, nil
 }
 
-// Publish writes the just-rebased branch as the outbox bundle (issue #1808)
+// Publish writes the just-rebased branch as the outbox bundle
 // so a later step never sees the stale pre-rebase state; it no-ops with no
 // commits ahead.
 func Publish(cfg Config, w io.Writer) error {

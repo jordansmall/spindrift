@@ -12,10 +12,8 @@ import (
 // HeartbeatWriter forwards every byte to raw unchanged and, as a side effect,
 // decodes the stream into per-issue heartbeat lines on out. Each message
 // narrates at most once, from its first KindText event, and only when that
-// event is top-level and non-empty after TrimNarration; a later text event
-// never stands in for it. Each KindHostOp payload gets one FormatSpindriftOp
-// line, except pass_model. With Track set it also emits per-role phase and
-// count lines, and a turn line at each KindResult.
+// event is top-level and non-empty after TrimNarration. With Track set it
+// also emits per-role phase and count lines, and a turn line at each KindResult.
 type HeartbeatWriter struct {
 	raw          io.Writer
 	issue        string
@@ -73,8 +71,7 @@ type HeartbeatTracking struct {
 	Family ModelFamily
 }
 
-// NewHeartbeatWriter returns a HeartbeatWriter that forwards every byte to raw
-// and writes heartbeat lines to out. It decodes with one decoder from
+// NewHeartbeatWriter returns a HeartbeatWriter using one decoder from
 // newDecoder for its whole life. topLevelRole is the role reported for a model
 // event with no role of its own.
 func NewHeartbeatWriter(raw io.Writer, issue string, out io.Writer, newDecoder func() Decoder, topLevelRole string) *HeartbeatWriter {

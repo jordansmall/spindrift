@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/bindregistry"
 )
 
-// runForwardRegistryTCP runs the forward-registry-tcp subcommand (ADR 0007,
-// issue #3111). It is the detached child bindregistry.SpawnHTTPForwarder (or,
-// with -intercept, SpawnRawRelayForwarder) execs, so on success it never
-// returns: the listener serves forever and no caller waits on its exit code.
+// runForwardRegistryTCP runs the forward-registry-tcp subcommand (ADR 0007). It
+// is the detached child bindregistry's Forwarder spawns exec, so on success it
+// never returns and no caller waits on its exit code.
 func runForwardRegistryTCP(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("forward-registry-tcp", flag.ContinueOnError)
 	fs.SetOutput(stdout)

@@ -42,13 +42,10 @@ func checkoutEvents(root string, stderr io.Writer) []daemon.Event {
 	return events
 }
 
-// fillInferredRevisions sets Revision on each inferred Record (whose log
-// predates the dispatch_start stamp) from the Events file. The Box event is
-// announced before the Box runs, so a Dispatch's event is the latest
+// fillInferredRevisions sets each inferred Record's Revision from the latest
 // initial-phase box event for its kind and key at or before its claim time.
-// If another Record of that kind and key claimed in between, that event is the
-// earlier Dispatch's and this Record gets none: a manual dispatch writes no
-// event and must not inherit a stale one. Nothing is persisted.
+// A Record with another claim in between gets none: a manual dispatch writes
+// no event and must not inherit a stale one.
 func fillInferredRevisions(records []dispatchrecord.Record, events []daemon.Event) {
 	type boxEvent struct {
 		at  time.Time

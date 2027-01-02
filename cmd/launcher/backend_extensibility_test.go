@@ -10,10 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// fakeGitlabRow stands in for a hypothetical future "gitlab" adapter package.
-// It is never a real backend, just enough of a Strategy to exercise both the
-// tracker and code-forge axes plus the token and doctor-hint machinery they
-// carry.
+// fakeGitlabRow stands in for a hypothetical "gitlab" adapter package: just
+// enough of a Strategy to exercise both axes plus the token and doctor hints.
 func fakeGitlabRow() backendkit.Strategy {
 	return backendkit.Strategy{
 		Descriptor: backend.Descriptor{
@@ -45,11 +43,9 @@ func withExtraStrategies(t *testing.T, extra ...backendkit.Strategy) {
 	t.Cleanup(backendkit.ReplaceRegistryForTest(append(backendkit.Strategies(), extra...)))
 }
 
-// TestBackendRegistry_NewBackendNeedsOnlyRowAndNoOtherChanges pins issue #2267
-// acceptance criterion #5: a new backend needs only a row plus an adapter
-// package. It registers a fake Strategy and drives validate(),
-// newIssueTracker(), newCodeForge(), and runDoctor()'s hint
-// lookup, none of which knows the new backend exists.
+// TestBackendRegistry_NewBackendNeedsOnlyRowAndNoOtherChanges pins that a new
+// backend needs only a row plus an adapter package: it registers a fake
+// Strategy and drives code that does not know the backend exists.
 func TestBackendRegistry_NewBackendNeedsOnlyRowAndNoOtherChanges(t *testing.T) {
 	withExtraStrategies(t, fakeGitlabRow())
 
@@ -95,12 +91,10 @@ func TestBackendRegistry_NewBackendNeedsOnlyRowAndNoOtherChanges(t *testing.T) {
 	}
 }
 
-// TestValidateIssueTracker_InvalidMessageListsRuntimeRegisteredBackend pins issue
-// #2520 slice 4: the ISSUE_TRACKER-invalid error's "must be ..." list comes from
-// the registered Strategies filtered by ValidAsTracker, not a hand-typed
-// literal in main.go. The test registers the fake Strategy at runtime, which a
-// literal list could never see, so the message names "gitlab" only when the
-// list comes from the registry.
+// TestValidateIssueTracker_InvalidMessageListsRuntimeRegisteredBackend pins
+// that the ISSUE_TRACKER-invalid error's "must be ..." list comes from the
+// registered Strategies filtered by ValidAsTracker: a hand-typed literal
+// could never name the fake Strategy registered here at runtime.
 func TestValidateIssueTracker_InvalidMessageListsRuntimeRegisteredBackend(t *testing.T) {
 	withExtraStrategies(t, fakeGitlabRow())
 

@@ -64,10 +64,10 @@ func relayCarrierRegistry(t *testing.T) (Registry, Env) {
 		})
 }
 
-// Issue #3726: each signal channel (research verdict comment, PR intent at
+// Each signal channel (research verdict comment, PR intent at
 // OPEN A PULL REQUEST and IF BLOCKED, issue intent in the coordinator's and
 // the Filer's own prompt) forks on SignalCarrier alone, to exactly one of its
-// log or socket fragments. An unset carrier is the log one (issue #4376).
+// log or socket fragments. An unset carrier is the log one.
 func TestAssembleSignalCarrierSelectsLogOrSocketFragment(t *testing.T) {
 	reg, base := relayCarrierRegistry(t)
 	stageAgentRoster(&base, "filer")
@@ -151,7 +151,7 @@ func TestAssembleResearchFileFindingsRelay(t *testing.T) {
 	}
 }
 
-// Issue #2593: the kind-agnostic FILER_FILE_RELAY gate made a research
+// The kind-agnostic FILER_FILE_RELAY gate made a research
 // dispatch render the work-worded label sentence, though the launcher's
 // research path applies a different label. Each kind takes its own
 // label-relay step.
@@ -189,7 +189,7 @@ func TestAssembleFilerLabelRelayStepByKind(t *testing.T) {
 	}
 }
 
-// Issue #6184: the FILE ISSUES triage recap is one fragment the relay
+// The FILE ISSUES triage recap is one fragment the relay
 // and relay-socket step fragments splice in, gated on the Filer alone, so
 // whichever variant a cell picks carries it exactly once, and no Filer carries
 // none.

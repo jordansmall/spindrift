@@ -54,11 +54,9 @@ func isPackageNameSegment(segment string) bool {
 const npmTarballDepth = 4
 
 // streamNpmPackument repoints every versions.*.dist.tarball string at the
-// Forwarder as it tokenizes and passes every other byte through verbatim.
-// Pacote fetches the packument's embedded absolute URL verbatim instead of
-// deriving it from the registry env-var binding, so without this the download
-// leaves the proxy (issue #3401). The window, abandonment and edit-ordering
-// contract is ecosystemkit.StreamRepointJSON's.
+// Forwarder. Pacote fetches the packument's embedded absolute URL verbatim
+// instead of deriving it from the registry env-var binding, so without this
+// the download leaves the proxy.
 func streamNpmPackument(dst io.Writer, src io.Reader, rc registryvocab.RewriteContext, onEdit func(registryvocab.RewriteEdit)) error {
 	return ecosystemkit.StreamRepointJSON(dst, src, rc, onEdit, isNpmTarballPath)
 }

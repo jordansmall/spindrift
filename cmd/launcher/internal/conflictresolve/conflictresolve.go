@@ -1,8 +1,6 @@
 // Package conflictresolve is the Box's pre-handoff conflict-resolve pass: the
 // decision of whether a failed pre-work rebase needs the sessionless resolve
-// agent and what follows it, and the rendering of that agent's prompt. Running
-// the pass, inspecting the rebase and publishing stay with the caller, injected
-// as Actions.
+// agent and what follows it, and the rendering of that agent's prompt.
 package conflictresolve
 
 import (
@@ -31,9 +29,8 @@ type Config struct {
 // Actions are the side effects the decision drives.
 type Actions struct {
 	// RunPass runs the sessionless resolve agent and returns the Driver's
-	// result text, which Resolve narrates as the pass summary. The agent's own
-	// failure is the caller's to swallow: a non-nil error means the pass could
-	// not be set up and aborts the Box.
+	// result text. The agent's own failure is the caller's to swallow: a
+	// non-nil error means the pass could not be set up and aborts the Box.
 	RunPass func() (summary string, err error)
 	// RebaseInProgress reports whether a rebase is still unfinished.
 	RebaseInProgress func() bool
@@ -104,13 +101,9 @@ func SubstNames(reg promptassembly.Registry) []string {
 }
 
 // RenderPrompt renders conflict-resolve-prompt.md under promptsDir with
-// envsubst semantics: $NAME and ${NAME} for NAME in SubstNames(reg) are read
-// through lookup, and any other token passes through. SKILLS_FOUND,
-// SKILL_PREAMBLE and the baked-skill steps are computed from skillsDir and
-// override lookup. Every registry inline span binds before any skill fragment
-// renders, a missing span binding empty. A baked skill
-// (promptassembly.SkillBaked) whose fragment is missing is an error rather
-// than a silently thinner prompt.
+// envsubst semantics over SubstNames(reg); any other token passes through.
+// The skill variables come from skillsDir and override lookup. A baked skill
+// whose fragment is missing is an error.
 func RenderPrompt(promptsDir, skillsDir string, reg promptassembly.Registry, lookup func(string) string) (string, error) {
 	rows := []struct{ skill, fragment, stepVar string }{
 		{"caveman", "caveman-default.md", "CAVEMAN_STEP"},

@@ -18,11 +18,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// concurrencyTrackingFake wraps forge.Fake's NativeDepsOf, the first read
-// forge.DepsOf makes, with an in-flight counter and a short sleep so a test
-// can see whether NewReadiness's DepsOf calls overlap. A sequential caller
-// never pushes inFlight above 1; a concurrent one does regardless of
-// GOMAXPROCS, because the sleep yields the OS thread rather than spinning.
+// concurrencyTrackingFake wraps forge.Fake's NativeDepsOf with an in-flight
+// counter and a short sleep, so a test can see whether NewReadiness's DepsOf
+// calls overlap: the sleep yields the OS thread, whatever GOMAXPROCS is.
 type concurrencyTrackingFake struct {
 	*forge.Fake
 	mu          sync.Mutex
@@ -219,11 +217,9 @@ func captureStdout(t *testing.T, fn func()) string {
 	return string(captured)
 }
 
-// TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker drives the
-// body-parsed blocker path end to end through a real LocalTracker, not a
-// forge.Fake stub, so a blocker slug that fails LocalTracker's path-containment
-// guard (issue #3075) is hit the way a live dispatch hits it: it must come back
-// unready, not silently satisfied, and the failure must show on stdout.
+// TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker drives
+// the body-parsed blocker path through a real LocalTracker: a blocker slug
+// failing its path-containment guard must come back unready, not satisfied.
 func TestReadinessStatus_LocalTracker_HoldsAndReportsUnfetchableBlocker(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "issues")
@@ -595,7 +591,7 @@ func TestReadinessReady_OpenIssueFallback(t *testing.T) {
 }
 
 // TestReadinessStatus_ClosedAndFailed: a satisfied blocker never holds a
-// dependent, whatever its labels (#4911), so a closed blocker still wearing the
+// dependent, whatever its labels, so a closed blocker still wearing the
 // Failed label must not surface in failed.
 func TestReadinessStatus_ClosedAndFailed(t *testing.T) {
 	c := baseConfig()
@@ -618,7 +614,7 @@ func TestReadinessStatus_ClosedAndFailed(t *testing.T) {
 
 // TestReadinessStatus_OpenAndFailed: an unready blocker wearing the Failed
 // label lands in both failed (Reason) and unready (BlockedBy); View, not
-// Status, dedups the two on the row (#755).
+// Status, dedups the two on the row.
 func TestReadinessStatus_OpenAndFailed(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -683,7 +679,7 @@ func TestReadinessStatus_OneIssueFetchPerBlocker(t *testing.T) {
 
 // TestReadinessStatus_MergedPRIgnoresFailedLabel: a merged PR settles readiness
 // without any issue fetch, and a stale Failed label on the issue cannot hold the
-// dependent (#4911).
+// dependent.
 func TestReadinessStatus_MergedPRIgnoresFailedLabel(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -778,11 +774,9 @@ func TestReadinessStatus_MultipleBlockersAtMostOneFetchEach(t *testing.T) {
 	}
 }
 
-// TestBlockerStatus_SeedBranchGate_NotContainedOnDependentParentHolds guards the
-// #2130 dependent seed-branch gate: a blocker whose landing has not reached the
-// dependent's own integration/<parent> seed branch stays unready even though the
-// blocker issue is still open. The gate must check the dependent's own seed
-// branch, not the blocker's.
+// A blocker whose landing has not reached the dependent's own
+// integration/<parent> seed branch stays unready. The gate must check the
+// dependent's seed branch, not the blocker's.
 func TestBlockerStatus_SeedBranchGate_NotContainedOnDependentParentHolds(t *testing.T) {
 	c := baseConfig()
 	c.BranchPrefix = "agent/issue-"
@@ -901,11 +895,9 @@ func TestBlockerStatus_SeedBranchGate_ClosedBlockerReadyRegardlessOfContainment(
 	}
 }
 
-// TestReadinessReady_SeedBranchGate_EmptySeedScopeNeverChecksContainment
-// verifies a zero SeedScope (nil SeedScopeOf) skips the containment check
-// entirely, since issue #2151 dropped the pre-#2130 no-scope self-verification
-// fallback. An open IntegrationRef-landed blocker stays unready even when
-// LandingContained is scripted true, because blockerReady never calls it.
+// A zero SeedScope skips the containment check entirely: an open
+// IntegrationRef-landed blocker stays unready even when LandingContained is
+// scripted true, because blockerReady never calls it.
 func TestReadinessReady_SeedBranchGate_EmptySeedScopeNeverChecksContainment(t *testing.T) {
 	fc := forge.NewFake()
 	landing := "agent/issue-99@abc123"

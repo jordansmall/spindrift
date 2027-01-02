@@ -24,11 +24,10 @@ import (
 	"spindrift.dev/launcher/internal/exitcode"
 )
 
-// answerBackend is a REST tracker backend for the fixture tracker Connector
-// that answers every GET 200 with a strong ETag over the body (none when
-// noValidators), and a bare 304 for a matching If-None-Match. It counts what
-// it answered, so a test reads the replay off the wire rather than off
-// the cache.
+// answerBackend is a REST tracker backend that answers every GET 200 with a
+// strong ETag (none when noValidators) and a bare 304 for a matching
+// If-None-Match. It counts what it answered, so a test reads the replay off
+// the wire rather than off the cache.
 type answerBackend struct {
 	*httptest.Server
 	mu           sync.Mutex

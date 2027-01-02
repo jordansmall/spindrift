@@ -44,8 +44,7 @@ type PRForgeReadHarness interface {
 
 // PRForgeHarness lets RunPRForgeContract drive a PRForge's scripted backend
 // without knowing which adapter it is. The push-only git adapter has no
-// harness here; its absence of PRForge is pinned by PushOnlyCodeForgeProvider
-// below and by the CodeForge contract's PushOnly marker (issue #1545).
+// harness here; PushOnlyCodeForgeProvider pins its absence of PRForge.
 type PRForgeHarness interface {
 	PRForgeReadHarness
 	SeedAutoMergeAllowed(allowed bool)
@@ -59,9 +58,8 @@ type PRForgeHarness interface {
 
 // PushOnlyCodeForgeProvider is implemented by harnesses that can also produce
 // a push-only CodeForge from the same adapter, so the discovery scenario can
-// prove a push-only forge fails the PRForge type assertion. A github CodeForge
-// always opens PRs, so its harness leaves this unimplemented and the scenario
-// no-ops for it (issue #1545).
+// prove it fails the PRForge type assertion. A github CodeForge always opens
+// PRs, so its harness leaves this unimplemented.
 type PushOnlyCodeForgeProvider interface {
 	PushOnlyCodeForge() forge.CodeForge
 }
@@ -194,10 +192,10 @@ func testOpenPRForBranchAdoptsDraft(t *testing.T, h PRForgeReadHarness) {
 	}
 }
 
-// testMarkReadyClearsAdoptedDraftThenMerges is the companion half of issue
-// #2408: MarkReady must clear whatever draft signal the adapter uses, so an
-// adopted draft becomes mergeable. CodeForgeFake.Merge ignores draft state, so
-// on the Fake the merge half proves nothing.
+// testMarkReadyClearsAdoptedDraftThenMerges pins that MarkReady clears
+// whatever draft signal the adapter uses, so an adopted draft becomes
+// mergeable. CodeForgeFake.Merge ignores draft state, so on the Fake the merge
+// half proves nothing.
 func testMarkReadyClearsAdoptedDraftThenMerges(t *testing.T, h PRForgeHarness) {
 	const num = "214"
 	branch := forge.AgentBranchName(h.BranchPrefix(), num)

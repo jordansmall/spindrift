@@ -1,7 +1,6 @@
-// Package passmachine holds the orchestrator's pure "continue to another
-// pass, or stop" decision logic (issue #2548). It takes no cfg, state or I/O,
-// so every transition is table-testable. Decision.CapFired feeds a
-// byte-for-byte pinned op stream tests assert on; Reason is not pinned (#2655).
+// Package passmachine holds the orchestrator's pure "continue to another pass,
+// or stop" decision logic, free of cfg, state and I/O so every transition is
+// table-testable. Decision.CapFired is pinned byte for byte; Reason is not.
 package passmachine
 
 import (
@@ -29,10 +28,8 @@ const (
 	// cfg.reviewPromptFile. Its verdict, not the implement/fix/land pass's
 	// log, drives state.LastVerdict.
 	KindReview
-	// KindDeltaReview is the run-once review pass (issue #3246) that re-checks
-	// only the delta a settled terminal land pass introduced. Unlike
-	// KindReview, neither BLOCK nor APPROVE schedules another pass, so it
-	// never loops (see deltaReviewTransition).
+	// KindDeltaReview is the run-once review pass that re-checks only the delta
+	// a settled terminal land pass introduced. It never schedules another pass.
 	KindDeltaReview
 )
 
@@ -63,16 +60,14 @@ func (r Role) IsReview() bool {
 	return r == RoleReview || r == RoleDeltaReview
 }
 
-// DispositionsPath is where the review-loop prompt (review-loop-orchestrator.md)
-// tells the fix agent to write its per-finding dispositions. dispatchrecord
-// recovers dispositions only from a Write to this path, so a run using the
-// orchestrator's --dispositions-path override records none.
+// DispositionsPath is where the review-loop prompt tells the fix agent to write
+// its per-finding dispositions. dispatchrecord recovers them only from a Write
+// to this path, so a run using --dispositions-path records none.
 const DispositionsPath = "/tmp/dispositions.md"
 
-// ThreadDispositionsPath is where the thread-dispositions prompt fragments tell
-// the implementing Agent to record each Thread disposition, one line per
-// target. It sits outside the repo so it is never committed; the in-box
-// orchestrator hands it to the reviewer pass.
+// ThreadDispositionsPath is where the implementing Agent records each Thread
+// disposition for the reviewer pass. It sits outside the repo so it is never
+// committed.
 const ThreadDispositionsPath = "/tmp/thread-dispositions.md"
 
 // String returns the pass_start op's Role field value for k, and "" for
@@ -117,10 +112,8 @@ const (
 	VerdictApprove Verdict = "APPROVE"
 )
 
-// StopReason names why Transition decided to stop the loop. StopNone is
-// returned only alongside a Continue: true Decision. Decision.Cap reuses this
-// same type to name which cap fired, since the cause is the same whether it
-// stops the loop (legacy) or commits it to one terminal land pass (review).
+// StopReason names why Transition decided to stop the loop. Decision.Cap reuses
+// the type to name which cap fired.
 type StopReason int
 
 // CapReason is StopReason under a name that doesn't say "Stop", for
@@ -133,7 +126,7 @@ const (
 	StopNone StopReason = iota
 	// StopOutcomeReached fires when the pass that just ran reached its
 	// terminal SPINDRIFT_OUTCOME line. It does not fire on a premature
-	// status=ready before an APPROVE (issue #5972).
+	// status=ready before an APPROVE.
 	StopOutcomeReached
 	// StopNoVerdict fires on the legacy decision when the pass's log scanned
 	// out no verdict word, and as Decision.Cap on the review-pass decision
@@ -157,35 +150,28 @@ const (
 	// StopApproveNoOutcome fires when the pass following an APPROVE verdict
 	// produced no outcome. It bounds the land-after-APPROVE mechanism.
 	StopApproveNoOutcome
-	// StopBudgetExceeded fires when Caps.MaxBudgetTokens or Caps.MaxBudgetUSD
-	// is positive and cumulative usage has reached it, on a BLOCK verdict
-	// only, because it caps a further review round. On the review-pass
-	// decision it commits the run to a terminal land pass (issue #2694).
+	// StopBudgetExceeded fires when cumulative usage reaches a positive budget
+	// cap, on a BLOCK verdict only, because it caps a further review round.
 	StopBudgetExceeded
-	// StopDeltaReviewBlocked fires on a BLOCK delta-review verdict (issue
-	// #3246) when the approved commit could not land (for example: the review
-	// loop never approved a commit, the anchor is missing, or rebasing it
-	// conflicts): the run stops outright with no further fix lap, unlike a
-	// KindReview BLOCK, which schedules KindFix.
+	// StopDeltaReviewBlocked fires on a BLOCK delta-review verdict when the
+	// approved commit could not land: the run stops with no further fix lap,
+	// unlike a KindReview BLOCK, which schedules KindFix.
 	StopDeltaReviewBlocked
 	// StopDeltaReviewLandedApproved fires on a BLOCK delta-review verdict
 	// whose post-approval land delta was dropped and the approved commit
-	// landed instead (issue #8549), so the run settles as ready.
+	// landed instead, so the run settles as ready.
 	StopDeltaReviewLandedApproved
 	// StopDeltaReviewApproved fires on an APPROVE delta-review verdict: the
 	// run settles as usual.
 	StopDeltaReviewApproved
-	// StopDeltaReviewNoVerdict fires when the delta-review pass produced no
-	// verdict. It fails open to the same settle-as-usual outcome as
-	// StopDeltaReviewApproved, because a malfunctioning extra gate must not
-	// strand a run the review pass already approved.
+	// StopDeltaReviewNoVerdict fails open to StopDeltaReviewApproved's outcome: a
+	// malfunctioning extra gate must not strand a run the review pass approved.
 	StopDeltaReviewNoVerdict
 )
 
 // Caps carries the orchestrator-configured caps a Transition decision may
-// consult. A zero value disables that cap, matching cfg.maxSlices's "0 means
-// unlimited" convention. Static per-run config only: the usage-so-far values
-// these caps are compared against live on Input.
+// consult. A zero value disables that cap. The usage-so-far values they are
+// compared against live on Input.
 type Caps struct {
 	// MaxSlices is the coarse backstop on total pass count (cfg.maxSlices).
 	MaxSlices int
@@ -193,27 +179,25 @@ type Caps struct {
 	MaxReviewRounds int
 	// MaxBudgetTokens is the cap on cumulative token usage, which the caller
 	// sums across usage categories, not this package. 0 disables this
-	// dimension independently of MaxBudgetUSD (issue #2694).
+	// dimension independently of MaxBudgetUSD.
 	MaxBudgetTokens int
 	// MaxBudgetUSD is the cap on cumulative USD cost. 0 disables this
-	// dimension independently of MaxBudgetTokens (issue #2694).
+	// dimension independently of MaxBudgetTokens.
 	MaxBudgetUSD float64
 }
 
 // LandPhase names whether a prior decision has already committed this run to
-// a terminal land pass (issue #2548 AC2). Transition dispatches the
-// implement/fix/land decision on this field alone, so terminalLandTransition
-// and implementFixTransition can never be reordered against each other.
+// a terminal land pass. Transition dispatches on this field alone, so the two
+// transitions can never be reordered against each other.
 type LandPhase int
 
 const (
 	// LandPhaseActive is the ordinary state: nothing has committed this run
 	// to a terminal land pass yet.
 	LandPhaseActive LandPhase = iota
-	// LandPhaseTerminalCommitted means a cap firing on an earlier decision
-	// already committed this run to landing, whatever PassKind label the
-	// pass that just ran carries. The caller threads this field, not
-	// PassKind, back into the next call's Input.LandPhase.
+	// LandPhaseTerminalCommitted means an earlier cap committed this run to
+	// landing, whatever PassKind the pass that just ran carries. The caller
+	// threads this field, not PassKind, into the next Input.LandPhase.
 	LandPhaseTerminalCommitted
 )
 
@@ -221,14 +205,10 @@ const (
 // I/O, so every case is exercisable from a table test alone.
 type Input struct {
 	// PassJustExecuted names which decision point this call is evaluating.
-	// KindImplement, KindFix and KindLand share one decision point, except
-	// that a ready outcome before an APPROVE (only possible after implement or
-	// fix) does not stop it.
+	// KindImplement, KindFix and KindLand share one.
 	PassJustExecuted PassKind
-	// Verdict is the verdict word scanned from the pass that just ran.
-	// Meaningful for KindLegacy, KindReview and KindDeltaReview only; an
-	// implement, fix or land pass log is scanned only for its outcome line
-	// (HasOutcome and OutcomeStatus).
+	// Verdict is the verdict word scanned from the pass that just ran, meaningful
+	// for KindLegacy, KindReview and KindDeltaReview only.
 	Verdict Verdict
 	// HasOutcome is whether the pass that just ran reached its terminal
 	// SPINDRIFT_OUTCOME line. A review pass's decision never consults it.
@@ -254,15 +234,14 @@ type Input struct {
 	LastVerdict Verdict
 	// CumulativeTokens is the caller's sum of token usage so far across the
 	// four usage.Usage categories; this package does no summing. Meaningful
-	// only for KindReview's decision point (issue #2694).
+	// only for KindReview's decision point.
 	CumulativeTokens int
 	// CumulativeUSD is the cumulative USD cost so far. Meaningful only for
-	// KindReview's decision point (issue #2694).
+	// KindReview's decision point.
 	CumulativeUSD float64
 	// ApprovedCommitLanded is meaningful only for KindDeltaReview on a BLOCK
 	// verdict: true when the orchestrator already reset the branch to the
-	// reviewed-commit anchor rebased onto the land pass's base (issue #8549).
-	// Transition is pure, so that git work happens before the call.
+	// reviewed-commit anchor. Transition is pure, so that git work precedes it.
 	ApprovedCommitLanded bool
 }
 
@@ -284,10 +263,8 @@ type Decision struct {
 	// CapFired is the state.CapFired text, set only when LandPhase is
 	// LandPhaseTerminalCommitted.
 	CapFired string
-	// Cap is the typed counterpart to CapFired, StopNone whenever LandPhase
-	// is LandPhaseActive. Detect a specific cap against this, not against
-	// CapFired: that prose doubles as operator-facing prompt text
-	// (run.go's seedPromptFromState) and can be reworded independently.
+	// Cap is the typed counterpart to CapFired. Detect a specific cap against
+	// this, not CapFired, whose prose doubles as operator-facing prompt text.
 	Cap CapReason
 	// IncrementReviewRounds is true when this decision implies
 	// reviewRounds++: unconditional on KindLegacy's continue path, gated on
@@ -295,10 +272,9 @@ type Decision struct {
 	IncrementReviewRounds bool
 }
 
-// Transition runs one of the orchestrator decision switches, chosen by
-// in.PassJustExecuted. KindImplement, KindFix and KindLand share the
-// implement/fix/land decision point, which dispatches again on in.LandPhase
-// (issue #2548 AC2).
+// Transition runs the decision switch chosen by in.PassJustExecuted.
+// KindImplement, KindFix and KindLand share one, which dispatches again on
+// in.LandPhase.
 func Transition(in Input) Decision {
 	switch in.PassJustExecuted {
 	case KindLegacy:
@@ -345,27 +321,25 @@ func terminalLandTransition(in Input) Decision {
 
 const prematureReadyReason = "premature status=ready before APPROVE"
 
-// implementFixTransition is the in.LandPhase == LandPhaseActive half of the
-// implement/fix/land decision (issue #2548 AC2). It carries no terminal-land
-// case on purpose: Transition dispatches that to terminalLandTransition, so
-// this switch's case order can never reprioritize against it.
+// implementFixTransition is the LandPhaseActive half of the implement/fix/land
+// decision. It carries no terminal-land case on purpose, so this switch's case
+// order can never reprioritize against terminalLandTransition.
 func implementFixTransition(in Input) Decision {
 	// A ready outcome before any APPROVE claims completion the review pass has
-	// not vouched for (issue #5972), so it must not stop the loop. Only a pass
+	// not vouched for, so it must not stop the loop. Only a pass
 	// after an APPROVE — the land pass — prints the genuine terminal ready.
 	premature := in.HasOutcome && in.OutcomeStatus == outcome.StatusReady &&
 		in.LastVerdict != VerdictApprove
 	switch {
 	case in.HasOutcome && !premature:
 		return Decision{Continue: false, Reason: "outcome reached", Stop: StopOutcomeReached}
-	// After an APPROVE the land pass runs exactly once. The
-	// required_marker_gate session-resume nudge recovers a land pass cut off
-	// before its outcome within that same pass (issue #2044), not here: a
-	// fresh land pass re-invokes the Filer on every extra lap (issue #2069).
+	// After an APPROVE the land pass runs exactly once: a fresh land pass
+	// re-invokes the Filer, so a cut-off one is recovered by the
+	// required_marker_gate resume nudge within that pass, not here.
 	case in.LastVerdict == VerdictApprove:
 		return Decision{Continue: false, Reason: "land pass reached no terminal outcome after APPROVE", Stop: StopApproveNoOutcome}
 	// maxSlices bounds the implement/fix/review loop; of its passes only the
-	// terminal land pass runs past it (#2457).
+	// terminal land pass runs past it.
 	case in.Caps.MaxSlices > 0 && in.Pass >= in.Caps.MaxSlices:
 		reason := "max slices reached; running terminal land pass"
 		if premature {
@@ -428,16 +402,12 @@ func reviewTransition(in Input) Decision {
 			CapFired:  "budget exceeded (" + budgetReason + ")",
 		}
 	case in.Verdict == VerdictApprove:
-		// A plain APPROVE does not stop the run: the implement/fix pass it
-		// followed stopped right after COMMIT, so the work is committed but
-		// unpushed, has no PR, and produced no outcome. One more terminal
-		// pass lands it (issue #2069).
+		// A plain APPROVE does not stop the run: the work is committed but
+		// unpushed, with no PR and no outcome. One more terminal pass lands it.
 		d = Decision{Continue: true, Reason: "approved, running the land pass"}
 	default:
-		// A plain BLOCK with no cap hit normally needs another fix pass, but
-		// if in.LandPhase was already TerminalCommitted on entry the
-		// dispatch below still routes NextPass to KindLand, so the Reason
-		// must say so too (issue #2782).
+		// If in.LandPhase was already TerminalCommitted on entry, the dispatch
+		// below routes NextPass to KindLand, so the Reason must say so too.
 		reason := "blocked, running another fix pass"
 		if alreadyCommitted {
 			reason = "blocked, but the run is already committed to the terminal land pass; running it anyway"
@@ -461,11 +431,9 @@ func reviewTransition(in Input) Decision {
 	return d
 }
 
-// deltaReviewTransition is KindDeltaReview's decision (issue #3246). Every
-// branch returns Continue: false: the delta-review pass runs at most once,
-// capped only by the orchestrator's budget check, so there is nothing left to
-// schedule. A BLOCK splits on whether the approved commit landed (issue
-// #8549): if so the run drops the delta and settles on it, else it stops.
+// deltaReviewTransition is KindDeltaReview's decision. Every branch stops: the
+// pass runs at most once. A BLOCK splits on whether the approved commit landed:
+// if so the run drops the delta and settles on it, else it stops.
 func deltaReviewTransition(in Input) Decision {
 	switch in.Verdict {
 	case VerdictBlock:

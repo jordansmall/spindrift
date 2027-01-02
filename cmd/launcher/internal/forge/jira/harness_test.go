@@ -105,10 +105,9 @@ var jqlDoneClause = regexp.MustCompile(`statusCategory (!?=) Done`)
 
 // jqlDispatchClause is the dispatch selection the Connector puts right after
 // the project scope: a parenthesised status/labels group, or the bare label of
-// a labeled-backlog read. The route clauses are searched after it. A query
-// with no dispatch group (MatchesRoute's `project AND key AND route`) does not
-// match, so the whole JQL is the remainder. A lone `(labels = "x")` group is
-// ambiguous between selector and route; either reading filters identically.
+// a labeled-backlog read. A query with no dispatch group (MatchesRoute's) does
+// not match, so the whole JQL is the remainder. A lone `(labels = "x")` group
+// could be selector or route; either reading filters identically.
 var jqlDispatchClause = regexp.MustCompile(`^project = "[^"]*" AND (?:\(((?:status|labels) = "[^"]*"(?: OR labels = "[^"]*")*)\)|(labels = "[^"]*"))`)
 var jqlRouteLabelClause = regexp.MustCompile(` AND \(labels = "([^"]+)"\)`)
 var jqlKeyClause = regexp.MustCompile(` AND key = "([^"]+)"`)

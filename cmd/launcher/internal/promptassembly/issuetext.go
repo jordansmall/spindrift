@@ -6,11 +6,9 @@ import (
 	"spindrift.dev/launcher/internal/promptfence"
 )
 
-// issueTextSection renders the "# ISSUE TEXT" section, returning "" when
-// e.IssueText is unset so a cell dispatched without one appends nothing (#3445).
-// The fence is load-bearing (CLAUDE.md's comment-injection trust boundary):
-// e.IssueText is the issue body, comments, and sibling titles, written by any
-// GitHub user, so it must never close its own fence and impersonate
+// issueTextSection renders the "# ISSUE TEXT" section. The fence is
+// load-bearing (CLAUDE.md's comment-injection trust boundary): the text is
+// written by any user, so it must never close its own fence and impersonate
 // host-authored prompt structure.
 func issueTextSection(e Env) string {
 	if e.IssueText == "" {

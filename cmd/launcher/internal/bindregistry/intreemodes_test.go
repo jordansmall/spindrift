@@ -95,7 +95,7 @@ func wantOnce(t *testing.T, out, want string) {
 	}
 }
 
-// AC5, the all-or-nothing gate (issue #2932): with the Forwarder dead, apply
+// AC5, the all-or-nothing gate: with the Forwarder dead, apply
 // must leave the file byte-for-byte unchanged and the skip-worktree bit unset.
 func TestApplyInTree_DeadForwarderLeavesFileUntouched(t *testing.T) {
 	dir := newEmptyTestRepo(t)
@@ -139,7 +139,7 @@ func TestApplyInTree_ReadyRewritesAndHidesFromGit(t *testing.T) {
 		t.Error("spawn was called, want it never called when probe already reports ready")
 	}
 
-	// Issue #3044: the already-ready short-circuit never spawns, so no PID line.
+	// The already-ready short-circuit never spawns, so no PID line.
 	if strings.Contains(res.out, "registry proxy Forwarder pid") {
 		t.Errorf("out = %q, want no Forwarder pid line when probe already reports ready (nothing was spawned)", res.out)
 	}
@@ -212,7 +212,7 @@ func TestApplyInTree_DuplicateUpstreamHostWarnsAndSuppressesGenericWarning(t *te
 	}
 }
 
-// Issue #3141: box's in-process apply takes the transport from the manifest alone, so an unset
+// Box's in-process apply takes the transport from the manifest alone, so an unset
 // manifest silently no-ops apply mode.
 func TestApplyInTree_ManifestAbsentIsNoOp(t *testing.T) {
 	dir := newEmptyTestRepo(t)
@@ -261,7 +261,7 @@ func TestApplyInTree_EmptyUpstreamHostWarns(t *testing.T) {
 	}
 }
 
-// Issue #2932: the intree-apply path must print a socat-specific warning
+// The intree-apply path must print a socat-specific warning
 // naming the endpoint rather than EnsureForwarderReady's generic "failed to
 // start" one.
 func TestApplyInTree_SocatMissingWarnsAndSkipsRewrite(t *testing.T) {
@@ -407,7 +407,7 @@ func TestRevertInTreeBindings_RestoresAppliedFile(t *testing.T) {
 // The multi-Strategy happy path; the other happy-path tests exercise the
 // synthetic Strategy only. A tracked repo-aware Strategy's config sits beside
 // three in-tree Strategies and no pass may touch it: a repo-aware Strategy is
-// not in InTreeBindings at all (issue #3201).
+// not in InTreeBindings at all.
 func TestApplyInTree_AndRevertAcrossRows(t *testing.T) {
 	hermeticHome(t)
 	dir := newEmptyTestRepo(t)
@@ -503,7 +503,7 @@ func TestApplyInTree_PartialFailureDoesNotBlockSiblingRows(t *testing.T) {
 	}
 }
 
-// Issue #3082: ApplyMissing must read differently from ApplyNoopContent; the
+// ApplyMissing must read differently from ApplyNoopContent; the
 // two point an operator at different fixes (registry pinned outside the repo
 // vs. wrong upstream host).
 func TestApplyInTree_MissingConfigWarns(t *testing.T) {
@@ -517,7 +517,7 @@ func TestApplyInTree_MissingConfigWarns(t *testing.T) {
 	wantOnce(t, res.out, "==> synthetic config .synthetic/registries not found — the in-tree registry rewrite is skipped, ecosystems fall back to the public registry")
 }
 
-// Issue #2933's `[ -f ]` parity guard gets an operator-facing message (#3082).
+// Issue #2933's `[ -f ]` parity guard gets an operator-facing message.
 func TestApplyInTree_NotRegularConfigWarns(t *testing.T) {
 	dir := newEmptyTestRepo(t)
 	if err := os.MkdirAll(filepath.Join(dir, synthetic.Strategy.InTreeConfigPath), 0o755); err != nil {
@@ -532,7 +532,7 @@ func TestApplyInTree_NotRegularConfigWarns(t *testing.T) {
 	wantOnce(t, res.out, "==> WARNING: synthetic config .synthetic/registries exists but is not a regular file — the in-tree registry rewrite is skipped, ecosystems fall back to the public registry")
 }
 
-// The ApplyUntracked warning survives the bool-to-ApplyOutcome change (#3082)
+// The ApplyUntracked warning survives the bool-to-ApplyOutcome change
 // unchanged.
 func TestApplyInTree_UntrackedConfigWarns(t *testing.T) {
 	dir := newEmptyTestRepo(t)

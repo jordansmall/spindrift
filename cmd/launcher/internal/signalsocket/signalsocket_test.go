@@ -228,7 +228,7 @@ func TestIssueIntentsDedupTermsRepeatIsIdempotent(t *testing.T) {
 	}
 }
 
-// Class and Concurrence are optional (issue #3880): the socket carries them;
+// Class and Concurrence are optional: the socket carries them;
 // only settle gates on them.
 func TestIssueIntentClassAndConcurrenceOptional(t *testing.T) {
 	b := newAll(t)
@@ -503,7 +503,7 @@ func TestCheckOrder(t *testing.T) {
 }
 
 // TestIssueIntentEmptyTypeBeatsOtherFaults pins the required-type check into
-// CheckFields' "empty always wins" precedence (issue #3992).
+// CheckFields' "empty always wins" precedence.
 func TestIssueIntentEmptyTypeBeatsOtherFaults(t *testing.T) {
 	big := strings.Repeat("x", signalwire.MaxBodyBytes+1)
 	b := signalsocket.New(signalsocket.Config{Consumes: allKinds()})
@@ -707,7 +707,7 @@ func TestRejectReceiptHashMatchesAccept(t *testing.T) {
 }
 
 // Settle cuts a PR title at the first newline, so a multi-line title is
-// refused on receipt rather than accepted and then split (issue #5004).
+// refused on receipt rather than accepted and then split.
 func TestRejectMultilineTitle(t *testing.T) {
 	for _, title := range []string{"fix(x): a\nmore detail", "\nfix: x", "fix: a\r\nb", "fix: a\rb"} {
 		b := newAll(t)
@@ -737,7 +737,7 @@ func TestRejectedMultilineRetryKeepsStoredPRIntent(t *testing.T) {
 	}
 }
 
-// Cites and Metric are part of the idempotency key (issue #6083): a resend
+// Cites and Metric are part of the idempotency key: a resend
 // that corrects only one of them is a new intent, not a swallowed repeat.
 func TestIssueIntentsCitesAndMetricDistinguish(t *testing.T) {
 	base := signalwire.IssueIntent{Title: "t", Body: "b", Type: "bug", Cites: []string{"a1"}, Metric: "m-one"}

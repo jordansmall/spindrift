@@ -10,9 +10,8 @@ import (
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
-// Issue #445 replaced a long positional-argument list with a single Config
-// struct, so every bwrap-relevant Config field must reach the adapter; the
-// bwrap artifacts reach it from the bwrap part of the Launcher input document.
+// Every bwrap-relevant Config field must reach the adapter; the bwrap artifacts
+// reach it from the bwrap part of the Launcher input document.
 func TestNewBwrap_ReadsArtifactsFromBwrapPart(t *testing.T) {
 	cfg := runner.Config{
 		NetworkMode: "none",

@@ -1,25 +1,6 @@
 // Package seamtest is the shared helper library for Go seam tests: tests that
-// exercise a Go component against a fixture rendered by Nix (ADR 0058, issue
-// #4280).
-//
-// Fixtures resolve from SPINDRIFT_SEAM_FIXTURES_DIR first, else Dir builds the
-// flake's seam-fixtures output with nix; with no nix on PATH the test skips,
-// so a checkout without nix stays green.
-//
-// # Launcher smoke set
-//
-// TestSeamLauncherSmokeMatrix (cmd/launcher/launcher_seam_integration_test.go)
-// carries a case for every dispatch kind and runtime the rendered input
-// document distinguishes; recover has none, since it runs no Box. A new
-// distinction earns a new case, and TestSeamSmokeCatchesDroppedKnob keeps the
-// matrix honest by asserting a dropped document knob fails a check.
-//
-// # Fake Driver
-//
-// Strategy is core's fake Driver. Its log grammar is the canonical Event
-// itself, one JSON-encoded line each (see Line), plus the host-written
-// spindrift_op lines every Pass log carries. It proves the shared readers work
-// over the canonical grammar only, not the real claude decoder.
+// exercise a Go component against a fixture rendered by Nix (ADR 0058). With no
+// fixtures dir and no nix on PATH, a test skips.
 package seamtest
 
 import (

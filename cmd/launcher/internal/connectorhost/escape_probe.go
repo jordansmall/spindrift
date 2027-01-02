@@ -19,11 +19,9 @@ import (
 	"github.com/tetratelabs/wazero/api"
 )
 
-// escapeModule names the test-only host module standing in for a wazero
-// escape: its functions run in the connector-host process, so what they can
-// reach is exactly what the host's own sandbox leaves reachable. This file is
-// compiled only under the escapeprobe tag, which no production binary or the
-// release image sets.
+// escapeModule names the test-only host module standing in for a wazero escape:
+// its functions run in the connector-host process, so they reach exactly what
+// the host's own sandbox leaves reachable. Only the escapeprobe tag compiles it.
 const escapeModule = "spindrift_escape"
 
 // readPrefix bounds the file bytes a "read" probe returns.
@@ -36,10 +34,8 @@ const frameRespCap = 1 << 10
 const dialTimeout = 2 * time.Second
 
 // instantiateEscape exports probe(kindPtr, kindLen, argPtr, argLen, outPtr,
-// outCap i32) -> i64. The result is ok<<32 | n: ok is 1 on success and 0 on
-// failure, and min(n, outCap) bytes of detail (the data, or the error text)
-// are written at outPtr. A bad pointer or unknown kind is a failure, never a
-// panic.
+// outCap i32) -> i64, returning ok<<32 | n with min(n, outCap) bytes of detail
+// at outPtr. A bad pointer or unknown kind is a failure, never a panic.
 func instantiateEscape(ctx context.Context, rt wazero.Runtime) error {
 	i32, i64 := api.ValueTypeI32, api.ValueTypeI64
 	_, err := rt.NewHostModuleBuilder(escapeModule).NewFunctionBuilder().

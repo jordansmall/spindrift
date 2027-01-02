@@ -21,16 +21,13 @@ import (
 )
 
 // LateMergeWindow bounds how far back LateMerges looks, by Record claim time,
-// from now or from the last successful sweep, whichever is earlier. Without it
-// every run asks the forge about every historical Record whose PR never
-// merged, so the cost grows with history. A PR merged after the window stays
-// un-upgraded.
+// so a sweep's forge calls do not grow with history. A PR merged after the
+// window stays un-upgraded.
 const LateMergeWindow = 14 * 24 * time.Hour
 
 // lateMergeHoldLimit is how old a failed-check Record's claim may be and still
-// hold the success stamp back. A Record whose check fails forever (its repo
-// deleted) would otherwise pin the window at its claim and grow it without
-// bound; this retries it for one more window than the plain one.
+// hold the success stamp back. A Record whose check fails forever would
+// otherwise grow the window without bound.
 const lateMergeHoldLimit = 2 * LateMergeWindow
 
 // LateMergeSweepInterval is the least gap between throttled sweeps. Each
@@ -39,12 +36,8 @@ const lateMergeHoldLimit = 2 * LateMergeWindow
 const LateMergeSweepInterval = 15 * time.Minute
 
 // ClaimLateMergeSweep reports whether a throttled sweep may run now, and if so
-// stamps now as the last sweep. It is refused within LateMergeSweepInterval of
-// the last claim or while another process holds hostpaths.LateMergeSweepLock's
-// flock; the stamp is written under that lock, so concurrent claimants never
-// both win. A crashed sweep still blocks others for the interval, acceptable
-// as back-off. A future stamp (clock stepped back) counts as stale so the
-// throttle heals itself. With no log directory nothing is created.
+// stamps now as the last sweep. A future stamp (clock stepped back) counts as
+// stale so the throttle heals itself. With no log directory nothing is created.
 func ClaimLateMergeSweep(root string, now time.Time) (ok bool, err error) {
 	if _, err := os.Stat(hostpaths.LogDir(root)); errors.Is(err, fs.ErrNotExist) {
 		return false, nil
@@ -80,25 +73,10 @@ func ClaimLateMergeSweep(root string, now time.Time) (ok bool, err error) {
 	return true, nil
 }
 
-// LateMerges upgrades each Record settled with its PR left open
-// (dispatchrecord.ReasonLeavesPROpen) whose PR has since merged, claimed
-// within LateMergeWindow of now or of the last successful sweep (so a
-// directory idle longer than the window still catches up); the host never
-// re-settles such a PR otherwise. The upgrade is a second dispatch_settled op
-// appended to the primary log, which the parser's last-wins rule picks up, so
-// concurrent sweeps appending twice is harmless. It returns the upgraded IDs.
-//
-// A Record with no primary log or claim time is skipped, as is a PR URL that
-// is not absolute http(s), since the forge client takes it as an argument. A
-// per-Record failure warns and moves on, except a rate limit, which ends the
-// sweep. A log the store cannot decode warns once and the rest still upgrade;
-// any other store error fails the sweep. mc, when non-nil, fills the merge
-// commit. Records are ingested through drivers. A sweep that returns no error
-// stamps hostpaths.LateMergeSweepSuccess, with now or, when the PR state or
-// upgrade failed for a Record claimed within lateMergeHoldLimit, no later than
-// that Record's claim time plus LateMergeWindow so the next sweep still reaches
-// it; a rate-limit stop or store error leaves the stamp alone, and a failed
-// stamp write only warns.
+// LateMerges upgrades each Record settled with its PR left open whose PR has
+// since merged, and returns the upgraded IDs. The upgrade is a second
+// dispatch_settled op, which the parser's last-wins rule picks up. A
+// per-Record failure warns and moves on; a rate limit ends the sweep.
 func LateMerges(root string, drivers *driver.Set, pr forge.PRForge, mc forge.MergeCommitReader, now time.Time, warn io.Writer) (merged []string, err error) {
 	// No log directory means nothing to upgrade; opening the store would
 	// create an empty one.
@@ -195,13 +173,9 @@ func LateMerges(root string, drivers *driver.Set, pr forge.PRForge, mc forge.Mer
 	return merged, ingestErr
 }
 
-// lateMergeCutoff is the earliest claim time a sweep at now checks: the
-// window back from now, or back from the last successful sweep when that is
-// earlier, so every Record that sweep covered stays covered. A missing or
-// unparseable stamp, or a future one (clock stepped back), leaves the plain
-// window. No further floor is needed for a Record still open: only open
-// Records are candidates, and stampTime keeps one whose check failed within
-// lateMergeHoldLimit.
+// lateMergeCutoff is the earliest claim time a sweep at now checks: the window
+// back from now, or from the last successful sweep when that is earlier, so
+// every Record that sweep covered stays covered.
 func lateMergeCutoff(root string, now time.Time) time.Time {
 	cutoff := now.Add(-LateMergeWindow)
 	b, err := os.ReadFile(hostpaths.LateMergeSweepSuccess(root))
@@ -220,9 +194,7 @@ func lateMergeCutoff(root string, now time.Time) time.Time {
 
 // stampTime is the success stamp for a sweep at now that left the Record
 // claimed at failedClaim (zero: none) unchecked: failedClaim+LateMergeWindow,
-// so the next cutoff still reaches it, never later than now. Callers pass only
-// claims within lateMergeHoldLimit, which bounds how far a Record that fails
-// forever can widen the window.
+// so the next cutoff still reaches it, never later than now.
 func stampTime(now, failedClaim time.Time) time.Time {
 	if !failedClaim.IsZero() && failedClaim.Add(LateMergeWindow).Before(now) {
 		return failedClaim.Add(LateMergeWindow)
@@ -261,12 +233,9 @@ func writeSweepSuccess(root string, stamp time.Time) error {
 	return nil
 }
 
-// skipUnreadable names each distinct message once for an ingest error made
-// only of dispatchrecord.ErrUnreadableLog entries (the store skipped those logs
-// and ingested the rest) and returns nil; any other error, including one that
-// mixes in a store failure, is returned unchanged with no warning. warned
-// carries the messages already named, since the chain re-ingest can meet a log
-// the full one skipped.
+// skipUnreadable warns once per distinct message for an ingest error made only
+// of dispatchrecord.ErrUnreadableLog entries and returns nil; any other error
+// comes back unchanged. warned spans the full and chain ingests.
 func skipUnreadable(warn io.Writer, warned map[string]bool, err error) error {
 	if err == nil {
 		return nil
@@ -314,9 +283,7 @@ func QueryablePRURL(u string) bool {
 }
 
 // readMergeCommit reads the commit the merged pr landed as, for the Record's
-// revert judgement (issue #4950). Best-effort: a nil reader (a forge that
-// cannot report one) or a failed read yields "" and never changes the settle
-// outcome.
+// revert judgement. Best-effort: a nil reader or a failed read yields "".
 func readMergeCommit(r forge.MergeCommitReader, who, pr string, warn io.Writer) string {
 	if r == nil {
 		return ""

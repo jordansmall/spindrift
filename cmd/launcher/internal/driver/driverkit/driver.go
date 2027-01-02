@@ -7,9 +7,7 @@ import (
 )
 
 // Driver is the one Driver implementation: it runs the shared readers over a
-// Strategy's decoder, patterns and hooks. Build one with New; the registry
-// package stores these and a Driver package's tests build their own, so
-// neither needs the other.
+// Strategy's decoder, patterns and hooks. Build one with New.
 type Driver struct{ s Strategy }
 
 // New returns the Driver that runs s.
@@ -36,10 +34,9 @@ func (d Driver) ClassifyTransient(logPath string) (Classification, error) {
 	return Classify(logPath, d.s.NewDecoder, d.s.TransientPatterns, d.s.TerminalPatterns, d.s.Classify)
 }
 
-// NewHeartbeatWriter attributes top-level messages to opts.TopLevelRole, for a
-// pass the orchestrator owns as something other than implementation (issue
-// #2092); an empty role falls back to the Strategy's DefaultTopLevelRole, and a
-// Strategy with none ignores opts.TopLevelRole entirely.
+// NewHeartbeatWriter attributes top-level messages to opts.TopLevelRole; an
+// empty role falls back to the Strategy's DefaultTopLevelRole, and a Strategy
+// with none ignores opts.TopLevelRole entirely.
 func (d Driver) NewHeartbeatWriter(raw io.Writer, issue string, out io.Writer, opts RenderOptions) io.Writer {
 	role := d.s.DefaultTopLevelRole
 	if role != "" && opts.TopLevelRole != "" {
@@ -61,10 +58,8 @@ func (d Driver) NewStreamFilter(w io.Writer) StreamFilter {
 	return d.s.NewStreamFilter(w)
 }
 
-// ExtractUsageAfter returns aggregate, per-model and per-agent usage from the
-// box log, with each session's previous cumulative result seeded from base
-// (earlier logs of a resumed session). It also returns the baselines after
-// this log, to seed the next one.
+// ExtractUsageAfter returns the box log's usage, each session's previous
+// cumulative result seeded from base, and the baselines to seed the next log.
 func (d Driver) ExtractUsageAfter(logPath string, base SessionBaselines) (usage.Report, SessionBaselines, error) {
 	p, err := d.Decode(logPath)
 	if err != nil {

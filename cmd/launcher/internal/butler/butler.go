@@ -1,8 +1,6 @@
 // Package butler runs one Butler Chore sweep end to end -- claim, scope,
-// Box, file, finish -- behind a single Sweep call (issue #3990). The pure
-// due/scope logic stays in internal/chore and finding filing in
-// internal/settle; promotion, budget room and the settle step are this
-// package's own unexported seams.
+// Box, file, finish -- behind a single Sweep call. The pure due/scope logic
+// stays in internal/chore and finding filing in internal/settle.
 package butler
 
 import (
@@ -36,8 +34,7 @@ type Policy struct {
 	Host string
 	// Chores is every BUTLER_CHORES entry resolved by chore.Load, not just
 	// this Sweep's candidates: budgets are summed across all of them, even
-	// under a single --chore, and each Chore carries its own Every and
-	// PromotionClasses.
+	// under a single --chore.
 	Chores []chore.Chore
 	// ClaimTimeout is the age past which a live claim is treated as stale.
 	ClaimTimeout time.Duration
@@ -51,8 +48,7 @@ type Policy struct {
 	PromotionMaxFiles int
 	// PromotionLabel is the Consumer's work dispatch label (LABEL), captured
 	// before the butler kind's own (label-less) family swapped it out: the
-	// label a promoted finding must carry for the work path to pick it up
-	// (issue #3880).
+	// label a promoted finding must carry for the work path to pick it up.
 	PromotionLabel string
 	// Kind is the Ledger-keyed kind row whose KeyPrefix leads every Dispatch
 	// key this Runner builds; nil means dispatchkind.DefaultLedger.
@@ -81,11 +77,8 @@ type Policy struct {
 	RecordsRoot string
 	// Drivers is the Driver set the store ingests logs through.
 	Drivers *driver.Set
-	// Knobs resolves a row-owned knob's env name (BUTLER_TUNING_MIN_RECORDS and
-	// the like) to its value (ADR 0068). The butler holds no per-Chore knob
-	// field: the records source reads the min-records knob the Chore's row
-	// names, and a Digest reads its own through Strategy.Knobs. Nil resolves
-	// none, so every row knob takes its row default.
+	// Knobs resolves a row-owned knob's env name to its value (ADR 0068). Nil
+	// resolves none, so every row knob takes its row default.
 	Knobs recordsdigest.Lookup
 }
 
@@ -94,10 +87,8 @@ type Policy struct {
 const DefaultPatchPaths = "docs/**,*.md,!docs/adr/**,!**/CLAUDE.md,!**/CONTEXT.md,!**/CONTRIBUTING.md,!**/AGENTS.md,!skills/**,!templates/**,!fragments/**,!.github/**"
 
 // PatchForge is the host capability the patch rung needs to land a finding
-// as a draft PR (ADR 0057, issue #4074, #4112): IssueLabeler falls a failed
-// landing back to promote, and OpenPRForBranch plus BranchDeleter check a
-// failed create for a PR the server made anyway before deleting the pushed
-// branch.
+// as a draft PR (ADR 0057). OpenPRForBranch and BranchDeleter check a failed
+// create for a PR the server made anyway before deleting the pushed branch.
 type PatchForge interface {
 	forge.BranchPusher
 	forge.DraftPRCreator
@@ -107,12 +98,8 @@ type PatchForge interface {
 }
 
 // PatchGate is the work merge gate a landed patch PR is handed to once its
-// Chore's Done Ledger commit has landed (ADR 0057, issue #4076), entered
-// through its adopt-an-open-PR seam since the finding issue was never
-// claimed. owner is the Chore's key, the one the daemon parses a butler
-// child's records under (issue #4966). Production hands it a *settle.Settle
-// built with settle.Config.Unclaimed: no fix passes for an issue nothing is
-// dispatched against.
+// Chore's Done Ledger commit has landed (ADR 0057). owner is the Chore's key,
+// under which the daemon parses a butler child's records.
 type PatchGate interface {
 	SettlePatch(owner dispatchkey.Key, num, prURL string) settle.Settlement
 }
@@ -129,10 +116,9 @@ const (
 	LostRace
 	// Swept means a Box ran and the done Ledger commit landed.
 	Swept
-	// ClaimLeft means a Box ran but its settle step never wrote a done
-	// commit (a crashed run, or a Ledger write that failed), or the Box was
-	// skipped because a live run already holds the Chore (issue #3705): the
-	// claim stands for the next run to resume from.
+	// ClaimLeft means a Box ran but settle wrote no done commit, or the Box
+	// was skipped because a live run already holds the Chore: the claim
+	// stands for the next run to resume from.
 	ClaimLeft
 	// Stopped means a stop or abort signal ended the sweep: either before its
 	// Box started, with no claim taken, or by killing the Box, with the claim
@@ -180,7 +166,7 @@ func New(backend ledger.Backend, tree Tree, it forge.IssueTracker, newBox func(d
 	return &Runner{backend: backend, tree: tree, it: it, newBox: newBox, policy: policy, now: now, warn: os.Stderr, out: os.Stdout, progress: settle.StdoutProgress{}}
 }
 
-// WithPatchForge opts r into the patch rung (ADR 0057, issue #4074) and
+// WithPatchForge opts r into the patch rung (ADR 0057) and
 // returns r. A non-nil f must come with a non-nil gate: settle calls
 // gate.SettlePatch unguarded once f lands a patch.
 func (r *Runner) WithPatchForge(f PatchForge, gate PatchGate) *Runner {
@@ -264,10 +250,9 @@ func (r *Runner) WithMergeReader(m MergeReader, commits forge.MergeCommitReader)
 	return r
 }
 
-// mergeLookup is r.mergeRead as the digest's recordsdigest.MergeLookup, nil without a
-// reader. A failed read counts as not merged and is warned about; a rate limit
-// also ends the lookups for the rest of the digest. A URL the forge client
-// could read as a flag is never queried.
+// mergeLookup is r.mergeRead as the digest's recordsdigest.MergeLookup, nil
+// without a reader. A failed read counts as not merged; a rate limit also ends
+// the lookups for the rest of the digest.
 func (r *Runner) mergeLookup(choreName string) recordsdigest.MergeLookup {
 	if r.mergeRead == nil {
 		return nil
@@ -396,9 +381,8 @@ type Verdict struct {
 }
 
 // Verdicts judges every named Chore's due decision as Sweep would, without
-// claiming, running a Box or recording anything. A source that cannot be read is
-// Unreadable with the reason, and never stops the others being judged; a Ledger
-// read failure is still an error.
+// claiming, running a Box or recording anything. An unreadable source never
+// stops the others being judged; a Ledger read failure is still an error.
 func (r *Runner) Verdicts(names []string) ([]Verdict, error) {
 	p, err := r.newPass(names)
 	if err != nil {
@@ -420,10 +404,8 @@ func (r *Runner) Verdicts(names []string) ([]Verdict, error) {
 }
 
 // Sweep picks the first due Chore out of chores (in order) and runs it, or
-// reports why none is due (ADR 0056). The due check reads the backend's own
-// view, which for a hosted Ledger is the mirror fetched once at run start
-// (issue #3995): a rival's commit since then is invisible here but still wins
-// the remote's compare-and-swap, so this run's Claim reports LostRace.
+// reports why none is due (ADR 0056). A hosted Ledger's due check reads the
+// mirror fetched at run start, so a rival's later commit shows up as LostRace.
 func (r *Runner) Sweep(chores []string) (Outcome, error) {
 	p, err := r.newPass(chores)
 	if err != nil {
@@ -495,11 +477,9 @@ func (p Policy) choreNames() []string {
 	return names
 }
 
-// run claims c's Ledger (already read as tip), has src Prepare this run's
-// scan Scope and Box input, dispatches one Box, and settles the result (ADR
-// 0056). claimedAt stamps the claim at the instant its due decision was made.
-// Whether settle wrote the done commit is read off its return, never by
-// re-reading the Ledger.
+// run claims c's Ledger, dispatches one Box on the Scope src prepares, and
+// settles the result (ADR 0056). claimedAt is the instant of the due decision.
+// Whether the done commit landed is read off settle's return, never the Ledger.
 func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt time.Time, room chore.Room) (Outcome, error) {
 	choreName := c.Name
 
@@ -528,7 +508,7 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	}
 	// A nil patchForge zeroes patchesPerDay regardless of
 	// BUTLER_MAX_PATCHES_PER_DAY: newPromotion's patchEnabled is the only
-	// place that decides "on", so settle needs no nil check (issue #4074).
+	// place that decides "on", so settle needs no nil check.
 	patchesPerDay := r.policy.Budgets.MaxPatchesPerDay
 	if r.patchForge == nil {
 		patchesPerDay = 0
@@ -547,7 +527,7 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	if promo.enabled && room.Promotions > 0 {
 		promotionClasses = c.PromotionClasses
 	}
-	// room.Patches alone stays positive with no patchForge (issue #4074), so
+	// room.Patches alone stays positive with no patchForge, so
 	// patchEnabled is required too. promotionClasses must be non-empty
 	// because the relay fragment only honours CHORE_PATCH_CLASSES for a class
 	// also on CHORE_CLASSES.
@@ -594,8 +574,8 @@ func (r *Runner) run(c chore.Chore, src scopeSource, tip ledger.Tip, claimedAt t
 	}
 	s := dispatch.Route(disp,
 		func() settled {
-			// A live run already holds this Chore's Box (#562): settling would
-			// read the empty result as a crash (#3705).
+			// A live run already holds this Chore's Box: settling would
+			// read the empty result as a crash.
 			fmt.Fprintf(r.out, "    #%s  status=already-in-flight  note=live run continues\n", r.key(choreName))
 			return settled{}
 		},

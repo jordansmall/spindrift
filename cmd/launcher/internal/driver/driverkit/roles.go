@@ -8,7 +8,7 @@ import "spindrift.dev/launcher/internal/dispatchkind"
 const ImplementorRole = dispatchkind.ImplementorRole
 
 // ReviewerRole is the role attributed to a top-level orchestrator-owned
-// review pass (issue #2092).
+// review pass.
 // Re-exported from dispatchkind, which owns the value.
 const ReviewerRole = dispatchkind.ReviewerRole
 

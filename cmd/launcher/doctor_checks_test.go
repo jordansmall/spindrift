@@ -50,7 +50,7 @@ func TestReplaceCheckByName_NoMatchReturnsRowsUnchanged(t *testing.T) {
 	}
 }
 
-// memoizeCheckProbes' core guarantee (issue #3144): the original Probe runs
+// memoizeCheckProbes' core guarantee: the original Probe runs
 // at most once and later calls return the identical cached output and error.
 func TestMemoizeCheckProbes_ProbeInvokedOnceAcrossTwoRuns(t *testing.T) {
 	calls := 0
@@ -79,11 +79,9 @@ func TestMemoizeCheckProbes_ProbeInvokedOnceAcrossTwoRuns(t *testing.T) {
 	}
 }
 
-// This pins doctorCheckSets' row-set split (issue #3144). The classify
-// slice, which validateConfigChecks turns into exit 2 "configuration
-// invalid", keeps the Required per-route rows but drops the bwrap and drift
-// rows: those are environment and staleness concerns, not configuration
-// faults (issue #2671, extended to the drift row).
+// This pins doctorCheckSets' row-set split. The classify slice, which becomes
+// exit 2, keeps the Required per-route rows but drops the bwrap and drift
+// rows: those are environment and staleness concerns, not configuration faults.
 func TestDoctorCheckSets_ClassifyExcludesBwrapGatesAndDriftRowsButIncludesPerRouteRows(t *testing.T) {
 	withDriftRepoDir(t, t.TempDir()) // No declared hosts, so the drift row still exists and reports no drift.
 	withDriftMatchingRemote(t)       // Issue #3144: the drift row needs a positively identified Target checkout.
@@ -117,11 +115,9 @@ credential = { env = "SPINDRIFT_TEST_DOCTOR_CHECK_SETS_SPLIT" }
 		checkByName(t, report, name)
 	}
 
-	// doctorCheckSets' true row order is extra, runner prerequisites,
-	// per-route, drift, transport. Presence alone would not pin it. This
-	// config's runnerKind is bwrap, so no podman-machine-memory row exists
-	// and that row never appears here, leaving only the bwrap rows < per-route <
-	// drift < transport to pin.
+	// doctorCheckSets' row order is extra, runner prerequisites, per-route, drift,
+	// transport; presence alone would not pin it. runnerKind is bwrap here, so no
+	// podman-machine-memory row exists.
 	indexOf := func(name string) int {
 		for i, ch := range report {
 			if ch.Name == name {

@@ -66,7 +66,7 @@ func TestStaleDrainReport_HostLog(t *testing.T) {
 	}
 }
 
-// A transient discover error (#2678) leaves the held-back count unconfirmed, so
+// A transient discover error leaves the held-back count unconfirmed, so
 // Stdout() must say "unknown" rather than fabricate a zero.
 func TestStaleDrainReport_Stdout_HeldBackUnknown(t *testing.T) {
 	stale := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
@@ -93,7 +93,7 @@ func TestStaleDrainReport_Stdout_HeldBackUnknown(t *testing.T) {
 }
 
 // A loop script totals stale-drain.log across iterations, so an unconfirmed
-// count must log as unknown and never sum in as a fabricated zero (#2678).
+// count must log as unknown and never sum in as a fabricated zero.
 func TestStaleDrainReport_HostLog_HeldBackUnknown(t *testing.T) {
 	stale := time.Date(2026, 8, 25, 12, 0, 0, 0, time.UTC)
 	r := StaleDrainReport{

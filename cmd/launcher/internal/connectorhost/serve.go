@@ -9,15 +9,8 @@ import (
 )
 
 // Serve is the out-of-process connector host: it reads frames from r and
-// answers on w until r ends between frames. The first frame loads the module,
-// which Serve runs in the interpreter under the limits Load applies; a Connector
-// granted Host calls has each http_request cross back to the Launcher, which
-// holds the credential and the audit log, so Serve never sees either.
-//
-// A module failure is reported on w. Serve then returns nil, except that a
-// missing export leaves the module usable and the loop running; the Launcher
-// closes the host after any other failure. A broken stream or a frame out of
-// turn is an error.
+// answers on w until r ends between frames. A module failure is reported on w
+// and returns nil; only a broken stream or a frame out of turn is an error.
 func Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	kind, payload, err := readFrame(r)
 	if errors.Is(err, io.EOF) {

@@ -13,7 +13,7 @@ import (
 )
 
 // Rows render in order, so a fragment's ${VAR} resolves only when VAR's row is
-// above it; an unresolved name is left in the prompt verbatim (issue #5300).
+// above it; an unresolved name is left in the prompt verbatim.
 // This pins that rule on the production registry, read from the seam fixtures.
 func TestFragmentsReferenceOnlyRowsAbove(t *testing.T) {
 	reg, err := LoadRegistryFile(seamtest.Path(t, "fragments-registry.json"))

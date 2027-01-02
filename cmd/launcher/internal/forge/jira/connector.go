@@ -22,16 +22,16 @@ var connectorClient *http.Client
 var connectorClock retry.Clock
 
 // connectorCapabilities are the capabilities the jira Connector must advertise:
-// a missing one would reach a nil interface, and a
-// missing CapLabeled would silently degrade the finding dedup to open issues.
+// a missing one would reach a nil interface, and a missing CapLabeled would
+// silently degrade the finding dedup to open issues.
 var connectorCapabilities = []string{
 	connectortracker.CapTransition, connectortracker.CapEditLabels, connectortracker.CapLabels,
 	connectortracker.CapComment, connectortracker.CapProbe, connectortracker.CapFileIssue,
 	connectortracker.CapLabeled,
 }
 
-// connectorTracker keeps jira's body grammar, which the Connector
-// layers cannot declare; Unwrap leaves their capabilities reachable.
+// connectorTracker keeps jira's body grammar, which the Connector layers
+// cannot declare; Unwrap leaves their capabilities reachable.
 type connectorTracker struct{ forge.IssueTracker }
 
 func (p connectorTracker) Unwrap() forge.IssueTracker { return p.IssueTracker }

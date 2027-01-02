@@ -17,10 +17,8 @@ func PriorityLabelNames() []string {
 }
 
 // ResolvePriority returns the priority tier an issue's labels name (ADR 0040);
-// the highest wins if an issue carries more than one. Label names match
-// case-sensitively, and an issue carrying none of the three resolves to
-// PriorityNormal, the zero value. Every IssueTracker adapter calls this so none
-// re-derives the switch.
+// the highest wins, and none resolves to PriorityNormal. Label names match
+// case-sensitively.
 func ResolvePriority(labels []string) Priority {
 	priority := PriorityNormal
 	// PriorityLow sorts below PriorityNormal, so a lone agent-priority-low
@@ -48,9 +46,8 @@ func ResolvePriority(labels []string) Priority {
 }
 
 // SortByPriority stably orders items by Priority descending (ADR 0040). The
-// sort must stay stable: every Issue Tracker adapter returns issues
-// oldest-first, so stability alone makes oldest-first the tiebreaker within a
-// tier. Generic so forge and waves share one implementation.
+// sort must stay stable: adapters return issues oldest-first, so stability
+// makes oldest-first the tiebreaker within a tier.
 func SortByPriority[T any](items []T, priority func(T) Priority) {
 	sort.SliceStable(items, func(i, j int) bool {
 		return priority(items[i]) > priority(items[j])

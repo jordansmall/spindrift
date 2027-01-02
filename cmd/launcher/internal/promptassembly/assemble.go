@@ -30,13 +30,13 @@ type Result struct {
 	AgentsJSON string
 	// ReviewPromptText is the rendered review-prompt.md body, set only on a
 	// fresh-work, non-AdviseOnly dispatch (FixPass == 0). It lives on Result,
-	// not Handoff, because Handoff serializes paths, not text (issue #2975).
+	// not Handoff, because Handoff serializes paths, not text.
 	ReviewPromptText string
 	Handoff          Handoff
 	// Fragments is the sorted, de-duplicated set of lib/fragments.nix
 	// fragment names whose bytes reach Prompt, ReviewPromptText, or an agent
 	// prompt in AgentsJSON. It is the per-cell coverage record the
-	// prompt-assembly golden suite pins (issue #3838).
+	// prompt-assembly golden suite pins.
 	Fragments []string
 
 	// fragmentRenders maps each Fragments name to its own rendered prose in
@@ -61,7 +61,7 @@ type Result struct {
 // flag spells each input, whether the model flag is omitted when Model is
 // empty (some Drivers reject an empty --model rather than defaulting), and
 // the flag order the Driver's parser requires. Assemble never populates this;
-// the wrapper fills it from per-Driver static configuration (issue #2975).
+// the wrapper fills it from per-Driver static configuration.
 type ArgvShape struct {
 	PromptStyle    string   // "flag" or "positional"
 	PromptFlag     string   // meaningful only when PromptStyle == "flag"
@@ -74,7 +74,7 @@ type ArgvShape struct {
 
 // Caps carries the per-run resource ceilings an orchestrator invocation
 // enforces across the whole run. Assemble never populates this; the CLI
-// wrapper does (issue #2975).
+// wrapper does.
 type Caps struct {
 	MaxSlices       int
 	MaxReviewRounds int
@@ -85,12 +85,9 @@ type Caps struct {
 	MarkerFormatRetries int
 }
 
-// Handoff is the static per-run configuration assemble-prompt hands to a
-// driver-exec/orchestrator invocation, written to disk as JSON so a process
-// starting after assemble-prompt exits re-derives nothing. Assemble sets only
-// SessionMode, ReviewModel, ReviewEffort, and AdvisoryReviewer; the
-// CLI wrapper populates every other field from flags and static config
-// (issue #2975).
+// Handoff is the static per-run configuration assemble-prompt writes to disk
+// for driver-exec and the orchestrator. Assemble sets only SessionMode,
+// ReviewModel, ReviewEffort, and AdvisoryReviewer; the CLI fills the rest.
 type Handoff struct {
 	// SessionMode is "resume" or "initial", chosen by
 	// assemblePromptBodiesMasked's base-template switch.
@@ -101,15 +98,12 @@ type Handoff struct {
 	// AgentsFile is the path the CLI wrapper writes Result.AgentsJSON to.
 	AgentsFile string
 	// ReviewPromptFile is the path the CLI wrapper writes
-	// Result.ReviewPromptText to (issue #2975). Assemble leaves it zero in
+	// Result.ReviewPromptText to. Assemble leaves it zero in
 	// every cell; the wrapper sets it only when ReviewPromptText is non-empty.
 	ReviewPromptFile string
-	// ReviewModel is extracted from AgentsJSONTemplate's "reviewer" key
-	// regardless of dispatch kind or FixPass. It stays empty when the template
-	// has no reviewer model, mirroring jq's `.reviewer.model // empty`. Under a
-	// Driver with on-disk agent files (DRIVER_AGENT_FILES_DIR) the baked
-	// reviewer.md `model:` overwrites it (issue #5350). An explicit
-	// dispatch-time REVIEW_MODEL (issue #3171) binds over both last.
+	// ReviewModel is the template's reviewer model. Under a Driver with on-disk
+	// agent files the baked reviewer.md `model:` overwrites it, and an explicit
+	// dispatch-time REVIEW_MODEL binds over both.
 	ReviewModel string
 	// ReviewEffort mirrors ReviewModel for the reviewer key's "effort" field,
 	// with reviewer.md's `reasoningEffort:` and REVIEW_EFFORT binding over it
@@ -117,7 +111,7 @@ type Handoff struct {
 	ReviewEffort string
 	// AdvisoryReviewer is true when the kind supplies its own reviewer prompt
 	// (butler, ADR 0056): its inline reviewer only advises, so its verdict
-	// must not steer the pass loop (issue #3925).
+	// must not steer the pass loop.
 	AdvisoryReviewer bool
 	// Model, Effort, Driver, DriverBin, and DriverFlags are the Driver
 	// invocation's static configuration, never derived from Env/gate logic.
@@ -142,7 +136,7 @@ type Handoff struct {
 // checkCoveredCell validates DispatchKind, which has no schema entry to guard
 // it, plus SelfContained against the kind's Prompts. IssueTracker and
 // CodeForge are validated upstream by mkHarness's choicesCheckOk and main.go's
-// validate() (issue #2540); no other axis combination is rejected (#2354).
+// validate(); no other axis combination is rejected.
 func checkCoveredCell(e Env) error {
 	d, ok := dispatchkind.ByName(e.kind())
 	if !ok {
@@ -194,12 +188,9 @@ func substitute(text string, vars map[string]string) string {
 	return substituteWith(substTokenRe, text, vars)
 }
 
-// RenderText substitutes the ${NAME} tokens in text through vars and trims
-// trailing newlines, as renderFileSegments does for a file. bare also
-// substitutes $NAME (GNU envsubst parity), only for Consumer PROMPTS_DIR
-// overrides of conflict-resolve-prompt.md that use a bare $BASE_BRANCH; the
-// main path stays braces-only because the default prompts carry literal shell
-// text such as `echo $CODE_FORGE`.
+// RenderText substitutes the ${NAME} tokens in text and trims trailing
+// newlines. bare also substitutes $NAME, for Consumer prompt overrides only:
+// the default prompts carry literal shell text such as `echo $CODE_FORGE`.
 func RenderText(text string, vars map[string]string, bare bool) string {
 	re := substTokenRe
 	if bare {
@@ -304,11 +295,8 @@ var setupVars = []string{
 }
 
 // forgeDisplayNameVar is the ${FORGE_DISPLAY_NAME} substitution: the display
-// name of the backend whose folder the row being rendered resolved to (issue
-// #5647). On tracker-axis and plain rows that is the tracker arm's backend,
-// not necessarily the forge: jira renders "Jira", its own read signal's arm. It
-// is rebound before every row, so extraSubstRaw carries only the
-// initial value a base template sees.
+// name of the backend whose folder the row being rendered resolved to, which
+// on tracker-axis and plain rows is not necessarily the forge.
 const forgeDisplayNameVar = "FORGE_DISPLAY_NAME"
 
 // rowDisplayName is the DisplayName of the backend folder row resolves to; a
@@ -352,8 +340,8 @@ func trackerReadDisplayName(e Env) string {
 
 // extraSubstRaw is the raw source of each extraSubstVars substitution var.
 // CI_FAILURE_SUMMARY's field also drives its own gate, since its presence is
-// the gate (issue #2354). REVIEW_FANOUT_AGENT is resolved from the run's
-// provisioned agents (issue #3447).
+// the gate. REVIEW_FANOUT_AGENT is resolved from the run's
+// provisioned agents.
 func extraSubstRaw(e Env) map[string]string {
 	return map[string]string{
 		"SKILLS_FOUND":        e.SkillsFound,
@@ -398,7 +386,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		vars[k] = varBody(k, v)
 	}
 
-	// ISSUE_TEXT (issue #3445) stays out of scalars above: its value is
+	// ISSUE_TEXT stays out of scalars above: its value is
 	// Go-derived (issueTextSection's fenced text, never e.IssueText raw),
 	// while scalars mirrors the raw-env substitution list byte for byte.
 	issueSection := issueTextSection(e)
@@ -482,7 +470,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 
 	// The "\n\n" separator is appended here, not baked into the fragment
 	// file, because command substitution strips trailing newlines. Rows with
-	// exclusive gates may share one var (issue #6344), so an off or empty row
+	// exclusive gates may share one var, so an off or empty row
 	// must not clobber a binding an on-gate row already made.
 	bound := map[string]bool{}
 	for _, row := range reg.Rows {
@@ -587,7 +575,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		return promptBodies{}, fmt.Errorf("read %s: %w", baseName, err)
 	}
 	// A prompt-dir override ships the raw research markers the baked prompt
-	// has rendered at nix eval time (issues #2630, #4159). Parsing only when a
+	// has rendered at nix eval time. Parsing only when a
 	// target is present keeps a malformed RESEARCH_VERDICTS from failing a
 	// work or butler assembly, which never reads it.
 	if forge.HasVerdictTargets(string(baseText)) {
@@ -603,7 +591,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 	// self-contained, and the comms/check blocks assume a landing branch the
 	// butler never cuts (ADR 0056). For issue-prompt.md the landing injection
 	// is a no-op, since those blocks are sliced from it and the marker guard
-	// fires. The code-comments policy is inlined in the templates (#3505).
+	// fires. The code-comments policy is inlined in the templates.
 	switch d.Contract {
 	case dispatchkind.ContractVerdict:
 		base, err = injectSharedBlockSegments(base, e.ResearchOutcomeContractFile, vars)
@@ -622,7 +610,7 @@ func assemblePromptBodiesMasked(e Env, reg Registry, mask bool) (promptBodies, e
 		return promptBodies{}, fmt.Errorf("kind %q: unknown prompt contract %d", d.Name, d.Contract)
 	}
 
-	// Issue-text section (issue #3445): appended after every other base-body
+	// Issue-text section: appended after every other base-body
 	// transformation, so the block layered on later lands on a stable prefix.
 	// Skipped rather than emitted empty, to keep a stray separator or
 	// zero-byte source out of Compose's report.
@@ -707,7 +695,7 @@ func Assemble(e Env, reg Registry) (Result, error) {
 	if e.AgentsJSONTemplate != "" {
 		agentsTemplate := e.AgentsJSONTemplate
 
-		// Issue #2277: the code-owned review pass replaces the inline
+		// The code-owned review pass replaces the inline
 		// reviewer subagent, so its key is dropped after its model is read.
 		var agentsKeys map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(agentsTemplate), &agentsKeys); err != nil {
@@ -757,11 +745,11 @@ func Assemble(e Env, reg Registry) (Result, error) {
 	result.removedVarErr = removed.err
 	result.deprecatedVarWarnings = removed.warnings
 
-	// Dispatch-time overrides (issue #3171) bind last, over both extraction
+	// Dispatch-time overrides bind last, over both extraction
 	// paths above: dispatch env beats a baked roster entry beats the
 	// coordinator-model fallback. They apply even when the roster opted the
 	// reviewer out, because the review pass always runs. WriteAssembly then
-	// lets a REVIEW_MODEL level suffix fill ReviewEffort (issue #5625).
+	// lets a REVIEW_MODEL level suffix fill ReviewEffort.
 	if e.ReviewModelOverride != "" {
 		result.Handoff.ReviewModel = e.ReviewModelOverride
 	}
@@ -885,7 +873,7 @@ func addFragmentRenders(renders map[string][]string, b body) {
 // renderAgentsJSON sets .{name}.prompt for every key in agentsTemplate whose
 // AgentsPromptFiles entry names a file that exists under PromptsDir.
 // agentsTemplate is a parameter so the caller can pass the reviewer-stripped
-// template (issue #2353). Every fragment reaching an agent prompt is added to
+// template. Every fragment reaching an agent prompt is added to
 // frags.
 func renderAgentsJSON(e Env, agentsTemplate string, vars map[string]body, frags map[string][]string,
 	removed *removedVarScan, reviewerPrompt string) (string, error) {
@@ -978,13 +966,10 @@ func frontmatterScalar(frontmatter, key string) string {
 	return ""
 }
 
-// rewriteAgentFiles is renderAgentsJSON's twin for a Driver whose subagents
-// use on-disk agent files; call it only when DriverAgentFilesDir is set.
-// reviewer.md's `model:` and `reasoningEffort:` overwrite *reviewModel and
-// *reviewEffort (each "" when absent) and the file is removed; a missing one
-// leaves both untouched. A kind with its own reviewer prompt keeps
-// reviewer.md, rewritten from that prompt like any other agent file. Names
-// are rewritten in sorted order so Go map order cannot vary results.
+// rewriteAgentFiles is renderAgentsJSON's twin for a Driver with on-disk agent
+// files. reviewer.md's model and effort overwrite the caller's and the file is
+// removed, unless the kind has its own reviewer prompt. Sorted order keeps
+// results deterministic.
 func rewriteAgentFiles(e Env, vars map[string]body, removed *removedVarScan, reviewModel, reviewEffort *string, reviewerPrompt string) error {
 	if reviewerPrompt == "" {
 		reviewerPath := filepath.Join(e.DriverAgentFilesDir, "reviewer.md")

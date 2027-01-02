@@ -61,8 +61,6 @@ func TestReadContext_ReconcileLivenessProbe_GithubTracker_ReturnsNil(t *testing.
 	}
 }
 
-// newReadContext is the read prefix cmdDoctor and cmdReconcile share (issue
-// #2941).
 func TestNewReadContext_FullyLocal_ConstructsClean(t *testing.T) {
 	setKnob(t, "ISSUE_TRACKER", "local")
 	setKnob(t, "CODE_FORGE", "local")
@@ -117,10 +115,8 @@ func TestNewReadContext_FullyLocal_ResolvesCapabilities(t *testing.T) {
 	}
 }
 
-// readContext also builds straight from forge.NewFake(), the fake-based half of
-// #2920's Testing Decisions ("each tier constructible against the forge fake
-// and env fixtures") that newReadContext's env-fixture test above doesn't
-// cover (issue #2941 AC4).
+// readContext also builds straight from forge.NewFake(), which
+// newReadContext's env-fixture test above does not cover.
 func TestReadContext_ConstructibleAgainstForgeFake(t *testing.T) {
 	c := baseConfig()
 	c.IssueTracker = "local"
@@ -158,9 +154,6 @@ func TestNewReadContext_InvalidConfig_ConstructsCleanly(t *testing.T) {
 	}
 }
 
-// validation() runs cmdDoctor's full-report classification
-// (validateConfigChecks) against rc.config and reports a broken Required row's
-// remedy, naming the knob to fix (issue #2992).
 func TestReadContext_Validation_InvalidConfig_ReturnsConfigErrNamingBrokenKnob(t *testing.T) {
 	c := minimalValidConfig()
 	c.GitUserName = ""
@@ -176,8 +169,6 @@ func TestReadContext_Validation_InvalidConfig_ReturnsConfigErrNamingBrokenKnob(t
 	}
 }
 
-// A config that already passes cmdDoctor's full-report classification gets a
-// nil configErr (issue #2992).
 func TestReadContext_Validation_ValidConfig_ReturnsNilConfigErr(t *testing.T) {
 	rc := readContext{config: minimalValidConfig()}
 

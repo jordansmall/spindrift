@@ -16,10 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 )
 
-// fixtureConnectorJSON is the projection the host reads for the fixture
-// Connector, as hostEnvironment.ConnectorData returns it. The file is checked
-// against the real fixture (nix/fixtures/connector/data.nix) by the
-// quickstart-golden-connector-data-projection check, so it cannot drift.
+// fixtureConnectorJSON is the fixture Connector's projection as
+// hostEnvironment.ConnectorData returns it; the
+// quickstart-golden-connector-data-projection check keeps it in sync.
 var fixtureConnectorJSON = func() string {
 	b, err := os.ReadFile(filepath.Join("testdata", "fixture-connector-data.json"))
 	if err != nil {

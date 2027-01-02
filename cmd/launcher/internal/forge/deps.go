@@ -14,33 +14,28 @@ type NativeDepsReader interface {
 
 // ForeignIssueReader is the optional IssueTracker capability for reading an
 // issue in another repo on the tracker's own host, so a cross-repo blocker's
-// state can be checked. repo is "owner/repo" and num the issue number, as
-// ForeignRef splits a Dependency ID.
+// state can be checked.
 type ForeignIssueReader interface {
 	ForeignIssue(repo, num string) (Issue, error)
 }
 
 // PullRequestReader is the optional IssueTracker capability for reading the
 // state of a pull request served under an issue number, so a blocker ref that
-// names a pull request resolves to its standing rather than failing
-// tracker.issue.
+// names a pull request resolves instead of failing the issue read.
 type PullRequestReader interface {
 	PullRequestState(num string) (PRState, error)
 }
 
 // TargetRepoNamer is the optional IssueTracker capability naming the owner/repo
-// its issue numbers belong to. DepsOf uses it to tell a body ref into the Target
-// repo from one into another repo; a tracker without it names none, so every
-// qualified ref counts as foreign.
+// its issue numbers belong to. A tracker without it names none, so every
+// qualified body ref counts as foreign.
 type TargetRepoNamer interface {
 	TargetRepo() string
 }
 
 // TrackerHostNamer is the optional IssueTracker capability naming the web host
-// (host[:port]) its issue URLs live on. DepsOf passes it to the body parser so
-// an issue URL on that host reads like "owner/repo#N"; a tracker without it
-// names none, so every issue URL counts as on another host and holds (doubt
-// holds, ADR 0078 decision 3).
+// (host[:port]) its issue URLs live on. A tracker without it names none, so
+// every issue URL counts as on another host and holds (ADR 0078 decision 3).
 type TrackerHostNamer interface {
 	TrackerHost() string
 }
@@ -92,22 +87,10 @@ func DepsOf(it IssueTracker, num string) ([]Dependency, error) {
 	return DepsOfListed(it, num, "")
 }
 
-// DepsOfListed returns issue num's dependencies, each tagged with its source:
-// the tracker's native relationships (NativeDepsReader) when it has any,
-// otherwise those parsed from the Issue body. The two are never merged. A native
-// lookup failure warns and falls back to the body, except under
-// BodyGrammarNativeDepsOnly, which returns the error unchanged and never reads
-// the body. A body ref into another repo comes back as a Dependency whose ID is
-// the qualified "owner/repo#N", or "https://host/owner/repo#N" on another host
-// (see ForeignRef).
-//
-// A caller whose issue listing already returned num's body passes it as
-// listedBody, and it stands in for the issue read. An empty listedBody still
-// reads the issue, because "" cannot tell an empty body from a listing that
-// omits bodies (the protocol allows that).
-//
-// It looks up NativeDepsReader and BodyGrammarer on the bare tracker rather than
-// reading Capabilities: its callers (waves) hold no Capabilities.
+// DepsOfListed returns issue num's dependencies from the tracker's native
+// relationships when it has any, otherwise parsed from the Issue body, never
+// merged. A native failure falls back to the body, except under
+// BodyGrammarNativeDepsOnly. An empty listedBody still reads the issue.
 func DepsOfListed(it IssueTracker, num, listedBody string) ([]Dependency, error) {
 	rules := rulesOf(it)
 	if nr, ok := As[NativeDepsReader](it); ok {
@@ -162,10 +145,9 @@ func WarnCrossRepo(num, ref string) {
 	fmt.Fprintf(os.Stderr, "WARNING: issue %s: skipping cross-repo issue ref %s; only the Target repo's issues are tracked\n", num, ref)
 }
 
-// TouchesOf returns the path globs issue num's body names as the files its
-// work will touch (a "## Touches" section), which the wave engine's overlap
-// gate consumes; an issue with none returns nil, nil. Under the local grammar
-// only the description counts, so host-written comments never add touches.
+// TouchesOf returns the path globs under issue num's "## Touches" section, for
+// the wave engine's overlap gate. Under the local grammar only the description
+// counts, so host-written comments never add touches.
 func TouchesOf(it IssueTracker, num string) ([]string, error) {
 	iss, err := it.Issue(num)
 	if err != nil {

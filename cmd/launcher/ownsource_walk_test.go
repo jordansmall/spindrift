@@ -43,10 +43,9 @@ func TestWalkOwnSourceSkipsModuleRootVendorOnly(t *testing.T) {
 	}
 }
 
-// walkOwnSource is filepath.WalkDir that never descends into root/vendor.
-// The Nix check sandbox copies vendored modules into the module root, and
-// third-party code is outside every source guard's scope; only the top-level
-// vendor is pruned, so a nested dir named vendor is still walked.
+// walkOwnSource is filepath.WalkDir that never descends into root/vendor: the
+// Nix check sandbox copies vendored modules into the module root. A nested dir
+// named vendor is still walked.
 func walkOwnSource(root string, fn fs.WalkDirFunc) error {
 	skip := filepath.Join(root, "vendor")
 	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {

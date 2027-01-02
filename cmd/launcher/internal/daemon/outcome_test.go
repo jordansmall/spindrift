@@ -22,7 +22,7 @@ func TestInterpret(t *testing.T) {
 		{6, false, "config-invalid", HaltPool, HaltChildConfigInvalid},
 		// Exit 7 means "the operator stopped this child" only while Stop
 		// is closed; while Stop is open, someone else signalled it, an
-		// unclassified failure like any other (#3626).
+		// unclassified failure like any other.
 		{7, true, "signalled-stop", HaltPool, HaltChildSignalled},
 		{7, false, "signalled-stop", Backoff, HaltNone},
 		{1, false, "error", Backoff, HaltNone},

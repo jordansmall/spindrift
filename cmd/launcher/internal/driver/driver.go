@@ -1,8 +1,7 @@
-// Package driver is the host-side half of the Driver seam (ADR 0009), through
-// which the launcher varies its transient classification, heartbeat parsing,
-// and usage extraction by agent CLI. Each Driver's behaviour lives in its
-// sibling subpackage. The in-box half is nix-generated in lib/drivers/, and a
-// parity test keeps the two registries from drifting.
+// Package driver is the host-side half of the Driver seam (ADR 0009): the
+// launcher's classification, heartbeat and usage readers per agent CLI. Each
+// Driver is a Connector under connectors/; a parity test holds this registry
+// to the nix-generated one in lib/drivers/.
 package driver
 
 import (
@@ -31,7 +30,7 @@ type Driver interface {
 
 	// NewHeartbeatWriter wraps raw with a writer that emits coarse status
 	// lines to out, forwarding all bytes to raw unchanged. An empty
-	// opts.TopLevelRole means the implementor's own default (issue #2092).
+	// opts.TopLevelRole means the implementor's own default.
 	NewHeartbeatWriter(raw io.Writer, issue string, out io.Writer, opts driverkit.RenderOptions) io.Writer
 
 	// NewStreamFilter wraps w with the filter a Pass log's stdout tee goes
@@ -39,11 +38,9 @@ type Driver interface {
 	// forwards every byte unchanged.
 	NewStreamFilter(w io.Writer) driverkit.StreamFilter
 
-	// ExtractUsageAfter returns aggregate, per-model and per-agent usage from
-	// the box log, whose sessions may have reported in earlier logs: base seeds
-	// each session's previous cumulative result, so a resumed session counts
-	// only its increment. It returns the baselines after this log, to seed the
-	// next one.
+	// ExtractUsageAfter returns the box log's usage. base seeds each session's
+	// previous cumulative result, so a resumed session counts only its
+	// increment; the returned baselines seed the next log.
 	ExtractUsageAfter(logPath string, base driverkit.SessionBaselines) (usage.Report, driverkit.SessionBaselines, error)
 
 	// RenderTranscript renders the box log's assistant turns and tool calls.
@@ -51,29 +48,23 @@ type Driver interface {
 	RenderTranscript(logPath string, opts driverkit.RenderOptions) (string, error)
 
 	// ResolveExit returns the exit code the launcher should treat as
-	// authoritative. A non-zero exitCode is never resolved to 0. claude returns
-	// exitCode unchanged; opencode exits 0 even on a mid-run error, so it
-	// turns a clean exit into 1 when the log carries an unrecovered error event
-	// (issue #2263). Outcome-line absence is not judged here.
+	// authoritative; a non-zero exitCode is never resolved to 0. A CLI that
+	// exits 0 on a mid-run error (opencode) turns a clean exit into 1 when
+	// the log carries an unrecovered error event.
 	ResolveExit(logPath string, exitCode int) (int, error)
 
-	// ResultText returns the Driver's final-message text from the raw stream
-	// log at logPath, one value per line, unstripped. Feed it to
-	// outcome.StripResultText then outcome.ExtractOutcomeLine. A missing log is
-	// "" with no error.
+	// ResultText returns the Driver's final-message text from the log at
+	// logPath, one value per line, unstripped. A missing log is "".
 	ResultText(logPath string) (string, error)
 
-	// ResultEvent encodes text as one newline-terminated NDJSON event in this
-	// Driver's own stream grammar, such that ResultText on a log holding it
-	// returns text. The orchestrator appends it as a synthetic final result
-	// (issue #4406).
+	// ResultEvent encodes text as one NDJSON event in this Driver's stream
+	// grammar, such that ResultText on a log holding it returns text. The
+	// orchestrator appends it as a synthetic final result.
 	ResultEvent(text string) ([]byte, error)
 
-	// ReadPasses reads the Pass log at logPath one pass at a time for Dispatch
-	// Record ingestion (ADR 0061, 0065): one PassTally per pass_start-delimited
-	// segment, and visit, when non-nil, sees every non-blank line. trackWrite
-	// names a file whose last successful write a tally reports. base seeds each
-	// session's previous cumulative result, as in ExtractUsageAfter.
+	// ReadPasses reads the Pass log one pass at a time for Dispatch Record
+	// ingestion (ADR 0061, 0065). trackWrite names a file whose last
+	// successful write a tally reports; base is as in ExtractUsageAfter.
 	ReadPasses(logPath, trackWrite string, base driverkit.SessionBaselines, visit func(driverkit.PassLine)) ([]driverkit.PassTally, error)
 
 	// SessionBaselinesAfter returns the baselines after the log at logPath,
@@ -81,26 +72,20 @@ type Driver interface {
 	// scans.
 	SessionBaselinesAfter(logPath string, base driverkit.SessionBaselines) (driverkit.SessionBaselines, error)
 
-	// Decode decodes the Pass log at logPath once, for a caller that reads it
-	// several ways: each PassLog reader answers as the matching path-based
-	// method above does, without decoding the log again. A missing log decodes
-	// to an empty PassLog.
+	// Decode decodes the Pass log once, for a caller that reads it several
+	// ways. A missing log decodes to an empty PassLog.
 	Decode(logPath string) (driverkit.PassLog, error)
 
-	// SessionFlags renders the CLI's session flag and its value for mode.
-	// "initial" pins the session, "resume" resumes it (rendering the zero
-	// flag when the Driver's session store lacks it and its CLI cannot create
-	// one), and any other mode renders the zero flag. home is the Box's HOME;
-	// a Driver whose store path comes from elsewhere ignores it. An error
-	// means the flag could not be rendered; the caller must not start the
-	// session without it.
+	// SessionFlags renders the CLI's session flag for mode: "initial" pins the
+	// session, "resume" resumes it, anything else (or a resume the CLI cannot
+	// honour) is the zero flag. On an error the caller must not start the
+	// session.
 	SessionFlags(mode, repoSlug, issue, home string) (driverkit.SessionFlag, error)
 }
 
 // Set is the Drivers one runtime offers: the Connector Drivers its rows load
-// (lazily, once) and the Descriptors in force (the generated ones overlaid by
-// rows). The zero value is not usable; build one with NewSet. A Set is built by
-// one goroutine, then read concurrently.
+// lazily and the Descriptors in force. Build one with NewSet, on one goroutine;
+// it is then safe to read concurrently.
 type Set struct {
 	lazy        map[string]func() (Driver, error)
 	descriptors []Descriptor
@@ -114,10 +99,8 @@ func NewSet() *Set {
 	}
 }
 
-// AddConnector adds a Driver that load builds on first use, keyed on name.
-// load runs at most once, so a Connector is compiled only when a run selects
-// it. It panics on a duplicate name, which is a programming error rather than
-// a runtime condition.
+// AddConnector adds a Driver that load builds on first use, so a Connector is
+// compiled only when a run selects it. It panics on a duplicate name.
 func (s *Set) AddConnector(name string, load func() (driverkit.Strategy, error)) {
 	if s.Has(name) {
 		panic("driver: duplicate registration for " + name)
@@ -203,18 +186,16 @@ func (s *Set) DescriptorFor(name string) (Descriptor, bool) {
 }
 
 // ProviderNamespacedModels reports whether the named Driver takes
-// provider-namespaced model ids, read from its Descriptor. It is the Go mirror
-// of the Nix fact lib/mkHarness.nix's rosterWithoutBareWorker reads (issue
-// #5338); unknown and empty names are false rather than an error.
+// provider-namespaced model ids: the Go mirror of the Nix fact
+// lib/mkHarness.nix's rosterWithoutBareWorker reads. Unknown names are false.
 func (s *Set) ProviderNamespacedModels(name string) bool {
 	d, _ := s.DescriptorFor(name)
 	return d.ProviderNamespacedModels
 }
 
 // EffortOnModelLevels returns the levels the named Driver reads from a model
-// id's `:<level>` suffix, from its Descriptor; nil for a Driver whose effort
-// does not ride on the model, and for unknown and empty names. It is the Go
-// mirror of the Nix effortOnModelLevels fact (issue #5625).
+// id's `:<level>` suffix, nil when effort does not ride on the model: the Go
+// mirror of the Nix effortOnModelLevels fact.
 func (s *Set) EffortOnModelLevels(name string) []string {
 	d, _ := s.DescriptorFor(name)
 	return d.EffortOnModelLevels
@@ -240,12 +221,8 @@ func (s *Set) Names() []string {
 }
 
 // SessionArgs renders a Driver's session answer as argv words, refusing any
-// answer its row does not allow: a Value with no Flag, a Flag outside the
-// row's argvShape.sessionFlags, or a Value starting with "-", which the CLI
-// would read as another flag rather than this one's value. The zero answer
-// renders nothing. The Box calls it before starting a session, so a Connector
-// cannot smuggle an arbitrary CLI flag into the agent's argv through the
-// session slot.
+// answer its row does not allow, so a Connector cannot smuggle an arbitrary
+// CLI flag into the agent's argv through the session slot.
 func (s *Set) SessionArgs(name string, f driverkit.SessionFlag) ([]string, error) {
 	if f == (driverkit.SessionFlag{}) {
 		return nil, nil

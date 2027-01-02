@@ -34,12 +34,9 @@ func (s *Settle) postReviewAnswers(num, pr string, result dispatch.Result) {
 	s.postSummaryReply(num, pr, result, head)
 }
 
-// postThreadReplies answers the Agent's Thread dispositions on pr. Replies are
-// best-effort: failures are logged and noted once on the issue, and never
-// change the settle outcome. Review summaries are answered by
-// postSummaryReply, and a thread is never resolved. A forge declaring
-// forge.threadReply without forge.reviewThreads posts no replies and writes no
-// note.
+// postThreadReplies answers the Agent's Thread dispositions on pr.
+// Best-effort: failures are logged and noted once on the issue, and never
+// change the settle outcome. A thread is never resolved.
 func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result, head func() (string, error)) {
 	var replying []signalwire.ThreadReply
 	for _, r := range result.ThreadDispositions {
@@ -89,10 +86,9 @@ func (s *Settle) postThreadReplies(num, pr string, result dispatch.Result, head 
 			body = stampAddressed(body, sha)
 		}
 		if err := replier.ReplyToThread(pr, r.TargetID, body+"\n\n"+forge.ThreadReplyMarker); err != nil {
-			// The GitHub execClient adapter always satisfies forge.ThreadReplier,
-			// so a Connector without forge.threadReply surfaces here as
-			// ErrUnsupported on every reply, not as a nil replier. Silent, like
-			// the other unsupported paths, so no note names only some ids.
+			// A Connector without forge.threadReply surfaces here as ErrUnsupported
+			// on every reply, not as a nil replier. Silent, like the other
+			// unsupported paths, so no note names only some ids.
 			if errors.Is(err, backendkit.ErrUnsupported) {
 				return
 			}

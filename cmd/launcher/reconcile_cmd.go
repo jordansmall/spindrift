@@ -33,20 +33,17 @@ func recordLateMerges(caps forge.Capabilities, drivers *driver.Set, pwd string, 
 }
 
 // runReconcile is the standalone `spindrift reconcile` verb. It records late
-// merges whenever the Code Forge has PRs, whatever the tracker (a PR merged
-// after settle is otherwise never counted as a landing by `spindrift stats`),
-// then always runs reconcileIssues: a stats-store failure is joined into the
-// result but never skips the issue bookkeeping.
+// merges whatever the tracker, since `spindrift stats` counts a PR merged
+// after settle as a landing no other way; a stats-store failure is joined
+// into the result but never skips the issue bookkeeping.
 func runReconcile(c config, it forge.IssueTracker, cf forge.CodeForge, lp reconcile.LivenessProbe, caps forge.Capabilities, pwd string, w io.Writer) error {
 	lateErr := recordLateMerges(caps, c.connectors.Drivers(), pwd, w)
 	return errors.Join(reconcileIssues(c, it, cf, lp, caps, pwd, w), lateErr)
 }
 
-// reconcileIssues drives reconcile.Run, reports the outcome to w, and on a
-// clean sweep runs surfaceAfterDispatch: closing a ticket's last seam is the
-// moment that can newly complete the ticket (ADR 0033, issue #1730). Only an
-// in-box-unreachable tracker reconciles issues (ADR 0029); any other gets a
-// one-line notice from the caps.TrackerDescriptor guard (issues #2946, #3064).
+// reconcileIssues runs surfaceAfterDispatch on a clean sweep: closing a
+// ticket's last seam is the moment that can newly complete it (ADR 0033).
+// Only an in-box-unreachable tracker reconciles issues (ADR 0029).
 func reconcileIssues(c config, it forge.IssueTracker, cf forge.CodeForge, lp reconcile.LivenessProbe, caps forge.Capabilities, pwd string, w io.Writer) error {
 	if !caps.TrackerDescriptor.InBoxUnreachableTracker {
 		fmt.Fprintf(w, "reconcile: issue bookkeeping is an in-box-unreachable-tracker concern (ISSUE_TRACKER=%q) — no issues to close.\n", c.IssueTracker)
@@ -85,9 +82,7 @@ func reconcileIssues(c config, it forge.IssueTracker, cf forge.CodeForge, lp rec
 }
 
 // sweepLateMergesThrottled is the one throttled late-merge sweep, shared by
-// reconcileAfterDispatch (outside the daemon), the public late-merges verb and
-// the hidden daemon-run __late-merge-sweep verb (both verbs run
-// cmdLateMergeSweep): it claims the sweep for this
+// reconcileAfterDispatch and cmdLateMergeSweep: it claims the sweep for this
 // settle.LateMergeSweepInterval across processes sharing pwd and records
 // late merges only when the claim is won.
 func sweepLateMergesThrottled(caps forge.Capabilities, drivers *driver.Set, pwd string, w io.Writer) error {
@@ -107,14 +102,9 @@ func sweepLateMergesThrottled(caps forge.Capabilities, drivers *driver.Set, pwd 
 const skipLateMergeSweepEnv = "SPINDRIFT_SKIP_LATE_MERGE_SWEEP"
 
 // reconcileAfterDispatch runs the sweep at the end of a dispatch run (ADR
-// 0029). Unlike the `reconcile` verb, it stays silent for a tracker that is
-// not in-box-unreachable unless a late merge was recorded, and late-merge
-// recording is best-effort: a failure only warns. The late-merge sweep is
-// throttled to one per settle.LateMergeSweepInterval across processes sharing
-// pwd; `reconcile`'s is not. A daemon pool child skips
-// the sweep (the daemon runs it outside the pool's slots, issue #7342), as does
-// a run with SPINDRIFT_SKIP_LATE_MERGE_SWEEP=1 (a caller sweeping via the
-// late-merges verb); both still run the local-tracker issue bookkeeping.
+// 0029). Late-merge recording is throttled and best-effort: a failure only
+// warns. A daemon pool child and a SPINDRIFT_SKIP_LATE_MERGE_SWEEP=1 run skip
+// it but still run the local-tracker issue bookkeeping.
 func reconcileAfterDispatch(c config, it forge.IssueTracker, cf forge.CodeForge, lp reconcile.LivenessProbe, caps forge.Capabilities, pwd string, w io.Writer) error {
 	if !daemon.InPoolChild() && os.Getenv(skipLateMergeSweepEnv) != "1" {
 		if err := sweepLateMergesThrottled(caps, c.connectors.Drivers(), pwd, w); err != nil {
@@ -128,10 +118,9 @@ func reconcileAfterDispatch(c config, it forge.IssueTracker, cf forge.CodeForge,
 }
 
 // surfaceAfterDispatch surfaces a completed broad ticket's Integration branch
-// into pwd once all its seam issues are closed (ADR 0033, issues #1730, #1806).
-// stuck carries reconcile.Run's Result.Stuck so Surface names a stuck landing
-// without redoing the ancestry check (issue #1811). It takes the caller's lw
-// because minting a second Wired resolves the same parents twice (issue #1833).
+// into pwd once all its seam issues are closed (ADR 0033). stuck spares
+// Surface the ancestry check, and the caller's lw spares a second Wired
+// resolving the same parents.
 func surfaceAfterDispatch(c config, lw *localloop.Wired, caps forge.Capabilities, pwd string, w io.Writer, stuck map[string]string) error {
 	if !caps.ForgeDescriptor.HostMediatedRemote {
 		return nil
@@ -176,11 +165,10 @@ func withRepoReadContext(connectors *connectorruntime.Runtime, stderr io.Writer,
 	return 0
 }
 
-// cmdLateMergeSweep backs both the public `late-merges` verb and the hidden
-// daemon.LateMergeSweepVerb the daemon execs for the late-merge sweep, which
-// pool children skip (issue #7342). Like cmdReconcile it needs only the read
-// context; it shares the throttle with reconcileAfterDispatch, so a stray
-// extra invocation is cheap.
+// cmdLateMergeSweep backs the public `late-merges` verb and the hidden
+// daemon.LateMergeSweepVerb the daemon execs, since pool children skip the
+// sweep. It shares reconcileAfterDispatch's throttle, so a stray extra
+// invocation is cheap.
 func cmdLateMergeSweep(connectors *connectorruntime.Runtime, stdout, stderr io.Writer) int {
 	return withRepoReadContext(connectors, stderr, func(rc readContext, pwd string) error {
 		return sweepLateMergesThrottled(rc.capabilities, connectors.Drivers(), pwd, stdout)

@@ -172,7 +172,7 @@ func TestHandlerRejectsMalformedBody(t *testing.T) {
 }
 
 // TestHandlerRejectsMalformedPatch drives a malformed patch over the real
-// HTTP route (ADR 0057, issue #4072).
+// HTTP route (ADR 0057).
 func TestHandlerRejectsMalformedPatch(t *testing.T) {
 	b := newAll(t)
 	h := signalsocket.NewHandler(b, nil, nil, nil)
@@ -198,9 +198,8 @@ func TestHandlerRejectsMalformedPatch(t *testing.T) {
 }
 
 // TestHandlerRequestSizeAccommodatesBodyAndPatch pins MaxRequestBytes as sized
-// for two worst-case-escaped fields (issue #4072): a max body plus a max
-// escaped patch must reach per-field validation (invalid_patch), not the
-// generic request-size reject.
+// for two worst-case-escaped fields: a max body plus a max escaped patch must
+// reach per-field validation, not the generic request-size reject.
 func TestHandlerRequestSizeAccommodatesBodyAndPatch(t *testing.T) {
 	h := signalsocket.NewHandler(newAll(t), nil, nil, nil)
 
@@ -215,7 +214,7 @@ func TestHandlerRequestSizeAccommodatesBodyAndPatch(t *testing.T) {
 	}
 }
 
-// Content is never destination (issue #3724): a request that tries to name one
+// Content is never destination: a request that tries to name one
 // must fail loudly rather than have the field dropped on the floor.
 func TestHandlerRejectsDestinationFields(t *testing.T) {
 	h := signalsocket.NewHandler(newAll(t), nil, nil, nil)
@@ -290,7 +289,7 @@ func TestHandlerAcceptsMaxSizeBody(t *testing.T) {
 
 // A usage report (a client-side bad or missing flag that never reached a real
 // route) mirrors as one spindrift_op with decision "usage" and leaves the
-// buffer, and so settle, untouched (ADR 0052, issue #3867).
+// buffer, and so settle, untouched (ADR 0052).
 func TestHandlerMirrorsUsageReportWithoutTouchingTheBuffer(t *testing.T) {
 	for _, tc := range []struct {
 		path, wantKind string
@@ -569,11 +568,9 @@ func TestHandlerRejectsOversizeBeforeInvalidUTF8(t *testing.T) {
 	}
 }
 
-// http.ServeMux would answer a path it cleans (doubled slash, dot segment,
-// trailing slash) with its own 307 before any route arm set a decision.
-// httptest.NewRequest("//comment") parses as scheme-relative (host
-// "comment"), so these use the absolute form; url.Parse leaves dot segments
-// unresolved in RequestURI.
+// http.ServeMux would answer a path it cleans with its own 307 before any
+// route arm set a decision. httptest.NewRequest("//comment") parses as
+// scheme-relative, so these use the absolute form.
 func TestHandlerRejectsPathsServeMuxWouldClean(t *testing.T) {
 	for _, path := range []string{
 		"http://box//comment",

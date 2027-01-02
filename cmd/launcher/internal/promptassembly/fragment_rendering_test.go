@@ -25,7 +25,7 @@ func fragForgejoForge(e *Env) {
 	e.ForgeBackend = "FORGEJO"
 }
 
-// A git Code Forge has no PR and no outbox relay (issue #5233).
+// A git Code Forge has no PR and no outbox relay.
 func fragGitForge(e *Env) {
 	e.CodeForge = "git"
 	e.OutboxRelayCapable = false
@@ -45,7 +45,7 @@ func fragResearch(e *Env) { e.DispatchKind = "research" }
 func fragSocket(e *Env) { e.SignalCarrier = "socket" }
 
 // fragIssueRead and fragIssueSearch stand for the host forwarding
-// BOX_SIGNAL_ISSUE_READ / BOX_SIGNAL_ISSUE_SEARCH (issue #6924).
+// BOX_SIGNAL_ISSUE_READ / BOX_SIGNAL_ISSUE_SEARCH.
 func fragIssueRead(e *Env)   { e.SignalIssueRead = true }
 func fragIssueSearch(e *Env) { e.SignalIssueSearch = true }
 
@@ -137,7 +137,7 @@ func assertSelection(t *testing.T, rows []gatedRow, target selectionTarget, case
 
 // The issue-read step follows the tracker read axis and the carrier: the
 // Signal socket's issue verb reads linked issues on github, forgejo and jira
-// alike (issue #6894); without a socket every tracker but local renders the
+// alike; without a socket every tracker but local renders the
 // unreadable arm.
 func TestAssembleIssueReadSelection(t *testing.T) {
 	rows := []gatedRow{
@@ -216,7 +216,7 @@ func TestAssembleLandingSelection(t *testing.T) {
 }
 
 // A git Code Forge has no PR, so a blocked run opens none and reports the
-// branch (issue #5233).
+// branch.
 func TestAssembleGitForgeBlockedSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
 		{"NO_PR_FORGE", "BLOCKED_PR_NONE"},
@@ -250,7 +250,7 @@ func TestAssembleFilerPromptSelection(t *testing.T) {
 
 // The relay's stated reason follows the tracker: a tracker with no in-Box
 // client says so, while a writable one says the Box holds no tracker
-// credential, on both signal carriers (issues #6354, #7289).
+// credential, on both signal carriers.
 func TestAssembleFilerRelayReasonSelection(t *testing.T) {
 	for _, target := range []struct {
 		name string
@@ -327,7 +327,7 @@ func TestAssembleSkillBakedPairSelection(t *testing.T) {
 }
 
 // The Filer decides which twin of a step carries the FILE ISSUES mentions, so
-// a Filer-less prompt names no step it does not render (issue #5300); a
+// a Filer-less prompt names no step it does not render; a
 // provisioned worker alone turns IMPLEMENT into the coordinator step.
 func TestAssembleFilerAndWorkerStepSelection(t *testing.T) {
 	assertSelection(t, []gatedRow{
@@ -481,7 +481,7 @@ func TestAssembleAgentsJSONRosterShape(t *testing.T) {
 
 // The scout's issue-read step is rendered into the agents JSON, not the
 // prompt: under the log carrier, which has no socket for the issue verb, the
-// unreadable arm renders instead of the verb arm (issues #6344, #6894).
+// unreadable arm renders instead of the verb arm.
 func TestAssembleScoutIssueReadFollowsCarrier(t *testing.T) {
 	reg, env0 := syntheticRegistry(t, []FragmentRow{
 		{Gate: "ISSUE_TRACKER_LINKS_REACHABLE", Fragment: "reachable.md", Var: "SCOUT_READ_STEP"},
@@ -521,7 +521,7 @@ func TestAssembleScoutIssueReadFollowsCarrier(t *testing.T) {
 
 // Jira reads its own tracker folder and the dedup row is not Shared, so a jira
 // Filer with a search verb forwarded needs jira/filer-dedup.md to get a search
-// step rather than an empty FILER_DEDUP_STEP (issue #6924). The jira fragment
+// step rather than an empty FILER_DEDUP_STEP. The jira fragment
 // is the shipped file, so a missing or search-less one fails here.
 func TestAssembleFilerDedupJiraSearchable(t *testing.T) {
 	shipped, err := os.ReadFile("../../../../templates/default/prompts/fragments/jira/filer-dedup.md")

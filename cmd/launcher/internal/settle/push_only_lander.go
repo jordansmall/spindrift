@@ -14,14 +14,10 @@ import (
 // tracker and Code Forge access but never reads the PR forge.
 type pushOnlyLander struct{ *Settle }
 
-// land lands a push-only forge, with no PR or CI to watch: MERGE_MODE applies
-// straight against the forge's Merge and Rebase. Complete commits after the
-// merge, so a mark during the merge's retry backoff abandons instead (issue
-// #4879). A merge failure still goes Complete with a merge-blocked note
-// (unless Unclaimed), never Failed (ADR 0012); a relay failure with its bundle still
-// in the outbox parks Failed (issue #4651) and returns landingFailed with the
-// transition and comment already done. An actual merge drops the landed
-// bundle here, since only the PR Lander runs verifyMerged.
+// land lands a push-only forge, with no PR or CI to watch. Complete commits
+// after the merge, so a mark during the merge's retry backoff abandons
+// instead. A merge failure still goes Complete as merge-blocked (ADR 0012); a
+// relay failure with its bundle still in the outbox parks Failed.
 func (s pushOnlyLander) land(_ dispatch.Dispatcher, num, branch string, _ bool, passes []passmanifest.Entry) (landingResult, string, error) {
 	// No CI watch here, so this is the only checkpoint before landing —
 	// an aborted run must not merge or commit Complete (issue #3523).
@@ -30,9 +26,8 @@ func (s pushOnlyLander) land(_ dispatch.Dispatcher, num, branch string, _ bool, 
 	}
 	// Merge needs the branch, which the read-only Box bundled instead of
 	// pushing (ADR 0033). The relay runs before the Complete commit because a
-	// stop in its backoff (issue #4649) has already released num (issue #3523).
-	// The ref is re-derived, never taken from the Agent-controlled outcome line
-	// (#1949).
+	// stop in its backoff has already released num. The ref is re-derived,
+	// never taken from the Agent-controlled outcome line.
 	relayedRef, relayErr := s.relayBoxBundle(num)
 	if relayedRef != "" {
 		branch = relayedRef
@@ -152,21 +147,16 @@ func (s pushOnlyLander) landRelayed(d dispatch.Dispatcher, num string, sit Situa
 }
 
 // landRelayedBranch lands num's relayed branch directly, the counterpart to
-// the PR Lander's adoptAndGate. The branch comes from the issue's own
-// derived agent branch, never an outcome-line field (issue #1949): there may
-// be no parsed outcome line at all on this path. note is printed verbatim.
+// the PR Lander's adoptAndGate. The branch is the issue's derived agent
+// branch, never an outcome-line field: there may be no outcome line here.
 func (s pushOnlyLander) landRelayedBranch(d dispatch.Dispatcher, num, note string, passes []passmanifest.Entry) {
 	s.gateAdopted(d, num, s.agentBranch(num), note, passes)
 }
 
 // salvage settles a push-only issue when a genuine success self-report or a
-// signal kill (#2378) coincides with an outbox bundle, leaving the land to
-// `spindrift recover`, so nothing fast-forwards on unauthenticated evidence
-// alone. It promotes to Recoverable (ADR 0039) only where the tracker holds
-// that as a state; elsewhere it parks Failed with a recover comment, since a
-// Recoverable label there is never stripped (issue #8010). An unreviewed run
-// fails instead, since recover would decline its bundle (issues #5973,
-// #5984). True means the issue is settled.
+// signal kill coincides with an outbox bundle, leaving the land to `spindrift
+// recover`, so nothing fast-forwards on unauthenticated evidence. It promotes
+// to Recoverable (ADR 0039) only where the tracker holds that as a state.
 func (s pushOnlyLander) salvage(d dispatch.Dispatcher, num string, result dispatch.Result) bool {
 	cf := s.cfForNum(num)
 	selfReportOK := result.Resolved.SelfReportFound && isSuccessSelfReport(result.Resolved.SelfReport.Status)

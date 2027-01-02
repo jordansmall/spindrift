@@ -27,9 +27,8 @@ var sandboxImagePinned = regexp.MustCompile(`(^|@)sha256:[0-9a-f]{64}$`)
 // SandboxViolations lists how an argv for `run` of a Connector sandbox
 // departs from the isolation the sandbox promises: no env, mounts, ports or
 // network, a bounded footprint, the host's frame stream on raw stdio, and an
-// image pinned by digest and never pulled.
-// It is the single isolation policy the adapter contract and the seamtest
-// fake share.
+// image pinned by digest and never pulled. The adapter contract and the
+// seamtest fake share it.
 func SandboxViolations(argv []string) []string {
 	var bad []string
 	has := func(flag string) bool { return slices.Contains(argv, flag) }

@@ -39,10 +39,9 @@ type PodmanConfig struct {
 	// Running names the containers `ps` lists and `inspect` finds, running,
 	// with the id "id-<name>": what a hard-killed launcher left behind.
 	Running []string `json:"running"`
-	// EnvKeys names process-environment keys each Box `run` records into
-	// EnvRecord, as one JSON object per run. The runner passes an off-argv key
-	// as a bare `-e KEY` and puts its value in the CLI's own environment, which
-	// argv recording cannot see.
+	// EnvKeys names process-environment keys each Box `run` records into EnvRecord.
+	// The runner passes an off-argv key as a bare `-e KEY` with its value in the
+	// CLI's own environment, which argv recording cannot see.
 	EnvKeys   []string `json:"env_keys"`
 	EnvRecord string   `json:"env_record"`
 }
@@ -50,31 +49,25 @@ type PodmanConfig struct {
 // PodmanRun is one scripted `podman run`.
 type PodmanRun struct {
 	Exit int `json:"exit"`
-	// Outcome is written to stdout, e.g.
-	// "SPINDRIFT_OUTCOME issue=7 status=done\n", gaining the run's
-	// " nonce=<RUN_NONCE>" unless it carries one: the launcher rejects a line
-	// without it as spoofed.
+	// Outcome is written to stdout, gaining the run's " nonce=<RUN_NONCE>" unless
+	// it carries one: the launcher rejects a line without it as spoofed.
 	Outcome string `json:"outcome"`
-	// Intents are raw issue-intent JSON payloads (a butler finding), each
-	// written ahead of Outcome as a "SPINDRIFT_ISSUE_INTENT <RUN_NONCE>
-	// <base64>" line, the log-carrier grammar. Without RUN_NONCE in the run
-	// argv they are omitted: the launcher would reject them as unverified.
+	// Intents are raw issue-intent JSON payloads, each written ahead of Outcome as
+	// a "SPINDRIFT_ISSUE_INTENT <RUN_NONCE> <base64>" line. Without RUN_NONCE in
+	// the run argv they are omitted: the launcher would reject them.
 	Intents []string `json:"intents"`
-	// Comment is a research verdict comment body, written between the intents
-	// and Outcome as a "SPINDRIFT_COMMENT <RUN_NONCE> <base64>" line; a Box with
-	// no in-box tracker client relays its verdict that way. Omitted without
+	// Comment is a research verdict comment body, written between the intents and
+	// Outcome as a "SPINDRIFT_COMMENT <RUN_NONCE> <base64>" line. Omitted without
 	// RUN_NONCE, like Intents.
 	Comment string `json:"comment"`
-	// ThreadDispositions are the Box's replies to PR review threads, each
-	// written ahead of Intents as a "SPINDRIFT_THREAD_REPLY <RUN_NONCE> <base64
-	// JSON>" line. Only the log carrier reads them, so a rig under the socket
-	// carrier must set BOX_SIGNAL_CARRIER=log. Omitted without RUN_NONCE, like
-	// Intents.
+	// ThreadDispositions are the Box's replies to PR review threads, each written
+	// ahead of Intents as a "SPINDRIFT_THREAD_REPLY <RUN_NONCE> <base64 JSON>"
+	// line. Only the log carrier reads them, so a rig under the socket carrier must
+	// set BOX_SIGNAL_CARRIER=log.
 	ThreadDispositions []signalwire.ThreadReply `json:"thread_dispositions"`
-	// Files maps a destination path to a source file the run copies there,
-	// standing in for what a Box writes into its outbox (a read-only Box's
-	// bundle). The launcher empties the outbox first, so a test cannot
-	// pre-place the file.
+	// Files maps a destination path to a source file the run copies there, standing
+	// in for what a Box writes into its outbox. The launcher empties the outbox
+	// first, so a test cannot pre-place the file.
 	Files map[string]string `json:"files"`
 	// HoldUntil is a path the run waits to exist before it writes anything
 	// else, so a test can signal the launcher while the Box is in flight.
@@ -290,9 +283,8 @@ func sandboxRun(tool string, cfg PodmanConfig, args []string, stderr io.Writer) 
 }
 
 // fakeImageID is the image ID `image inspect --format` reports for a present
-// image, so a sandbox run by ID passes the digest policy. It duplicates
-// runnertest.SandboxImageID on purpose: the backends-*-go-test checks compile
-// this file without the runnertest package vendored.
+// image. It duplicates runnertest.SandboxImageID on purpose: the
+// backends-*-go-test checks compile this file without runnertest vendored.
 const fakeImageID = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 // sandboxPidSuffix names, next to the argv record, the file a sandbox run
@@ -356,9 +348,8 @@ func longFlags(args []string, name string) []string {
 }
 
 // UsePodman makes `podman` on PATH this fake, scripted by cfg, until the test
-// ends, and returns the file its argvs are recorded to (cfg.Record, or a fresh
-// one). The test binary must run seamtest.Main in TestMain. An empty
-// cfg.ConnectorHost gets the real connector-host.
+// ends, and returns the file its argvs are recorded to. The test binary must
+// run seamtest.Main in TestMain.
 func UsePodman(t testing.TB, cfg PodmanConfig) (record string) {
 	t.Helper()
 	if cfg.Record == "" {

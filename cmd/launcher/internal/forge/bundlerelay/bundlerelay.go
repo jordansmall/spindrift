@@ -1,8 +1,7 @@
 // Package bundlerelay imports a Box's code-out bundle into a fresh clone of
-// the target repo and force-pushes it to origin, for a Box that cannot push
-// directly (BOX_FORGE_AND_ISSUE_ACCESS=read-only, issue #2212). Cloning is
-// the one step the caller supplies, because github and forgejo authenticate
-// differently; every other step is identical and lives here.
+// the target repo and force-pushes it to origin, for a Box that cannot push.
+// Cloning is the one step the caller supplies, because each forge
+// authenticates differently.
 package bundlerelay
 
 import (
@@ -26,10 +25,9 @@ func invalidArg(s string) bool {
 }
 
 // Relay imports ref from outboxDir/seambundle.FileName into a fresh clone of
-// the target repo and force-pushes it to origin (issue #2212). A missing or
-// malformed bundle is an error, never a silent no-op: an absent bundle file
-// returns forge.ErrBundleNotFound, the benign "Box wrote nothing" case, and an
-// unreadable or unverifiable one returns a generic error (issue #2096).
+// the target repo and force-pushes it to origin. An absent bundle returns
+// forge.ErrBundleNotFound, the benign "Box wrote nothing" case; an unreadable
+// or unverifiable one is a generic error, never a silent no-op.
 func Relay(backend, outboxDir, ref string, push gitexec.Remote, clone func(dir string) error) error {
 	dir, gitIn, cleanup, err := prepareBundleFetch(backend, outboxDir, ref, clone)
 	if err != nil {
@@ -48,8 +46,7 @@ func Relay(backend, outboxDir, ref string, push gitexec.Remote, clone func(dir s
 
 // Tip returns the commit outboxDir/seambundle.FileName records for
 // refs/heads/ref, the exact commit Relay force-pushes. It reads the bundle
-// header only, so it needs no clone. An absent bundle returns
-// forge.ErrBundleNotFound, as Relay does.
+// header only, so it needs no clone.
 func Tip(outboxDir, ref string) (string, error) {
 	if invalidArg(ref) {
 		return "", fmt.Errorf("bundle tip: invalid ref %q", ref)
@@ -74,12 +71,10 @@ func Tip(outboxDir, ref string) (string, error) {
 	return "", fmt.Errorf("bundle tip: %s has no %s", bundlePath, want)
 }
 
-// PushBranch fetches localRef from the live git repo at srcDir into a fresh
-// clone of the target repo and pushes it to origin as branch, create-only
-// (issues #4071, #4104, ADR 0057). It refuses branch == base up front, and
-// any branch that already exists on origin at push time: its one caller, the
-// butler patch rung, only ever publishes a just-filed finding's fresh agent
-// branch.
+// PushBranch fetches localRef from the git repo at srcDir into a fresh clone of
+// the target repo and pushes it to origin as branch, create-only (ADR 0057). It
+// refuses branch == base and any branch already on origin: its one caller, the
+// butler patch rung, only publishes a just-filed finding's fresh agent branch.
 func PushBranch(backend, srcDir, localRef, branch, base string, push gitexec.Remote, clone func(dir string) error) error {
 	// srcDir, localRef, and branch reach git as positional args, where a
 	// leading "-" would parse as an option. base never does, but an empty or
@@ -98,7 +93,7 @@ func PushBranch(backend, srcDir, localRef, branch, base string, push gitexec.Rem
 		return fmt.Errorf("%s: push branch: invalid base %q", backend, base)
 	}
 	// The create-only lease below refuses the base branch too, but only after
-	// a clone and a fetch (issue #4104).
+	// a clone and a fetch.
 	if strings.TrimPrefix(branch, "refs/heads/") == strings.TrimPrefix(base, "refs/heads/") {
 		return fmt.Errorf("%s: push branch: branch %q is the base branch", backend, branch)
 	}
@@ -133,9 +128,8 @@ func PushBranch(backend, srcDir, localRef, branch, base string, push gitexec.Rem
 }
 
 // CommitSubjects returns the one-line commit subjects ref carries relative to
-// base, oldest first, from the bundle at outboxDir/seambundle.FileName. It
-// backs settle's read-only PR-intent fallback (issue #2447) and reports an
-// absent bundle as forge.ErrBundleNotFound, as Relay does.
+// base, oldest first, from the bundle at outboxDir/seambundle.FileName, for
+// settle's PR-intent fallback.
 func CommitSubjects(backend, outboxDir, base, ref string, clone func(dir string) error) ([]string, error) {
 	_, gitIn, cleanup, err := prepareBundleFetch(backend, outboxDir, ref, clone)
 	if err != nil {
@@ -143,10 +137,8 @@ func CommitSubjects(backend, outboxDir, base, ref string, clone func(dir string)
 	}
 	defer cleanup()
 
-	// A --no-single-branch clone creates a local branch only for the clone's
-	// own default branch, so base exists only as the remote-tracking
-	// origin/base whenever a Target's BASE_BRANCH differs from it. Fall back to
-	// the bare name for a clone that already has base as a local branch.
+	// A clone makes a local branch only for its own default branch, so base
+	// exists only as origin/base whenever BASE_BRANCH differs from it.
 	baseRef := base
 	if _, err := gitIn("rev-parse", "--verify", "origin/"+base).CombinedOutput(); err == nil {
 		baseRef = "origin/" + base
@@ -154,8 +146,7 @@ func CommitSubjects(backend, outboxDir, base, ref string, clone func(dir string)
 
 	// .Output(), not .CombinedOutput(): these bytes are parsed line-by-line as
 	// commit subjects, so any warning git prints on stderr would become a bogus
-	// subject and, whenever it sorts first, the reconstructed PR's title
-	// (settle's reconstructPRText).
+	// subject and, whenever it sorts first, the reconstructed PR's title.
 	out, err := gitIn("log", "--format=%s", "--reverse", baseRef+".."+ref).Output()
 	if err != nil {
 		var stderr []byte
@@ -186,18 +177,16 @@ func cloneScratch(backend, op string, clone func(dir string) error) (dir string,
 	cleanup = func() { os.RemoveAll(dir) }
 
 	// clone must populate dir with a full, authenticated clone of the target
-	// repo, not an empty scratch dir, and must return its own fully-formatted
-	// error: callers return it verbatim, because forgejo redacts its token from
-	// clone diagnostics first.
+	// repo and return its own fully-formatted error: callers return it
+	// verbatim, since a forge redacts its token from clone diagnostics first.
 	if err := clone(dir); err != nil {
 		cleanup()
 		return "", nil, nil, err
 	}
 
-	// A fetch in the scratch clone can fork a detached `git maintenance
-	// --auto` that is still writing .git/objects/pack when cleanup's
-	// os.RemoveAll (or a caller's t.TempDir cleanup) runs, so disable auto
-	// maintenance and gc.
+	// GuardedArgs disables auto maintenance and gc: a detached `git
+	// maintenance --auto` could still be writing .git/objects/pack when
+	// cleanup's os.RemoveAll runs.
 	gitIn = func(args ...string) *exec.Cmd {
 		return exec.Command("git", gitexec.GuardedArgs(dir, args...)...)
 	}
@@ -227,10 +216,8 @@ func prepareBundleFetch(backend, outboxDir, ref string, clone func(dir string) e
 		return "", nil, nil, err
 	}
 	// Verified against dir, not the ambient cwd: `git bundle verify` needs the
-	// bundle's prerequisite commits reachable from some repo, and dir is the
-	// clone the closure just made. A `base..branch` bundle lists base as a
-	// prerequisite, so a clone lacking base's history fails with "Repository
-	// lacks these prerequisite commits" though the payload holds only new work.
+	// bundle's prerequisite commits, and a `base..branch` bundle lists base as
+	// one, so only the fresh clone is sure to hold them.
 	if out, err := gitIn("bundle", "verify", bundlePath).CombinedOutput(); err != nil {
 		cleanup()
 		return "", nil, nil, fmt.Errorf("%s: malformed bundle %s: %w: %s", backend, bundlePath, err, out)

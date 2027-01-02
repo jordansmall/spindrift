@@ -36,8 +36,7 @@ func TestReasonValues(t *testing.T) {
 }
 
 // Reading AllReasons from source, not importing it, makes a new Reason const
-// without an AllReasons entry fail here (issue #2301, which #2269's
-// exhaustiveness pin depends on).
+// without an AllReasons entry fail here.
 func TestAllReasonsCoversDeclaredReasonConsts(t *testing.T) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "vocab.go", nil, 0)

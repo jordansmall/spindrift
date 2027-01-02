@@ -46,11 +46,9 @@ func TestResolveCapabilities_CodeForgeShapes(t *testing.T) {
 
 	t.Run("github-read-only", func(t *testing.T) {
 		cf := NewFake().AsGithub()
-		// AsNoLandingRecorder wraps the tracker behind the IssueTracker
-		// interface, so the wrapper's method set does not promote *Fake's
-		// embedded BranchProtectionForge. A bare NewFake() does promote it,
-		// and would let a c.BranchProtectionForge, _ = it.(BranchProtectionForge)
-		// bug pass this assertion.
+		// AsNoLandingRecorder hides *Fake's embedded BranchProtectionForge behind
+		// the IssueTracker interface. A bare NewFake() promotes it, and would let
+		// a resolver that asserted on the tracker pass this assertion.
 		it := NewFake().AsNoLandingRecorder()
 		c := ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
 		if c.PRForge == nil {

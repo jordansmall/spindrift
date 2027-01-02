@@ -63,7 +63,7 @@ func TestClassifyPreflight(t *testing.T) {
 
 // TestClassifyPreflightNeverConflatesWithInterpret pins that doctor's
 // exit-code table and Interpret's never share an outcome label, though both
-// index small overlapping integers (issue #3544).
+// index small overlapping integers.
 func TestClassifyPreflightNeverConflatesWithInterpret(t *testing.T) {
 	for exit := 0; exit <= 7; exit++ {
 		preflightOutcome := ClassifyPreflight(exit).Outcome

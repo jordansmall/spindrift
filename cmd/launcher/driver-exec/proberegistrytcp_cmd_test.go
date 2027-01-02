@@ -22,7 +22,7 @@ func listenerPort(t *testing.T, ln net.Listener) int {
 	return port
 }
 
-// Issue #3111: the live reachability sub-probe must confirm a connectable
+// The live reachability sub-probe must confirm a connectable
 // listener before the launcher trusts an --add-host host-gateway route into
 // the Box.
 func TestProbeRegistryTCPConnect_RealListener(t *testing.T) {
@@ -98,7 +98,7 @@ func TestRunProbeRegistryTCP_Connectable(t *testing.T) {
 	}
 }
 
-// Issue #3120: the clean "no" verdict exits ExitIncapable, not plain 1,
+// The clean "no" verdict exits ExitIncapable, not plain 1,
 // because 1 is also what an old driver-exec's default verb produces and the
 // two must stay distinguishable.
 func TestRunProbeRegistryTCP_NotConnectable(t *testing.T) {
@@ -119,7 +119,7 @@ func TestRunProbeRegistryTCP_NotConnectable(t *testing.T) {
 	}
 }
 
-// Issue #3120: a missing flag means the route was never tested, so the usage
+// A missing flag means the route was never tested, so the usage
 // error stays at plain 1 and must not read as a tested-and-answered "no" by
 // reusing the reserved ExitIncapable code.
 func TestRunProbeRegistryTCP_MissingHostFlag(t *testing.T) {
@@ -133,7 +133,7 @@ func TestRunProbeRegistryTCP_MissingHostFlag(t *testing.T) {
 	}
 }
 
-// Issue #3120: an unset or zero -port stays at plain 1 for the same reason
+// An unset or zero -port stays at plain 1 for the same reason
 // as the missing-host case above.
 func TestRunProbeRegistryTCP_MissingPortFlag(t *testing.T) {
 	var stdout bytes.Buffer

@@ -11,7 +11,7 @@ import (
 )
 
 // FragmentRow is the Go mirror of one row in lib/fragments.nix's conditional
-// fragment registry (issue #622). The JSON tags copy the nix attrset's field
+// fragment registry. The JSON tags copy the nix attrset's field
 // names literally so nix-rendered JSON decodes without renaming, which keeps
 // the two sides checkable for drift.
 type FragmentRow struct {
@@ -22,11 +22,8 @@ type FragmentRow struct {
 	// On an axis row it is a basename under prompts/fragments/<backend>/ instead.
 	Fragment string `json:"fragment"`
 	// Axis is "" for a plain row, or "tracker" / "filer" / "forge" for a row
-	// whose fragment comes from the folder of that axis's signal: the tracker
-	// read arm, the tracker Filer arm, or the CODE_FORGE arm. These are the
-	// signals the axis's gates test, so a local tracker's Filer (on github's
-	// arm) reads github/'s file. A folder with no such file renders an empty
-	// step, not an error, unless Shared is set.
+	// whose fragment comes from the folder of that axis's signal. A folder with
+	// no such file renders an empty step, not an error, unless Shared is set.
 	Axis string `json:"axis,omitempty"`
 	// Shared (axis rows only) names a root-level fragment under
 	// prompts/fragments/ read when the axis folder has no file of its own:
@@ -42,7 +39,7 @@ type FragmentRow struct {
 	ExtraSubstVars []string `json:"extraSubstVars,omitempty"`
 	// SignalChannel names the markerChannels id ("comment", "pr-intent",
 	// "issue-intent") the fragment instructs, set only on the paired
-	// _LOG/_SOCKET rows (issue #3726). Unread by Go: mirrored so the drift
+	// _LOG/_SOCKET rows. Unread by Go: mirrored so the drift
 	// check keeps comparing whole rows, and consumed by
 	// lib/prompt-contract.nix's buildTimeSignalFragmentViolations.
 	SignalChannel string `json:"signalChannel,omitempty"`
@@ -52,7 +49,7 @@ type FragmentRow struct {
 	// decodes the column.
 	InverseOf string `json:"inverseOf,omitempty"`
 	// Inline binds Var without the trailing blank line a step var carries, so
-	// a parent fragment can splice it mid-sentence (issue #6354). Unset for
+	// a parent fragment can splice it mid-sentence. Unset for
 	// every step var, which a parent places on a line of its own.
 	Inline bool `json:"inline,omitempty"`
 }

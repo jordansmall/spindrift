@@ -1,6 +1,3 @@
-// guard.go holds the host-taint halt decision as a single Guard type, so the
-// record/clear discipline that keeps a non-converging divergence from looping
-// forever (issues #2113, #2128) lives beside the Result it classifies.
 package freshness
 
 import (
@@ -20,17 +17,15 @@ type Disposition int
 const (
 	// Rebuild is content staleness: a new base tip that a rebuild fixes.
 	Rebuild Disposition = iota
-	// HostTainted is a non-converging divergence: the same base tip a caller
-	// already rebuilt against is still stale, which is the signature of a
-	// host-system derivation reaching the image graph. The launcher maps it to
-	// exitcode.HostTainted, which halts the driving loop.
+	// HostTainted is a non-converging divergence: the base tip a caller already
+	// rebuilt against is still stale, the signature of a host-system derivation
+	// reaching the image graph.
 	HostTainted
 )
 
 // Guard classifies a stale Probe Result against the persisted prior-stale-rev
-// memory. Record/clear discipline stays internal so a later edit cannot
-// reintroduce the perpetual-rebuild loop by clearing state at the wrong moment
-// (issues #2113, #2128).
+// memory. Record and clear stay internal so a later edit cannot reintroduce
+// the perpetual-rebuild loop by clearing state at the wrong moment.
 type Guard struct {
 	path string
 }
@@ -41,10 +36,9 @@ func NewGuard(pwd string) Guard {
 }
 
 // Classify decides whether a stale Result is content staleness (Rebuild) or a
-// non-converging host-tainted divergence (HostTainted), recording the rev on
-// Rebuild and clearing the memory on HostTainted. A stuck eval or a
-// launcher-only-stale verdict leaves TipTag empty and repeats at the same rev
-// without being host taint, so the empty-TipTag check keeps those on Rebuild.
+// non-converging divergence (HostTainted). A stuck eval or launcher-only-stale
+// verdict repeats at the same rev without being host taint; its empty TipTag
+// keeps it on Rebuild.
 func (g Guard) Classify(res Result) Disposition {
 	if NonConverging(res.Rev, g.prior()) && res.TipTag != "" {
 		_ = g.clear()

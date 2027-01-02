@@ -16,10 +16,9 @@ import (
 	"spindrift.dev/launcher/internal/retry"
 )
 
-// The capability names a forge Connector advertises. sdk/forge declares the
-// same strings, rendered from the protocol description that
-// TestProtocolForgeAxisAgrees holds these to. The three that select a
-// contract are exported for connectorconformance.
+// The capability names a forge Connector advertises, held to the protocol
+// description by TestProtocolForgeAxisAgrees. The three that select a contract
+// are exported for connectorconformance.
 const (
 	capForge            = "forge"
 	CapBranches         = "forge.branches"
@@ -60,11 +59,9 @@ func ShapeConflict(caps []string) error {
 // derive a clone URL from.
 var ErrGitRemote = errors.New("cannot derive a clone URL")
 
-// CloneURL derives the repository's clone URL, <remote>/<owner>/<name>.git,
-// from the forge's declared https web base. A base subpath is kept: the git
-// credential is scoped to this URL's path and git matches paths by whole
-// segments, so every site that names the repository (push, relay, mirror seed,
-// the Ledger) must use this one derivation.
+// CloneURL derives the repository's clone URL from the forge's declared https
+// web base, keeping a base subpath. The git credential is scoped to this URL's
+// path, so every site that names the repository must use this one derivation.
 func CloneURL(remote, repo string) (string, error) {
 	cloneURL, _, _, err := deriveRemote(remote, repo)
 	return cloneURL, err
@@ -92,9 +89,8 @@ func deriveRemote(remote, repo string) (cloneURL, webHost, webPath string, err e
 // in: the Connector never touches git or the credential.
 type Git struct {
 	Credential gitexec.Credential
-	// Plumbing builds core's git plumbing over the clone URL, getting
-	// Credential only after the URL is derived. Injected because this package sits
-	// in every backend's go test sources, so it cannot import a backend
+	// Plumbing builds core's git plumbing over the clone URL. Injected because this
+	// package sits in every backend's go test sources, so it cannot import a backend
 	// package. Nil is a construction error.
 	Plumbing func(cloneURL string, cred gitexec.Credential) forge.CodeForge
 	// Clock paces the retry backoff; the zero value is retry.RealClock().
@@ -135,16 +131,10 @@ type pushOnly struct {
 	base string
 }
 
-// Compose builds a Code Forge from a forge Connector advertising "forge.branches"
-// and "forge.probe", and either "forge.pushOnly" (a BranchDeleter, no PRForge) or
-// "forge" with "forge.prs" (the PR surface, with each optional capability only
-// when declared; "forge.draftPRs" adds draft PRs, branch pushes and the bundle
-// relay), refusing one that advertises both with ErrForgeShapeConflict. The
-// returned Capabilities are the composed forge resolved by type, so any later
-// type probe agrees with them. The clone URL and the web host PR
-// URLs are pinned to are derived from Git.WebBase and the Target repository
-// (CloneURL), so the git credential never reaches a host the Connector merely
-// named.
+// Compose builds a Code Forge from a forge Connector: push-only or PR-capable by
+// what it advertises, and ErrForgeShapeConflict for both. The clone URL and PR
+// web host derive from Git.WebBase and the Target, so the git credential never
+// reaches a host the Connector merely named.
 func Compose(c *connectorhost.Connector, target Target, g Git) (forge.CodeForge, forge.Capabilities, error) {
 	return ComposeCalling(c, c.Call, c, target, g)
 }

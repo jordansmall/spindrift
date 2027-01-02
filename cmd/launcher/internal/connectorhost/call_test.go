@@ -37,10 +37,9 @@ func TestCallNilResultIgnoresResponse(t *testing.T) {
 	}
 }
 
-// Compiled, because the interpreter spends ~3 s of guest work echoing 1 MiB,
-// which a starved runner stretched past even the request's scaled budget; the
-// host's side of the exchange is the same on either engine, and
-// TestDriverDecodesALargeLineWithoutWedging holds the interpreter to its budget.
+// Compiled, because the interpreter spends ~3 s of guest work echoing 1 MiB and
+// a starved runner stretches that past the budget; the host's side is the same
+// on either engine.
 func TestCallLargePayload(t *testing.T) {
 	t.Parallel()
 	c, err := connectorhost.LoadCompiled(context.Background(), fixture(t, "call.wasm"), sharedCache)

@@ -353,8 +353,6 @@ func parseResolved(t *testing.T, argv []string) ([]string, error) {
 	return rest, nil
 }
 
-// mustNewCodeForge builds the CodeForge for c, failing the test on a
-// constructor error.
 func mustNewCodeForge(t *testing.T, c config, parent forge.SanitizedParent, it forge.IssueTracker) forge.CodeForge {
 	t.Helper()
 	if c.connectors == nil {
@@ -367,7 +365,6 @@ func mustNewCodeForge(t *testing.T, c config, parent forge.SanitizedParent, it f
 	return cf
 }
 
-// mustGitOutput runs gitOutput in dir and fails the test on error.
 func mustGitOutput(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	out, err := gitOutput(dir, args...)

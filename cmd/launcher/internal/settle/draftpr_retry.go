@@ -9,8 +9,7 @@ import (
 
 // retryingDraftPR wraps dpc so every host-side draft PR create shares one
 // retry-with-backoff seam. A nil dpc stays nil, so callers' nil checks keep
-// meaning "no creator". A non-nil dpc comes with a non-nil prs: every real
-// DraftPRCreator adapter is also a PRForge (see forge.DraftPRCreator).
+// meaning "no creator".
 func (s *Settle) retryingDraftPR(num string, dpc forge.DraftPRCreator, prs forge.PRForge, onAdoptOwn func()) forge.DraftPRCreator {
 	if dpc == nil {
 		return nil
@@ -34,12 +33,8 @@ type retryingDraftPRCreator struct {
 }
 
 // CreateDraftPR retries every failure whatever its class. The create POST is
-// not idempotent and a gateway timeout can fire after the forge made the PR
-// (#4994's 504), so after every failed attempt, the last included, an open PR
-// on the branch is adopted rather than duplicated. When a lookup fails, the
-// next attempt's adopt-on-already-exists is the backstop, and after the last
-// attempt only `spindrift recover` is. A stop during a backoff returns
-// errAbandoned.
+// not idempotent and a gateway timeout can fire after the forge made the PR,
+// so after every failed attempt an open PR on the branch is adopted.
 func (r *retryingDraftPRCreator) CreateDraftPR(title, body, base, head string) (string, bool, error) {
 	var url string
 	var created bool

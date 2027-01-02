@@ -78,7 +78,7 @@ func TestMainRunReviewPassEnabledUsesReviewPassFormula(t *testing.T) {
 	callLog := filepath.Join(dir, "calls.log")
 	// implementFixTransition has no "no verdict" fallback, so before an APPROVE
 	// only a non-ready outcome stops it (a premature ready continues into
-	// review, issue #5972). It must land in $DRIVER_LOG_PATH as a real
+	// review). It must land in $DRIVER_LOG_PATH as a real
 	// stream-json line, or pass 1 falls through to review and a land pass that
 	// needs a real prompt.txt on disk.
 	writeFakeDriverExec(t, dir, callLog, `printf '%s' '`+streamJSONFinalResult("SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=blocked note=stop nonce=abc")+`' | tee -a "$DRIVER_LOG_PATH"
@@ -133,12 +133,11 @@ exit 0
 	}
 }
 
-// TestMainRunThreadsAdvisoryReviewerFromHandoff pins the issue #3925 wiring:
-// handoff.AdvisoryReviewer must reach config.advisoryReviewer, so a legacy-loop
+// TestMainRunThreadsAdvisoryReviewerFromHandoff pins that
+// handoff.AdvisoryReviewer reaches config.advisoryReviewer, so a legacy-loop
 // pass whose only "verdict" is an inline reviewer subagent's tool result stops
-// "no verdict" on pass 1 instead of reading it as a pass-level BLOCK and
-// looping again. The caps are an incoherent pair on purpose: the cap-pair
-// warning must stay silent, since the review-round cap can never fire here.
+// "no verdict" on pass 1. The caps are an incoherent pair on purpose: the
+// cap-pair warning must stay silent, since that cap can never fire here.
 func TestMainRunThreadsAdvisoryReviewerFromHandoff(t *testing.T) {
 	dir := t.TempDir()
 	callLog := filepath.Join(dir, "calls.log")
@@ -217,7 +216,7 @@ exit 0
 // TestMainRunDrivesFullReviewSequenceFromHandoffFixture drives the same 5-pass
 // sequence as TestRunWithReviewPassSequenceOnBlockThenApprove (run_test.go) but
 // through mainRun's own flag parsing and handoff loading, so it also covers the
-// handoff-to-config half of the chain (issue #2975). Assertions stay lighter
+// handoff-to-config half of the chain. Assertions stay lighter
 // than that reference test's per-pass flag checks on purpose.
 func TestMainRunDrivesFullReviewSequenceFromHandoffFixture(t *testing.T) {
 	dir := t.TempDir()

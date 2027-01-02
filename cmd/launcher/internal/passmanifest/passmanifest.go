@@ -1,4 +1,4 @@
-// Package passmanifest holds the pass-manifest file contract (issue #2983):
+// Package passmanifest holds the pass-manifest file contract:
 // the orchestrator writes it from inside the Go harness running a box, and the
 // host-side dispatch package parses it back afterward. It is a separate package
 // because orchestrator is package main and cannot be imported.
@@ -18,7 +18,7 @@ import (
 )
 
 // FileName is the manifest's fixed name within the outbox mount, shared by
-// every Go call site that must agree on the path (issue #2983).
+// every Go call site that must agree on the path.
 const FileName = "manifest.json"
 
 // maxManifestBytes bounds how much of a manifest file Read buffers into memory
@@ -27,7 +27,7 @@ const FileName = "manifest.json"
 // corrupt or hostile evidence, not a legitimate manifest.
 const maxManifestBytes = 4 * 1024 * 1024
 
-// Entry is one pass's summary (issue #2983). It is Box-authored evidence: the
+// Entry is one pass's summary. It is Box-authored evidence: the
 // launcher computes Resolved outcome tier selection independently, and only
 // UnreviewedReady's settle/recover backstop consults it. That guards model
 // mistakes, not an adversarial Box, which could forge entries.
@@ -44,7 +44,7 @@ type Entry struct {
 	LandDelta *landdelta.Delta `json:"land_delta,omitempty"`
 	// ApprovedCommitLanded is set only on a delta-review entry whose BLOCK
 	// dropped the post-approval land delta and landed the approved commit
-	// instead (issue #8549). It tells that fallback from a plain approve.
+	// instead. It tells that fallback from a plain approve.
 	ApprovedCommitLanded bool `json:"approved_commit_landed,omitempty"`
 	// FoldedFindings and DeltaFindings are set only alongside
 	// ApprovedCommitLanded: every review round's non-blocking findings from the
@@ -64,7 +64,7 @@ type Entry struct {
 // logs a failure to stderr and otherwise ignores it, since the manifest is
 // advisory evidence, never a gate on the pass's decision. An empty path means
 // no outbox is wired for this run and is a silent no-op. Write renames a temp
-// file into place, so a concurrent Read never sees a torn file (issue #2983).
+// file into place, so a concurrent Read never sees a torn file.
 func Write(path string, manifest []Entry) {
 	if path == "" {
 		return
@@ -143,16 +143,10 @@ func Read(path string) ([]Entry, error) {
 	return entries, nil
 }
 
-// UnreviewedReady reports whether a run that reported status=ready got that
-// ready from a review-loop pass other than its land pass (issue #5973). The
-// caller has already established the resolved self-report is ready, so a land
-// outcome of any status settles it: a blocked land would have made the
-// self-report blocked. Let L be the last implement, fix or land entry. No L
-// (legacy loop, advise-only kinds, older manifests) fails open; implement or
-// fix at L means the loop stopped before land (true). Land at L counts as
-// reviewed only if an outcome appears at or after it (the land pass, or a
-// legacy nudge resume or host fix pass); otherwise land crashed and the ready
-// is stale.
+// UnreviewedReady reports whether a ready run got that ready from a pass other
+// than its land pass. With L the last implement, fix or land entry: no L fails
+// open, and land at L counts as reviewed only if an outcome follows it
+// (otherwise land crashed and the ready is stale).
 func UnreviewedReady(entries []Entry) bool {
 	last := lastWork(entries)
 	if last < 0 {
@@ -170,7 +164,7 @@ func UnreviewedReady(entries []Entry) bool {
 }
 
 // ApprovedCommitLanded reports whether any entry records the delta-review
-// fallback that landed the approved commit (issue #8549).
+// fallback that landed the approved commit.
 func ApprovedCommitLanded(entries []Entry) bool {
 	for _, en := range entries {
 		if en.ApprovedCommitLanded {
@@ -198,7 +192,7 @@ func RejectedLastAttempt(entries []Entry) (line, reason string, ok bool) {
 }
 
 // StoppedBeforeLand reports whether the last implement, fix or land entry is
-// implement or fix rather than land (issue #5984). No such entry fails open.
+// implement or fix rather than land. No such entry fails open.
 func StoppedBeforeLand(entries []Entry) bool {
 	last := lastWork(entries)
 	return last >= 0 && !isLand(entries[last])

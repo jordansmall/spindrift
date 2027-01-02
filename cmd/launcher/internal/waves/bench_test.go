@@ -59,11 +59,8 @@ func truncateEvery(b *testing.B, path string, step, i int) {
 	b.StartTimer()
 }
 
-// BenchmarkReportStaleDrain measures ReportStaleDrain's I/O cost alone (stdout
-// print, stale-drain.log open/append/write/close), as the baseline for #2775's
-// claim that moving this I/O outside mu is worth it. Recorded on the #2775
-// fix, with no mutex involved: ~21.6µs/op, 793 B/op, 19 allocs/op, which vary
-// by machine and Go version.
+// BenchmarkReportStaleDrain measures ReportStaleDrain's I/O cost alone, as the
+// baseline for moving that I/O outside mu.
 func BenchmarkReportStaleDrain(b *testing.B) {
 	dir, queue, report := staleDrainReportBenchFixture(b)
 	logPath := filepath.Join(dispatch.HostLogDirFor(dir), staleDrainMarker)
@@ -76,11 +73,9 @@ func BenchmarkReportStaleDrain(b *testing.B) {
 	}
 }
 
-// BenchmarkReportStaleDrainReleasingMu measures the path #2775 changed, with
-// mu held on entry and exit as both call sites in continuous.go hold it, so
-// the gap against BenchmarkReportStaleDrain is the added unlock/lock overhead.
-// Recorded on the #2775 fix: ~21.1µs/op, 809 B/op, 19 allocs/op, within noise
-// of that baseline. Compare the two rather than reading either number alone.
+// BenchmarkReportStaleDrainReleasingMu measures the same path with mu held on
+// entry and exit, as continuous.go's call sites hold it, so the gap against
+// BenchmarkReportStaleDrain is the unlock/lock overhead.
 func BenchmarkReportStaleDrainReleasingMu(b *testing.B) {
 	dir, queue, report := staleDrainReportBenchFixture(b)
 	logPath := filepath.Join(dispatch.HostLogDirFor(dir), staleDrainMarker)

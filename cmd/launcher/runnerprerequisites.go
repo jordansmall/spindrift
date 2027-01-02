@@ -46,15 +46,9 @@ func runtimePrerequisiteProbe(c config) func() (any, error) {
 	return nil
 }
 
-// prerequisiteChecks splits c's runner prerequisites into the classify half
-// (the doctor-only ones) and the report half (all but LaunchWithConfig, in
-// declaration order). A doctor-only Required failure must fail doctor, its
-// only enforcement: the daemon's startup preflight reads doctor's exit code
-// (issue #3544). An Advisory doctor-only row joins classify but never blocks.
-// A launch gate is in report only: the launch enforces it, and a missing
-// pasta is an installation fault, not a configuration one (issue #2671). A
-// LaunchWithConfig row is in neither: validate enforces it and doctor.Run
-// renders it on its own line.
+// prerequisiteChecks splits c's runner prerequisites into classify (the
+// doctor-only ones, which doctor alone enforces) and report (all but
+// LaunchWithConfig, which validate enforces and doctor.Run renders itself).
 func prerequisiteChecks(c config) (classify, report []doctor.Check) {
 	ps := runnerPrerequisites(c)
 	all := make([]doctor.Check, len(ps))

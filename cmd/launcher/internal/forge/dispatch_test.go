@@ -73,10 +73,9 @@ func TestDispatchLabels_Ambiguous_LabelAndAllLabels(t *testing.T) {
 	}
 }
 
-// A claim (to == InProgress) removes the from-state label plus the Complete,
-// Failed, and Ambiguous labels and both recover hand-off labels, deduplicated.
-// connectortracker and forge.Fake both call this one method, so the two cannot
-// drift apart (#1985, #8545).
+// A claim removes the from-state label plus the Complete, Failed, and Ambiguous
+// labels and both recover hand-off labels, deduplicated. connectortracker and
+// forge.Fake both call this one method, so the two cannot drift apart.
 func TestDispatchLabels_TransitionRemoveLabels_ClaimStripsStaleTerminals(t *testing.T) {
 	d := DispatchLabels{
 		Dispatchable: "ready-for-agent",
@@ -132,10 +131,9 @@ func TestDispatchLabels_AlreadyClaimed(t *testing.T) {
 		t.Error("AlreadyClaimed(Dispatchable, InProgress, [ready-for-agent]) = true, want false")
 	}
 
-	// The dispatch-workflow re-entry: from's own label equals the InProgress
-	// label (the workflow already claimed and handed the launcher
-	// --label agent-in-progress), so this must not read as an already-claimed
-	// error (#3887).
+	// The dispatch-workflow re-entry: the workflow already claimed and handed
+	// the launcher --label agent-in-progress, so from's label equals the
+	// InProgress label and this must not read as already claimed.
 	if d.AlreadyClaimed(InProgress, InProgress, []string{"agent-in-progress"}) {
 		t.Error("AlreadyClaimed(InProgress, InProgress, [agent-in-progress]) = true, want false")
 	}

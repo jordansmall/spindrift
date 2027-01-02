@@ -5,7 +5,7 @@ import (
 )
 
 // Pins each clause of conflict-resolve-prompt.md's resolution procedure so a
-// later cut cannot silently take a rule with it (issue #3225).
+// later cut cannot silently take a rule with it.
 func TestConflictResolvePromptOperativeContract(t *testing.T) {
 	assertPromptClauses(t, "conflict-resolve-prompt.md", []promptClause{
 		{

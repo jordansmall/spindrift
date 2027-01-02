@@ -9,18 +9,10 @@ import (
 	"net/http"
 )
 
-// The Launcher and the out-of-process connector host (Serve) speak length-
-// prefixed frames over the host's stdin and stdout: a 4-byte big-endian length
-// n, 1 <= n <= maxFrame, then n bytes made of one kind byte and the payload.
-// Byte blobs ride raw, so a module is not base64'd.
-//
-// Below the frames, one host serves many Connectors over that one stream
-// (ServeSessions). The stream is chunks: a 4-byte big-endian length n,
-// 4 <= n <= 4+maxFrame, a 4-byte big-endian session id, then n-4 bytes of that
-// session's own byte stream, which carries the frames above. One Write on a
-// session is one chunk. An empty chunk ends its sender's direction of the
-// session, and a host's empty chunk for session 0 is its hello. The Launcher
-// numbers sessions from 1, each higher than the last.
+// The Launcher and the out-of-process connector host speak frames: a 4-byte
+// big-endian length, one kind byte, then the payload. One host serves many
+// Connectors by wrapping frames in chunks: a 4-byte length, a 4-byte session
+// id, then that session's bytes. An empty chunk ends its sender's direction.
 
 // maxFrame is the largest frame, the module's: the Launcher refuses to send
 // one that does not fit, and a reader checks a length against it before it

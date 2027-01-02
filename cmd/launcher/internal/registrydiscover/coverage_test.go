@@ -91,7 +91,7 @@ func TestUncoveredHosts_NoDeclarations_ReturnsEmpty(t *testing.T) {
 	}
 }
 
-// Discover and UncoveredHosts share one Extract (issue #3144): with zero
+// Discover and UncoveredHosts share one Extract: with zero
 // routes every proposed host is uncovered, and covering exactly those
 // MatchHosts leaves nothing uncovered.
 func TestUncoveredHosts_ConsistentWithDiscover_SameTree(t *testing.T) {

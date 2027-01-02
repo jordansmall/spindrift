@@ -16,7 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/registrymanifest"
 )
 
-// A RepoAwareHomeConfig Strategy (issue #3201) and one with no
+// A RepoAwareHomeConfig Strategy and one with no
 // InTreeConfigPath are filtered out; the rest keep their order. Which
 // registered Strategies survive is pinned in the npmfamily package's
 // bindregistry_table_test.go.
@@ -48,9 +48,8 @@ func TestInTreeBindings_ExcludesEveryConfigPathRow(t *testing.T) {
 }
 
 // gitQuietArgs is the leading `git` argument list every helper here builds on.
-// A detached `git gc --auto` / `git maintenance run --auto` can still be
-// repacking when t.TempDir()'s RemoveAll runs ("directory not empty"), the
-// race commit 31f9696d closed in driver-exec's git helper.
+// A detached `git gc --auto` can still be repacking when t.TempDir()'s
+// RemoveAll runs ("directory not empty").
 func gitQuietArgs(dir string) []string {
 	return []string{"-C", dir, "-c", "gc.auto=0", "-c", "maintenance.auto=false"}
 }
@@ -387,11 +386,9 @@ func TestApplyInTreeBindingNoopWhenNeitherRouteHostPresent(t *testing.T) {
 	}
 }
 
-// Issue #3142: "registry.example.com" and "registry.example.com:8443" share a
-// prefix, so a shorter-host-first loop could rewrite the bare host inside the
-// longer one's URL. The host boundary (#5311) prevents that; this pins
-// longest-first ordering as a safeguard. The rewrites are listed
-// shorter-host-first deliberately, to prove Apply reorders them.
+// "registry.example.com" and "registry.example.com:8443" share a prefix, so a
+// shorter-host-first loop could rewrite the bare host inside the longer one's
+// URL. The rewrites are listed shorter-first to prove Apply reorders them.
 func TestApplyInTreeBindingOverlappingHostsRewriteLongestFirst(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "short = \"https://registry.example.com/index/\"\nlong = \"https://registry.example.com:8443/index/\"\n"
@@ -421,7 +418,7 @@ func TestApplyInTreeBindingOverlappingHostsRewriteLongestFirst(t *testing.T) {
 
 // box already checks the manifest for at least one route upstream host before
 // calling in, so an empty rewrites slice here is a contract violation, not one
-// of ApplyOutcome's operator-facing no-op cases (issue #3142).
+// of ApplyOutcome's operator-facing no-op cases.
 func TestApplyInTreeBindingErrorsOnEmptyRewrites(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry = \"https://upstream.example/index/\"\n"
@@ -604,11 +601,9 @@ func TestApplyInTreeBindingConvergesOnRewrittenContentWithBitClear(t *testing.T)
 	}
 }
 
-// Issue #3024's gap 1, pinned as accepted risk rather than desired behavior:
-// once anything sets the skip-worktree bit without rewriting content, Apply's
-// bit-first check takes that as proof a prior Apply completed and never looks
-// at content again, permanently. The caller-side mitigation lives in
-// box's in-process apply (box/registry.go), not here.
+// Pinned as accepted risk rather than desired behavior: once anything sets the
+// skip-worktree bit without rewriting content, Apply never looks at content
+// again. The mitigation lives in box's in-process apply, not here.
 func TestApplyInTreeBindingStaysNonConvergentWhenBitSetBeforeWrite(t *testing.T) {
 	dir := newTestRepo(t)
 	original := "registry = \"https://upstream.example/index/\"\n"
@@ -656,11 +651,9 @@ func TestApplyInTreeBindingStaysNonConvergentWhenBitSetBeforeWrite(t *testing.T)
 	}
 }
 
-// Issue #3024's gap 2, pinned as accepted risk: workingTreeDirty only says
-// something changed configPath since the index, not that Apply's own rewrite
-// did. A config dirtied for an unrelated reason reads as "already rewritten"
-// and gets skip-worktree-tagged, hiding the unrelated edit from git status
-// without ever rewriting it.
+// Pinned as accepted risk: workingTreeDirty only says something changed
+// configPath since the index, so a config dirtied for an unrelated reason gets
+// skip-worktree-tagged, hiding that edit from git status.
 func TestApplyInTreeBindingTagsUnrelatedDirtyConfig(t *testing.T) {
 	dir := newTestRepo(t)
 	original := "registry = \"https://upstream.example/index/\"\n"
@@ -707,10 +700,9 @@ func gitOutput(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// newUnmergedTestRepo builds a repo where relPath is genuinely unmerged
-// (UU), the state a pre-work rebase can leave a config file in (issue
-// #2932). Unlike newTestRepo, it needs a real three-commit history so `git
-// merge` conflicts rather than fast-forwards.
+// newUnmergedTestRepo builds a repo where relPath is genuinely unmerged (UU),
+// the state a pre-work rebase can leave a config file in. It needs a real
+// three-commit history so `git merge` conflicts rather than fast-forwards.
 func newUnmergedTestRepo(t *testing.T, relPath string) string {
 	t.Helper()
 	dir := newEmptyTestRepo(t)
@@ -754,7 +746,7 @@ func makeUnmerged(t *testing.T, dir, relPath string) {
 	}
 
 	// Confirm the fixture really reproduces an unmerged path, the state `git
-	// update-index --skip-worktree` rejects with exit 128 (issue #2932), and
+	// update-index --skip-worktree` rejects with exit 128, and
 	// not some other kind of dirty working tree.
 	status, err := exec.Command("git", append(gitQuietArgs(dir), "status", "--porcelain", "--", relPath)...).Output()
 	if err != nil || !strings.HasPrefix(string(status), "UU ") {
@@ -762,11 +754,9 @@ func makeUnmerged(t *testing.T, dir, relPath string) {
 	}
 }
 
-// Issue #2932: on an unmerged config path `git update-index --skip-worktree`
-// fails with exit 128, and the old write-then-tag order had already rewritten
-// content by then, landing the proxy URL in a tracked unmerged file that
-// RevertInTreeBinding cannot clean up either (`git checkout --` refuses an
-// unmerged path). Apply must fail without ever touching content.
+// On an unmerged config path `git update-index --skip-worktree` fails with
+// exit 128. Apply must fail without touching content: RevertInTreeBinding
+// cannot clean an unmerged path up either.
 func TestApplyInTreeBindingDoesNotRewriteContentWhenSkipWorktreeFails(t *testing.T) {
 	dir := newUnmergedTestRepo(t, synthetic.Strategy.InTreeConfigPath)
 
@@ -789,11 +779,10 @@ func TestApplyInTreeBindingDoesNotRewriteContentWhenSkipWorktreeFails(t *testing
 	}
 }
 
-// The other half of issue #2932's tag-then-write order: update-index
-// succeeds, then the content write fails. The parent directory is made
-// read-only, not the config file: post-#2933 the rewrite stages into a temp
-// file and renames it over configPath, and both are directory-entry
-// operations. Apply's compensating `--no-skip-worktree` must undo the bit.
+// The other half of the tag-then-write order: update-index succeeds, then the
+// content write fails. The parent directory is read-only, not the config file,
+// because the rewrite renames a temp file over configPath. Apply must then
+// unset the bit.
 func TestApplyInTreeBindingUnsetsBitWhenWriteFileFails(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("running as root: file permission bits don't block writes, so the WriteFile failure can't be simulated")
@@ -962,11 +951,8 @@ func TestRevertInTreeBindingRestoresRewrittenContentWithBitClear(t *testing.T) {
 	}
 }
 
-// Issue #2932/#2933's symlink-escape hazard: bash's `sed -i` reads through a
-// symlink but writes by renaming a temp file over the path, replacing the
-// symlink's directory entry instead of writing through it. Apply must match:
-// a tracked symlink config path (git tracks symlinks as blob mode 120000)
-// becomes a plain file, and its old target is never written through.
+// A tracked symlink config path is replaced by a plain file, since the rewrite
+// renames a temp file over the path; its old target is never written through.
 func TestApplyInTreeBindingReplacesSymlinkWithoutFollowingIt(t *testing.T) {
 	dir := newTestRepo(t)
 
@@ -1023,10 +1009,8 @@ func TestApplyInTreeBindingReplacesSymlinkWithoutFollowingIt(t *testing.T) {
 	}
 }
 
-// Bash `[ -f ]` parity: it is false for a symlink whose target is missing,
-// so the bash phase functions silently skipped it rather than erroring.
-// os.Stat on a dangling symlink returns ENOENT, so this falls into the same
-// not-exist branch a missing file takes, needing no dedicated check.
+// os.Stat on a dangling symlink returns ENOENT, so it takes the same
+// not-exist branch a missing file does.
 func TestApplyInTreeBindingNoopsOnDanglingSymlink(t *testing.T) {
 	dir := newTestRepo(t)
 
@@ -1086,11 +1070,9 @@ func TestApplyInTreeBindingNoopsOnSymlinkToDirectory(t *testing.T) {
 	}
 }
 
-// Bash `[ -f ]` is false for any non-regular file, not just a directory, so
-// a tracked symlink to a fifo must no-op instead of reaching os.ReadFile,
-// which blocks forever on a fifo with no writer (issue #2933). The call runs
-// in a goroutine under a short timeout so a regression fails fast instead of
-// hanging the suite; the leaked goroutine dies with the test process.
+// A tracked symlink to a fifo must no-op instead of reaching os.ReadFile,
+// which blocks forever on a fifo with no writer. The call runs under a short
+// timeout so a regression fails fast instead of hanging the suite.
 func TestApplyInTreeBindingNoopsOnSymlinkToFifo(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("named pipes need syscall.Mkfifo, which this repo's other syscall-dependent tests gate to linux only")
@@ -1139,10 +1121,9 @@ func TestApplyInTreeBindingNoopsOnSymlinkToFifo(t *testing.T) {
 	}
 }
 
-// Issue #3082: an empty upstreamHost is an internal-consistency violation,
-// since box already checks the manifest's route upstream host
-// before calling in. It must surface as a real error, not render as
-// ApplyMissing ("config not found") for a file that may be perfectly fine.
+// An empty upstreamHost is an internal-consistency violation, since box checks
+// it before calling in. It must surface as an error, not as ApplyMissing for a
+// file that may be perfectly fine.
 func TestApplyInTreeBindingErrorsOnEmptyUpstreamHost(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry = \"https://upstream.example/index/\"\n"
@@ -1157,11 +1138,9 @@ func TestApplyInTreeBindingErrorsOnEmptyUpstreamHost(t *testing.T) {
 	}
 }
 
-// Issue #3142's duplicate-host defect: two rewrites naming the same
-// UpstreamHost with different LocalURLs cannot be told apart by host-only
-// matching, so whichever ReplaceAll runs first consumes every occurrence and
-// silently sends the second route's traffic to the first route's prefix. The
-// box filters duplicates, so one reaching here violates the contract.
+// Two rewrites naming the same UpstreamHost with different LocalURLs cannot be
+// told apart by host-only matching, so the first would consume every
+// occurrence. box filters duplicates, so one reaching here is an error.
 func TestApplyInTreeBindingErrorsOnDuplicateUpstreamHost(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry = \"https://upstream.example/index/\"\n"
@@ -1229,7 +1208,7 @@ func assertOrphanGone(t *testing.T, path, context string) {
 }
 
 // A Box crashing across more than one retry strands more than one orphan in
-// the same directory (issue #3027), and a single glob-and-remove pass must
+// the same directory, and a single glob-and-remove pass must
 // clear all of them, not just the first match.
 func TestSweepOrphanedTempFilesRemovesMultipleOrphans(t *testing.T) {
 	dir := t.TempDir()
@@ -1340,7 +1319,7 @@ func TestRevertInTreeBindingRemovesOrphanTempFile(t *testing.T) {
 
 // This test and its untracked sibling below pin the sweep running before the
 // os.Stat/isTracked early returns: otherwise a config that goes missing or
-// untracked after a crash strands its orphan forever (issue #3027). It uses
+// untracked after a crash strands its orphan forever. It uses
 // rootBinding because that config path is the repo root itself, which exists
 // even when the config does not, unlike synthetic.Strategy's subdirectory.
 func TestApplyInTreeBindingRemovesOrphanOnMissingConfig(t *testing.T) {
@@ -1395,11 +1374,10 @@ func TestRevertInTreeBindingRemovesOrphanOnMissingConfig(t *testing.T) {
 	assertOrphanGone(t, orphan, "RevertInTreeBinding's missing-config early return")
 }
 
-// Issue #3027's actual crash state: Apply tags the bit before it writes, so
-// a hard kill in the CreateTemp-to-Rename window leaves the bit set, content
-// un-rewritten, and an orphan behind. The retry then hits
-// ApplySkipWorktreeSet, an early return above the sweep in source order, so
-// this is the one case pinning "sweep before skipWorktreeBitSet".
+// Apply tags the bit before it writes, so a hard kill before the rename leaves
+// the bit set, content un-rewritten, and an orphan behind. The retry returns
+// ApplySkipWorktreeSet, so this is the one case pinning that the sweep runs
+// before that check.
 func TestApplyInTreeBindingRemovesOrphanWhenSkipWorktreeAlreadySet(t *testing.T) {
 	dir := newTestRepo(t)
 	writeConfig(t, dir, rootBinding.InTreeConfigPath, "registry=https://upstream.example/index/\n", true)
@@ -1418,11 +1396,9 @@ func TestApplyInTreeBindingRemovesOrphanWhenSkipWorktreeAlreadySet(t *testing.T)
 	assertOrphanGone(t, orphan, "the ApplySkipWorktreeSet early return")
 }
 
-// Issue #3259: for a host-rooted route ecosystem.RouteLocalURL yields a
-// LocalURL with no trailing slash, so Apply's plain scheme-plus-host
-// substring replace leaves whatever path followed the upstream host
-// untouched, and the registry's real upstream path survives with no
-// route-aware code here. This pins existing behavior, not new behavior.
+// For a host-rooted route ecosystem.RouteLocalURL yields a LocalURL with no
+// trailing slash, so Apply's scheme-plus-host replace leaves the path after
+// the upstream host untouched.
 func TestApplyInTreeBindingPreservesFullUpstreamPathForHostRootedRoute(t *testing.T) {
 	dir := newTestRepo(t)
 	content := "registry=https://registry.example.com/artifactory/api/pkg/pkg-local/\n"
@@ -1450,11 +1426,9 @@ func TestApplyInTreeBindingPreservesFullUpstreamPathForHostRootedRoute(t *testin
 	}
 }
 
-// AC3's missing-config outcome (ApplyMissing, no rewrite) in the host-rooted
-// context: the LocalURL here carries a real route prefix built via
-// ecosystem.RouteLocalURL, not the bare-port LocalURL every other
-// ApplyMissing test in this file uses, so this is not a duplicate of
-// TestApplyInTreeBindingNoopOnMissingFile under another name.
+// The missing-config outcome under a host-rooted route: unlike the other
+// ApplyMissing tests, the LocalURL here carries a real route prefix built via
+// ecosystem.RouteLocalURL.
 func TestApplyInTreeBindingMissingConfigUnderHostRootedRoute(t *testing.T) {
 	dir := newTestRepo(t)
 
@@ -1470,7 +1444,7 @@ func TestApplyInTreeBindingMissingConfigUnderHostRootedRoute(t *testing.T) {
 	}
 }
 
-// Issue #3706: hostnames compare case-insensitively, so a tracked config that
+// Hostnames compare case-insensitively, so a tracked config that
 // spells the host in a different case than the route's upstream host must
 // still be rewritten, in either direction. The path after the host keeps its
 // case byte-for-byte.
@@ -1631,7 +1605,7 @@ func TestRevertInTreeBindingsNarratesAndContinuesPastFailure(t *testing.T) {
 	}
 }
 
-// Issue #5311: a portless route's host must end at a URL boundary, so a
+// A portless route's host must end at a URL boundary, so a
 // look-alike (explicit port, longer hostname) is neither rewritten nor enough
 // to trip the presence gate.
 func TestApplyInTreeBindingHostBoundary(t *testing.T) {

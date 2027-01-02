@@ -24,7 +24,7 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// errConfigInvalid wraps validate's own error (issue #2568) so a caller can tell
+// errConfigInvalid wraps validate's own error so a caller can tell
 // a failed config validation from any other bootstrap failure via errors.Is.
 // bootstrap never rewrites validate's message, so its text reaches stderr intact.
 var errConfigInvalid = errors.New("config invalid")
@@ -34,17 +34,15 @@ var errConfigInvalid = errors.New("config invalid")
 // errors.Is.
 var errBoxAbsent = errors.New("box absent")
 
-// launchContext bundles the wiring every top-level dispatch entry point shares,
-// including the independently wired IssueTracker and CodeForge (ADR 0013).
-// bootstrap is the only place that constructs one; tests build it directly with
-// fakes to exercise subcommand logic without going through bootstrap.
+// launchContext bundles the wiring every top-level dispatch entry point shares.
+// Only bootstrap constructs one in production; tests build it with fakes.
 type launchContext struct {
 	config       config
 	pwd          string
 	runner       runner.Runner
 	issueTracker forge.IssueTracker
 	codeForge    forge.CodeForge
-	// bootstrap copies capabilities out of gc at construction (issue #2946) so
+	// bootstrap copies capabilities out of gc at construction so
 	// reconcileAfterDispatch's callers need not each re-resolve it.
 	capabilities forge.Capabilities
 	factory      *dispatch.Factory
@@ -52,21 +50,16 @@ type launchContext struct {
 	// merge gate); verdict settles research. newSettlers sets exactly one.
 	merge   settle.MergeSettler
 	verdict *settle.ResearchSettle
-	// terminated is the merge settler's own registry, written by every marker
-	// (the waves and an abort's Reclaim), so an abort and a settle goroutine
-	// polling CI agree on an issue's fate (#3521) and a recover cannot replace
-	// it and strand later marks where no settle looks (#3522). Under research no
-	// settler reads it (the verdict arm mints its own); the waves still mark it.
+	// terminated is the merge settler's own registry, written by every marker, so
+	// an abort and a settle goroutine polling CI agree on an issue's fate. Under
+	// research no settler reads it; the waves still mark it.
 	terminated *terminate.Registry
 	cleanup    func()
 }
 
 // bootstrap wires the prologue shared by recover, dispatch, research and
 // butler. ensureReady picks EnsureReady() over an up-front IsReady()
-// (--no-build); kind selects labels, blocker handling and Settle (ADR 0022);
-// selfContained is research's no-repo sub-mode (issue #2202). Defers release what
-// an early error return would leak: the probe runner's generation lock, the
-// accumulation lock, the credentials and the real runner.
+// (--no-build). Its defers release what an early error return would leak.
 func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureReady bool, kind *dispatchkind.Descriptor, selfContained bool) (lc *launchContext, err error) {
 	pwd, err := os.Getwd()
 	if err != nil {
@@ -92,7 +85,7 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	sweepOrphanedSandboxes(seedConfig, os.Stderr)
 	sweepOrphanedLockedDirs(pwd, os.Stderr)
 
-	// One-time relocation (issue #2138): fold a legacy top-level logs/ into
+	// One-time relocation: fold a legacy top-level logs/ into
 	// .spindrift/logs before anything reads or creates a log path this run.
 	if err := migrateLegacyLogsInCheckout(pwd); err != nil {
 		return nil, err
@@ -134,11 +127,9 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 	// which is safe only because gc.config is never read again.
 	c := gc.config
 
-	// Resolution mutates env (os.Unsetenv on the env-var form, see
-	// credresolver.New) and must run exactly once per route, so it cannot run
-	// before newGatedContext's validate peek re-reads the same vars (issue
-	// #2944). validate(seedConfig) above still fails a bad credential ahead of
-	// the git push and network gates, since peek and resolve share logic (#3139).
+	// Resolution mutates env (credresolver unsets the env-var form) and must run
+	// exactly once per route, so it waits until newGatedContext's validate peek
+	// has re-read the same vars.
 	routes, binding, err := buildRegistryProxyRoutes(c, ecosystem.Registered())
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errConfigInvalid, err)
@@ -207,10 +198,9 @@ func bootstrap(connectors *connectorruntime.Runtime, stdout io.Writer, ensureRea
 			closeRunner(r)
 			removeScratchMirrors()
 			releaseCredentials()
-			// Held for the whole run rather than only the seed, so a
-			// concurrent process cannot seed or mount the same Accumulation
-			// repo while this one still uses it (issue #2441). The OS releases
-			// the flock on process exit anyway, so a Release error is ignored.
+			// Held for the whole run rather than only the seed, so a concurrent
+			// process cannot seed or mount the same Accumulation repo meanwhile. The
+			// OS releases the flock on exit anyway, so a Release error is ignored.
 			if accumLock != nil {
 				_ = accumLock.Release()
 			}
@@ -238,20 +228,16 @@ func (lc *launchContext) settler() settle.Settler {
 }
 
 // hostSeedsMirror reports whether c's Box clones from a registry-row
-// host-seeded mirror mounted at /repo (Descriptor.HostSeededMirror). Research
-// needs it too, unless it is self-contained (issue #2439). A github or forgejo
-// Box's per-Pass fetched mirror is a different arm of seedMirrorHook, gated on
-// a forge.MirrorSeeder rather than the registry row.
+// host-seeded mirror mounted at /repo. A github or forgejo Box's per-Pass
+// fetched mirror is seedMirrorHook's other arm, gated on a forge.MirrorSeeder.
 func hostSeedsMirror(c config) bool {
 	row, _ := backendkit.ByName(c.CodeForge)
 	return row.HostSeededMirror && !c.selfContained
 }
 
 // seedAccumulationRepoIfHostSeeded makes the bare Accumulation repo (ADR 0033)
-// from pwd's checkout at launch and holds an exclusive lock on it (issue
-// #2441): host-side landing needs it before any Box runs (issue #1726). Only a
-// HostMediatedRemote forge has one; a forge that merely seeds a mirror (git
-// under read-only) lands on its remote.
+// from pwd's checkout and holds an exclusive lock on it: host-side landing
+// needs it before any Box runs. Only a HostMediatedRemote forge has one.
 func seedAccumulationRepoIfHostSeeded(c config, pwd string) (*local.AccumulationLock, error) {
 	row, _ := backendkit.ByName(c.CodeForge)
 	if !row.HostMediatedRemote || c.selfContained {
@@ -297,19 +283,16 @@ func removeScratchMirrors() {
 
 const scratchMirrorPrefix = "mirror-"
 
-// sweepOrphanedLockedDirs reaps the per-process scratch mirror and credentials
-// dirs a SIGKILLed launcher left behind, which only that launcher's own
-// release would have removed. Best-effort and unconditional, like
-// sweepOrphanedSandboxes.
+// sweepOrphanedLockedDirs reaps the scratch mirror and credentials dirs a
+// SIGKILLed launcher left behind. Best-effort, like sweepOrphanedSandboxes.
 func sweepOrphanedLockedDirs(pwd string, stderr io.Writer) {
 	lockeddir.Sweep(hostpaths.ScratchMirrorRoot(pwd), scratchMirrorPrefix, "scratch mirror", stderr)
 	lockeddir.Sweep(hostpaths.CredentialRoot(pwd), credentialRunPrefix, "credentials dir", stderr)
 }
 
-// newScratchMirrorDir makes a fresh dir under pwd's .spindrift for a mirror and
-// returns the bare repo path inside it. It is not under /tmp: a podman machine
-// on macOS shares $HOME with the VM, not /tmp, so only a path in the checkout
-// is mountable. The caller holds seedMirrorMu.
+// newScratchMirrorDir makes a fresh mirror dir under pwd's .spindrift, not
+// /tmp: a podman machine on macOS shares $HOME with the VM, not /tmp. The
+// caller holds seedMirrorMu.
 func newScratchMirrorDir(pwd string) (string, error) {
 	root := hostpaths.ScratchMirrorRoot(pwd)
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -324,16 +307,9 @@ func newScratchMirrorDir(pwd string) (string, error) {
 }
 
 // seedMirrorHook is dispatch.Config.SeedMirror: it prepares the dir mounted
-// read-only at /repo before each Pass, so a Box clones the base as it stands
-// now (issue #6896). In production nil only for a self-contained Box; a nil
-// seeder is defensive, since no registered forge reaches it
-// (TestDispatchConfig_SeedMirror_SetPerBackend). A host-seeded backend
-// (local, git) re-seeds one shared mirror via the forge Strategy's SeedMirror
-// (the Accumulation repo, else a per-process scratch dir) without taking the
-// Accumulation lock: bootstrap's flock holds it all run and a second open
-// would conflict. Otherwise the launcher seeds a fresh mirror through seeder,
-// with its own credential since the Box has none (issue #6897); seeder takes
-// every branch, points HEAD at the base, and verifies the base on the remote.
+// read-only at /repo before each Pass. A host-seeded backend re-seeds its
+// shared mirror without taking the Accumulation lock, which bootstrap's flock
+// holds all run.
 func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (string, func(), error) {
 	if hostSeedsMirror(c) {
 		row, _ := backendkit.ByName(c.CodeForge)

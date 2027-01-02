@@ -1,6 +1,5 @@
 // Package ledgertest is the executable contract for ledger.Backend: every
-// backend (the local forge's Local, and the hosted-forge push backend
-// Remote) runs this one suite against its own harness, so drift between
+// backend runs this one suite against its own harness, so drift between
 // backends fails CI.
 package ledgertest
 
@@ -14,25 +13,19 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// Harness lets RunContract drive a ledger.Backend without knowing which
-// storage adapter it is. Each Backend()/Rival() call opens a fresh handle
-// that sees the store as of that call (a Remote syncs its mirror once, at
-// construction), so a handle's Append must be given a tip read through or
-// returned by that same handle: another handle's tip may be one its mirror
-// has never seen.
+// Harness lets RunContract drive a ledger.Backend without knowing its storage
+// adapter. Each Backend()/Rival() call opens a fresh handle, and a handle's
+// Append must be given a tip that same handle read or returned.
 type Harness interface {
 	// Backend returns the handle under test.
 	Backend() ledger.Backend
-	// Rival returns a second, independent handle on the same Ledger store
-	// (for Local, another Local over the same repo; for Remote, a second
-	// scratch clone against the same remote), so a test can simulate two
-	// workers racing to claim the same Chore. Call it at the point the
-	// rival's "run" starts -- after any writes it must see -- not up front.
+	// Rival returns a second, independent handle on the same Ledger store, so a
+	// test can simulate two workers racing for one Chore. Call it when the
+	// rival's "run" starts, after any writes it must see.
 	Rival() ledger.Backend
-	// Branches snapshots every refs/heads/* in the underlying store, sha
-	// keyed by ref name, so a case can assert the Ledger never moves one. It
-	// fails t on a git error rather than returning nil, so a plumbing
-	// failure can't silently pass as "no branches moved".
+	// Branches snapshots every refs/heads/* in the store, sha keyed by ref name.
+	// It fails t on a git error, so a plumbing failure can't pass as "no
+	// branches moved".
 	Branches(t *testing.T) map[string]string
 }
 
@@ -185,11 +178,9 @@ func testLostRace(t *testing.T, h Harness) {
 	requireNoBranchesMoved(t, h, before)
 }
 
-// testStaleMirror covers what testLostRace doesn't: the loser's own view,
-// not just the tip handed to it, is out of date. backend reads tip before
-// rival exists, rival wins its Claim, and backend's Claim against that tip
-// must lose. A Remote's mirror refreshes only on that loss, so this also
-// proves the loser's next Read reflects the winner.
+// testStaleMirror covers what testLostRace doesn't: the loser's own view, not
+// just the tip handed to it, is out of date. A Remote's mirror refreshes only
+// on that loss, so the loser's next Read must reflect the winner.
 func testStaleMirror(t *testing.T, h Harness) {
 	before := h.Branches(t)
 	const chore = "chore-stale-mirror"
@@ -585,10 +576,9 @@ func testDayTotals(t *testing.T, h Harness) {
 	requireNoBranchesMoved(t, h, before)
 }
 
-// testReserve exercises ledger.Reserve directly: a reservation counts toward
-// DayTotals' Promoted and Patched unless a Done lands directly on top of it,
-// it is itself never a Claim, and it obeys the same compare-and-swap as Claim
-// and Finish.
+// testReserve exercises ledger.Reserve: a reservation counts toward DayTotals'
+// Promoted and Patched unless a Done lands directly on top of it, and is
+// never itself a Claim.
 func testReserve(t *testing.T, h Harness) {
 	before := h.Branches(t)
 	b := h.Backend()

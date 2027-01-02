@@ -17,11 +17,9 @@ import (
 )
 
 // A green PR GitHub reports mergeable but not rebaseable (katabatic#722) gets
-// the conflict response over the compiled Connector: the 405 "can't be
-// rebased" is a conflict, so the PR is demoted to draft, core's rebase stops on
-// the branch's first commit, a conflict-resolve Box lands a resolved head, and
-// the re-greened PR is restored to ready and merged, never settled
-// merge-blocked.
+// the conflict response over the compiled Connector: the 405 "can't be rebased"
+// demotes the PR to draft, a conflict-resolve Box lands a resolved head, and the
+// re-greened PR is restored to ready and merged, never settled merge-blocked.
 func TestSeamSettle_NonRebaseablePRRespondsToConflictOverTheGithubConnector(t *testing.T) {
 	h := newComposedHarness(t)
 	const num = "722"

@@ -10,10 +10,8 @@ import (
 )
 
 // trackingCodeForge wraps a forge.CodeForge, recording which refs Rebase
-// landed successfully. Fake's own RebasedURLs records every attempt,
-// including ones that error, which is what the settle package's call-count
-// assertions need but not what this harness's Rebased(num) landing check
-// needs.
+// landed successfully: Fake's own RebasedURLs records every attempt, including
+// ones that error.
 type trackingCodeForge struct {
 	forge.CodeForge
 	rebasedOK map[string]bool
@@ -29,9 +27,7 @@ func (w *trackingCodeForge) Rebase(ref string) error {
 
 // fakeCodeForgeHarness adapts forge.Fake to forgetest.CodeForgeHarness. The
 // Fake has no real git content, so Landed/Rebased read back bookkeeping
-// (Merged, the tracking wrapper's rebasedOK) instead of inspecting a repo.
-// It exposes the Fake's full CodeForge API, the github-shaped side of the
-// contract's PushOnly split.
+// instead of inspecting a repo.
 type fakeCodeForgeHarness struct {
 	f  *forge.Fake
 	cf *trackingCodeForge
@@ -80,10 +76,9 @@ func (h *fakeCodeForgeHarness) Rebased(num string) bool {
 	return h.cf.rebasedOK[forge.AgentBranchName(h.BranchPrefix(), num)]
 }
 
-// FailNextMerge/FailNextRebase queue a scripted conflict on the Fake's
-// existing MergeErrs/RebaseErrs, a FIFO drained in call order rather than
-// keyed by ref, so the contract's scenarios (which always Merge/Rebase the
-// ref immediately after failing it) never need ref itself here.
+// FailNextMerge/FailNextRebase queue a scripted conflict on the Fake's FIFO
+// MergeErrs/RebaseErrs. The contract always acts on the ref right after
+// failing it, so ref is not needed here.
 func (h *fakeCodeForgeHarness) FailNextMerge(_ string) {
 	h.f.MergeErrs = append(h.f.MergeErrs, forge.ErrMergeConflict)
 }
@@ -94,9 +89,7 @@ func (h *fakeCodeForgeHarness) FailNextRebase(_ string) {
 
 // fakePushOnlyCodeForgeHarness wraps fakeCodeForgeHarness's Fake with
 // AsPushOnly(), the git adapter's shape with no PRForge, and adds the
-// IsPushOnly marker so RunCodeForgeContract's MERGE_MODE mapping scenario
-// exercises it, keeping the Fake and the git adapter from drifting apart on
-// it (CONTEXT.md).
+// IsPushOnly marker so the contract's MERGE_MODE mapping scenario runs on it.
 type fakePushOnlyCodeForgeHarness struct {
 	*fakeCodeForgeHarness
 }
@@ -129,9 +122,7 @@ func TestFake_CodeForgeContract_PushOnly(t *testing.T) {
 
 // fakeLocalCodeForgeHarness adapts forge.Fake to forgetest.CodeForgeHarness
 // via AsLocal(), CODE_FORGE=local's shape, plus forgetest.LandingHarness, so
-// RunCodeForgeContract's landing scenario (issue #1809) drives the Fake's
-// scripted LandingContainmentQuery/LandingRepair with the same assertions it
-// drives against the real local adapter's git-backed one.
+// the contract's landing scenario drives the Fake as it does the real adapter.
 type fakeLocalCodeForgeHarness struct {
 	t      *testing.T
 	f      *forge.Fake
@@ -150,11 +141,9 @@ func newFakeLocalCodeForgeHarness(t *testing.T) *fakeLocalCodeForgeHarness {
 	}
 }
 
-// localTrackingCodeForge forwards the local-shaped optional interfaces
-// (LandingContainmentQuery, LandingRepair) that trackingCodeForge's interface
-// embedding hides from type assertions: Go promotes only an embedded
-// interface field's declared methods, not its dynamic value's. It stays
-// local-only so the github-shaped wrapper claims no capability its Fake lacks.
+// localTrackingCodeForge forwards the local-shaped optional interfaces that
+// trackingCodeForge's interface embedding hides. It stays local-only so the
+// github-shaped wrapper claims no capability its Fake lacks.
 type localTrackingCodeForge struct {
 	*trackingCodeForge
 }
@@ -201,19 +190,15 @@ func (h *fakeLocalCodeForgeHarness) FailNextRebase(_ string) {
 
 func (h *fakeLocalCodeForgeHarness) Parent() string { return h.parent }
 
-// Scope implements forgetest.LandingHarness (issue #2151): the harness's own
-// parent paired with an operator-facing Integration branch label, mirroring
-// local.IntegrationBranch's "integration/<parent>" grammar closely enough
-// for diagnostics, though the Fake never actually renders it.
+// Scope implements forgetest.LandingHarness: the harness's own parent paired
+// with an Integration branch label for diagnostics.
 func (h *fakeLocalCodeForgeHarness) Scope() forge.SeedScope {
 	return forge.NewSeedScope(h.parent, "integration/"+h.parent)
 }
 
 // MarkLanded implements forgetest.LandingHarness: it merges num's branch as
-// scripted bookkeeping, since the Fake has no real git backing, and scripts
-// the Fake's LandingContainmentQuery/LandingRepair to agree with the landing
-// string it returns, as the real local adapter's git ancestry check would
-// once Merge lands the branch onto the Integration branch.
+// scripted bookkeeping and scripts the Fake's LandingContainmentQuery and
+// LandingRepair to agree with the landing string it returns.
 func (h *fakeLocalCodeForgeHarness) MarkLanded(num string) string {
 	h.t.Helper()
 	branch := forge.AgentBranchName(h.BranchPrefix(), num)

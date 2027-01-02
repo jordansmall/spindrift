@@ -18,9 +18,8 @@ import (
 )
 
 // coreTrackerNames returns every exact "tracker[.suffix]" string literal in the
-// package's non-test sources: the capability names and the method names core
-// sends, which share one namespace (a method is sometimes its own capability,
-// sometimes rides on one).
+// package's non-test sources: the capability and method names, which share one
+// namespace.
 func coreTrackerNames(t *testing.T) []string {
 	t.Helper()
 	files, err := filepath.Glob("*.go")

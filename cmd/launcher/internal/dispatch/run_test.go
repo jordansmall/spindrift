@@ -46,7 +46,7 @@ func TestRun_CallsRunnerWithCorrectBox(t *testing.T) {
 	}
 }
 
-// Each Dispatch carries its own per-run nonce (issue #1937), so two
+// Each Dispatch carries its own per-run nonce, so two
 // Dispatch values from one Factory must not share one.
 func TestRun_ForwardsRunNonceIntoBoxEnv(t *testing.T) {
 	dir := tempLogDir(t)
@@ -180,7 +180,7 @@ func TestRun_NoOutboxDirForNonLocalCodeForge(t *testing.T) {
 	}
 }
 
-// Under BOX_FORGE_AND_ISSUE_ACCESS=read-only (issue #1918) the github Box
+// Under BOX_FORGE_AND_ISSUE_ACCESS=read-only the github Box
 // writes seam.bundle to the outbox instead of pushing, so the launcher's
 // BundleRelay needs a real mounted directory to find it in.
 func TestRun_PopulatesBoxOutboxDir_GithubReadOnly(t *testing.T) {
@@ -213,8 +213,8 @@ func TestRun_PopulatesBoxOutboxDir_GithubReadOnly(t *testing.T) {
 	}
 }
 
-// Forgejo's Strategy carries OutboxRelayCapable: true (issue #2927), so it
-// gets github's outbox-relay treatment (issue #1918). The descriptor comes
+// Forgejo's Strategy carries OutboxRelayCapable: true, so it
+// gets github's outbox-relay treatment. The descriptor comes
 // from the real backend.Forgejo registry row rather than a hand-built
 // stand-in, so this proves the actual row provisions an outbox and not just
 // that the generic plumbing honors an arbitrary true.
@@ -249,7 +249,7 @@ func TestRun_PopulatesBoxOutboxDir_ForgejoReadOnly(t *testing.T) {
 }
 
 // git relays a bundle but has no pull requests (OutboxRelayCapable false), so
-// the outbox mount must follow RelayCapable, not the PR bit (issue #6898).
+// the outbox mount must follow RelayCapable, not the PR bit.
 func TestRun_PopulatesBoxOutboxDir_GitReadOnly(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -304,7 +304,7 @@ func TestRun_NoOutboxDirForRelayIncapableReadOnly(t *testing.T) {
 }
 
 // A Driver declaring no session-cache dir has no in-box target to mount one
-// over, so the Factory skips creating it entirely (issue #448).
+// over, so the Factory skips creating it entirely.
 func TestNewFactory_NoDriverSessionCacheDir_NoCacheCreated(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -394,7 +394,7 @@ func TestResolveConflict_DoesNotMountDriverCache(t *testing.T) {
 	}
 }
 
-// The Box keys its prompt_hashes op to the Dispatch's Record (issue #4786), so
+// The Box keys its prompt_hashes op to the Dispatch's Record, so
 // the Record ID reaches the Box env. Run is covered here; Fix and
 // ResolveConflict are asserted in their own tests above.
 func TestRun_ForwardsRecordIDIntoBoxEnv(t *testing.T) {

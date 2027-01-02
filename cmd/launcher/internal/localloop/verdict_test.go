@@ -7,8 +7,7 @@ import (
 	"spindrift.dev/launcher/internal/localloop"
 )
 
-// TestVerdict_String_Surfaced verifies a surfaced Verdict renders the exact
-// line shape issue #1811 specifies: "surfaced → branch <name> (N seams)",
+// TestVerdict_String_Surfaced verifies the surfaced line's exact shape,
 // prefixed with the broad ticket's own key so a mixed-parent sweep's lines
 // stay attributable.
 func TestVerdict_String_Surfaced(t *testing.T) {

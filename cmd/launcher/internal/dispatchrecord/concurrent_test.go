@@ -78,7 +78,7 @@ func wantRecordIDs(t *testing.T, root string, n int) {
 	}
 }
 
-// Several Daemon slots each hold their own Store on one root (issue #4788).
+// Several Daemon slots each hold their own Store on one root.
 func TestStoreConcurrentOpenAndIngestFromSeparateHandles(t *testing.T) {
 	t.Parallel()
 	const n = 8
@@ -128,8 +128,7 @@ func TestStoreConcurrentSettlesEachIngestOwnLog(t *testing.T) {
 }
 
 // Records reads records, passes and prompt_hashes from one snapshot, so an
-// Ingest committing between them never shows a passes row without its record
-// (issue #4808).
+// Ingest committing between them never shows a passes row without its record.
 func TestStoreRecordsConsistentUnderConcurrentIngest(t *testing.T) {
 	t.Parallel()
 	const logs = 300

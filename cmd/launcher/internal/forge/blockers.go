@@ -19,10 +19,9 @@ const urlHost = `[A-Za-z0-9.:@_-]+`
 // splits: repo is "owner/repo" or "https://host/owner/repo".
 func QualifiedRef(repo, num string) string { return repo + "#" + num }
 
-// ForeignRef splits a Dependency ID ParseBlockerRefs emits for an issue in
-// another repo, "owner/repo#N" or "https://host/owner/repo#N", into host, repo
-// and N. host is empty for the short form (the tracker's own host). Every other
-// ID (a bare number, a Jira key, a local slug) reports ok false.
+// ForeignRef splits a Dependency ID for an issue in another repo, "owner/repo#N"
+// or "https://host/owner/repo#N". host is empty for the short form, and any
+// other ID reports ok false.
 func ForeignRef(id string) (host, repo, num string, ok bool) {
 	m := foreignID.FindStringSubmatch(id)
 	if m == nil {
@@ -34,12 +33,10 @@ func ForeignRef(id string) (host, repo, num string, ok bool) {
 var (
 	blockKeyword = regexp.MustCompile(`(?i)(?:depends on|blocked by)\s*:?\s*`)
 	issueRef     = regexp.MustCompile(`#([0-9]+)`)
-	// bulletRef also captures the optional "owner/repo" qualifier that issueRef
-	// would drop, leaving a foreign ref indistinguishable from a bare "#N". The
-	// qualifier takes the whole slash path so "x/o/r#9" is not read as "o/r#9".
-	// It is deliberately looser than connectortracker's qualifiedRepo: a strict
-	// qualifier would fail on a malformed "a//b#9" and fall back to a bare "#9",
-	// collapsing onto the local issue.
+	// bulletRef also captures the "owner/repo" qualifier issueRef drops, taking
+	// the whole slash path so "x/o/r#9" is not read as "o/r#9". It is looser than
+	// connectortracker's qualifiedRepo on purpose: a strict qualifier would reject
+	// "a//b#9" and fall back to a bare "#9", the local issue.
 	bulletRef = regexp.MustCompile(`(` + repoQualifier + `)?#([0-9]+)`)
 	// The "https://" prefix keeps an other-host ID unambiguous against a nested
 	// short-form path such as "group/sub/repo#8".
@@ -99,9 +96,8 @@ func IsSentinelBullet(content string) bool {
 }
 
 // IsBlockedByHeader reports whether line is a "## Blocked by" section header.
-// It trims line first, so an indented header still opens a section, while
-// IsAnyHeading does not trim and so an indented heading never closes one.
-// The asymmetry is deliberate; touches.go repeats it.
+// It trims line first and IsAnyHeading does not, so an indented header opens a
+// section but an indented heading never closes one; touches.go repeats this.
 func IsBlockedByHeader(line string) bool {
 	return blockedByHeader.MatchString(strings.TrimSpace(line))
 }
@@ -123,20 +119,10 @@ func ExtractBulletContent(line string) string {
 	return strings.TrimSpace(bulletItem.ReplaceAllString(line, ""))
 }
 
-// ParseBlockerRefs extracts blocker issue numbers from a body, both inline
-// ("depends on #N", "blocked by #N") and under a "## Blocked by" header. An
-// inline ref list ends at the first prose token, so prose that follows cannot
-// add false blockers.
-//
-// A section bullet's "owner/repo#N" ref, issue URL or Markdown link to one
-// yields N only when owner/repo is targetRepo (case-insensitively). Any other
-// qualified ref, or any at all when targetRepo is empty, is returned in foreign as
-// "owner/repo#N": N numbers an issue in another repo, not targetRepo's own.
-//
-// A URL on trackerHost reads exactly like the short form. A URL on any other
-// host, or any URL when trackerHost is empty, is foreign as
-// "https://host/owner/repo#N" even when its path is targetRepo's: the same path
-// on another host is another repo, so it never collapses to a local number.
+// ParseBlockerRefs extracts blocker issue numbers from a body, inline ("depends
+// on #N", "blocked by #N") and under a "## Blocked by" header. A qualified ref
+// is local only when it names targetRepo (and, for a URL, trackerHost); any
+// other comes back in foreign.
 func ParseBlockerRefs(body, targetRepo, trackerHost string) (refs, foreign []string) {
 	seen := map[string]bool{}
 	add := func(dst *[]string, s string) {
@@ -205,8 +191,7 @@ func ParseBlockerRefs(body, targetRepo, trackerHost string) (refs, foreign []str
 
 // ParseBlockerSlugs returns the filename slugs under body's "## Blocked by"
 // section, the local tracker's dependency grammar. It reads only the
-// description: comments are host-written on the agent's behalf and must not
-// alter the declared blockers.
+// description: host-written comments must not alter the declared blockers.
 func ParseBlockerSlugs(body string) []string {
 	body = Description(body)
 	seen := map[string]bool{}

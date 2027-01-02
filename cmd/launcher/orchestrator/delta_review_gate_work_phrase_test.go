@@ -9,8 +9,8 @@ import (
 )
 
 // GateWorkDeclared greps a land pass's decisions.md for
-// deltareview.GateWorkPhrase (issue #3246), which only works if the fragment
-// telling the land pass to write "gate-discovered work" (issue #3245) still
+// deltareview.GateWorkPhrase, which only works if the fragment
+// telling the land pass to write "gate-discovered work" still
 // carries that phrase. A reword on either side must fail here instead of
 // silently decoupling the gate from the prose it reads.
 func TestLandPassOrderOrchestratorFragmentDeclaresGateWorkPhrase(t *testing.T) {

@@ -15,10 +15,9 @@ import (
 	"spindrift.dev/launcher/internal/connectorprotocol"
 )
 
-// coreForgeNames returns the capability names (the string consts of this
-// package) and the method names (every other exact "forge.<name>" literal) in
-// the package's non-test sources. Fixtures live in connectorforgetest, which
-// this walk does not enter.
+// coreForgeNames returns the capability names (this package's string consts)
+// and the method names (every other exact "forge.<name>" literal) in the
+// package's non-test sources.
 func coreForgeNames(t *testing.T) (caps, methods []string) {
 	t.Helper()
 	files, err := filepath.Glob("*.go")

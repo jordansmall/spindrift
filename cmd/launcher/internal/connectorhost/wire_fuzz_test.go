@@ -13,12 +13,8 @@ import (
 )
 
 // FuzzServe feeds arbitrary bytes to the connector host as the Launcher's
-// stream: a garbage frame, a lying length, a frame out of turn and a load frame
-// with garbage module bytes must each end the serve, never panic or hang, and
-// everything the host wrote back must be whole frames of host-to-Launcher kinds
-// with payloads the Launcher can decode. The seeds in testdata/fuzz/FuzzServe
-// are real Launcher streams plus the malformed ones above. See FuzzHandshake for
-// the -fuzzminimizetime=0 advice on long sessions.
+// stream: every input must end the serve without a panic or hang, and the host
+// must have written back only whole, decodable host-to-Launcher frames.
 func FuzzServe(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		var out bytes.Buffer
@@ -56,10 +52,8 @@ type nopWriteCloser struct{ io.Writer }
 func (nopWriteCloser) Close() error { return nil }
 
 // FuzzRemoteReply feeds arbitrary bytes to the Launcher as a hostile host's
-// stream, answering a load, a handshake or a call (op mod 3) of a remote
-// engine whose Host-call grant has no routes, so no request it serves can be
-// sent. The seeds in testdata/fuzz/FuzzRemoteReply are real host streams plus
-// failures per code, Host-call frames, truncated frames and an over-cap length.
+// stream, answering a load, a handshake or a call of a remote engine whose
+// Host-call grant has no routes, so no request it serves can be sent.
 func FuzzRemoteReply(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte, op uint8) {
 		var audit bytes.Buffer

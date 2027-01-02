@@ -84,11 +84,8 @@ func (b *budget) resume(credit time.Duration) {
 }
 
 // httpRequest serves one http_request through h with the clock stopped, then
-// credits the response bytes it returned. The pause would otherwise let a
-// looping or slow-served guest hold the caller for as long as the host answers,
-// so it refuses the call past maxHTTPRequests, and past httpTimeCap of time
-// spent in http_requests: the request in flight when the cap runs out is cut
-// off and fails the call.
+// credits the response bytes. So the pause cannot hold the caller indefinitely,
+// it refuses the call past maxHTTPRequests or httpTimeCap.
 func (b *budget) httpRequest(ctx context.Context, h hostCalls, raw []byte, bufCap int) (int, []byte, http.Header, error) {
 	b.mu.Lock()
 	b.requests++

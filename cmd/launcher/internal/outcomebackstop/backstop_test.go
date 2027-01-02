@@ -79,7 +79,7 @@ func TestRun_ResearchKind(t *testing.T) {
 }
 
 // Every backstop-emitted line carries synthetic=true and round-trips through
-// outcome.Parse as Synthetic == true (issue #2223).
+// outcome.Parse as Synthetic == true.
 func TestRun_EmitsSyntheticFlagOnBlocked(t *testing.T) {
 	git := &fakeGit{responses: map[string]fakeResult{
 		"rev-list": {stdout: "0\n"},
@@ -481,7 +481,7 @@ func TestRun_Issue2380_LandedAndPushedResolvesReady(t *testing.T) {
 	}
 }
 
-// Issue #2459: an unresolved BLOCK verdict in the run-state artifact keeps
+// An unresolved BLOCK verdict in the run-state artifact keeps
 // status=blocked even under otherwise-ready conditions. The reviewer's last
 // word overrides the git-observed-only backstop decision.
 func TestRun_UnresolvedBlockOverridesHostMediatedRemote(t *testing.T) {
@@ -654,7 +654,7 @@ func alreadyResolvedLine() string {
 	return outcome.Outcome{Issue: "42", Landing: "none", Status: outcome.StatusAlreadyResolved}.Line()
 }
 
-// Issue #4016: a claimed already-resolved run with no actual commits on the
+// A claimed already-resolved run with no actual commits on the
 // branch leaves the claim alone — the #4015 zero-commits path already covers
 // that case, so DemoteAlreadyResolved must write nothing and never push.
 func TestDemoteAlreadyResolved_ZeroCommitsNoOp(t *testing.T) {
@@ -675,7 +675,7 @@ func TestDemoteAlreadyResolved_ZeroCommitsNoOp(t *testing.T) {
 	}
 }
 
-// Issue #4016: under a read-only outbox-relay Box, the commits still exist so
+// Under a read-only outbox-relay Box, the commits still exist so
 // the claim still demotes, but there is no push token to preserve them with —
 // the later bundle-out step relays instead.
 func TestDemoteAlreadyResolved_ReadOnlyOutboxRelayNoPush(t *testing.T) {
@@ -701,7 +701,7 @@ func TestDemoteAlreadyResolved_ReadOnlyOutboxRelayNoPush(t *testing.T) {
 	}
 }
 
-// Issue #4016: under CODE_FORGE=local's host-mediated remote there is no
+// Under CODE_FORGE=local's host-mediated remote there is no
 // writable remote in-box at all, so no push, same as Run's own mode split.
 func TestDemoteAlreadyResolved_HostMediatedRemoteNoPush(t *testing.T) {
 	git := &fakeGit{responses: map[string]fakeResult{
@@ -726,7 +726,7 @@ func TestDemoteAlreadyResolved_HostMediatedRemoteNoPush(t *testing.T) {
 	}
 }
 
-// Issue #4016: a prior line whose status isn't already-resolved (ready here)
+// A prior line whose status isn't already-resolved (ready here)
 // leaves the claim untouched — nothing to demote.
 func TestDemoteAlreadyResolved_PriorReadyNoOp(t *testing.T) {
 	git := &fakeGit{}
@@ -746,7 +746,7 @@ func TestDemoteAlreadyResolved_PriorReadyNoOp(t *testing.T) {
 	}
 }
 
-// Issue #4016: an unparseable or empty prior line also leaves the claim
+// An unparseable or empty prior line also leaves the claim
 // untouched, same as a non-already-resolved status.
 func TestDemoteAlreadyResolved_UnparseablePriorLineNoOp(t *testing.T) {
 	git := &fakeGit{}
@@ -793,7 +793,7 @@ func TestDemoteAlreadyResolved_RevListFailureBlocksRelayArms(t *testing.T) {
 	}
 }
 
-// Issue #4016: an advise-only dispatch kind (research) never cuts a branch,
+// An advise-only dispatch kind (research) never cuts a branch,
 // so DemoteAlreadyResolved must never touch git for it, mirroring Run's own
 // advise-only short-circuit.
 func TestDemoteAlreadyResolved_AdviseOnlyKindNoOp(t *testing.T) {

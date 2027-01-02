@@ -261,9 +261,7 @@ func TestThreadReplyValidate(t *testing.T) {
 }
 
 // TestThreadReplyValidateBotOnly pins ADR 0082: an addressed disposition on a
-// bot-only thread needs a body saying what was checked. Summaries and targets
-// outside the bot-only set keep the plain rules, and declined needs its reason
-// everywhere.
+// bot-only thread needs a body saying what was checked.
 func TestThreadReplyValidateBotOnly(t *testing.T) {
 	botOnly := map[string]bool{"PRRT_bot": true, "REV_1": true}
 	targets := []struct {

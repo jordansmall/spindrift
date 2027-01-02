@@ -7,9 +7,8 @@ import (
 )
 
 // retryLoop holds the configuration for run, the attempt loop every settle
-// retry wrapper shares, so their backoff, stop handling, and errAbandoned wrap
-// cannot drift apart (#5174), plus the failed counter that carries the shared
-// retry budget across runs.
+// retry wrapper shares so their backoff, stop handling, and errAbandoned wrap
+// cannot drift apart, plus the failed counter carrying the budget across runs.
 type retryLoop struct {
 	backoff    retry.LinearBackoff
 	maxRetries int
@@ -38,12 +37,9 @@ func (l retryLoop) fresh() *retryLoop {
 }
 
 // run calls attempt until it succeeds, fails with an error final reports, or
-// exhausts maxRetries, logging status before each backoff. afterBackoff
-// returning true ends the loop with success. A non-empty finalStatus gives the
-// exhausted attempt one more backoff and afterBackoff call, so Policy.Max=0
-// still waits once. A stop during a backoff returns errAbandoned wrapping the
-// last error. The budget spans every run on the loop; fresh() gives a copy its
-// own.
+// exhausts the budget, which spans every run on the loop. A non-empty
+// finalStatus gives the exhausted attempt one more backoff and afterBackoff
+// call, so Policy.Max=0 still waits once.
 func (l *retryLoop) run(status, finalStatus Status, landing string, attempt func() error, final func(error) bool, afterBackoff func() bool) error {
 	for {
 		err := attempt()

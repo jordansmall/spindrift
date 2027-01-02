@@ -41,7 +41,7 @@ func TestDispatch_Run_EmitsBoxRecordAndUnchangedHumanLine(t *testing.T) {
 }
 
 // TestDispatch_Run_ChoreDispatch_EmitsChoreBoxRecord pins announce's other
-// branch (issue #3878): a Factory.NewChore Dispatch (ADR 0056) has no
+// branch: a Factory.NewChore Dispatch (ADR 0056) has no
 // tracker issue, so its box record must name the Chore instead — never
 // d.number, which is "butler-"+Name, not an issue.
 func TestDispatch_Run_ChoreDispatch_EmitsChoreBoxRecord(t *testing.T) {
@@ -111,13 +111,10 @@ func TestDispatch_ResolveConflict_EmitsBoxRecordWithConflictResolvePhase(t *test
 	}
 }
 
-// TestFD3ClosedAcrossDispatchSpawn covers what internal/report's
-// TestFromEnv_CloseOnExec cannot, since that test never runs Dispatch code: a
-// Box (or anything Dispatch's runner spawns) inheriting the report pipe's
-// write end would keep the daemon's readReports blocked past child exit
-// (issue #3627). It re-execs the test binary wired the way a real child is
-// -- SPINDRIFT_REPORT_FD via ExtraFiles, which clears FD_CLOEXEC -- because fd
-// inheritance across a real fork+exec can't be reproduced in-process.
+// TestFD3ClosedAcrossDispatchSpawn pins that nothing Dispatch spawns inherits
+// the report pipe's write end, which would block readReports past child exit.
+// It re-execs the test binary because fd inheritance across fork+exec cannot
+// be reproduced in-process.
 func TestFD3ClosedAcrossDispatchSpawn(t *testing.T) {
 	r, w, err := os.Pipe()
 	if err != nil {

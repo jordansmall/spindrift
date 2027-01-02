@@ -26,16 +26,9 @@ const signalUsageReportTimeout = 5 * time.Second
 // signalKinds is the verb list both usage failures name.
 const signalKinds = "comment, pr-intent, issue-intent, thread-reply, issue, issue-search, status"
 
-// runSignal posts one signal to the Box's Signal socket (ADR 0052, issue
-// #3724), or reads with `signal issue <ref>` / `signal issue-search <text...>`.
-// The kind is the route, and no flag names a destination: an issue number,
-// branch or target is unrepresentable here, not merely ignored. The reads name
-// what to read, never where to write; the host refuses any ref outside the
-// Dispatch's tracker and any search label outside its fixed finding set.
-//
-// Bodies arrive on stdin or via -body-file, never on argv: a 64 KiB body would
-// blow the argv cap, and argv is world-readable through /proc. -title and
-// -type are short closed-vocabulary fields, so they stay flags.
+// runSignal posts one signal to the Box's Signal socket (ADR 0052) or runs a
+// read verb. The kind is the route and no flag names a destination. Bodies
+// never arrive on argv, which is size-capped and world-readable through /proc.
 func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 	if len(args) == 0 {
 		return signalUsageFailure(stdout, "", "want one of "+signalKinds)
@@ -109,11 +102,9 @@ func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 				return signalUsageFailure(stdout, kind, msg)
 			}
 		}
-		// Box-side only, like the class check: a host-rendered CHORE_INPUT digest
-		// reaches only a records- or alerts-scoped Chore, never a code Chore, so
-		// its presence makes cites mandatory (issue #4952). Only the host knows
-		// whether the Chore's findings carry a metric (a tuning finding does, an
-		// alert finding has none), so CHORE_REQUIRE_METRIC makes that mandatory.
+		// Box-side only, like the class check: only a records- or alerts-scoped
+		// Chore gets a CHORE_INPUT digest, so its presence makes cites mandatory.
+		// Only the host knows whether findings carry a metric (CHORE_REQUIRE_METRIC).
 		if os.Getenv("CHORE_INPUT") != "" {
 			if len(cites) == 0 {
 				return signalUsageFailure(stdout, kind, "-cite is required: name at least one digest anchor the finding argues from")
@@ -137,8 +128,7 @@ func runSignal(args []string, stdin io.Reader, stdout io.Writer) int {
 			}
 		}
 		// dedupTerms/cites/metric/class/concurrence/patch stay omitempty so a
-		// call without them keeps the wire body byte-identical to what it was
-		// before these fields existed.
+		// call without them leaves the wire body unchanged.
 		return postSignal(stdout, client, base, secret, kind, rawFields(signalwire.IssueIntent{
 			Title:       *title,
 			Body:        body,
@@ -241,12 +231,9 @@ func classListViolation(class string, classes []string) string {
 	return fmt.Sprintf("-class %q is not on this Chore's class list; pick one of: %s", class, valid)
 }
 
-// parseSignalFlags parses rest with fs and routes a parse failure through the
-// usage-failure path (report + final rejected line), except an explicit
-// -h/-help, a request rather than a failure, which keeps the plain dump and
-// exit 1 with no report. A leftover positional is a usage failure too: flag
-// stops at the first non-flag, silently dropping every flag after it. On
-// ok=false the caller must return 1 immediately.
+// parseSignalFlags parses rest with fs; on ok=false the caller must return 1.
+// -h/-help is a request, not a usage failure. A leftover positional is one:
+// flag stops at the first non-flag, silently dropping every flag after it.
 func parseSignalFlags(fs *flag.FlagSet, rest []string, kind string, stdout io.Writer) (ok bool) {
 	if !parseSignalFlagValues(fs, rest, kind, stdout) {
 		return false
@@ -282,14 +269,9 @@ func signalFlagSet(kind string, stdout io.Writer) *flag.FlagSet {
 	return fs
 }
 
-// signalUsageFailure reports a client-side usage failure (issue #3867) over
-// the socket's diagnostics-only route, best-effort, and only then prints the
-// final "signal ... rejected (usage): reason" line, so the report always lands
-// before the line a caller may be tailing.
-//
-// kind is both the socket path and what the line names: "" means kindless
-// (route /usage). An unrecognised kind word always passes "", so it is never
-// sent over the wire or echoed in the line.
+// signalUsageFailure reports a usage failure over the socket's
+// diagnostics-only route before printing the final rejected line, so the report
+// lands first. An unrecognised kind word passes "" and is never sent or echoed.
 func signalUsageFailure(stdout io.Writer, kind, reason string) int {
 	reportSignalUsage(kind, reason)
 	if kind == "" {
@@ -332,10 +314,9 @@ func signalFail(stdout io.Writer, err error) int {
 	return 1
 }
 
-// readSignalBody reads the body from bodyFile, or from stdin when it is empty
-// or "-". Both sources are bounded the same way (readLimited), so a
-// 1 GiB body-file errors exactly like over-limit stdin instead of landing in
-// Box memory.
+// readSignalBody reads the body from bodyFile, or stdin when it is empty or
+// "-". Both are bounded by readLimited, so an oversize body-file errors rather
+// than landing in Box memory.
 func readSignalBody(bodyFile string, stdin io.Reader) (string, error) {
 	if bodyFile == "" || bodyFile == "-" {
 		return readLimited(stdin, "stdin")
@@ -368,17 +349,13 @@ func readLimited(r io.Reader, source string) (string, error) {
 	return string(b), nil
 }
 
-// signalBody is one request's content fields under their wire names. The
-// socket validates the bytes on receipt (ADR 0052), so the verb passes them
-// unaltered. The value type is json.Marshaler so an array field like
-// dedupTerms can share the map.
+// signalBody is one request's content fields under their wire names, passed
+// unaltered: the socket validates the bytes on receipt (ADR 0052).
 type signalBody map[string]json.Marshaler
 
-// rawFields builds a signalBody from a signalwire wire struct, keyed by its
-// json tags with encoding/json's omitempty rule, so the verb posts the same
-// shape the socket and settle decode rather than a hand-built copy of it.
-// Wire structs carry only string-kinded (named string types included) and
-// []string fields; anything else panics.
+// rawFields builds a signalBody from a signalwire wire struct by its json
+// tags, so the verb posts the shape the socket decodes rather than a hand-built
+// copy. A field that is neither string-kinded nor []string panics.
 func rawFields(v any) signalBody {
 	rv := reflect.ValueOf(v)
 	rt := rv.Type()

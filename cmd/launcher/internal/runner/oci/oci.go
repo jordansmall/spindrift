@@ -93,11 +93,9 @@ func ociPart(art inputdoc.Artifacts) inputdoc.OCIArtifacts {
 	return *art.OCI
 }
 
-// New constructs an OCI adapter from cfg, art (the OCI part of the Launcher
-// input artifacts) and the family knobs read through l; the error is a
-// malformed family knob. pwd is the working directory the container-fallback
-// build mounts as /workspace, a per-invocation dependency passed separately
-// from cfg.
+// New constructs an OCI adapter; the error is a malformed family knob read
+// through l. pwd is the working directory the container-fallback build mounts
+// as /workspace.
 func New(cfg runner.Config, art inputdoc.OCIArtifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
 	a, err := newAdapter(cfg, art, l, pwd)
 	if err != nil {
@@ -221,9 +219,7 @@ func (s imageSpec) out() io.Writer {
 func (s imageSpec) reportBuild() bool { return !s.sandbox }
 
 // EnsureReady checks that the OCI image is present and builds it if not. The
-// warm path returns before touching the lock; once absent, the lock is taken
-// and presence re-checked, so a child that waited out the winner does not
-// repeat the build, load and tag.
+// warm path returns before touching the lock.
 func (a *ociAdapter) EnsureReady() error {
 	if a.imagePresent(a.boxImg.tag) {
 		fmt.Printf("==> image '%s' already loaded\n", a.boxImg.tag)
@@ -287,10 +283,9 @@ func (a *ociAdapter) realizeImage(img imageSpec) error {
 		return a.buildInContainer(img)
 	}
 
-	// Reachable only from `build`, which skips main.go's validate(); the
-	// bootstrap commands (recover, dispatch, research, butler) call
-	// validate() first, which guarantees the runtime, so the container
-	// fallback above would have succeeded.
+	// Reachable only from `build`: the bootstrap commands call validate()
+	// first, which guarantees the runtime, so the fallback above would have
+	// run.
 	fmt.Fprintf(os.Stderr, `==> cannot build the %s.
 
 The image is a Linux (OCI) derivation, and this host can neither realize it
@@ -325,9 +320,8 @@ func isNoBuilderError(stderr string) bool {
 }
 
 // isTransientRegistryError reports whether stderr indicates a network hiccup,
-// rate limit or 5xx reaching the registry rather than a genuine failure, so a
-// caller can retry or skip (issue #2015). Only the integration test calls it,
-// but it lives untagged so checks-inbox unit-tests it without a runtime.
+// rate limit or 5xx reaching the registry. Only the integration test calls it;
+// it lives untagged so checks-inbox unit-tests it without a runtime.
 func isTransientRegistryError(stderr string) bool {
 	for _, s := range []string{
 		"i/o timeout",
@@ -345,10 +339,9 @@ func isTransientRegistryError(stderr string) bool {
 }
 
 // isRuntimeUnusableError reports whether stderr means the low-level runtime
-// (crun/runc) failed to start the container at all. requireRealOCI only probes
-// `<cli> info`, so a broken runtime ("crun: unknown version specified") slips
-// past that gate; the integration probes skip on it rather than fail, since a
-// runtime that cannot start a container can never hide a hardening regression.
+// (crun/runc) failed to start the container at all, which `<cli> info` does not
+// catch. The integration probes skip on it: such a runtime cannot hide a
+// hardening regression.
 func isRuntimeUnusableError(stderr string) bool {
 	return strings.Contains(stderr, "OCI runtime error")
 }
@@ -390,10 +383,9 @@ func (a *ociAdapter) loadImage(img imageSpec, archive string) error {
 	return nil
 }
 
-// gitSafeDirectoryPrelude marks the bind-mounted /workspace safe so Nix's
-// libgit2 dubious-ownership guard accepts a host repo owned by a UID other
-// than container-root. printf writes the config directly because the builder
-// image need not carry a git CLI (issue #2196).
+// gitSafeDirectoryPrelude marks the bind-mounted /workspace safe for Nix's
+// libgit2 ownership guard, since the host repo's owner is not container-root.
+// printf writes the config because the builder image need not carry git.
 const gitSafeDirectoryPrelude = `export HOME=/build-output/home; ` +
 	`mkdir -p "$HOME"; ` +
 	`printf '[safe]\n\tdirectory = *\n\tdirectory = /workspace\n' > "$HOME/.gitconfig"`
@@ -449,11 +441,9 @@ type container struct {
 	created time.Time
 }
 
-// midCreationGrace bounds how long a non-terminal, non-running container
-// (usually "created", between `podman run`'s create and start) counts as a
-// sibling launcher's in-flight container rather than abandoned. create→start
-// is sub-second and two minutes is far past it, so anything older was left by
-// a launcher that died mid-create (issue #3633).
+// midCreationGrace bounds how long a non-terminal, non-running container counts
+// as a sibling launcher's in-flight one rather than abandoned. create→start
+// is sub-second, so anything older was left by a launcher that died mid-create.
 const midCreationGrace = 2 * time.Minute
 
 // reapable reports whether c is safe to rm -f as of now. Terminal states
@@ -472,24 +462,18 @@ func (c container) reapable(now time.Time) bool {
 	}
 }
 
-// inspectContainer runs a single inspect and decodes it into a container, so
-// Run, reap and Kill (via inspect) classify and act on one observation:
-// acting on the ID it returns, never re-resolving the name, keeps a removal
-// off a container a sibling launcher created in between (issue #3633). ok means the inspect
-// succeeded, even if the body will not decode: reporting absent would send Run
-// into the name collision. Podman and docker both emit Created as RFC3339Nano
-// under `--format={{json .}}`.
+// inspectContainer runs a single inspect, so callers classify and act on one
+// observation: acting on the ID it returns, never re-resolving the name, keeps
+// a removal off a container a sibling created in between. ok means the inspect
+// succeeded, even if the body will not decode.
 func (a *ociAdapter) inspectContainer(name string) (container, bool) {
 	c, ok, _ := a.inspect(name)
 	return c, ok
 }
 
-// inspect is inspectContainer plus the one distinction its bool drops: err is
-// non-nil when the inspect failed for a reason other than the container not
-// existing (daemon unreachable, ...), so existence is unknown rather than
-// absent. Run, reap and IsRunning treat that as absent; Kill must not, or it
-// reports success over a Box that may still be running. Not-found is matched
-// on stderr, not exit code: podman exits 125, docker 1.
+// inspect is inspectContainer plus an err that is non-nil when existence is
+// unknown rather than absent, which Kill must not treat as absent. Not-found is
+// matched on stderr, not exit code: podman exits 125, docker 1.
 func (a *ociAdapter) inspect(name string) (container, bool, error) {
 	out, err := exec.Command(a.cli, "inspect", "--format={{json .}}", name).Output()
 	if err != nil {
@@ -526,11 +510,9 @@ func (a *ociAdapter) inspect(name string) (container, bool, error) {
 	return c, true, nil
 }
 
-// IsRunning reports whether a container named name exists, is not terminal,
-// and — if not yet "running" — is still young enough that a sibling launcher
-// could be mid-`podman run` with it (within midCreationGrace, issue #3633),
-// so it may be owned by another launcher invocation. Absent or a failed
-// inspect reports false.
+// IsRunning reports whether a container named name exists and is not reapable:
+// running, or young enough that a sibling launcher could be mid-`podman run`
+// with it. Absent or a failed inspect reports false.
 func (a *ociAdapter) IsRunning(name string) bool {
 	c, ok := a.inspectContainer(name)
 	if !ok {
@@ -539,10 +521,8 @@ func (a *ociAdapter) IsRunning(name string) bool {
 	return !c.reapable(time.Now())
 }
 
-// ListRunning returns the names of every running container under this runtime,
-// for reconcile and the Connector sandbox orphan sweep. Unlike IsRunning's
-// not-terminal-and-not-too-young check, it omits a container still
-// mid-creation.
+// ListRunning returns the names of every running container under this runtime.
+// Unlike IsRunning it omits a container still mid-creation.
 func (a *ociAdapter) ListRunning() ([]string, error) {
 	out, err := exec.Command(a.cli, "ps", "--filter", "status=running", "--format", "{{.Names}}").Output()
 	if err != nil {
@@ -579,20 +559,16 @@ func (a *ociAdapter) runArgs(box runner.Box, trustBundle string) []string {
 	}
 	for k, v := range box.Env {
 		if runner.IsOffArgvKey(k) {
-			// Bare "-e KEY" forwards KEY's value from the CLI process's own
-			// environment, which ociRunEnv sets, so the value never lands in
-			// argv, where ps/proc exposes it to any local user for the
-			// container's whole lifetime (issue #3111 finding A).
+			// Bare "-e KEY" forwards the value from the CLI's own environment,
+			// which ociRunEnv sets, so it never lands in argv, where ps/proc
+			// exposes it.
 			args = append(args, "-e", k)
 			continue
 		}
 		args = append(args, "-e", k+"="+v)
 	}
-	// Mount decisions are computed once in BuildMountSpecs, shared with the
-	// bwrap adapter; OCI only renders each spec as a -v flag. The driver-cache
-	// spec is scoped to the Driver's declared session-cache dir, never the
-	// whole .claude, which would shadow the baked .claude/skills the image
-	// ships.
+	// BuildMountSpecs owns every mount decision, shared with the bwrap adapter;
+	// OCI only renders each spec as a -v flag.
 	specs := a.mountSpecs(box)
 	if trustBundle != "" {
 		specs = append(specs, runner.MountSpec{Source: trustBundle, Target: runner.TrustBundleTarget, ReadOnly: true})
@@ -607,12 +583,9 @@ func (a *ociAdapter) runArgs(box runner.Box, trustBundle string) []string {
 		}
 		args = append(args, "-v", m.Source+":"+dst)
 	}
-	// A TCP-transport Box may need an explicit host-gateway mapping to resolve
-	// its listener's host on plain Linux docker. Never unconditional: on a
-	// VM-backed runtime (Docker Desktop, Rancher Desktop/Lima) the mapping
-	// overrides the real host with the in-VM bridge gateway (issue #3111).
-	// addHostTargets covers the registry proxy and the Signal socket (issue
-	// #3725), since either alone can leave box.RegistryProxy zero.
+	// Plain Linux docker may need an explicit host-gateway mapping. Never
+	// unconditional: on a VM-backed runtime the mapping overrides the real host
+	// with the in-VM bridge gateway.
 	for _, host := range addHostTargets(box) {
 		args = append(args, "--add-host", host+":host-gateway")
 	}
@@ -637,12 +610,9 @@ func (a *ociAdapter) runArgs(box runner.Box, trustBundle string) []string {
 // sandbox.
 var hardeningArgs = []string{"--cap-drop=all", "--security-opt=no-new-privileges"}
 
-// buildSandboxArgs assembles `run` for the Connector sandbox. It shares no
-// Box state: no network config, env, mounts or add-host, and no -t, which
-// would corrupt the binary frame stream. image is a sha256: reference the
-// runtime's `run` resolves locally (see sandboxImageID): a loaded archive has
-// no registry digest, and --pull=never keeps the runtime from ever fetching
-// the sandbox image.
+// buildSandboxArgs assembles `run` for the Connector sandbox. It shares no Box
+// state, and passes no -t, which would corrupt the binary frame stream.
+// --pull=never keeps the runtime from fetching image.
 func (a *ociAdapter) buildSandboxArgs(name, image string) []string {
 	args := []string{"run", "-i", "--rm", "--name", name, "--network=none", "--pull=never"}
 	args = append(args, hardeningArgs...)
@@ -650,10 +620,8 @@ func (a *ociAdapter) buildSandboxArgs(name, image string) []string {
 }
 
 // sandboxImageID returns the sha256:<hex> reference `run` resolves for the
-// local sandbox image. podman's {{.Id}} prints the hex bare, docker's with the
-// sha256: prefix. nerdctl's {{.Id}} is the image config digest, which its `run`
-// cannot look up (it matches the containerd target digest), so under nerdctl
-// inspect the target digest instead.
+// local sandbox image. nerdctl's {{.Id}} is the config digest, which its `run`
+// cannot look up, so under nerdctl it reads the target digest instead.
 func (a *ociAdapter) sandboxImageID() (string, error) {
 	args := []string{"image", "inspect", "--format", "{{.Id}}", a.sandboxImg.tag}
 	if a.cli == "nerdctl" {
@@ -670,10 +638,8 @@ func (a *ociAdapter) sandboxImageID() (string, error) {
 	return "sha256:" + strings.TrimPrefix(id, "sha256:"), nil
 }
 
-// ensureSandboxImage returns the sandbox image's ID, loading the image exactly
-// as EnsureReady loads the Box image when absent (realizeImage: lock, host
-// build or container-build fallback, load, re-tag), minus the image_build
-// report.
+// ensureSandboxImage returns the sandbox image's ID, realizing the image when
+// absent as EnsureReady does the Box image, minus the image_build report.
 func (a *ociAdapter) ensureSandboxImage() (string, error) {
 	if a.sandboxImg.tag == "" {
 		return "", errors.New("no Connector sandbox image in the input document")
@@ -726,13 +692,10 @@ func probeSocketDir() (string, error) {
 	return socketBaseTempDir("spindrift-registry-probe-*", "registry proxy probe dir")
 }
 
-// socketBaseTempDir makes a fresh directory from pattern in the base a socket
-// dir gets: os.TempDir(), falling back to /tmp when that base would overflow
-// AF_UNIX's sun_path limit (issue #3077), as macOS's per-user $TMPDIR under nix
-// develop's nix-shell.XXXXXX/ prefix does. The trust bundle dirs use it too,
-// because that base is the one known to work with runtimes that reject the
-// default temp dir. The fallback duplicates dispatch.registryProxySocketDir
-// because runner cannot import dispatch.
+// socketBaseTempDir makes a fresh directory in os.TempDir(), falling back to
+// /tmp when that base would overflow AF_UNIX's sun_path limit. The trust bundle
+// dirs use it too, as the base known to work with runtimes that reject the
+// default temp dir.
 func socketBaseTempDir(pattern, what string) (string, error) {
 	dir, err := os.MkdirTemp("", pattern)
 	if err != nil {
@@ -763,10 +726,9 @@ func hostGatewayHostname(cli string) string {
 	return "host.docker.internal"
 }
 
-// noHostLoopbackNetwork returns the `--network` value that denies a Box the
-// host-loopback route under NETWORK_MODE=no-host-loopback. docker/nerdctl
-// render "bridge", their own default, so only podman's pasta without --map-gw
-// denies it.
+// noHostLoopbackNetwork returns the `--network` value for
+// NETWORK_MODE=no-host-loopback. Only podman's pasta denies the route;
+// docker/nerdctl render "bridge", their own default.
 func noHostLoopbackNetwork(cli string) string {
 	if cli == cliPodman {
 		return "pasta"
@@ -781,18 +743,14 @@ func probeArgsFromRunArgs(full []string) []string {
 	return full[1 : len(full)-2]
 }
 
-// registryProbeEntrypoint replaces the image's own /bin/bash entrypoint for
-// throwaway probe containers. Under bash the probe verb resolves to the Go
-// binary on PATH and bash exits 126 reading an ELF file as a script, which is
-// neither reserved verdict code, so RegistryProxyTransport would read every
-// probe as an infrastructure failure and abort before any Box log exists.
+// registryProbeEntrypoint replaces the image's /bin/bash entrypoint for probe
+// containers: bash would read the probe binary as a script and exit 126, which
+// is no verdict code.
 const registryProbeEntrypoint = "driver-exec"
 
-// registrySocketProbeArgs assembles the run args for a throwaway container
-// that checks whether hostSocketPath reaches the guest as a connectable unix
-// socket. Reusing buildRunArgs sandboxes the probe exactly like a real Box;
-// --rm is added because a probe must leave no stopped container behind, unlike
-// a real Box, which the caller reaps explicitly.
+// registrySocketProbeArgs assembles the run args for a throwaway container that
+// checks whether hostSocketPath reaches the guest as a connectable unix socket.
+// Reusing buildRunArgs sandboxes the probe like a real Box.
 func (a *ociAdapter) registrySocketProbeArgs(hostSocketPath, containerName string) []string {
 	box := runner.Box{Name: containerName, Sockets: []runner.SocketMount{{Source: hostSocketPath, Target: runner.RegistryProxySocketTarget}}}
 	full := a.buildRunArgs(box)
@@ -801,10 +759,8 @@ func (a *ociAdapter) registrySocketProbeArgs(hostSocketPath, containerName strin
 }
 
 // registryTCPProbeArgs assembles the run args for a throwaway container that
-// checks whether the launcher's TCP fallback listener at host:port is
-// reachable from the guest over the --add-host host-gateway route (issue #3111
-// finding B). Setting a TCP Endpoint on the throwaway Box fires buildRunArgs'
-// own --add-host branch, wiring the probe like a real TCP-transport Box.
+// checks whether the launcher's TCP fallback listener is reachable from the
+// guest, wired through buildRunArgs like a real TCP-transport Box.
 func (a *ociAdapter) registryTCPProbeArgs(host string, port int, containerName string, addHost bool) []string {
 	box := runner.Box{Name: containerName, RegistryProxy: runner.RegistryProxyLocation{Endpoint: registrymanifest.NewTCPEndpoint(host, ""), TCPAddHost: addHost}}
 	full := a.buildRunArgs(box)
@@ -812,24 +768,20 @@ func (a *ociAdapter) registryTCPProbeArgs(host string, port int, containerName s
 	return append(args, a.boxImg.tag, "probe-registry-tcp", "-host", host, "-port", strconv.Itoa(port))
 }
 
-// cliWaitDelay bounds Cmd.WaitDelay for this package's container-CLI
-// shell-outs. A killed CLI's grandchild can hold the output pipe open past the
-// context deadline, and Go kills only the direct child, so without WaitDelay
-// CombinedOutput blocks until that grandchild exits. ErrWaitDelay means the CLI
-// itself exited 0.
+// cliWaitDelay bounds Cmd.WaitDelay for container-CLI shell-outs: Go kills only
+// the direct child, so a grandchild holding the output pipe would block
+// CombinedOutput past the deadline. ErrWaitDelay means the CLI itself exited 0.
 const cliWaitDelay = time.Second
 
-// registryProxyProbeTimeout bounds one throwaway probe container's start,
-// probe and exit, never a real Box's runtime, so a wedged container daemon
-// fails the probe in seconds instead of hanging every registry-proxy dispatch
-// (issue #3111). A var, not a const, so tests can shorten it.
+// registryProxyProbeTimeout bounds one throwaway probe container, so a wedged
+// container daemon fails the probe instead of hanging every dispatch. A var so
+// tests can shorten it.
 var registryProxyProbeTimeout = 30 * time.Second
 
-// RegistryProxyTransport reports this runtime's registry-proxy transport
-// decision, reading the on-disk cache before a live probe that costs up to four
-// throwaway containers (issue #3113). The cache replays only a verdict from
-// probeRegistryProxyTransport under the same runtime+image+networkMode key, so
-// dispatch and the doctor row (#3114) agree; an error is never cached.
+// RegistryProxyTransport reports this runtime's registry-proxy transport,
+// reading the on-disk cache before a live probe that costs up to four throwaway
+// containers. The cache is keyed on runtime, image and network mode; an error
+// is never cached.
 func (a *ociAdapter) RegistryProxyTransport() (registrymanifest.Endpoint, bool, error) {
 	key := registryProbeCacheKey{runtime: a.cli, image: a.boxImg.tag, networkMode: a.network.Mode}
 	if endpoint, tcpAddHost, ok := loadRegistryProbeCache(a.pwd, key); ok {
@@ -847,10 +799,8 @@ func (a *ociAdapter) RegistryProxyTransport() (registrymanifest.Endpoint, bool, 
 }
 
 // runRegistrySocketProbe runs one throwaway probe container and reads its exit
-// code as a verdict. hostSocketPath == "" is the control probe: with nothing to
-// mount, candidateSocketMount drops the socket flag. It mints its own timeout
-// and container name so socket and control probes each get a full budget. Only
-// a reserved code returns nil; every other outcome wraps errProbeNoVerdict.
+// code as a verdict; an empty hostSocketPath is the control probe. Only a
+// reserved code returns nil; every other outcome wraps errProbeNoVerdict.
 func (a *ociAdapter) runRegistrySocketProbe(hostSocketPath string) (int, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), registryProxyProbeTimeout)
 	defer cancel()
@@ -886,11 +836,9 @@ func (a *ociAdapter) runRegistrySocketProbe(hostSocketPath string) (int, error) 
 // with nothing to mount, candidateSocketMount skips the socket mount entirely.
 const controlProbeNoSocket = ""
 
-// probeRegistryProxyTransport probes the runtime live: it listens on a
-// throwaway unix socket and reads a probe container's reserved exit code as the
-// verdict. A no-verdict result triggers one control probe with nothing mounted,
-// since some runtimes reject the socket mount before the container ever runs
-// (Rancher Desktop with virtiofs exits 125 before start, issue #3466).
+// probeRegistryProxyTransport probes the runtime live. A no-verdict result
+// triggers one control probe with nothing mounted, since some runtimes reject
+// the socket mount before the container runs (Rancher Desktop with virtiofs).
 func (a *ociAdapter) probeRegistryProxyTransport() (registrymanifest.Endpoint, bool, error) {
 	probeDir, err := probeSocketDir()
 	if err != nil {
@@ -931,10 +879,8 @@ func (a *ociAdapter) probeRegistryProxyTransport() (registrymanifest.Endpoint, b
 		return registrymanifest.NewUnixEndpoint(""), false, nil
 	}
 	if a.network.Mode.DeniesHostLoopback() {
-		// Falling back silently would either leave a pasta Box unable to
-		// reach the proxy with no diagnostic, or wire a host-loopback route
-		// the operator's NETWORK_MODE explicitly denied (issue #3111
-		// finding B).
+		// Falling back silently would leave a pasta Box unable to reach the
+		// proxy, or wire a host-loopback route NETWORK_MODE explicitly denied.
 		return registrymanifest.Endpoint{}, false, fmt.Errorf("registry proxy transport probe: %s: socket transport unavailable and NETWORK_MODE=%s denies the host-loopback route the TCP fallback requires", a.cli, a.network.Mode)
 	}
 	host := hostGatewayHostname(a.cli)
@@ -948,10 +894,9 @@ func (a *ociAdapter) probeRegistryProxyTransport() (registrymanifest.Endpoint, b
 }
 
 // probeRegistryTCPReachable reports whether host is reachable from a guest and
-// which --add-host wiring gets it there. The runtime's own resolution is tried
-// FIRST because the mapping is not additive: on a VM-backed runtime it replaces
-// a working route to the real host with the in-VM bridge gateway. A no-verdict
-// first sub-probe short-circuits, since that route was never tested (#3120).
+// whether that needs --add-host. The runtime's own resolution is tried first
+// because the mapping is not additive: on a VM-backed runtime it replaces a
+// working route. A no-verdict first sub-probe short-circuits.
 func (a *ociAdapter) probeRegistryTCPReachable(host string) (bool, error) {
 	withoutErr := a.probeRegistryTCPOnce(host, false)
 	if withoutErr == nil {
@@ -975,20 +920,16 @@ func (a *ociAdapter) probeRegistryTCPReachable(host string) (bool, error) {
 // probeRegistryTCPReachable tells the two apart with errors.Is (issue #3120).
 var errProbeNoVerdict = errors.New("no probe verdict")
 
-// listenTCPProbe binds the throwaway TCP listener the probe container dials
-// back into; a var so a test can force the bind to fail without exhausting
-// file descriptors (issue #3120). It binds every interface like the real
-// listeners, the registry proxy and Signal socket (issue #3772), so the probe
-// tests the route they serve; it only accepts and closes, carrying no secret.
+// listenTCPProbe binds the throwaway TCP listener the probe container dials; a
+// var so a test can force the bind to fail. It binds every interface like the
+// real listeners, so the probe tests the route they serve.
 var listenTCPProbe = func() (net.Listener, error) {
 	return net.Listen("tcp", "0.0.0.0:0")
 }
 
 // probeRegistryTCPOnce runs one throwaway container verifying that the route to
-// host actually reaches the launcher (issue #3111 finding B): a plain Linux
-// docker bridge resolves host-gateway to the bridge IP, and a remote daemon
-// runs on another machine entirely, so trusting the fallback unconfirmed would
-// strand the Box. ExitIncapable is an error here: no fallback is left.
+// host reaches the launcher: a plain Linux docker bridge or a remote daemon can
+// resolve it elsewhere. ExitIncapable is an error here: no fallback is left.
 func (a *ociAdapter) probeRegistryTCPOnce(host string, addHost bool) error {
 	listener, err := listenTCPProbe()
 	if err != nil {
@@ -1040,9 +981,8 @@ func (a *ociAdapter) probeRegistryTCPOnce(host string, addHost bool) error {
 }
 
 // orphanedRebaseDirAge is generous because forge.Rebase's clone and sync are
-// unbounded; a killed launcher's leftover just lingers a day longer. The dir's
-// mtime is roughly when the clone started, not its last activity (writes under
-// .git/ do not touch it), so it is not a liveness signal.
+// unbounded, and the dir's mtime is when the clone started, not its last
+// activity, so it is not a liveness signal.
 const orphanedRebaseDirAge = 24 * time.Hour
 
 // rebaseTempRoot is where forge.Rebase makes its clones; a var so this
@@ -1053,12 +993,9 @@ var rebaseTempRoot = os.TempDir
 // forge.Rebase's clones and this package's trust bundle and probe dirs.
 var orphanedTempDirPrefixes = []string{"spindrift-rebase-", "spindrift-trust-"}
 
-// reapOrphanedTempDirs removes leftover spindrift-rebase-* and
-// spindrift-trust-* directories in root. Both are cleaned up with defer, which
-// a killed launcher skips. It only takes dirs older than orphanedRebaseDirAge:
-// root is shared, so a concurrent launcher's live dirs also live there (issue
-// #4658). A trust dir that fell back to /tmp (a $TMPDIR too long for a socket
-// path) is not reaped.
+// reapOrphanedTempDirs removes the orphanedTempDirPrefixes directories a killed
+// launcher left in root, only past orphanedRebaseDirAge, since a concurrent
+// launcher's live dirs share root.
 func reapOrphanedTempDirs(root string) {
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -1079,11 +1016,9 @@ func reapOrphanedTempDirs(root string) {
 	}
 }
 
-// ociRunEnv returns the environment the docker/podman CLI itself runs with:
-// os.Environ() plus each OffArgvKeys value present in boxEnv. The CLI needs its
-// own ambient PATH to run at all, so this extends os.Environ() rather than
-// replacing it as bwrap's allowlist-only resolvedRunEnv does. The appended
-// values exist only for buildRunArgs' bare "-e KEY" entries to forward.
+// ociRunEnv returns the environment the docker/podman CLI runs with:
+// os.Environ(), which the CLI needs to run at all, plus each OffArgvKeys value
+// in boxEnv for the bare "-e KEY" entries to forward.
 func ociRunEnv(boxEnv map[string]string) []string {
 	keys := runner.OffArgvKeys()
 	env := os.Environ()
@@ -1105,9 +1040,7 @@ func (a *ociAdapter) Run(box runner.Box) error {
 	}
 	reapOrphanedTempDirs(rebaseTempRoot())
 	// Never touch a live container: a concurrent launcher may own one still
-	// within midCreationGrace, and a force-remove would silently destroy its
-	// run; it would also collide on the name, so report ErrAlreadyRunning
-	// (issues #562, #3633). The removal below targets the observed ID.
+	// within midCreationGrace. The removal below targets the observed ID.
 	c, ok := a.inspectContainer(box.Name)
 	if ok {
 		if !c.reapable(time.Now()) {
@@ -1135,9 +1068,8 @@ func (a *ociAdapter) Run(box runner.Box) error {
 	}
 
 	// A lost create race: our inspect missed the container, but the runtime
-	// refuses the taken name (issue #3633). Retain a bounded head of the
-	// output to check for that refusal, never removing by name, which would
-	// race a sibling's in-flight create.
+	// refuses the taken name. A bounded head of the output is kept to check for
+	// that refusal; removing by name would race a sibling's create.
 	head := &headTee{w: out, limit: collisionHeadLimit}
 	cmd := exec.Command(a.cli, a.runArgs(box, trustBundle)...)
 	cmd.Env = ociRunEnv(box.Env)
@@ -1146,9 +1078,7 @@ func (a *ociAdapter) Run(box runner.Box) error {
 	err := cmd.Run()
 	// Collision text alone is not proof: the Box's transcript flows through
 	// this tee and may echo an untrusted comment quoting the refusal. Only a
-	// fresh inspect finding the name held by a live container proves it; a
-	// Box that started and failed leaves its container exited or gone, so it
-	// reaps through to RunError (issue #3633).
+	// fresh inspect finding the name held by a live container proves it.
 	if err != nil && looksLikeNameCollision(head.String(), box.Name) {
 		if c, ok := a.inspectContainer(box.Name); ok && !c.reapable(time.Now()) {
 			return runner.ErrAlreadyRunning
@@ -1192,9 +1122,8 @@ func (h *headTee) String() string {
 }
 
 // looksLikeNameCollision reports whether out could be the runtime refusing to
-// create a container named name: podman and docker both print "is already in
-// use" and the name. It is only a pre-filter over Box-controlled text; Run
-// never treats it as proof.
+// create a container named name. It is only a pre-filter over Box-controlled
+// text; Run never treats it as proof.
 func looksLikeNameCollision(out, name string) bool {
 	return strings.Contains(out, "is already in use") && strings.Contains(out, name)
 }
@@ -1205,10 +1134,8 @@ func reapAfterSuccess(err error) bool {
 	return err == nil
 }
 
-// reap removes a named container (best-effort). Never removes a live
-// container — one another launcher may own, per the same not-terminal-and-
-// not-too-young check as IsRunning (issue #3633) — and removes only the ID
-// inspectContainer observed (see its doc comment).
+// reap removes a named container, best-effort: never a live one, which another
+// launcher may own, and only the ID inspectContainer observed.
 func (a *ociAdapter) reap(name string) {
 	c, ok := a.inspectContainer(name)
 	if ok && c.reapable(time.Now()) {
@@ -1221,11 +1148,9 @@ func (a *ociAdapter) reap(name string) {
 // shorten it.
 var removeHostTreeTimeout = 2 * time.Minute
 
-// RemoveHostTree removes path, falling back to `podman unshare rm -rf` when
-// the plain removal fails. Rootless podman remaps the Box's uid to a host
-// subuid, so subdirs the Box created are not removable by the invoking user;
-// unshare runs rm as root of the user's own namespace, which owns them.
-// Docker has no equivalent, so its RemoveAll error is returned unchanged.
+// RemoveHostTree removes path, falling back to `podman unshare rm -rf`:
+// rootless podman remaps the Box's uid to a host subuid, so the invoking user
+// cannot remove what the Box created. Docker has no equivalent.
 func (a *ociAdapter) RemoveHostTree(path string) error {
 	err := os.RemoveAll(path)
 	if err == nil || a.cli != cliPodman {
@@ -1241,12 +1166,10 @@ func (a *ociAdapter) RemoveHostTree(path string) error {
 	return nil
 }
 
-// Kill force-stops and removes name once confirmed to exist. Unlike reap it
-// is unconditional (Reclaim, ADR 0024, issue #649, removes a live container
-// too), but it still removes the ID inspect observed, not the name. A
-// container confirmed absent is not an error: the common settle-phase case,
-// where Run's reap already removed the Box. An inspect that could not tell, or found no ID to
-// remove, is an error: nil would let Reclaim report a live Box as reclaimed.
+// Kill force-stops and removes name, a live container included (ADR 0024), by
+// the ID inspect observed. A container confirmed absent is not an error; an
+// inspect that could not tell is, or Reclaim would report a live Box as
+// reclaimed.
 func (a *ociAdapter) Kill(name string) error {
 	c, ok, err := a.inspect(name)
 	if err != nil {
@@ -1261,11 +1184,9 @@ func (a *ociAdapter) Kill(name string) error {
 	return a.remove(c)
 }
 
-// remove force-removes an observed container by ID, the single removal path
-// behind Run, reap and Kill. With no ID (an undecodable inspect) it removes
-// nothing rather than race a sibling's create by name, leaving Run's
-// name-collision path to report ErrAlreadyRunning, which skips the issue
-// rather than failing it (issue #3633).
+// remove force-removes an observed container by ID, the single removal path.
+// With no ID it removes nothing rather than race a sibling's create by name;
+// Run's name-collision path then reports ErrAlreadyRunning.
 func (a *ociAdapter) remove(c container) error {
 	if c.id == "" {
 		return nil
@@ -1273,10 +1194,9 @@ func (a *ociAdapter) remove(c container) error {
 	return exec.Command(a.cli, "rm", "-f", c.id).Run()
 }
 
-// addHostTargets returns the distinct TCP hosts needing an explicit
-// --add-host <host>:host-gateway mapping, in registry-proxy-then-Signal-socket
-// order, skipping a duplicate when both resolve to the same host (they share
-// one transport verdict, so that is the normal TCP case).
+// addHostTargets returns the distinct TCP hosts needing an explicit --add-host
+// mapping. The registry proxy and the Signal socket share one transport
+// verdict, so a duplicate host is the normal case.
 func addHostTargets(box runner.Box) []string {
 	var hosts []string
 	add := func(want bool, host string) {

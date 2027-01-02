@@ -200,10 +200,9 @@ func TestGitClient_Rebase_ForcePushesRebasedBranch(t *testing.T) {
 	}
 }
 
-// Regression test for argument-injection RCE via `git fetch origin <branch>`:
-// a ref starting with "-" reaches git as an option. The landing= field of an
-// outcome line is untrusted input under CLAUDE.md's comment-injection trust
-// boundary, so Merge must reject the ref rather than pass it on.
+// A ref starting with "-" reaches `git fetch origin <branch>` as an option,
+// and the outcome line's landing= field is untrusted input, so Merge must
+// reject the ref rather than pass it on.
 func TestGitClient_Merge_RejectsFlagLikeRef(t *testing.T) {
 	bare := newBareRemoteWithBranches(t)
 	g := NewGitClient(bare, "main", "Test Bot", "bot@example.com")
@@ -250,9 +249,8 @@ func TestGitClient_Merge_SetsCommitIdentityOnTempClone(t *testing.T) {
 }
 
 // unreachableRemoteURL returns a credential-bearing https URL on an ephemeral
-// port the OS just freed. A hardcoded privileged port such as 127.0.0.1:1 is
-// not a safe substitute: whether anything can bind it depends on process
-// privileges and the host.
+// port the OS just freed; whether a hardcoded privileged port can be bound
+// depends on process privileges and the host.
 func unreachableRemoteURL(t *testing.T, secret string) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -283,10 +281,9 @@ func TestUnreachableRemoteURL_PointsToClosedPort(t *testing.T) {
 	}
 }
 
-// Merge's error flows unmodified into a public GitHub issue comment
-// (settle.mergeImmediate), so it must never echo back the credential from the
-// oauth2:<token>@host remote URL that CODE_FORGE_REMOTE_URL uses for hosts
-// without a credential helper (docs/reference.md).
+// Merge's error flows unmodified into a public issue comment, so it must never
+// echo the credential from the oauth2:<token>@host remote URL that
+// CODE_FORGE_REMOTE_URL uses for hosts without a credential helper.
 func TestGitClient_Merge_CloneFailureDoesNotLeakCredentials(t *testing.T) {
 	const secret = "sometoken123"
 	g := NewGitClient(unreachableRemoteURL(t, secret), "main", "Test Bot", "bot@example.com")
@@ -322,10 +319,9 @@ func installLeakingHook(t *testing.T, hookName, secret string) {
 	t.Setenv("HOME", home)
 }
 
-// This test crosses the same public-comment trust boundary as the clone and
-// probe tests above, but reaches it through git.go's non-conflict merge
-// branch: the credential text comes from a rejecting hook's own output rather
-// than from the remote URL.
+// The same public-comment trust boundary as the clone and probe tests above,
+// reached through the non-conflict merge branch: the credential text comes
+// from a rejecting hook's output rather than from the remote URL.
 func TestGitClient_Merge_HookOutputDoesNotLeakCredentials(t *testing.T) {
 	const secret = "sometoken123"
 	t.Setenv("LC_ALL", "C")
@@ -414,10 +410,9 @@ func TestGitClient_Probe_DoesNotLeakCredentials(t *testing.T) {
 	}
 }
 
-// Probe's success value flows to the Box the same way its error does, so the
-// returned remote URL must be redacted too — git's file transport happily
-// succeeds against a credential-bearing URL, which would otherwise echo the
-// token back.
+// Probe's success value flows to the Box as its error does, so the returned
+// remote URL must be redacted too: git's file transport succeeds against a
+// credential-bearing URL.
 func TestGitClient_Probe_SuccessDoesNotLeakCredentials(t *testing.T) {
 	const secret = "sometoken123"
 	bare := newBareRemoteWithBranches(t)
@@ -471,11 +466,10 @@ func hangingRemoteURL(t *testing.T, secret string) string {
 }
 
 // hangBound is the per-subprocess bound for tests that stall one step after
-// local steps that must still finish: a loaded CI runner can take a while over
-// a local clone, so it is not the 200ms the remote-hang tests use. hangCeiling
-// covers the one step that hits the bound plus the second RunBounded or
-// gitOutputWaitDelay spends on a pipe its killed child still holds; the local
-// steps around it are the slack.
+// local steps that must still finish; a loaded CI runner can take a while over
+// a local clone, so it is longer than the remote-hang tests' 200ms.
+// hangCeiling adds the second RunBounded or gitOutputWaitDelay spends on a pipe
+// its killed child still holds.
 const (
 	hangBound   = 2 * time.Second
 	hangCeiling = 3 * hangBound
@@ -569,10 +563,8 @@ func TestGitClient_BranchExists_TimesOutOnHangingRemote(t *testing.T) {
 	}
 }
 
-// newBareRemoteWithHangingPush is newBareRemoteWithBranches plus a
-// pre-receive hook that sleeps forever, so the remote hangs mid-push rather
-// than mid-clone. Local pushes still run server-side hooks, so this needs no
-// network listener.
+// newBareRemoteWithHangingPush is newBareRemoteWithBranches plus a pre-receive
+// hook that sleeps forever, so the remote hangs mid-push rather than mid-clone.
 func newBareRemoteWithHangingPush(t *testing.T) string {
 	t.Helper()
 	bare := newBareRemoteWithBranches(t)
@@ -689,11 +681,9 @@ func TestGitClient_Merge_TimesOutOnHangingMerge(t *testing.T) {
 }
 
 // A backgrounded grandchild inherits git's output pipe and outlives git; Merge
-// must not wait on it, and git's own exit 0 still means the step landed. The
-// subcommands reach different call sites: merge has its own WaitDelay, while
-// fetch and push tolerate ErrWaitDelay in gitexec.Remote.
-//
-// Serial: it puts a git shim on PATH via t.Setenv.
+// must not wait on it, and git's own exit 0 still means the step landed. Merge
+// has its own WaitDelay, while fetch and push tolerate ErrWaitDelay in
+// gitexec.Remote. Serial: it puts a git shim on PATH via t.Setenv.
 func TestGitClient_Merge_SucceedsWhenGrandchildHoldsOutputPipe(t *testing.T) {
 	for _, sub := range []string{"merge", "fetch", "push"} {
 		t.Run(sub, func(t *testing.T) {
@@ -749,11 +739,9 @@ func TestGitClient_Rebase_TimesOutOnHangingRebase(t *testing.T) {
 	}
 }
 
-// The construction-time bound also has to cover Rebase's trailing force-push
-// (gitplumbing.ForcePush). Git skips the connection on a same-ref push and
-// reports everything up to date, so the hook never runs unless main is
-// advanced past the feature branch's base first, making the rebase produce a
-// commit the remote lacks.
+// The construction-time bound also covers Rebase's trailing force-push. Git
+// skips the connection on a same-ref push, so the hook runs only if main is
+// advanced first, making the rebase produce a commit the remote lacks.
 func TestGitClient_Rebase_TimesOutOnHangingPush(t *testing.T) {
 	// Advance main before installing the hanging hook below, which would block
 	// this setup push forever too.

@@ -19,9 +19,7 @@ func (e configInvalidError) Error() string { return e.msg }
 func (e configInvalidError) Unwrap() error { return ErrConfigInvalid }
 
 // AmbientKnobError rejects every non-secret schema knob present in env (ADR
-// 0020: the knob env var is gone, the document and flags carry the value).
-// Secrets and non-knob plumbing are not SchemaFlags rows, so they pass.
-// The error matches ErrConfigInvalid.
+// 0020). The error matches ErrConfigInvalid.
 func AmbientKnobError(env map[string]string) error {
 	var lines []string
 	for _, e := range SchemaFlags {
@@ -29,10 +27,8 @@ func AmbientKnobError(env map[string]string) error {
 		if !ok || (v == "" && !e.EmptyIsSetting()) {
 			continue
 		}
-		// A launcherIgnores knob's flag is inert (see FlagEntry), so its
-		// settings path is the only real migration target;
-		// nix/checks/schema-drift.nix pins flakeOption = true on every such
-		// knob, which lib/renderers.nix turns into a settings path (#3698).
+		// A launcherIgnores knob's flag is inert, so its settings path is the only
+		// real migration target.
 		equiv := e.SettingsPath
 		if !e.LauncherIgnores && e.Flag != "" {
 			equiv = "--" + e.Flag
@@ -67,12 +63,8 @@ type Resolved struct {
 }
 
 // Resolve applies flag > document settings > schema default to every schema
-// knob. It is a pure function of its inputs: env is read only for the ambient
-// check, secrets and plumbing. An ambient knob returns AmbientKnobError, which
-// matches ErrConfigInvalid via errors.Is; flag-parse errors do not.
-// args holds schema-flag tokens only, as scanFlags classifies them: any other
-// token is an error. Secret knobs (Knobs.GhToken and the like) come from env
-// only, so a caller resolves the --*-file/--*-cmd secret flags into env first.
+// knob. An ambient knob returns AmbientKnobError. Secret knobs come from env
+// only, so a caller resolves the --*-file/--*-cmd flags into env first.
 func Resolve(args []string, doc *Document, env map[string]string) (Resolved, error) {
 	if err := AmbientKnobError(env); err != nil {
 		return Resolved{}, err
@@ -104,13 +96,11 @@ func (r Resolved) Setting(key string) (string, bool) {
 
 // Flag returns the value an explicit flag gave the knob, never the document or
 // default tier, for knobs that must carry only what the operator set at
-// dispatch time (issue #3171). ok follows EmptyIsSetting.
+// dispatch time. ok follows EmptyIsSetting.
 func (r Resolved) Flag(env string) (string, bool) { return r.src.flag(env) }
 
 // FlagArgs re-renders the explicit flags as argv for a child launcher, so it
-// sees the same configuration without tripping AmbientKnobError. A
-// LauncherIgnores knob is dropped: its flag is inert. Order follows
-// SchemaFlags.
+// sees the same configuration without tripping AmbientKnobError.
 func (r Resolved) FlagArgs() []string {
 	var args []string
 	for _, e := range SchemaFlags {
@@ -123,10 +113,9 @@ func (r Resolved) FlagArgs() []string {
 	return args
 }
 
-// LookupSchemaFlag returns the SchemaFlags row a "--name" token spells, by its
-// flag, alias or deprecated alias. Secret --*-file/--*-cmd flags are not rows.
-// It scans SchemaFlags per call rather than caching so a test that swaps the
-// table sees its own rows.
+// LookupSchemaFlag returns the SchemaFlags row a "--name" token spells. It
+// scans per call rather than caching so a test that swaps the table sees its
+// own rows.
 func LookupSchemaFlag(arg string) (FlagEntry, bool) {
 	name, ok := strings.CutPrefix(arg, "--")
 	if !ok || name == "" {

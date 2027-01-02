@@ -68,14 +68,10 @@ func (r *streamRecorder) Read(p []byte) (int, error) {
 }
 
 // StreamRepointJSON copies the JSON document(s) in src to dst, repointing each
-// string value selects accepts via RepointRegistryURL and passing every other
-// byte through verbatim, holding at most streamWindowBytes unwritten. selects
-// gets the container path to the value, valid only for the call; object keys
-// are never offered. Edits, including declined foreign-host ones, reach onEdit
-// (may be nil) in document order, each before its bytes reach dst; a non-URL
-// string yields none. An uninterpretable body is relayed byte-identical and
-// reported as registryvocab.ErrRewriteAbandoned. Concatenated documents are
-// each rewritten.
+// string value selects accepts via RepointRegistryURL, holding at most
+// streamWindowBytes unwritten. Edits, declined ones included, reach onEdit
+// (may be nil) in document order. An uninterpretable body is relayed
+// byte-identical and reported as registryvocab.ErrRewriteAbandoned.
 func StreamRepointJSON(dst io.Writer, src io.Reader, rc registryvocab.RewriteContext, onEdit func(registryvocab.RewriteEdit), selects func(path []JSONPathStep) bool) error {
 	rec := &streamRecorder{src: src}
 	out := bufio.NewWriterSize(dst, streamWriteBufferBytes)

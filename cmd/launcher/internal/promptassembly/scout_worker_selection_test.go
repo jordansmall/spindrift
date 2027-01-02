@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Issue #4562: a roster subagent's SKILL_PREAMBLE follows SKILLS_FOUND alone,
+// A roster subagent's SKILL_PREAMBLE follows SKILLS_FOUND alone,
 // not the per-skill baked flags (the worker carries no caveman anchor, which
 // the clause contracts pin on its template).
 func TestAgentSkillPreambleFollowsSkillsFound(t *testing.T) {
@@ -30,7 +30,7 @@ func TestAgentSkillPreambleFollowsSkillsFound(t *testing.T) {
 	assertNoUnsubstituted(t, "SkillsFound empty", got)
 }
 
-// Issue #3157: WORKER_SCOUT_BRIEF follows ScoutProvisioned; with no scout the
+// WORKER_SCOUT_BRIEF follows ScoutProvisioned; with no scout the
 // worker prompt degrades with no brief reference and no dangling token.
 func TestWorkerPromptScoutBriefFollowsScoutProvisioned(t *testing.T) {
 	reg, env := syntheticRegistry(t,
@@ -50,7 +50,7 @@ func TestWorkerPromptScoutBriefFollowsScoutProvisioned(t *testing.T) {
 	}
 }
 
-// Issue #6182: the worker prompt splices the test-first pair and the two
+// The worker prompt splices the test-first pair and the two
 // principle anchors, each on its own baked flag, and never an unsubstituted
 // token.
 func TestWorkerPromptTestFirstAndPrincipleGates(t *testing.T) {
@@ -99,9 +99,9 @@ func TestWorkerPromptTestFirstAndPrincipleGates(t *testing.T) {
 	}
 }
 
-// Issue #3157: the `# SCOUT` section's SCOUT_PROVISIONED/SCOUT_ABSENT pair is
-// exactly-one-on, and COORDINATOR_SCOUT_BRIEF needs both a worker and a scout
-// (issue #3449), independent of the scout-only SCOUT_PROVISIONED arm.
+// The `# SCOUT` section's SCOUT_PROVISIONED/SCOUT_ABSENT pair is
+// exactly-one-on, and COORDINATOR_SCOUT_BRIEF needs both a worker and a scout,
+// independent of the scout-only SCOUT_PROVISIONED arm.
 func TestIssuePromptScoutAndCoordinatorBriefGates(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{

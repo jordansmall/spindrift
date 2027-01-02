@@ -2,19 +2,11 @@ package daemon
 
 import "slices"
 
-// commitHandoffIfClean commits the in-place handoff (ADR 0063) when s has
-// reached a clean moment: the build passed and the pool is waiting, nothing is
-// halting or stopping, the discovery baton is free, and every running child
-// has sent its first report. mutate calls it after every state change, so the
-// change that makes the moment clean commits in the same lock hold: no slot
-// starts a child between the two.
-//
-// Committing abandons every slot's wait (the children keep running) and
-// cancels the pool context so parked slots return. It records no halt: the
-// pool hands its children on rather than stopping. Closing p.abandon and
-// cancelling are safe under p.mu, as neither calls back into the pool. A halt recorded afterwards (a halting
-// exit racing the abandon, a late Stop) is dropped by recordHalt: the other
-// children are already abandoned, so the handoff stands.
+// commitHandoffIfClean commits the in-place handoff (ADR 0063) once the build
+// passed and the pool is waiting, nothing is halting or stopping, the baton is
+// free, and every running child has sent its first report. mutate calls it
+// after every state change, so no slot starts a child between the clean moment
+// and the commit. It records no halt; recordHalt drops a later one.
 func (p *pool) commitHandoffIfClean(s *state) {
 	// Abort closing without Stop would refuse the handoff for good, leaving
 	// parked slots waiting on ctx alone. Production cannot reach that:
@@ -91,7 +83,7 @@ func (p *pool) leaveSlot(slot int) {
 // committedHandoff is the document for a committed handoff, nil when the pool
 // did not commit one. Only meaningful after every slot has returned. LockFD is
 // left zero: the descriptor holding the instance lock belongs to the exec
-// step (#5016), which fills it in.
+// step, which fills it in.
 func (p *pool) committedHandoff() *Handoff {
 	p.mu.Lock()
 	defer p.mu.Unlock()

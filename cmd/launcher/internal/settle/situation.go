@@ -15,14 +15,13 @@ type Situation struct {
 	SelfReportSuccess bool
 
 	// Unreviewed means the review loop stopped before its land pass finished:
-	// with a success self-report, the ready came from a pass other than the
-	// land pass and no land pass outcome followed it (issue #5973); without a
-	// success self-report, the loop stopped in implement or fix (issue #5984).
+	// a ready from a pass other than land with no land outcome after it, or,
+	// without a success self-report, a loop stopped in implement or fix.
 	Unreviewed bool
 }
 
 // situationFor computes num's Situation for one hand-off decision, reading the
-// driver-log self-report added in issue #2223 and the pass manifest.
+// driver-log self-report (issue #2223) and the pass manifest.
 // openPRFound passes through unchanged.
 func (s *Settle) situationFor(num string, openPRFound bool, result dispatch.Result) Situation {
 	success := result.Resolved.SelfReportFound && isSuccessSelfReport(result.Resolved.SelfReport.Status)

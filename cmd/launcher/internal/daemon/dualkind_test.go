@@ -15,7 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// dualKindConfig is testConfig's issue #3541 sibling: both kinds, plus the
+// dualKindConfig is testConfig's dual-kind sibling: both kinds, plus the
 // reservation knob these tests exist to exercise. Slot count and the
 // reservation are the two things each test below actually varies.
 func dualKindConfig(slots, reservation int) Config {
@@ -37,14 +37,10 @@ func slotsSeen(calls []runCall, kind Kind) map[int]bool {
 }
 
 // kindGate stops a dual-kind Loop run through scriptedRunner's onStart hook.
-// limit is the total StartChild count at which onStart fires cancelFn.
-// With cancelWhen set, limit is only a safety cap far above the goal, so a
-// regression fails in bounded time, and requireGoalMet checks that the goal,
-// not the cap, stopped the run; with cancelWhen nil, limit is the intended
-// stop. cancelWhen, evaluated after every recorded call through r's
-// accessors (never r.mu directly), is the state each test asserts on (e.g.
-// "every slot has run") rather than a shared call count: with concurrent
-// slots, one fast slot can burn a count before a sibling is ever scheduled.
+// limit is the total StartChild count at which onStart fires cancelFn. With
+// cancelWhen set, limit is only a safety cap and requireGoalMet checks the
+// goal stopped the run. cancelWhen is the state each test asserts on rather
+// than a call count, which one fast slot can burn before a sibling runs.
 type kindGate struct {
 	r          *scriptedRunner
 	limit      int
@@ -92,7 +88,7 @@ func (g *kindGate) requireGoalMet(t fataler) {
 	}
 }
 
-// TestPoolBothKindsShareOneSlotCapAcrossThePool pins issue #3541's central
+// TestPoolBothKindsShareOneSlotCapAcrossThePool pins the central
 // pool-sizing property: with both kinds configured, Slots still bounds the
 // total number of children in flight, not each kind separately (which would
 // silently double an operator's MEMORY_LIMIT x MAX_PARALLEL sizing).
@@ -135,12 +131,11 @@ func TestPoolBothKindsShareOneSlotCapAcrossThePool(t *testing.T) {
 	}
 }
 
-// TestPoolReservationKeepsResearchFloorWhileBothKindsHaveWork pins
-// Reservation as a live floor (issue #3582): with Slots: 3,
-// Reservation: 1 and both queues always dispatching, the pool holds
-// exactly one research and two work children at once, and whichever slot
-// turns over is refilled with the kind that keeps that mix. No slot identity
-// is asserted: the floor follows the running count, not a reserved slot.
+// TestPoolReservationKeepsResearchFloorWhileBothKindsHaveWork pins Reservation
+// as a live floor: with Slots: 3, Reservation: 1 and both queues always
+// dispatching, the pool holds exactly one research and two work children at
+// once. No slot identity is asserted: the floor follows the running count,
+// not a reserved slot.
 func TestPoolReservationKeepsResearchFloorWhileBothKindsHaveWork(t *testing.T) {
 	const slots = 3
 	ctx, cancel := context.WithCancel(context.Background())
@@ -291,9 +286,8 @@ func TestPoolWorkBurstsIntoWholePoolWhenResearchQueueEmpty(t *testing.T) {
 // TestPoolResearchGateLandsBeforeBatonPasses pins the ordering behind the
 // burst test above: a Wait child's kind-state fold (the "idle" event from
 // noteWaitResult) must reach the stream before the baton_pass that wakes a
-// parked sibling. Passing first lets the sibling's Schedule.Decide see research
-// still ungated and below its reservation, start a second research child, and
-// flake that test (issue #4380).
+// parked sibling, or the sibling's Schedule.Decide sees research still
+// ungated and starts a second research child.
 func TestPoolResearchGateLandsBeforeBatonPasses(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &scriptedRunner{
@@ -339,10 +333,8 @@ func TestPoolResearchGateLandsBeforeBatonPasses(t *testing.T) {
 // TestPoolResearchBurstsIntoWholePoolWhenWorkQueueEmpty mirrors
 // TestPoolWorkBurstsIntoWholePoolWhenResearchQueueEmpty: work empties on its
 // only check, so research runs in every slot. The first research child is
-// held open until work has been checked: the reservation is a live running
-// count, so with research's floor filled the sibling prefers work and gives
-// it the check that gates it. Without the hold, instant research children
-// keep that count at zero and work is never tried.
+// held open until work has been checked; otherwise instant research children
+// keep the live reservation count at zero and work is never tried.
 func TestPoolResearchBurstsIntoWholePoolWhenWorkQueueEmpty(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &scriptedRunner{
@@ -605,7 +597,7 @@ func TestPoolPerKindBackoffGrowsIndependently(t *testing.T) {
 	}
 }
 
-// TestLoopSingleKindConfigurationsNeverRunTheOtherKind pins issue #3541: a
+// TestLoopSingleKindConfigurationsNeverRunTheOtherKind pins that a
 // work-only pool never produces a research child, whatever Reservation is,
 // and a research-only pool never produces a dispatch child.
 func TestLoopSingleKindConfigurationsNeverRunTheOtherKind(t *testing.T) {
@@ -738,8 +730,8 @@ func runNTimes(t *testing.T, r *scriptedRunner, n int) {
 	}
 }
 
-// TestKindGateRequireGoalMet pins the two-mode contract the fix for issue
-// #3620 restores: with cancelWhen nil, limit is the run's own intended
+// TestKindGateRequireGoalMet pins the two-mode contract:
+// with cancelWhen nil, limit is the run's own intended
 // stop, so running a gate to its limit must not read as a failed goal; with
 // cancelWhen set and never satisfied, hitting limit is exactly the
 // regression requireGoalMet exists to catch.
@@ -772,7 +764,7 @@ func TestKindGateRequireGoalMet(t *testing.T) {
 }
 
 // TestPoolResearchFloorRecoversWhileReservedSlotHoldsLongWork pins the
-// reservation as a live floor (issue #3582): research gates on its first
+// reservation as a live floor: research gates on its first
 // check, slot 0 takes a long-running work child, and once research's gate
 // lapses a sibling's turnover must pick research — a per-slot static
 // preference would wait for slot 0 to free up.

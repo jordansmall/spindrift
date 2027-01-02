@@ -99,8 +99,6 @@ func TestComposeHandsPlumbingTheDerivedCloneURLAndCredential(t *testing.T) {
 	}
 }
 
-// Core derives the clone URL from the Git remote declaration and the Target
-// repository, keeping a subpath.
 func TestComposeDerivesTheCloneURLFromTheDeclaration(t *testing.T) {
 	t.Parallel()
 	h := connectorforgetest.New(t)

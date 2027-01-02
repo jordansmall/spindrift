@@ -153,7 +153,7 @@ const (
 )
 
 // hostDeathMarkers are what the launcher reports when the Connector host
-// dies under a call (issue #7302).
+// dies under a call.
 var hostDeathMarkers = []string{"connector host exited", "unexpected EOF"}
 
 // assertSandboxSurvivedSettle fails if out reports the Connector host died

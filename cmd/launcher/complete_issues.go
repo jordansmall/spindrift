@@ -11,7 +11,7 @@ import (
 )
 
 // completeIssuesTimeout keeps a slow or offline tracker from wedging the shell
-// prompt mid-completion (issue #556).
+// prompt mid-completion.
 const completeIssuesTimeout = 2 * time.Second
 
 // printCompletionIssues writes one `<number>\t<title>` line per Dispatchable
@@ -23,7 +23,7 @@ func printCompletionIssues(w io.Writer, it forge.IssueTracker, timeout time.Dura
 }
 
 // cmdCompleteIssues runs the `__complete-issues` hidden subcommand that the
-// bash/zsh/fish completion renderers shell out to (issue #556). It always exits
+// bash/zsh/fish completion renderers shell out to. It always exits
 // 0 and never writes to stderr: a diagnostic has nowhere to surface mid-<TAB>.
 func cmdCompleteIssues(connectors *connectorruntime.Runtime) int {
 	c := loadConfig(connectors)
@@ -38,11 +38,10 @@ func cmdCompleteIssues(connectors *connectorruntime.Runtime) int {
 	return 0
 }
 
-// discoverCompletionIssues lists the tracker's Dispatchable queue for
-// `__complete-issues` (issue #556). The read takes no context, so the call
-// runs in a goroutine racing a timer: on timeout this returns empty and leaves
-// the goroutine and its detached gh/curl child running, which only stays bounded
-// because this one-shot command exits right after.
+// discoverCompletionIssues lists the tracker's Dispatchable queue. The read
+// takes no context, so on timeout this returns empty and leaves the goroutine
+// and its child running, which is bounded only because this one-shot command
+// exits right after.
 func discoverCompletionIssues(it forge.IssueTracker, timeout time.Duration) []issue {
 	result := make(chan []forge.Issue, 1)
 	go func() {
@@ -69,7 +68,7 @@ func discoverCompletionIssues(it forge.IssueTracker, timeout time.Duration) []is
 			iss := newIssue(f)
 			// Completion's stdout contract is number and title only, so
 			// reset priority to its zero value rather than let an unused
-			// non-Normal priority flow through (issue #2925).
+			// non-Normal priority flow through.
 			iss.priority = forge.PriorityNormal
 			issues[i] = iss
 		}

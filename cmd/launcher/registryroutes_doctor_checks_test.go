@@ -15,11 +15,10 @@ import (
 	"spindrift.dev/launcher/internal/registryroutes"
 )
 
-// Built through routeChecksFor because registryroutes.Parse already rejects a
+// Built through routeChecksFor because registryroutes.Parse rejects a
 // userinfo-bearing upstream-origin, so no real routes file yields this Route.
-// ValidateUpstreamOrigin's userinfo branch omits raw from its message, so the
-// error must name "userinfo" while carrying neither the password nor the raw
-// URL.
+// The error must name "userinfo" while carrying neither the password nor the
+// raw URL.
 func TestRouteChecksFor_UpstreamOriginWithUserinfoFailsWithoutLeakingCredential(t *testing.T) {
 	const raw = "https://user:s3cr3t@host.example.com"
 	routes := []registryroutes.Route{{
@@ -183,8 +182,6 @@ func TestRouteChecksFor_DerivedOriginRowPasses(t *testing.T) {
 	}
 }
 
-// Issue #3144 slice 1: doctorCheckSets wires the per-route rows into the
-// report half for a configured routes file.
 func TestDoctorCheckSets_WiresPerRouteRows(t *testing.T) {
 	c := minimalValidConfig()
 	c.RegistryProxyRoutesFile = writeRoutesFile(t, `
@@ -198,9 +195,7 @@ credential = { env = "SPINDRIFT_TEST_REGISTRY_ROUTE_DOCTOR_CHECKS_WIRING" }
 
 // Each Peek spawns the credential's subprocess, and a real exec credential can
 // prompt a vault or biometric confirmation, so a full doctor run must peek
-// once, not again for the report (issue #3144). It drives doctorReport, the
-// entry point cmdDoctor calls, because the report row set alone never runs in
-// real use.
+// once. It drives doctorReport, the entry point cmdDoctor calls.
 func TestDoctorReport_ExecCredentialPeekedOncePerInvocation(t *testing.T) {
 	counterFile := filepath.Join(t.TempDir(), "counter")
 

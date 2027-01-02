@@ -34,7 +34,7 @@ type ForbiddenMarkerRow struct {
 	// legitimate in-box use of the same operation.
 	Enforce string `json:"enforce"`
 	// RuntimeMessage is the wording readonlyguards renders into the installed
-	// git-hook (issue #2509). Empty for "prompt-only".
+	// git-hook. Empty for "prompt-only".
 	RuntimeMessage string `json:"runtimeMessage"`
 }
 

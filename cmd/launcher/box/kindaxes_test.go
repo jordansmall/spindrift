@@ -13,12 +13,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil/repopath"
 )
 
-// Guards box and agent/entrypoint.sh against branching on the kind name
-// (issue #3996, ADR 0056): the Box reads DISPATCH_KEYING /
-// DISPATCH_ANNOUNCE_VERB / DISPATCH_KEY, the axes dispatch.buildBoxEnv
-// resolved host-side from the kind's descriptor, and the advise-only posture
-// from dispatchkind.ByName(...).AdviseOnly -- never the kind name itself.
-// Prior art: ../kindaxes_guard_test.go.
+// Guards box and agent/entrypoint.sh against branching on the kind name (ADR
+// 0056): the Box reads the axes dispatch.buildBoxEnv resolved host-side and the
+// kind descriptor's advise-only posture.
 
 // kindNamePattern is a capturing group alternating every registered kind, so
 // a kind added to dispatchkind.All is guarded without a hand-edit here.
@@ -35,11 +32,9 @@ var kindNamePattern = func() string {
 // dispatchkey.ChorePrefix rather than dispatchkind.All.
 var choreKeyLiteral = regexp.MustCompile(regexp.QuoteMeta(`"` + dispatchkey.ChorePrefix))
 
-// shellKindBranch matches a shell comparison on the kind name. `--dispatch-kind
-// "${DISPATCH_KIND:-work}"` (handing the name to driver-exec for its own
-// descriptor lookup) and the "DISPATCH_KIND=${DISPATCH_KIND:-work}" display
-// string are deliberately not comparisons: both lack an operator directly
-// after the expansion.
+// shellKindBranch matches a shell comparison on the kind name. Passing or
+// printing "${DISPATCH_KIND:-work}" is not one: no operator follows the
+// expansion.
 var shellKindBranch = []*regexp.Regexp{
 	regexp.MustCompile(`\$\{?DISPATCH_KIND[^}]*\}?"?[[:space:]]+[!=]?=`),
 	regexp.MustCompile(`case[[:space:]]+"?\$\{?DISPATCH_KIND`),

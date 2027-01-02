@@ -1,15 +1,7 @@
-// Package connectorforge builds core's forge from a forge Connector over the
-// sdk/forge primitives. NewReader builds the Connector's PR and branch reads
-// alone. Compose builds a whole Code Forge from a Connector advertising
-// "forge.branches" and "forge.pushOnly" or "forge.prs": the Connector answers
-// the forge questions and names the remote, and git runs in core's plumbing
-// with core's credential, attached only after the remote's host is checked
-// against the Connector's declared routes.
-//
-// The Connector returns raw fields; every policy decision is made here (PR URL
-// validation, which conclusions fail, capping the failure detail so a hostile
-// guest cannot outgrow forge.MaxFailureDetailBytes). Every idempotent call
-// retries a transient failure, and every error maps to core's sentinels.
+// Package connectorforge builds core's forge from a forge Connector. The
+// Connector answers with raw fields; every policy decision is made here, and git
+// runs in core's plumbing with core's credential, attached only after the
+// remote's host is checked against the Connector's declared routes.
 package connectorforge
 
 import (
@@ -123,12 +115,8 @@ type reads struct {
 }
 
 // NewReader composes c's forge for a host that reads through the Connector
-// alone: Compose's PR and branch reads with no git under it.
-// Call only those reads: Rebase fails with ErrNoGit, and the writes would
-// reach the Connector. Every PR URL must name webHost (host[:port]),
-// case-insensitively; the default https port is implied ("github.com:443"
-// matches "github.com"), any other port must match exactly. PR URLs sit at
-// the host root.
+// alone. Call only the reads: Rebase fails with ErrNoGit and the writes would
+// reach the Connector. Every PR URL must name webHost.
 func NewReader(c *connectorhost.Connector, target Target, webHost string) (forge.CodeForge, error) {
 	return NewReaderCalling(c, c.Call, c, target, webHost)
 }
@@ -169,9 +157,7 @@ func (t *reads) underWebPath(p string) (string, bool) {
 }
 
 // prNumber extracts the PR number from raw, which must be an https URL on the
-// target's web host of the form <web base path>/<owner>/<repo>/pull/<n>
-// (Forgejo's is /pulls/<n>) naming the target repository (host and repo
-// case-insensitive, as forges are) with nothing else attached.
+// target's web host naming the target repository's pull and nothing else.
 func (t *reads) prNumber(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -189,11 +175,9 @@ func (t *reads) prNumber(raw string) (string, error) {
 	return parts[4], nil
 }
 
-// ownRunLink keeps a CI run link only when it is a plain https URL on the
-// target repository's web host, under its web base path. The guest is
-// untrusted and the link is rendered for operators to click, so a link off
-// the target repo is dropped, not failed on. A backslash is refused: browsers
-// read it as "/", which would escape the repository prefix.
+// ownRunLink keeps a CI run link only when it is a plain https URL under the
+// target repository's web path: the guest is untrusted and operators click the
+// link. A backslash is refused because browsers read it as "/".
 func (t *reads) ownRunLink(raw string) string {
 	u, err := url.Parse(raw)
 	if err != nil || !t.onWebHost(u) || strings.Contains(u.Path, `\`) {
@@ -364,14 +348,9 @@ func (t *reads) FailureDetail(prURL string) (string, error) {
 	return forge.RenderFailureDetail(entries), nil
 }
 
-// jobLog reads the tail of one job's log, or "" for no job, a Connector without
-// forge.jobLog, or any failed read: the log only enriches a detail already in
-// hand, and a caller treats an error as no detail at all. The requested tail
-// and error-line excerpt keep a long log under the output cap.
-//
-// The budget is checked before the call rather than carried as its context
-// deadline: a deadline expiring mid-call closes the Connector, costing every
-// later read for the sake of a log.
+// jobLog reads the tail of one job's log, or "" on any failure: the log only
+// enriches a detail already in hand. The budget is checked before the call, not
+// set as its deadline, because a deadline expiring mid-call closes the Connector.
 func (t *reads) jobLog(deadline time.Time, jobID string) string {
 	if jobID == "" || !time.Now().Before(deadline) {
 		return ""

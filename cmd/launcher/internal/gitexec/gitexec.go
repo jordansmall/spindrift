@@ -1,7 +1,6 @@
-// Package gitexec holds git-invocation conventions shared across packages:
-// building a "git" *exec.Cmd against a caller-supplied leading args slice,
-// wrapping an Output() error with any stderr it captured, and the config pairs
-// that keep scratch clones free of background maintenance.
+// Package gitexec holds the git-invocation conventions shared across
+// packages: command building, bounded and credentialed remote operations, and
+// error redaction.
 package gitexec
 
 import (
@@ -14,10 +13,8 @@ import (
 	"strings"
 )
 
-// Cmd builds a git command from gitArgs (leading options like -c
-// credential.helper=...) followed by args, built from a fresh copy of
-// gitArgs so the caller's slice is never mutated. GIT_TERMINAL_PROMPT=0 so a
-// missing credential fails fast instead of hanging the caller.
+// Cmd builds a git command from a fresh copy of gitArgs followed by args.
+// GIT_TERMINAL_PROMPT=0 makes a missing credential fail fast, not hang.
 func Cmd(gitArgs []string, args ...string) *exec.Cmd {
 	full := append(append([]string{}, gitArgs...), args...)
 	cmd := exec.Command("git", full...)
@@ -28,10 +25,8 @@ func Cmd(gitArgs []string, args ...string) *exec.Cmd {
 var noAutoMaintenance = [][2]string{{"gc.auto", "0"}, {"maintenance.auto", "false"}}
 
 // HasBranch reports whether dir holds refs/heads/<branch> resolving to a
-// commit. A fetch of every branch never checks the base and `symbolic-ref`
-// accepts a missing one, so a missing base otherwise surfaces only as a failed
-// checkout inside the Box. A dir git cannot read is an error, not a missing
-// branch.
+// commit. Nothing else checks the base branch, so a missing one otherwise
+// surfaces only as a failed checkout inside the Box.
 func HasBranch(dir, branch string) (bool, error) {
 	out, err := Cmd(nil, "-C", dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}").CombinedOutput()
 	if err == nil {
@@ -44,10 +39,8 @@ func HasBranch(dir, branch string) (bool, error) {
 	return false, fmt.Errorf("git rev-parse in %s: %w: %s", dir, err, bytes.TrimSpace(out))
 }
 
-// NoAutoMaintenanceConfig returns the key/value config pairs that keep a
-// detached auto gc or maintenance run from outliving a scratch clone and
-// racing its cleanup, for callers that persist them with `git config`. The
-// slice is fresh each call.
+// NoAutoMaintenanceConfig returns the config pairs that keep a detached auto
+// gc or maintenance run from outliving a scratch clone and racing its cleanup.
 func NoAutoMaintenanceConfig() [][2]string {
 	return append([][2]string{}, noAutoMaintenance...)
 }
@@ -70,10 +63,9 @@ func GuardedArgs(dir string, args ...string) []string {
 	return append(append([]string{"-C", dir}, NoAutoMaintenance("-c")...), args...)
 }
 
-// OutputErr wraps err from a git command run with Output() as "<prefix>:
-// <msg>: <err>: <stderr>", appending the stderr captured on *exec.ExitError
-// when there is any. stderr goes in unredacted: for a remote git command,
-// which can echo a tokened URL, use RedactURLCredentials instead.
+// OutputErr wraps err from a git command run with Output(), appending any
+// captured stderr unredacted: for a remote git command, which can echo a
+// tokened URL, use RedactURLCredentials instead.
 func OutputErr(prefix string, err error, format string, args ...any) error {
 	msg := fmt.Sprintf(format, args...)
 	var exitErr *exec.ExitError

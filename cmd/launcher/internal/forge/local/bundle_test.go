@@ -117,10 +117,9 @@ func TestLocalCodeForge_RelayBundle_MalformedBundleErrors(t *testing.T) {
 	}
 }
 
-// RelayBundle reports a stat failure that is not os.IsNotExist (here ENOTDIR,
-// standing in for permission-denied or any other error an unreadable outbox
-// produces) as a generic error, never as the ErrBundleNotFound reserved for a
-// genuinely absent bundle or outbox.
+// RelayBundle reports a stat failure that is not os.IsNotExist (here ENOTDIR)
+// as a generic error, never as the ErrBundleNotFound reserved for an absent
+// bundle or outbox.
 func TestLocalCodeForge_RelayBundle_UnreadableBundleErrors(t *testing.T) {
 	setGitIdentityEnv(t)
 	parent := ResolveParent("1694", "")
@@ -146,11 +145,9 @@ func TestLocalCodeForge_RelayBundle_UnreadableBundleErrors(t *testing.T) {
 	}
 }
 
-// A retry (the Box crashed, was re-dispatched, and rebuilt its bundle from a
-// rebased branch) can relay again even though the new tip diverged from the
-// failed attempt's ref already in the Accumulation repo. A non-force fetch
-// would reject that as non-fast-forward, but a retried seam must win over its
-// own abandoned prior attempt.
+// A retry can relay again even though its rebuilt bundle's tip diverged from
+// the failed attempt's ref already in the Accumulation repo: a non-force fetch
+// would reject that as non-fast-forward.
 func TestLocalCodeForge_RelayBundle_ReRelayOverwritesDivergedRef(t *testing.T) {
 	setGitIdentityEnv(t)
 
@@ -192,11 +189,9 @@ func TestLocalCodeForge_RelayBundle_ReRelayOverwritesDivergedRef(t *testing.T) {
 	}
 }
 
-// The first seam of a broad ticket lands even though integration/<parent> does
-// not exist yet, only baseBranch, exactly what SeedAccumulationRepo produces
-// (ADR 0033: parent tickets seed no Integration branch). Landing must create
-// integration/<parent> from baseBranch on demand rather than assume it exists,
-// the way a second seam's land legitimately can.
+// The first seam of a broad ticket lands though integration/<parent> does not
+// exist yet, only baseBranch, which is what SeedAccumulationRepo produces (ADR
+// 0033): landing must create it from baseBranch on demand.
 func TestLocalCodeForge_FirstSeam_CreatesIntegrationBranchFromBase(t *testing.T) {
 	setGitIdentityEnv(t)
 
@@ -229,10 +224,8 @@ func TestLocalCodeForge_FirstSeam_CreatesIntegrationBranchFromBase(t *testing.T)
 }
 
 // The full single-seam land: relay the bundle in, merge it onto the
-// Integration branch, and resolve the landing: reference, which is the
-// Integration branch name plus the commit sha the merge produced (ADR
-// 0029/0033), so it changes on every land rather than pointing at a stale
-// prior merge.
+// Integration branch, and resolve the landing: reference, the Integration
+// branch name plus the sha the merge produced (ADR 0029/0033).
 func TestLocalCodeForge_LandBundle_EndToEnd(t *testing.T) {
 	setGitIdentityEnv(t)
 

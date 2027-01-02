@@ -21,9 +21,8 @@ import (
 
 // blockedMarker is the file under .spindrift/logs/ that tells the dispatching
 // pipeline to release a claimed issue that cannot run yet. The release
-// workflow posts its content after "released this issue back to
-// `ready-for-agent`: ", so it starts lowercase and names how to re-trigger.
-// It is one line: Forgejo passes it through a $GITHUB_OUTPUT heredoc.
+// workflow posts its content mid-sentence, so it starts lowercase, and it is
+// one line: Forgejo passes it through a $GITHUB_OUTPUT heredoc.
 const blockedMarker = "blocked.txt"
 
 // writeBlockedMarker names the unmet blockers as "#a (native), #b (body), o/r#7 (body)".
@@ -40,7 +39,7 @@ func writeBlockedMarker(pwd string, blockers []string, sources map[string]forge.
 		", not yet `agent-complete` or closed. Re-trigger once "+resolved)
 }
 
-// writeDepsOfFailedMarker records a transient DepsOf failure (#1103) in place
+// writeDepsOfFailedMarker records a transient DepsOf failure in place
 // of a named blocker, so the workflow's release-the-claim step still fires.
 // Nothing retries in CI; the operator re-triggers.
 func writeDepsOfFailedMarker(pwd string) error {
@@ -60,21 +59,10 @@ func writeMarker(pwd, text string) error {
 	return os.WriteFile(path, []byte(text), 0o644)
 }
 
-// dispatchWave dispatches a batch of issues in parallel, up to cfg.MaxParallel
-// at once. Each goroutine claims its issue only after acquiring a Limiter slot,
-// so at most MaxParallel issues are in progress at any moment.
-//
-// cfg.Stop/cfg.Abort give it RunContinuous's two-stage shutdown via
-// shutdown.Gate (#3522): Stop closes off further launches, Abort also
-// reclaims in-flight Boxes. A nil registry (tests only) is substituted before
-// building the Gate, so the result switch and the Gate share one registry;
-// reading the pre-substitution one lost every abort mark. It reports whether
-// either stage fired, so the caller can return ErrSignalledStop.
-//
-// gate.Hold marks a claim as this process's to release: after each Claim, and
-// also up front for OriginClaimed, whose issue the workflow claimed before
-// the launcher started (Hold is idempotent). Without the up-front Hold, a
-// decline at the pre-claim checkpoint strands the issue in-progress (#3522).
+// dispatchWave dispatches a batch in parallel and reports whether cfg.Stop or
+// cfg.Abort fired. A nil registry is substituted before the Gate is built, so
+// both share one. OriginClaimed needs gate.Hold up front, or a decline at the
+// pre-claim checkpoint strands the issue.
 func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *dispatch.Factory, s settle.Settler, batch []Issue, origin Origin, claimer Claimer, session *Session) bool {
 	var terminated *terminate.Registry
 	if session != nil {
@@ -108,8 +96,7 @@ func dispatchWave(cfg Config, it forge.IssueTracker, cf forge.CodeForge, f *disp
 			}
 			gate.Hold(iss.Number)
 			// New arms the kill latch, so it runs under Gate's lock before
-			// in-flight registration, or an abort could snapshot without it
-			// (#3522).
+			// in-flight registration, or an abort could snapshot without it.
 			var d *dispatch.Dispatch
 			if !gate.Launch(iss.Number, func() { d = f.NewClaimed(c, iss.Title) }) {
 				// A signal arrived between Allowed and here; Launch already
@@ -146,9 +133,8 @@ func heldIssues(issues, accounted []Issue) []Issue {
 }
 
 // printSelectiveRerunHint names the issues a selective-list wave left behind
-// and the cfg.Verb command that carries them on (ADR 0022). Selective dispatch
-// bypasses the label gate (ADR 0011), so re-discovery cannot pick the
-// remainder back up (ADR 0019).
+// and the command that carries them on (ADR 0022). Selective dispatch bypasses
+// the label gate, so re-discovery cannot pick the remainder back up.
 func printSelectiveRerunHint(cfg Config, held []Issue) {
 	verb := cfg.Verb
 	if verb == "" {
@@ -163,15 +149,12 @@ func printSelectiveRerunHint(cfg Config, held []Issue) {
 }
 
 // drainMaxJobs drains up to cfg.MaxJobs currently-unblocked issues and exits;
-// cfg.MaxJobs == 0 is uncapped. Blocked issues are skipped rather than waited
-// on, so no slot goes to a dependency that hasn't merged yet. A lazy drain
-// (see Batch.Lazy) resolves blockers in this walk and cycle-checks what it read
-// before anything launches. Selection reads go through the batch's own view
-// pair when it carries one, and through it and cf otherwise.
+// 0 is uncapped. Blocked issues are skipped, not waited on. A lazy drain (see
+// Batch.Lazy) cycle-checks what it read before anything launches.
 func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, origin Origin, b Batch, claimer Claimer, session *Session) error {
 	selIt, selCF := b.selectionReaders(it, cf)
 	checkOverlap := waveOverlapCheck(cfg, selIt, selCF)
-	// Resolved once per drain (#2946). Zero-value descriptors are fine: the
+	// Resolved once per drain. Zero-value descriptors are fine: the
 	// blocker gate reads only PRForge and LandingContainmentQuery.
 	caps := forge.ResolveCapabilities(selCF, selIt, backend.Descriptor{}, backend.Descriptor{})
 	var selected []Issue
@@ -185,10 +168,9 @@ func drainMaxJobs(cfg Config, it forge.IssueTracker, cf forge.CodeForge, pwd str
 outer:
 	for _, iss := range b.Issues {
 		// Before the blocker read and the MaxJobs count: a lock-held issue takes
-		// no job and costs no tracker read, except OriginClaimed's marker check
-		// below. A probe error fails open. The probe briefly takes the flock, so
-		// a sibling's ClaimIssue landing in that window skips as already in
-		// flight (same trade-off as recovery's lockFree).
+		// no job and costs no tracker read. A probe error fails open. The probe
+		// briefly takes the flock, so a sibling's ClaimIssue landing in that
+		// window skips as already in flight.
 		locked, lockErr := dispatch.IssueLockHeld(pwd, iss.Number)
 		if lockErr != nil {
 			fmt.Printf("    ~~ #%s lock probe failed: %v; treating as free\n", iss.Number, lockErr)
@@ -202,7 +184,7 @@ outer:
 			deps, depsErr := forge.DepsOf(selIt, iss.Number)
 			resolved.fold(iss.Number, deps, depsErr)
 		}
-		// A failed DepsOf looks like zero blockers in edges (#752, #1103), so
+		// A failed DepsOf looks like zero blockers in edges, so
 		// hold rather than launch. Never fail it: the lookup failed, not a
 		// dependency.
 		if !cfg.IgnoreBlockers && resolved.Failed[iss.Number] {
@@ -216,7 +198,7 @@ outer:
 		switch {
 		// agent-failed is recoverable (the recover kind retries it), so a
 		// blocker wearing FailedLabel holds its dependent like any other unmet
-		// blocker instead of cascade-failing it (#1984, incident #1972).
+		// blocker instead of cascade-failing it (incident #1972).
 		case len(unready) > 0:
 			fmt.Printf("    ~~ #%s blocked by %s; skipping\n", iss.Number, joinBlockers(unready))
 		default:
@@ -245,7 +227,7 @@ outer:
 			if !cfg.IgnoreBlockers {
 				switch {
 				case resolved.Failed[num]:
-					// Edges[num] is unreliable (#1103); the release workflow
+					// Edges[num] is unreliable; the release workflow
 					// reverts the claim and the operator re-triggers.
 					if err := writeDepsOfFailedMarker(pwd); err != nil {
 						return err
@@ -290,8 +272,8 @@ outer:
 	fmt.Printf("==> draining %d unblocked issue(s) (MAX_JOBS=%d)\n", len(selected), cfg.MaxJobs)
 	signalled := dispatchWave(cfg, it, cf, f, s, selected, origin, claimer, session)
 	if held := heldIssues(b.Issues, accounted); len(held) > 0 {
-		// A signalled stop still leaves this remainder for a later invocation
-		// (#3522); only the return value changes.
+		// A signalled stop still leaves this remainder for a later invocation;
+		// only the return value changes.
 		if origin == OriginSelective {
 			printSelectiveRerunHint(cfg, held)
 		} else {
@@ -306,9 +288,8 @@ outer:
 }
 
 // run creates pwd's .spindrift/logs subdirectory, then executes plan in a
-// single pass for every Origin (ADR 0019), selective-list dispatch (#524)
-// included: an in-list blocker holds its dependent for a later invocation
-// rather than looping waves in-process.
+// single pass for every Origin (ADR 0019): an in-list blocker holds its
+// dependent for a later invocation rather than looping waves in-process.
 func run(cfg Config, session *Session, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, plan Plan, claimer Claimer) error {
 	if err := os.MkdirAll(dispatch.HostLogDirFor(pwd), 0o755); err != nil {
 		return err
@@ -318,7 +299,7 @@ func run(cfg Config, session *Session, it forge.IssueTracker, cf forge.CodeForge
 
 // SignalledStopAlready is a non-blocking read of a stop/abort channel pair:
 // true if either has already fired. Dispatch and the launcher's pre-Dispatch
-// early returns share it so they cannot drift (#3522).
+// early returns share it so they cannot drift.
 func SignalledStopAlready(stop, abort <-chan struct{}) bool {
 	select {
 	case <-stop:
@@ -333,19 +314,10 @@ func SignalledStopAlready(stop, abort <-chan struct{}) bool {
 	return false
 }
 
-// Dispatch is the one-shot headless entry point (#1547): it validates in as a
-// Plan, reporting a dependency cycle among in.Issues as an error, and runs it
-// as one wave. Discovered and claimed drains build in with NewDrainInput (a
-// capped one arrives Lazy, see Batch.Lazy); selective dispatch resolves its
-// graph through NewReadiness first, since it needs it to evict externally
-// blocked issues and rebuilding it here would cost a second DepsOf sweep.
-// session may be nil (#3522).
-//
-// The cfg.Stop/cfg.Abort override applies once here, at the boundary:
-// dispatchWave's Gate only sees a signal once a Box launches, so a cycle
-// error, a MkdirAll failure, an all-blocked drain, or a marker write error
-// never reaches it (#3522). It replaces only the return value; a marker
-// already written stays for the release pipeline.
+// Dispatch is the one-shot headless entry point: it validates in as a Plan and
+// runs it as one wave. The cfg.Stop/cfg.Abort override applies here because
+// dispatchWave's Gate only sees a signal once a Box launches; it replaces only
+// the return value, so a marker already written stays.
 func Dispatch(cfg Config, session *Session, it forge.IssueTracker, cf forge.CodeForge, pwd string, f *dispatch.Factory, s settle.Settler, in Input, claimer Claimer) error {
 	plan, err := NewPlan(cfg, in)
 	if err == nil {

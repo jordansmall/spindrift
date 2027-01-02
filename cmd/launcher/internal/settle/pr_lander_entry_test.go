@@ -112,9 +112,7 @@ func entryCases() []prCase {
 // shapeMatrixCases run the adopted entry and the other MERGE_MODEs on the
 // forgejo- and local-shaped PR forges, whose trackers lack the optional
 // capabilities the github shape carries: each shape x entry pair reaches a
-// merged and an unmerged outcome. A local-shaped Settle already merges and
-// holds in the tuning rows, and a forgejo-shaped one in the tuning-marker and
-// merge-guard rows.
+// merged and an unmerged outcome.
 func shapeMatrixCases() []prCase {
 	failed := []string{"agent-failed"}
 	registered := []forge.RollupState{forge.StatePending, green, green}

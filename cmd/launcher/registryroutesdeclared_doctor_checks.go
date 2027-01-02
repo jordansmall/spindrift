@@ -25,11 +25,8 @@ func registryRouteDeclaredChecksForRoutes(c config, routes []registryroutes.Rout
 }
 
 // registryRouteDeclaredChecks builds one always-warning advisory row per
-// Declared-path route (ADR 0079). A route on a host no Strategy derives has
-// nothing for the drift row to read. A route pinning a Strategy-derived host
-// enforces exactly its allow prefixes, so its row lists the derived subtrees
-// the pin leaves out. derive may be nil, and a derive error falls back to the
-// plain message: the row only ever warns.
+// Declared-path route (ADR 0079). A pin on a Strategy-derived host enforces
+// exactly its allow prefixes, so its row lists the derived subtrees left out.
 func registryRouteDeclaredChecks(routes []registryroutes.Route, derive func() ([]registrypathset.HostPathSet, error)) []doctor.Check {
 	var derived func() ([]registrypathset.HostPathSet, error)
 	if derive != nil {

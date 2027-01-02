@@ -22,7 +22,7 @@ import (
 const nonceHexWidth = 32
 
 // Pins newNonce's length (16 random bytes, hex-encoded). The research-verdict
-// fragments' payload budget (issue #3669) is BASH_MAX_OUTPUT_LENGTH minus the
+// fragments' payload budget is BASH_MAX_OUTPUT_LENGTH minus the
 // whole marker prefix, i.e. minus (len("SPINDRIFT_COMMENT ") + len(nonce) + 1),
 // so a silent change to the nonce width would invalidate the budget text
 // baked into those fragments without this test catching it.
@@ -232,7 +232,7 @@ func TestFactory_NewChore_KeysLogPathButlerPrefixed(t *testing.T) {
 	}
 }
 
-// Issue #3907: New and NewChore populate the sealed subject sum type
+// New and NewChore populate the sealed subject sum type
 // directly, the seam buildBoxEnv and announce switch over.
 func TestFactory_SetsSubject(t *testing.T) {
 	dir := tempLogDir(t)
@@ -316,7 +316,7 @@ func issueTextFactory(t *testing.T, fr runner.Runner, resolve func(string) (stri
 
 // One Factory outlives many dispatches in the continuous loop, so a fresh
 // Dispatch for the same issue number must re-resolve rather than serve text
-// cached by an earlier dispatch (issue #4160).
+// cached by an earlier dispatch.
 func TestFactory_New_ResolvesIssueTextFreshPerDispatch(t *testing.T) {
 	fr := runner.NewFake()
 	text := "first body"
@@ -346,7 +346,7 @@ func TestFactory_New_ResolvesIssueTextFreshPerDispatch(t *testing.T) {
 }
 
 // Within one Dispatch every Box shares a byte-identical ISSUE_TEXT so the
-// prompt's stable prefix keeps hitting the cache (issue #3445).
+// prompt's stable prefix keeps hitting the cache.
 func TestFactory_New_IssueTextStableAcrossRunAndFix(t *testing.T) {
 	fr := runner.NewFake()
 	text := "first body"
@@ -484,7 +484,7 @@ func TestFactory_New_NoReviewTextAtRunStaysAtFix(t *testing.T) {
 	}
 }
 
-// Issue #4952: a Chore's pinned ClaimTime mints its Record ID at construction,
+// A Chore's pinned ClaimTime mints its Record ID at construction,
 // so the butler can key a tuning snapshot before launch, and Run keeps it.
 func TestFactory_NewChore_ClaimTimePinsRecordIDBeforeRun(t *testing.T) {
 	fr := runner.NewFake()
@@ -522,7 +522,7 @@ func TestFactory_NewChore_ZeroClaimTimeMintsAtRun(t *testing.T) {
 }
 
 // The cache removes through the runner so Box-owned (subuid) entries under
-// rootless podman are evicted (issue #5387); os.RemoveAll alone would leak them.
+// rootless podman are evicted; os.RemoveAll alone would leak them.
 func TestFactory_CacheRemovesThroughRunner(t *testing.T) {
 	fr := runner.NewFake()
 	cfg := Config{DriverSessionCacheDir: "/home/agent/.claude/projects"}

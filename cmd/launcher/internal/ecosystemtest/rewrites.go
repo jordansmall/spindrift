@@ -27,10 +27,8 @@ type exchange struct {
 }
 
 // rewrites serves each upstream/<match-host>/ tree from a local server the
-// projected route points at, then sends GET /<prefix>/<path> through the
-// proxy for every file in it, so the golden holds what a client would receive
-// after the Strategy's RewriteRows ran. A case with no upstream/ directory yields an
-// empty list.
+// projected route points at and sends a GET through the proxy for every file,
+// so the golden holds what a client would receive after the RewriteRows ran.
 func (c *replay) rewrites() ([]byte, error) {
 	exchanges := []exchange{}
 	root := filepath.Join(c.dir, "upstream")

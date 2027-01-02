@@ -11,7 +11,7 @@ import (
 // guard in markers_test.go: these tests assert prose the model reads, not
 // literals a Go constant must match.
 
-// assertRawOrder checks raw byte-offset ordering (issue #3228) because a
+// assertRawOrder checks raw byte-offset ordering because a
 // normalizeWhitespace-based Contains check sees only whether a clause is
 // present, not where in the file it lands. The why argument goes into the
 // failure message so each call site states its own rationale.
@@ -32,7 +32,7 @@ func assertRawOrder(t *testing.T, raw, first, second, why string) {
 }
 
 // TestReviewPromptSeverityContract guards the Blocking/Non-blocking severity
-// contract in review-prompt.md (issue #2458). Each load-bearing clause is its
+// contract in review-prompt.md. Each load-bearing clause is its
 // own case so a harmless reword fails only that case instead of one brittle
 // whole-paragraph string.
 func TestReviewPromptSeverityContract(t *testing.T) {
@@ -151,12 +151,11 @@ func TestReviewPromptCorrectnessCoverageClause(t *testing.T) {
 	}
 }
 
-// TestReviewPromptInputsDiffDiscipline guards the review pass's Inputs block
-// (issue #3215): the main loop reads a --stat summary plus targeted hunks from
-// a diff written to disk, never the whole diff into its own conversation. The
-// `/code-review` reviewer subagents still each read the full diff in their own
-// context, so this pins the main loop's prose only. #7702 adds the commit-body
-// read, which carries the evidence the widened-bound obligation asks for.
+// TestReviewPromptInputsDiffDiscipline guards the review pass's Inputs block:
+// the main loop reads a --stat summary plus targeted hunks from a diff written
+// to disk, never the whole diff into its own conversation, and reads the
+// commit bodies. The `/code-review` reviewer subagents still each read the
+// full diff, so this pins the main loop's prose only.
 func TestReviewPromptInputsDiffDiscipline(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 	normalized := normalizeWhitespace(readPromptFile(t, repoRoot, "review-prompt.md"))
@@ -205,7 +204,7 @@ func TestReviewPromptInputsDiffDiscipline(t *testing.T) {
 }
 
 // TestReviewPromptStandardsGrepGuidance guards the STANDARDS & SMELLS
-// dimension (issue #3215): without it reviewers read the whole
+// dimension: without it reviewers read the whole
 // contributing-guidelines document fresh every pass (12,233 chars on the
 // dogfooded Target repo). #3226 keeps the paragraph inline in review-prompt.md
 // because the baked arm defers to a pinned upstream skill spindrift cannot edit.
@@ -264,7 +263,7 @@ func TestReviewPromptPhasedHunt(t *testing.T) {
 	}
 }
 
-// TestReviewPromptTraceObligations guards the trace obligations (issue #3228),
+// TestReviewPromptTraceObligations guards the trace obligations,
 // the diff shapes a reviewer must read beyond the hunk to judge. The #3142
 // escape behind the rename bullet was a `ReplaceAll` whose new form collided
 // with an existing host name, which only a tree-wide search for both forms
@@ -333,7 +332,7 @@ func TestReviewPromptTraceObligations(t *testing.T) {
 }
 
 // TestReviewPromptRecipeParentheticalMatchesFragment keeps the review prompt's
-// hand-kept recipe parenthetical (issue #7702) from drifting off the recipe in
+// hand-kept recipe parenthetical from drifting off the recipe in
 // the check-hygiene fragment it summarises.
 func TestReviewPromptRecipeParentheticalMatchesFragment(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
@@ -347,7 +346,7 @@ func TestReviewPromptRecipeParentheticalMatchesFragment(t *testing.T) {
 }
 
 // TestReviewPromptBlockingOutputShapeCarriesFailureScenario guards the
-// `## Blocking` example line in the Output block (issue #3228): the example
+// `## Blocking` example line in the Output block: the example
 // itself, not just the severity-rule prose above it, carries the failure
 // scenario, so a model pattern-matching the line lands on the right shape.
 func TestReviewPromptBlockingOutputShapeCarriesFailureScenario(t *testing.T) {
@@ -360,8 +359,8 @@ func TestReviewPromptBlockingOutputShapeCarriesFailureScenario(t *testing.T) {
 	}
 }
 
-// TestReviewPromptApproveProbedSection guards the APPROVE probed section
-// (issue #3228). Without it, APPROVE is a bare assertion the model can emit
+// TestReviewPromptApproveProbedSection guards the APPROVE probed section.
+// Without it, APPROVE is a bare assertion the model can emit
 // without having done the hunt. Heading, body and governing prose are separate
 // cases so a reword that drops one piece fails only that case.
 func TestReviewPromptApproveProbedSection(t *testing.T) {
@@ -400,7 +399,7 @@ func TestReviewPromptApproveProbedSection(t *testing.T) {
 }
 
 // TestReviewPromptApproveProbedSectionAfterVerdictLine pins the probed section
-// strictly below the `VERDICT: APPROVE | BLOCK` line (issue #3228), keeping the
+// strictly below the `VERDICT: APPROVE | BLOCK` line, keeping the
 // verdict the first line of the final message (ADR 0035).
 func TestReviewPromptApproveProbedSectionAfterVerdictLine(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")

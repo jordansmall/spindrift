@@ -18,10 +18,9 @@ import (
 const HandoffVersion = 3
 
 // HandoffRollbackVersion is the first version whose readers accept every field
-// a rollback document carries, the slot CI-wait fields included. A successor
-// rolls back only onto a predecessor that wrote at least this: a version 2
-// reader refuses those fields and orphans the children, so an image resumed
-// from an older writer drains instead.
+// a rollback document carries. A successor rolls back only onto a predecessor
+// that wrote at least this; resumed from an older writer it drains instead,
+// since that reader would refuse the fields and orphan the children.
 const HandoffRollbackVersion = 3
 
 // handoffMinVersion is the oldest document version DecodeHandoff still reads.
@@ -69,7 +68,7 @@ type HandoffSlot struct {
 	ChildStartN int    `json:"child_start_n,omitempty"`
 	ChildLog    string `json:"child_log,omitempty"`
 	// GateGen is the kind's gate generation the child started under, so its
-	// no-work exit is judged against the gate it actually saw (#4618), not the
+	// no-work exit is judged against the gate it actually saw, not the
 	// successor's.
 	GateGen int `json:"gate_gen,omitempty"`
 	// Key is the flight key. On the wire it is the "issue"/"chore" pair
@@ -80,8 +79,7 @@ type HandoffSlot struct {
 	Model     string          `json:"model,omitempty"`
 	ModelRole string          `json:"model_role,omitempty"`
 	// CIWaitPRURL and CIWaitRunURL are the slot's CI wait (empty PR = not waiting),
-	// carried because the child sends its ci_wait record only once per wait
-	// (#5160).
+	// carried because the child sends its ci_wait record only once per wait.
 	CIWaitPRURL  string     `json:"ci_wait_pr_url,omitempty"`
 	CIWaitRunURL string     `json:"ci_wait_run_url,omitempty"`
 	Child        ChildState `json:"child"`
@@ -100,10 +98,9 @@ type ChildState struct {
 }
 
 // HandoffKind is the schedule state of one kind worth keeping across the
-// handoff: its no-work gate, its reported next-due, and its rate-limit pause.
-// The backoff's floor and cap come from the successor's own config, so a
-// changed knob takes effect on restart instead of being pinned by the
-// document.
+// handoff: its no-work gate, reported next-due, and rate-limit pause. The
+// backoff's floor and cap come from the successor's own config, so a changed
+// knob takes effect on restart.
 type HandoffKind struct {
 	Kind         Kind          `json:"kind"`
 	BackoffCur   time.Duration `json:"backoff_cur,omitempty"`
@@ -127,8 +124,6 @@ type handoffSlotWire struct {
 	KeyKind string `json:"key_kind,omitempty"`
 }
 
-// handoffSlotFields is HandoffSlot without its methods, so embedding it in
-// handoffSlotWire doesn't re-enter MarshalJSON/UnmarshalJSON.
 type handoffSlotFields HandoffSlot
 
 // MarshalJSON writes Key as the "issue"/"chore" pair.
@@ -163,11 +158,10 @@ func EncodeHandoff(w io.Writer, h Handoff) error {
 	return json.NewEncoder(w).Encode(h)
 }
 
-// DecodeHandoff reads one document from r. It refuses any version outside
-// handoffMinVersion..HandoffVersion, a missing one included, and any field or
-// trailing data the version does not define. The version is checked before the
-// shape, so a document from another build is reported as such rather than as
-// whichever of its fields this build trips over first.
+// DecodeHandoff reads one document from r, refusing any version outside
+// handoffMinVersion..HandoffVersion and any field or trailing data the version
+// does not define. The version is checked before the shape, so a document from
+// another build is reported as such.
 func DecodeHandoff(r io.Reader) (Handoff, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
@@ -200,11 +194,10 @@ func DecodeHandoff(r io.Reader) (Handoff, error) {
 	return h, nil
 }
 
-// validate refuses a pid or descriptor that cannot name a real child: pid 0
-// or a negative one would make a signal reach a whole process group, a
-// negative descriptor is no descriptor at all, and one pid on two slots would
-// let both supervise, signal and report the same child. A report descriptor
-// shared with another slot or the lock would put two handles on one descriptor.
+// validate refuses a pid or descriptor that cannot name a real child: a
+// non-positive pid would make a signal reach a whole process group, and a pid
+// or report descriptor shared between slots (or with the lock) would put two
+// handles on one child.
 func (h Handoff) validate() error {
 	if h.LockFD < 0 {
 		return fmt.Errorf("handoff: lock_fd %d is not a descriptor", h.LockFD)

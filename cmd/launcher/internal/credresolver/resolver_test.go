@@ -755,7 +755,7 @@ func TestResolveUnsetsEnv(t *testing.T) {
 }
 
 // Peek must not leak the launcher's ambient environment into the credential
-// helper (issue #3151).
+// helper.
 func TestExecResolver_PeekDoesNotLeakUndeclaredAmbientVariable(t *testing.T) {
 	t.Setenv("SPINDRIFT_TEST_SECRET_LEAK", "leaked-value")
 	r := execResolver{argv: []string{"/bin/sh", "-c", "printf 'SPINDRIFT_TEST_SECRET_LEAK=%s\\n' \"${SPINDRIFT_TEST_SECRET_LEAK:-absent}\""}, matchHost: "x"}

@@ -14,7 +14,7 @@ import (
 // exemption, so both read this one path.
 const conformanceKit = "internal/driver/driverkit/conformance"
 
-// lifecycleKit is the runner lifecycle contract's directory (issue #5680). It
+// lifecycleKit is the runner lifecycle contract's directory. It
 // builds Boxes to drive a Runner, so the Box-construction pin exempts it and
 // TestTestOnlyKitsNotImportedByRuntime holds it to test-only use.
 const lifecycleKit = "internal/runner/runnertest/contract"
@@ -77,18 +77,18 @@ func TestNoRunnerExecOutsidePackage(t *testing.T) {
 		}
 		exempt := []string{
 			"internal/runner",
-			// driver-exec is a standalone in-box binary (issue #626) spawning
+			// driver-exec is a standalone in-box binary spawning
 			// the Driver inside the container, a different seam from the
 			// host-side runner.Runner this guard polices.
 			"driver-exec",
 			// toolchain is box's in-box devShell probe and prefetch (issue
 			// #4297): its nix runs inside the Box, not as a sandbox launch.
 			"internal/toolchain",
-			// seamtest is test support (issue #4280): it shells out to the host's
+			// seamtest is test support: it shells out to the host's
 			// `nix build` for fixtures, never to a sandbox.
 			"internal/seamtest",
 			// fixturebuild is seamtest's nix-build resolver, a leaf package
-			// core's test Fake can import (issue #6809).
+			// core's test Fake can import.
 			"internal/fixturebuild",
 		}
 		if slices.ContainsFunc(exempt, func(p string) bool {
@@ -178,10 +178,9 @@ func TestNoBoxConstructionOutsideDispatchPackage(t *testing.T) {
 			}
 			return nil
 		}
-		// driver-exec's os.Create writes its own teed stream log (issue #626),
-		// not the launcher's per-issue Box log. The conformance kit (issue
-		// #5506) and the lifecycle kit (issue #5680) are test-only; see
-		// TestTestOnlyKitsNotImportedByRuntime.
+		// driver-exec's os.Create writes its own teed stream log, not the
+		// launcher's per-issue Box log. The conformance and lifecycle kits are
+		// test-only; see TestTestOnlyKitsNotImportedByRuntime.
 		if strings.HasPrefix(filepath.ToSlash(path), "driver-exec") ||
 			strings.HasPrefix(filepath.ToSlash(path), conformanceKit) ||
 			strings.HasPrefix(filepath.ToSlash(path), lifecycleKit) {
@@ -357,10 +356,8 @@ func TestNoMergeGateOutsideSettlePackage(t *testing.T) {
 	}
 }
 
-// The conformance kit classifies corpus logs and the lifecycle kit drives a
-// Runner, so both trip the Box-construction pin above; that exemption holds
-// only while no runtime file imports either (issues #5506, #5680). Their
-// users reach them from _test.go files alone.
+// The conformance and lifecycle kits trip the Box-construction pin above; that
+// exemption holds only while no runtime file imports either.
 func TestTestOnlyKitsNotImportedByRuntime(t *testing.T) {
 	for _, kit := range []string{conformanceKit, lifecycleKit} {
 		needle := "/" + kit + `"`

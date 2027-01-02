@@ -15,11 +15,9 @@ import (
 // does not eat into the outer probe's own ~30s budget.
 const probeRegistryTCPDialTimeout = 5 * time.Second
 
-// probeRegistryTCPConnect reports whether host:port can be dialed over TCP
-// (issue #3111). Only a real dial from inside the guest proves the route is
-// live: `--add-host host-gateway` resolves to the bridge IP on a plain Linux
-// bridge, and a remote-context daemon runs on another machine entirely. It
-// returns the dial error so the caller can print the real diagnostic.
+// probeRegistryTCPConnect reports whether host:port can be dialed. Only a dial
+// from inside the guest proves the route: host-gateway resolves to the bridge
+// IP on a plain Linux bridge, and a remote-context daemon is another machine.
 func probeRegistryTCPConnect(host string, port int) (bool, error) {
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
 	conn, err := net.DialTimeout("tcp", addr, probeRegistryTCPDialTimeout)
@@ -30,10 +28,9 @@ func probeRegistryTCPConnect(host string, port int) (bool, error) {
 	return true, nil
 }
 
-// runProbeRegistryTCP implements the `probe-registry-tcp` subcommand (ADR 0007's
-// thin-exec-glue tier, issue #3111). It exits registryprobe.ExitCapable or
-// ExitIncapable for the verdict (issue #3120) and leaves usage and flag-parse
-// errors at 1, since those are not a verdict at all.
+// runProbeRegistryTCP implements the `probe-registry-tcp` subcommand (ADR
+// 0007). Its exit code is the verdict (registryprobe.ExitCapable or
+// ExitIncapable); usage and flag-parse errors exit 1, not a verdict.
 func runProbeRegistryTCP(args []string, stdout io.Writer) int {
 	fs := flag.NewFlagSet("probe-registry-tcp", flag.ContinueOnError)
 	fs.SetOutput(stdout)

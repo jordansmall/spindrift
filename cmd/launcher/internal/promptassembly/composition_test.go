@@ -9,13 +9,9 @@ import (
 
 const cavemanBody = "caveman body"
 
-// composeRegistry is the synthetic cell the Compose tests share: a gated-on
-// and a gated-off fragment plus a template per kind. ${ISSUE_NUMBER} appears
-// twice in the work base and once in the review template, so var attribution
-// is shared across the two bodies. The ungated rows cover the other attribution
-// paths the source-sum reconciliation must hold through: an Inline var spliced
-// mid-sentence by a parent fragment, a Shared axis row read from the root file
-// (no forge folder is staged), and a body interpolating ${FORGE_DISPLAY_NAME}.
+// composeRegistry is the synthetic cell the Compose tests share. Its rows cover
+// each var attribution path: a var shared across bodies, an Inline var, a
+// Shared axis row, and a body interpolating ${FORGE_DISPLAY_NAME}.
 func composeRegistry(t *testing.T) (Registry, Env) {
 	t.Helper()
 	return syntheticRegistry(t,

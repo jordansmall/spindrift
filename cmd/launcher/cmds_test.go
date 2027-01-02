@@ -60,9 +60,8 @@ func TestWriteGithubOutput_NoopWhenUnset(t *testing.T) {
 	}
 }
 
-// Issue #2408: cmdRecover used to reject a discovered PR as a draft. Now
-// the recover take routes any stranded PR through the adopt-and-gate path, so
-// with green checks it adopts, gates, and merges.
+// The recover take routes any stranded PR, a draft included, through the
+// adopt-and-gate path, so with green checks it adopts, gates, and merges.
 func TestCmdRecover_AdoptedPRSucceeds(t *testing.T) {
 	outputPath := filepath.Join(t.TempDir(), "output")
 	var cleaned bool

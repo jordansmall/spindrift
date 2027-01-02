@@ -17,22 +17,19 @@ type FlagEntry struct {
 	DeprecatedAlias string // empty unless the canonical flag was renamed (ADR 0037 Pass 2)
 	Choices         []string
 	// RemovedChoices maps a value the knob once accepted to the message that
-	// rejects it (issue #6901); validateChoice and the removed-knobs doctor check
+	// rejects it; validateChoice and the removed-knobs doctor check
 	// read it.
 	RemovedChoices map[string]string
 	// LauncherIgnores marks a knob the launcher generates a flag for (1:1
 	// flake-option/flag parity, #3567) but never itself reads; only
-	// cmd/launcher/daemon consumes it, via the input document (#3698).
+	// cmd/launcher/daemon consumes it, via the input document.
 	LauncherIgnores bool
 	// EmptyDisables marks a string knob whose doc gives "" its own meaning
 	// (e.g. disables the limit); see EmptyIsSetting.
 	EmptyDisables bool
 	// BoxHostDerived marks a knob the schema declares both hostDerived and
-	// boxEnv (issue #5329). Test-only: no production path reads it (runtime
-	// forwarding reads BOX_ENV_VARS). Schema-drift's hostGitConfigKeyMismatch
-	// makes it equal to HostGitConfigKey != "", but it stays so
-	// TestDispatchConfig_ResolveEnv_EveryBoxHostDerivedKnobGetsSnapshot still
-	// catches a keyless host-derived row in a regen that skipped schema-drift.
+	// boxEnv. Only tests read it: it catches a host-derived row with no
+	// HostGitConfigKey in a regen that skipped the schema-drift check.
 	BoxHostDerived bool
 	// HostGitConfigKey is the host git config key (git config --get) a
 	// BoxHostDerived knob falls back to; read by cmd/launcher's
@@ -41,19 +38,15 @@ type FlagEntry struct {
 }
 
 // EmptyIsSetting is the one rule for whether an empty env value is a real
-// setting rather than "unset" (which falls back to the default): true iff the
-// knob is bool kind (scanSchemaFlags encodes a bool's explicit off as
-// set-but-empty) or EmptyDisables. The knob resolver applies it to explicit
-// flags, AmbientKnobError to env, and Document.Setting to a document value;
-// never re-derive this.
+// setting rather than "unset": a bool knob (scanSchemaFlags encodes an explicit
+// off as set-but-empty) or an EmptyDisables one. Never re-derive this.
 func (e FlagEntry) EmptyIsSetting() bool {
 	return e.Kind == "bool" || e.EmptyDisables
 }
 
 // Argv renders the flag with value as command-line tokens: a bool is a single
 // "--flag=value" token so a following token is never read as its value. It
-// panics on a flagless (noFlag) knob: the empty Flag would render the bare "--"
-// end-of-options marker into a child argv.
+// panics on a flagless knob, whose empty Flag would render a bare "--".
 func (e FlagEntry) Argv(value string) []string {
 	if e.Flag == "" {
 		panic("inputdoc: Argv on flagless knob " + e.Env)
@@ -64,10 +57,8 @@ func (e FlagEntry) Argv(value string) []string {
 	return []string{"--" + e.Flag, value}
 }
 
-// SecretKnob is a knob the schema marks secret = true, so it gets no inline
-// value flag: callers supply it through the environment, --<FileFlag>, or
-// --<CmdFlag>. nix/regen.nix generates SecretKnobs from lib/env-schema.nix,
-// via lib/renderers.nix's renderFlagTableGo.
+// SecretKnob is a knob the schema marks secret, so it gets no inline value
+// flag: callers supply it through the environment, --<FileFlag>, or --<CmdFlag>.
 type SecretKnob struct {
 	Env      string
 	Doc      string

@@ -18,7 +18,7 @@ type SourceBytes struct {
 // CarriedText is a pass-specific block a later stage appends to the assembled
 // prompt at pass time, such as the orchestrator's run-state handoff. Assemble
 // never sees it, so a caller that wants it counted hands it to Compose. It is
-// appended, never prepended (issue #3445): prompt caching matches on a prefix,
+// appended, never prepended: prompt caching matches on a prefix,
 // so the assembled prompt has to stay a byte-identical leading block.
 type CarriedText struct {
 	Pass string // pass kind it is carried into; empty means every pass

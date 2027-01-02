@@ -9,12 +9,9 @@ import (
 	"time"
 )
 
-// InstallGitShim puts a "git" shim ahead of the real one on PATH. On a
-// non-abort `git ... <subcommand> ...` it runs action, a shell snippet, then
-// passes through to the real git; every other subcommand passes straight
-// through, so a test can stall any one step, even a local one, deterministically.
-// It uses t.Setenv, so the test is serial; shims stack, the latest installed
-// running first.
+// InstallGitShim puts a "git" shim ahead of the real one on PATH that runs
+// action, a shell snippet, before `git ... <subcommand>`. It uses t.Setenv,
+// so the test is serial.
 func InstallGitShim(t *testing.T, subcommand, action string) {
 	t.Helper()
 	realGit, err := exec.LookPath("git")
@@ -41,10 +38,9 @@ func InstallGitShim(t *testing.T, subcommand, action string) {
 	t.Setenv("PATH", shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// InstallStalledGitShim makes `git <subcommand>` leave a transport-like child
-// holding the output pipe and then block, as a stalled ssh operation would. It
-// returns the file the child's pid lands in, and SIGKILLs that child at
-// cleanup so a missed group kill cannot leak a sleeper.
+// InstallStalledGitShim makes `git <subcommand>` leave a child holding the
+// output pipe and then block, as a stalled ssh operation would. It returns
+// the file the child's pid lands in.
 func InstallStalledGitShim(t *testing.T, subcommand string) (pidFile string) {
 	t.Helper()
 	pidFile = filepath.Join(t.TempDir(), "child.pid")

@@ -1,5 +1,5 @@
 // Package dispatch owns every Box launched for one issue, from claim to
-// verdict (issue #441). No caller outside this package constructs a
+// verdict. No caller outside this package constructs a
 // runner.Box, opens an issue log file for writing, or classifies a Driver
 // exit.
 package dispatch
@@ -40,12 +40,12 @@ type Chore struct {
 	Branch string
 	// Scope forwards as CHORE_HEAD, CHORE_DIFF_RANGE, and CHORE_SLICE.
 	Scope chore.Scope
-	// PromotionClasses is forwarded as CHORE_CLASSES (issue #3880),
+	// PromotionClasses is forwarded as CHORE_CLASSES,
 	// informational only: the host re-checks a finding's class at settle
 	// regardless. Empty whenever today's promotion room is spent or off, so
 	// the Box never spends reviewer turns on candidates nothing can promote.
 	PromotionClasses []string
-	// ClassList is the Chore's closed finding-class list (issue #4766),
+	// ClassList is the Chore's closed finding-class list,
 	// forwarded as CHORE_CLASS_LIST whatever the promotion budget.
 	ClassList []string
 	// Input is the host-rendered tuning digest (ADR 0062) a records-scoped
@@ -66,7 +66,7 @@ type Chore struct {
 	MaxFindings int
 	// ClaimTime, when non-zero, is this run's claim time: the Dispatch's
 	// Record ID is minted from it at construction so the caller can read
-	// RecordID() before Run (issue #4952).
+	// RecordID() before Run.
 	ClaimTime time.Time
 }
 
@@ -82,8 +82,8 @@ func (c Chore) maxIssueIntents() int {
 
 // subject is what a Dispatch's Box works: a tracker issue or a one-shot
 // butler Chore (ADR 0056), told apart by its Dispatch key. key and title
-// supply the Dispatch's log/lock/cache key and its human-facing title
-// (issue #3954); chore is set only when key.IsChore().
+// supply the Dispatch's log/lock/cache key and its human-facing title;
+// chore is set only when key.IsChore().
 type subject struct {
 	key   dispatchkey.Key
 	title string
@@ -116,24 +116,21 @@ type Config struct {
 	// (num), defaulting to os.Getenv when nil. main.go wires it to the
 	// document/flag/env chain, so a document-baked value reaches the Box even
 	// when the operator sets it nowhere (ADR 0020). num lets each issue
-	// resolve its own BASE_BRANCH under local (issue #1734).
+	// resolve its own BASE_BRANCH under local.
 	ResolveEnv func(num, name string) string
 
-	// SeedMirror, when non-nil, runs before every Pass and returns the host
-	// path of the freshly seeded mirror to mount at /repo; an error fails the
-	// Pass. Nil (self-contained research never clones) gives the Box no /repo.
-	// release is non-nil on success and runs once the Pass's Box has exited.
-	// The hook may hand each Pass its own mirror (github, forgejo: release
-	// removes only that Pass's) or re-seed one shared mirror (local, git:
-	// release is a no-op, and the hook must serialize itself).
+	// SeedMirror, when non-nil, runs before every Pass and returns the host path
+	// of the freshly seeded mirror to mount at /repo, plus a release to run once
+	// the Pass's Box has exited; an error fails the Pass. Nil gives the Box no
+	// /repo. A hook that re-seeds one shared mirror must serialize itself.
 	SeedMirror func() (dir string, release func(), err error)
 
-	// Policy is the transient-retry tuning (issue #2928).
+	// Policy is the transient-retry tuning.
 	Policy retry.Policy
 
 	// DriverSessionCacheDir is the selected Driver's declared in-box
 	// session-cache mount target (ADR 0009). Empty means no per-issue cache
-	// directory at all: there is nowhere in-box to mount it (issue #448).
+	// directory at all: there is nowhere in-box to mount it.
 	DriverSessionCacheDir string
 
 	// RegistryProxyRoutes is the resolved registry-proxy route table (ADR
@@ -152,36 +149,36 @@ type Config struct {
 
 	// Kind is the dispatch kind, a name from dispatchkind.All. Its
 	// descriptor's axes reach the Box as DISPATCH_KEYING and
-	// DISPATCH_ANNOUNCE_VERB (issue #3996), the name itself as DISPATCH_KIND
-	// (issue #3901). Empty defaults to "work".
+	// DISPATCH_ANNOUNCE_VERB, the name itself as DISPATCH_KIND.
+	// Empty defaults to "work".
 	Kind string
 
 	// Stamp carries the deployment facts the launcher records in every Pass
-	// log's dispatch_start stamp (issue #4783): only Revision, RoleModels,
+	// log's dispatch_start stamp: only Revision, RoleModels,
 	// DriverVersion and Knobs are read; the Dispatch fills in the rest.
 	Stamp hostop.DispatchStart
 
 	// SelfContained forwards the research kind's no-repo sub-mode as
-	// SELF_CONTAINED=1 (issue #2202), so box skips the clone. Meaningful only
+	// SELF_CONTAINED=1, so box skips the clone. Meaningful only
 	// when Kind == "research".
 	SelfContained bool
 
 	// ForgeDescriptor/TrackerDescriptor are the backend-registry rows for this
-	// run's CODE_FORGE/ISSUE_TRACKER pairing (issue #2945). Config carries
+	// run's CODE_FORGE/ISSUE_TRACKER pairing. Config carries
 	// only these plain-data rows, never the whole forge.Capabilities value,
 	// because dispatch must not hold its write-capable handles (issues #2947,
 	// #3063).
 	ForgeDescriptor   backend.Descriptor
 	TrackerDescriptor backend.Descriptor
 
-	// SignalCarrier is the BOX_SIGNAL_CARRIER knob value (issue #3725). Only
+	// SignalCarrier is the BOX_SIGNAL_CARRIER knob value. Only
 	// the exact string "socket" selects the socket carrier (fail-closed).
 	SignalCarrier string
 
-	// NetworkMode gates startSignalSocket's transport verdict (issue #3725).
+	// NetworkMode gates startSignalSocket's transport verdict.
 	NetworkMode runner.NetworkMode
 
-	// Nix-resolved static prompt-gate values (issues #2533, #3157), forwarded
+	// Nix-resolved static prompt-gate values, forwarded
 	// into the Box unmodified.
 	TrackerAxisRead   string
 	TrackerAxisWrite  string
@@ -193,41 +190,32 @@ type Config struct {
 	ScoutProvisioned  bool
 
 	// ReviewModelOverride/ReviewEffortOverride carry an operator's explicit
-	// dispatch-time REVIEW_MODEL/REVIEW_EFFORT (issue #3171), bound over the
+	// dispatch-time REVIEW_MODEL/REVIEW_EFFORT, bound over the
 	// baked roster entry. Empty forwards no var, skipping the document/schema
 	// default chain BoxEnvVars uses: a baked default would override the roster
 	// on every dispatch.
 	ReviewModelOverride  string
 	ReviewEffortOverride string
 
-	// OpenPRForIssue resolves the open PR, if any, for the agent
-	// branch of a dispatch key, so a box whose work already landed a PR is
-	// never held and retried on a transient classification (issue #565), and
-	// answers BOX_HOST_OPEN_PR (issues #7146, #6900). Callers may rely on it
-	// being non-nil: dispatchConfig's closure resolves a push-only Code Forge
-	// to a not-found PR rather than leaving it nil.
+	// OpenPRForIssue resolves the open PR, if any, for the agent branch of a
+	// dispatch key, so a Box whose work already landed a PR is never held and
+	// retried on a transient classification, and answers BOX_HOST_OPEN_PR. It is
+	// never nil: a push-only Code Forge resolves to a not-found PR.
 	OpenPRForIssue func(number string) (forge.OpenPR, error)
 
 	// IssueTextFor resolves the subject issue's body, plus its recent
-	// comments when the tracker supports them, into the Box's ISSUE_TEXT
-	// (issue #3445). The Factory memoizes it per Dispatch. Nil leaves
+	// comments when the tracker supports them, into the Box's ISSUE_TEXT.
+	// The Factory memoizes it per Dispatch. Nil leaves
 	// ISSUE_TEXT absent; an error fails the dispatch.
 	IssueTextFor func(number string) (string, error)
 
-	// PRReviewTextFor reads the unresolved review threads of the open agent PR
-	// the open-PR lookup just resolved into the Box's PR_REVIEW_TEXT (ADR 0080).
-	// It is handed that PR even when none was found or the lookup failed (a
-	// zero OpenPR); skipping it on a lookup error would let a Fix pass read a
-	// PR opened after Run. The Factory memoizes it per Dispatch, so Run and
-	// every Fix pass share one snapshot: the first success wins, ignoring later
-	// PRs, so a Run lookup error pins "no review text" for the Dispatch even if
-	// a later lookup succeeds. Nil (knob off, or a forge without the read)
-	// leaves PR_REVIEW_TEXT absent and makes no read; an error fails the
-	// dispatch, as IssueTextFor's does.
+	// PRReviewTextFor reads the open agent PR's unresolved review threads into
+	// PR_REVIEW_TEXT (ADR 0080). It is called even with a zero OpenPR and memoized
+	// per Dispatch, so a Fix pass never reads a PR opened after Run.
 	PRReviewTextFor func(pr forge.OpenPR) (forge.PRReviewSnapshot, error)
 
 	// IssueReader answers the Signal socket's issue read verb from this
-	// Dispatch's tracker (issue #6894). Nil, as for a tracker with no
+	// Dispatch's tracker. Nil, as for a tracker with no
 	// resolvable scope, makes the route answer unsupported.
 	IssueReader signalsocket.IssueReader
 
@@ -262,16 +250,10 @@ func (c Config) ledgerKind() *dispatchkind.Descriptor {
 	return dispatchkind.DefaultLedger
 }
 
-// buildBoxEnv assembles the Box env from the schema boxEnv=true vars, the
-// per-issue vars, and nonce as RUN_NONCE (issue #1937). An IssueTextFor error
-// fails the dispatch rather than being dropped (issue #3445): the prompt
-// templates promise the Box an injected ISSUE_TEXT section. It fires before any
-// box runs, so the empty-log check surfaces it on Result.Err (issue #3119).
-//
-// A Chore subject (ADR 0056) skips ISSUE_NUMBER/ISSUE_TITLE/ISSUE_TEXT and the
-// ResolveEnv BASE_BRANCH lookup -- localBaseBranchResolver would run an
-// issue-tracker lookup against a key that names no issue -- and forwards
-// CHORE_* plus BASE_BRANCH from the Chore.
+// buildBoxEnv assembles the Box env. An IssueTextFor error fails the dispatch:
+// the prompt templates promise an injected ISSUE_TEXT. A Chore subject (ADR
+// 0056) skips the issue vars and the BASE_BRANCH lookup, which would query the
+// tracker for a key that names no issue.
 func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string, nonce string) (map[string]string, error) {
 	resolve := cfg.ResolveEnv
 	if resolve == nil {
@@ -343,7 +325,7 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	// The Box rejects an unrecognized DISPATCH_KIND (see Kind), but its env
 	// guard first requires DISPATCH_KEY, DISPATCH_KEYING and
 	// DISPATCH_ANNOUNCE_VERB. This host-side Default fallback keeps the latter
-	// two set, so an unknown kind reaches that clearer error (issue #3996).
+	// two set, so an unknown kind reaches that clearer error.
 	d, ok := dispatchkind.ByName(kind)
 	if !ok {
 		d = dispatchkind.Default
@@ -354,7 +336,7 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	if cfg.SelfContained {
 		env["SELF_CONTAINED"] = "1"
 	}
-	// The Box has no forge token to ask for its open PR itself (issue #7146);
+	// The Box has no forge token to ask for its open PR itself;
 	// self-contained and advise-only Boxes never recover a branch. A failed
 	// lookup must reach the Box as "unknown", never "none".
 	if !cfg.SelfContained && !d.AdviseOnly {
@@ -384,7 +366,7 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	}
 	env["RUN_NONCE"] = nonce
 	// Forwarded so box's outcome backstop keys off explicit signals rather
-	// than a raw CODE_FORGE name comparison (issue #2267).
+	// than a raw CODE_FORGE name comparison.
 	forgeHostMediatedRemote := cfg.ForgeDescriptor.HostMediatedRemote
 	trackerInBoxUnreachable := cfg.TrackerDescriptor.InBoxUnreachableTracker
 	if forgeHostMediatedRemote {
@@ -410,7 +392,7 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 		}
 	}
 	// TrackerAxisWrite is legitimately empty for a local (read-only) tracker,
-	// so its guard leaves BOX_TRACKER_AXIS_WRITE absent there (issue #2533).
+	// so its guard leaves BOX_TRACKER_AXIS_WRITE absent there.
 	if cfg.TrackerAxisRead != "" {
 		env["BOX_TRACKER_AXIS_READ"] = cfg.TrackerAxisRead
 	}
@@ -426,16 +408,15 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 	// Per-route registry-proxy upstream hosts travel in
 	// REGISTRY_PROXY_MANIFEST (ADR 0045, box.go), not here.
 	//
-	// Prompt gates forward "1" when true, absent rather than "0" when false
-	// (issue #2533).
+	// Prompt gates forward "1" when true, absent rather than "0" when false.
 	if cfg.FilerEnabled {
 		env["BOX_FILER_ENABLED"] = "1"
 	}
 	if cfg.IssueRouted {
 		env["BOX_ISSUE_ROUTED"] = "1"
 	}
-	// The prompt offers each issue verb only where the socket serves it
-	// (issue #6924); the log carrier has no socket.
+	// The prompt offers each issue verb only where the socket serves it;
+	// the log carrier has no socket.
 	if cfg.signalCarrierSocket() {
 		if cfg.IssueReader != nil {
 			env["BOX_SIGNAL_ISSUE_READ"] = "1"
@@ -451,7 +432,7 @@ func buildBoxEnv(cfg Config, subj subject, fixPass int, ciFailureSummary string,
 		env["BOX_SCOUT_PROVISIONED"] = "1"
 	}
 	// Absent entirely when empty, so the Box reads presence as "the operator
-	// said so at dispatch time" (issue #3171).
+	// said so at dispatch time".
 	if cfg.ReviewModelOverride != "" {
 		env["BOX_REVIEW_MODEL_OVERRIDE"] = cfg.ReviewModelOverride
 	}

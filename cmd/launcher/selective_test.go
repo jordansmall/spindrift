@@ -16,7 +16,6 @@ import (
 	"spindrift.dev/launcher/internal/waves"
 )
 
-// errBoom is a scripted error for tests that simulate a failing forge call.
 var errBoom = errors.New("boom")
 
 func TestSelectiveListDispatch_AllLabeledNoPrompt(t *testing.T) {
@@ -234,10 +233,9 @@ func TestSelectiveListDispatch_BlockerOrderedAhead(t *testing.T) {
 	}
 }
 
-// Regression test for #524: `dispatch 12 15`, where #15 is blocked by in-list,
-// unmerged #12, dispatches #12 only and never claims #15. The remaining-list
-// output is covered in the waves package, since drainMaxJobs writes it to
-// stdout directly rather than through the injected io.Writer.
+// `dispatch 12 15`, where #15 is blocked by in-list, unmerged #12, dispatches
+// #12 only and never claims #15 (#524). The remaining-list output is covered
+// in the waves package, since drainMaxJobs writes it to stdout directly.
 func TestSelectiveListDispatch_InListUnmergedBlocker_DispatchesOnlyBlocker(t *testing.T) {
 	c := baseConfig()
 	c.Label = "ready-for-agent"

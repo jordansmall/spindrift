@@ -11,7 +11,7 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// registryvocab.PathSet.Admits owns the admission rule (issue #3398), so this
+// registryvocab.PathSet.Admits owns the admission rule, so this
 // helper projects Subtrees down to their roots and delegates rather than
 // reimplementing the rule here.
 func (s HostPathSet) admits(requestPath string) bool {
@@ -179,11 +179,10 @@ func TestDerive_HostNormalizedOriginKeepsPort(t *testing.T) {
 	}
 }
 
-// This test is acceptance criterion 3, over the shape the 2026-09-04 field run
-// hit: an internal and a remote registry on one Artifactory host. The derived
-// set must admit that run's real request paths and refuse the host's other API
-// endpoints. A real-Strategy twin of this shape lives in the ecosystem corpus
-// (replaced-source-two-registries), which also covers a source replacement.
+// An internal and a remote registry on one Artifactory host: the derived set
+// must admit the real request paths and refuse the host's other API endpoints.
+// The ecosystem corpus holds a real-Strategy twin
+// (replaced-source-two-registries).
 func TestDerive_TwoRegistriesOneHostAdmitsOnlyDeclaredSubtrees(t *testing.T) {
 	got := deriveSynthetic(t, `
 internal = https://artifacts.example.com/artifactory/api/internal/index
@@ -232,12 +231,9 @@ remote = https://artifacts.example.com/artifactory/api/remote/index
 	}
 }
 
-// bundle_test.TestEveryRegisteredStrategyPairsConfigPathsWithParser
-// proves each registered Strategy pairs its config paths with a parser;
-// this one proves a Strategy's declaration reaches a subtree. A Strategy whose config parses
-// but derives no path would leave the proxy refusing every request that
-// Strategy makes, with no other test failing. The ecosystem corpus proves the
-// same for each registered Strategy.
+// A Strategy whose config parses but derives no path would leave the proxy
+// refusing every request that Strategy makes, with no other test failing. The
+// ecosystem corpus proves the same for each registered Strategy.
 func TestDerive_DeclarationReachesAdmittingSubtree(t *testing.T) {
 	got := deriveSynthetic(t, "a = https://registry.example.com/repo/index\n")
 	found := false

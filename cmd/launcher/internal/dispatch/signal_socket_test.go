@@ -19,7 +19,7 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// TestRunOnce_SignalCarrierLog_NoOp (issue #3725): with SignalCarrier unset
+// TestRunOnce_SignalCarrierLog_NoOp: with SignalCarrier unset
 // or "log", no SIGNAL_SOCKET_* env key, no extra socket mount and a zero
 // Box.SignalSocket reach the Box, and -- with no registry routes -- the
 // transport probe never runs.
@@ -68,12 +68,10 @@ func TestRunOnce_SignalCarrierLog_NoOp(t *testing.T) {
 	}
 }
 
-// TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer
-// (issue #3725): the listener is reachable before the container starts (the
-// fake runner dials the mounted socket and posts a comment), the endpoint is
-// the in-Box target rather than the host path, and after the Dispatch
-// returns the listener is closed while the buffer still holds what was
-// posted.
+// TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer pins
+// that the listener is reachable before the container starts, the endpoint is
+// the in-Box target rather than the host path, and after the Dispatch returns
+// the listener is closed while the buffer still holds what was posted.
 func TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -141,7 +139,7 @@ func TestRunOnce_SignalCarrierSocket_UnixVerdict_LiveMountAndRetainedBuffer(t *t
 // TestRunOnce_SignalCarrierSocket_TCPVerdict verifies that under a TCP
 // transport verdict, SIGNAL_SOCKET_SECRET is set, differs from RUN_NONCE, and
 // box.SignalSocket carries the bound endpoint and the probe's add-host
-// verdict (issue #3725).
+// verdict.
 func TestRunOnce_SignalCarrierSocket_TCPVerdict(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -303,11 +301,9 @@ func TestRunOnce_SignalCarrierSocket_TransportProbeErrorsAbortsDispatch(t *testi
 }
 
 // TestRunOnce_SignalCarrierSocket_MirrorNeverSplicesOutcomeLine pins the one
-// interleaving that silently loses a dispatch (issue #3725): the Box's output
-// copy and the Signal handler's spindrift_op mirror share the raw log file, so
-// a signal POST landing while the SPINDRIFT_OUTCOME stream line is
-// half-written must not cut it in two, or a clean Box exit settles as a
-// no-outcome run.
+// interleaving that silently loses a dispatch: the Box's output copy and the
+// spindrift_op mirror share the raw log file, so a signal POST landing while
+// the SPINDRIFT_OUTCOME line is half-written must not cut it in two.
 func TestRunOnce_SignalCarrierSocket_MirrorNeverSplicesOutcomeLine(t *testing.T) {
 	cfg := retryConfig(3, 0, 0)
 	cfg.SignalCarrier = "socket"
@@ -419,7 +415,7 @@ func TestSignalSocketConfig_ChoreForwardsMaxFindings(t *testing.T) {
 
 // TestSignalSocketConfig_ZeroCapLeavesSocketDefault: a work or research
 // Dispatch, and a Chore Dispatch whose MaxFindings is 0 (no per-sweep limit),
-// all leave the socket at its default cap (issue #3994).
+// all leave the socket at its default cap.
 func TestSignalSocketConfig_ZeroCapLeavesSocketDefault(t *testing.T) {
 	dir := tempLogDir(t)
 	f, err := NewFactory(Config{}, dir, nil, fakeDriver{}, RealClock())
@@ -451,7 +447,7 @@ func TestSignalSocketConfig_ZeroCapLeavesSocketDefault(t *testing.T) {
 }
 
 // TestSignalSocketConfig_CarriesBotOnlyFromBoxEnvSnapshot: the socket carrier's
-// buffer gets the bot-only set boxEnv captured (issue #8199).
+// buffer gets the bot-only set boxEnv captured.
 func TestSignalSocketConfig_CarriesBotOnlyFromBoxEnvSnapshot(t *testing.T) {
 	d := dispatchWithSnapshot(t, forge.PRReviewSnapshot{Text: "### Review", BotOnly: map[string]bool{"T1": true}})
 	buf := signalsocket.New(d.signalSocketConfig())
@@ -521,7 +517,7 @@ func getIssue(t *testing.T, cfg Config, transport registrymanifest.Endpoint) (in
 }
 
 // TestSignalSocket_IssueRead_UsesConfiguredReader pins that the per-Pass
-// handler is built over Config.IssueReader on both carriers (issue #6894).
+// handler is built over Config.IssueReader on both carriers.
 func TestSignalSocket_IssueRead_UsesConfiguredReader(t *testing.T) {
 	for name, transport := range map[string]registrymanifest.Endpoint{
 		"unix": registrymanifest.NewUnixEndpoint(""),

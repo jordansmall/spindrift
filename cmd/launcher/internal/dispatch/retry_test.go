@@ -122,7 +122,7 @@ func TestDispatchWithRetry_SuccessWithCommentLinePopulatesResult(t *testing.T) {
 
 // A SPINDRIFT_COMMENT line whose nonce does not match this run's own never
 // surfaces on Result.Comment, the same guarantee LastCommentLineInLog
-// documents (issue #1940).
+// documents.
 func TestDispatchWithRetry_CommentLineWithWrongNonceNotFound(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -149,7 +149,7 @@ func TestDispatchWithRetry_CommentLineWithWrongNonceNotFound(t *testing.T) {
 
 // A nonce mismatch still counts on Result.CommentRejected, so a caller can
 // log a warning that distinguishes no comment signal at all from a comment
-// signal that failed nonce verification (issue #2976).
+// signal that failed nonce verification.
 func TestDispatchWithRetry_CommentLineWithWrongNoncePopulatesRejectedCount(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -172,7 +172,7 @@ func TestDispatchWithRetry_CommentLineWithWrongNoncePopulatesRejectedCount(t *te
 }
 
 // SPINDRIFT_PR_INTENT is the host-mediated draft-PR-create channel a
-// read-only github Box uses in place of its own gh pr create (issue #1919),
+// read-only github Box uses in place of its own gh pr create,
 // carried as one base64-encoded line instead of a multi-line block (issue
 // #1938).
 func TestDispatchWithRetry_SuccessWithPRIntentLinePopulatesResult(t *testing.T) {
@@ -203,7 +203,7 @@ func TestDispatchWithRetry_SuccessWithPRIntentLinePopulatesResult(t *testing.T) 
 
 // A synthetic backstop line (ADR 0036) wins the authoritative outcome by
 // last-line-wins, but the driver's own near-miss self-report must still
-// survive on Result.Resolved.SelfReport (issues #2223 and #2224).
+// survive on Result.Resolved.SelfReport.
 // outcome.Resolve takes the backstop line as authoritative with no nonce
 // check (ADR 0055).
 func TestDispatchWithRetry_SelfReportSurvivesSyntheticBackstop(t *testing.T) {
@@ -240,7 +240,7 @@ func TestDispatchWithRetry_SelfReportSurvivesSyntheticBackstop(t *testing.T) {
 }
 
 // outcomeResult must print resolved.SelfReportError to stderr with the
-// "self-report scan" message (issue #2343). One log file cannot make the
+// "self-report scan" message. One log file cannot make the
 // outcome tier succeed while the self-report tier hits an I/O error, so this
 // calls outcomeResult directly with an injected Resolved.
 func TestDispatchOutcomeResult_SelfReportErrorLoggedToStderr(t *testing.T) {
@@ -345,7 +345,7 @@ func TestDispatchWithRetry_NoIssueIntentLinesLeavesResultEmpty(t *testing.T) {
 
 // A nonce mismatch still counts on Result.IssueIntentsRejected, so a caller
 // can log a warning that distinguishes no issue-intent signal at all from one
-// that failed nonce verification (issue #2976).
+// that failed nonce verification.
 func TestDispatchWithRetry_IssueIntentLineWithWrongNoncePopulatesRejectedCount(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -396,7 +396,7 @@ func TestDispatchWithRetry_PRIntentLineWithWrongNonceNotFound(t *testing.T) {
 
 // A nonce mismatch still counts on Result.PRIntentRejected, so a caller can
 // log a warning that distinguishes no PR-intent signal at all from one that
-// failed nonce verification (issue #2976).
+// failed nonce verification.
 func TestDispatchWithRetry_PRIntentLineWithWrongNoncePopulatesRejectedCount(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
@@ -491,7 +491,7 @@ func TestDispatchWithRetry_TerminalNeverRetried(t *testing.T) {
 		t.Errorf("sleep calls: got %d, want 0 (no sleep on terminal)", len(sleeps))
 	}
 	// The fake box wrote nothing to its log, so this is the "box never
-	// launched" case (issue #3119): the error once() returned must surface on
+	// launched" case: the error once() returned must surface on
 	// Result.Err.
 	if !errors.Is(result.result.Err, boxErr) {
 		t.Errorf("Err: got %v, want boxErr", result.result.Err)
@@ -500,7 +500,7 @@ func TestDispatchWithRetry_TerminalNeverRetried(t *testing.T) {
 
 // A terminal failure whose box produced log output ran and genuinely failed,
 // so Result.Err stays nil. Only a pre-launch failure with no log content
-// surfaces there (issue #3119).
+// surfaces there.
 func TestDispatchWithRetry_TerminalWithNonEmptyLogLeavesErrNil(t *testing.T) {
 	fr := runner.NewFake()
 	fr.RunErr = boxErr
@@ -541,7 +541,7 @@ func TestDispatchWithRetry_TerminalWithoutKillSignalLeavesKilledBySignalFalse(t 
 }
 
 // A terminal failure whose underlying error is a *runner.RunError with a
-// signal-kill exit code sets Result.KilledBySignal (issue #2378).
+// signal-kill exit code sets Result.KilledBySignal.
 func TestDispatchWithRetry_TerminalWithKillSignalSetsKilledBySignal(t *testing.T) {
 	fr := runner.NewFake()
 	fr.RunErr = &runner.RunError{ExitCode: 143}
@@ -705,7 +705,7 @@ func TestDispatchWithRetry_TransientBackoffReDispatchSetsResumeAfterHold(t *test
 }
 
 // A box that prints a valid SPINDRIFT_OUTCOME but then exits non-zero
-// settles on that printed outcome (issue #2075) instead of being
+// settles on that printed outcome instead of being
 // reclassified into a hold or an agent-failed.
 func TestDispatchWithRetry_NonZeroExitWithOutcomeSettles(t *testing.T) {
 	fr := runner.NewFake()
@@ -792,7 +792,7 @@ func TestDispatchWithRetry_ConsecutiveHoldsConsumeCapAndFail(t *testing.T) {
 }
 
 // An exhausted hold cap on a fix pass fails with a distinguishable
-// limit-exhausted note (issue #8460). The initial pass is pinned at the waves
+// limit-exhausted note. The initial pass is pinned at the waves
 // seam, which reaches the same retry loop.
 func TestDispatchWithRetry_FixHoldCapExhaustionCarriesLimitExhaustedNote(t *testing.T) {
 	fixedNow := time.Unix(1_000_000, 0).UTC()
@@ -847,8 +847,7 @@ func TestDispatchWithRetry_ConsecutiveHoldsEmitToStdoutWithoutOverride(t *testin
 	}
 }
 
-// The transient-backoff and transient-cap-exhausted status lines reach stdout
-// (issue #1847).
+// The transient-backoff and transient-cap-exhausted status lines reach stdout.
 func TestDispatchWithRetry_TransientRetriesEmitToStdoutWithoutOverride(t *testing.T) {
 	fr := runner.NewFake()
 	fr.RunErr = boxErr
@@ -961,7 +960,7 @@ func TestDispatchWithRetry_TransientCapExhausted(t *testing.T) {
 		t.Errorf("sleep[1]: got %v, want %v", sleeps[1], 10*time.Second)
 	}
 	// The cap-exhaustion path prints its own "!!" status line, so Result.Err
-	// must stay nil or a caller duplicates it (issue #3119).
+	// must stay nil or a caller duplicates it.
 	if result.result.Err != nil {
 		t.Errorf("Err: got %v, want nil (cap-exhaustion path prints its own message)", result.result.Err)
 	}
@@ -1099,7 +1098,7 @@ func TestDispatchWithRetry_HoldWithPastResetUsesJitterOnly(t *testing.T) {
 // Dispatch holds and re-dispatches a box that exits zero and writes no
 // SPINDRIFT_OUTCOME line when its log classifies as a rate limit with a known
 // resetsAt, the same as a non-zero 429 exit, instead of dead-ending as
-// status=missing (issue #565).
+// status=missing.
 func TestDispatchWithRetry_ZeroExitRateLimitHoldsAndRedispatches(t *testing.T) {
 	fixedNow := time.Unix(1_000_000, 0).UTC()
 	resetAt := fixedNow.Add(2 * time.Hour)
@@ -1242,7 +1241,7 @@ func TestDispatchWithRetry_ZeroExitTransientSkipsRetryWhenPRExists(t *testing.T)
 }
 
 // A 429 during a fix pass holds until reset instead of burning a fix attempt,
-// because the retry policy applies to Fix as it does to Run (issue #441).
+// because the retry policy applies to Fix as it does to Run.
 func TestDispatchWithRetry_AppliesToFixToo(t *testing.T) {
 	fixedNow := time.Unix(1_000_000, 0).UTC()
 	resetAt := fixedNow.Add(1 * time.Hour)
@@ -1272,7 +1271,7 @@ func TestDispatchWithRetry_AppliesToFixToo(t *testing.T) {
 }
 
 // When the box's outbox holds a manifest.json written by a prior orchestrator
-// run, a successful dispatch parses it into Result.Passes (issue #2983).
+// run, a successful dispatch parses it into Result.Passes.
 func TestDispatchWithRetry_ParsesPassManifestFromOutbox(t *testing.T) {
 	fr := runner.NewFake()
 	drv := fakeDriver{}
@@ -1490,7 +1489,7 @@ func TestDispatchWithRetry_LogRemovedMidRunBehavesAsBefore(t *testing.T) {
 
 // A pre-dispatch failure whose errno no retry can clear fails on first
 // occurrence, without consuming the transient cap or sleeping; transient errnos
-// keep the backoff-and-retry path up to Policy.Max (issue #5451).
+// keep the backoff-and-retry path up to Policy.Max.
 func TestDispatchWithRetry_PreDispatchErrno(t *testing.T) {
 	const policyMax = 3
 	const permanentLine, capLine = "pre-dispatch failed permanently", "pre-dispatch retry cap exhausted"

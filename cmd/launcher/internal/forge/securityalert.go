@@ -12,10 +12,9 @@ const (
 	FixChecksPending = "pending"
 )
 
-// SecurityAlert is one forge security alert in canonical form. Severity is ""
-// when the forge reports none. Dependency is set for a dependency alert only,
-// Code for a code alert only. It carries no advisory prose: only fields core
-// can check, bar a code alert's analysis message.
+// SecurityAlert is one forge security alert in canonical form. It carries no
+// advisory prose: only fields core can check, bar a code alert's analysis
+// message.
 type SecurityAlert struct {
 	ID         string
 	Kind       string
@@ -57,8 +56,7 @@ type AlertFixPR struct {
 	Checks string
 }
 
-// SecurityAlertReader is the optional security-alert read. A forge or token
-// that may not serve it answers with a connectorhost class, told apart by
+// SecurityAlertReader is the optional security-alert read. A refusal carries a
 // connectorhost.ErrorClass: PermissionDenied when the token lacks the
 // permission, NotEnabled when the repository or forge has no such alerts.
 type SecurityAlertReader interface {

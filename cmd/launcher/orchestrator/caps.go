@@ -10,8 +10,7 @@ import (
 
 // defaultMaxReviewRounds and defaultMaxSlices alias the promptassembly
 // defaults so this package's coherence test and assemble-prompt's own flag
-// defaults, which populate Handoff.Caps, cannot drift apart (issues #2460,
-// #2975).
+// defaults, which populate Handoff.Caps, cannot drift apart.
 const (
 	defaultMaxReviewRounds = promptassembly.DefaultMaxReviewRounds
 	defaultMaxSlices       = promptassembly.DefaultMaxSlices
@@ -19,9 +18,9 @@ const (
 
 // validateCaps rejects a (maxReviewRounds, maxSlices) pair where maxSlices
 // is too small for reviewRounds to ever reach maxReviewRounds, so maxSlices
-// fires first and the loop stops for the wrong reason (issue #2460). The
-// threshold comes from simulating the real passmachine loop, not a formula,
-// which can drift out of sync (issue #2548). Zero disables either cap.
+// fires first and the loop stops for the wrong reason. The threshold comes
+// from simulating the real passmachine loop, not a formula, which can drift
+// out of sync. Zero disables either cap.
 func validateCaps(maxReviewRounds, maxSlices int, reviewPassEnabled bool) error {
 	if maxReviewRounds <= 0 || maxSlices <= 0 {
 		return nil
@@ -38,16 +37,10 @@ func validateCaps(maxReviewRounds, maxSlices int, reviewPassEnabled bool) error 
 }
 
 // simulateReviewRoundCapPass returns the 1-indexed pass at which the
-// review-round cap fires for maxReviewRounds (issue #2548). It probes caps
-// 1 and 2 and extrapolates the per-round cost linearly to stay O(1):
-// looping Transition maxReviewRounds times would let an operator-supplied
-// cap, including a mistyped MaxInt, drive this function's own runtime.
-//
-// Linearity is an assumption, not a check: it holds only while
-// passmachine.Transition reads MaxReviewRounds solely as a > 0 enable guard
-// and a >= boundary. The backstop is TestSimulateReviewRoundCapPassLinearity,
-// which covers caps up to its maxN at CI time, so a Transition change that
-// branches on the cap's value above maxN would go unseen (issue #2659).
+// review-round cap fires. It probes caps 1 and 2 and extrapolates linearly, so
+// an operator-supplied cap (a mistyped MaxInt, say) cannot drive its runtime.
+// Linearity is assumed, not checked: TestSimulateReviewRoundCapPassLinearity
+// covers caps only up to its maxN.
 func simulateReviewRoundCapPass(maxReviewRounds int, reviewPassEnabled bool) (int, error) {
 	pass1, err := capFiredPass(1, reviewPassEnabled)
 	if err != nil {
@@ -77,9 +70,8 @@ func simulateReviewRoundCapPass(maxReviewRounds int, reviewPassEnabled bool) (in
 
 // capFiredPass drives passmachine.Transition with maxSlices disabled and a
 // reviewer that always BLOCKs until the review-round cap fires, returning
-// the 1-indexed pass. probeMaxReviewRounds is only ever 1 or 2, so the loop
-// is bounded regardless of the operator's cap; probeMaxPasses and the
-// Continue check catch a Transition that stops earlier (issue #2548).
+// the 1-indexed pass. probeMaxPasses and the Continue check catch a
+// Transition that never fires the cap or stops earlier.
 func capFiredPass(probeMaxReviewRounds int, reviewPassEnabled bool) (int, error) {
 	const probeMaxPasses = 64
 
@@ -113,8 +105,7 @@ func capFiredPass(probeMaxReviewRounds int, reviewPassEnabled bool) (int, error)
 	}
 
 	passKind := passmachine.KindImplement
-	// Named phase so it does not shadow run.go's package-level landPhase()
-	// helper (issue #2548).
+	// Named phase so it does not shadow run.go's package-level landPhase().
 	phase := passmachine.LandPhaseActive
 	lastVerdict := passmachine.VerdictNone
 	for {
@@ -145,9 +136,8 @@ func capFiredPass(probeMaxReviewRounds int, reviewPassEnabled bool) (int, error)
 				LastVerdict:      lastVerdict,
 			})
 		}
-		// Compare the typed Cap field, not CapFired's prose string: that
-		// string doubles as operator-facing prompt text and can be reworded
-		// independently of this comparison (issue #2548).
+		// Compare the typed Cap field, not CapFired's prose string, which
+		// doubles as operator-facing prompt text and can be reworded.
 		if d.Cap == passmachine.StopMaxReviewRoundsReached {
 			return pass, nil
 		}

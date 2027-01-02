@@ -4,13 +4,9 @@ import "strings"
 
 // lastMessageText returns the last main-loop assistant message in the log, one
 // KindText event's text per line. Only the final message counts: an
-// outcome-looking line in mid-pass prose must not end the run (issue #5354).
-// Any event with a new MessageID starts a new message, so a textless final
-// message, or an oversized final text line the scan skipped, yields "". An
-// ID-less KindText also starts one, so a Driver's ID-less synthetic final text
-// stays last; other ID-less events do not. A KindResult replaces everything
-// gathered with its own Text, no trailing newline added. A missing log is ""
-// with no error.
+// outcome-looking line in mid-pass prose must not end the run. A new
+// MessageID, or an ID-less KindText, starts a new message, so a textless
+// final message yields "". A KindResult replaces everything with its own Text.
 func (l *Log) lastMessageText() string {
 	var m lastMessage
 	l.Each(m.apply)

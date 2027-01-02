@@ -16,12 +16,10 @@ import (
 // the new shape.
 const registryProbeCacheVersion = 1
 
-// registryProbeCacheKey holds the inputs the transport verdict depends on; a
-// stored key differing from the live key is a miss, never a wrong answer. The
-// image is keyed because its own driver-exec, run as its own user, measures
-// the verdict, so re-probing on a new image is the conservative choice; and
-// oci.go hard-errors when a socket-incapable verdict meets a mode that denies
-// host loopback, so the network mode is keyed too.
+// registryProbeCacheKey holds the inputs the transport verdict depends on. The
+// image is keyed because its own driver-exec measures the verdict, and the
+// network mode because a socket-incapable verdict is an error under a mode that
+// denies host loopback.
 type registryProbeCacheKey struct {
 	// runtime is the resolved binary, not the raw infra.runtime string, so
 	// aliases that resolve to one binary share a cache entry.
@@ -32,9 +30,7 @@ type registryProbeCacheKey struct {
 
 // registryProbeCacheEntry is the on-disk payload. It carries the verdict in
 // its own shape rather than an embedded registrymanifest.Endpoint, whose JSON
-// codec renders the ADR-0045 "unix://"/"tcp://host:port" string form and
-// rejects the path-less, port-less values the probe returns (the caller mints
-// the real path or port afterwards).
+// codec (ADR 0045) rejects the path-less, port-less values the probe returns.
 type registryProbeCacheEntry struct {
 	Version     int                `json:"version"`
 	Runtime     string             `json:"runtime"`
@@ -45,11 +41,9 @@ type registryProbeCacheEntry struct {
 	TCPAddHost  bool               `json:"tcpAddHost"`
 }
 
-// registryProbeCachePath returns the cache path for pwd, or "" when pwd is
-// "", which disables the cache in both load and store: a launcher with no
-// working directory has nowhere to write. The path is fixed rather than keyed
-// into the filename so the operator's force-re-probe gesture is "delete this
-// one documented file", not a glob over opaque names.
+// registryProbeCachePath returns the cache path for pwd, or "" when pwd is "",
+// which disables the cache. The path is fixed so the operator's force-re-probe
+// gesture is deleting one documented file.
 func registryProbeCachePath(pwd string) string {
 	if pwd == "" {
 		return ""
@@ -57,10 +51,9 @@ func registryProbeCachePath(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "registry-probe-cache.json")
 }
 
-// loadRegistryProbeCache returns the remembered transport decision for want,
-// or ok=false on any miss, including a tcp entry with no host or under a
-// NETWORK_MODE that denies host loopback. A miss falls through to a fresh
-// probe rather than an error, so a damaged cache file never fails a dispatch.
+// loadRegistryProbeCache returns the remembered transport decision for want, or
+// ok=false on any miss. A miss falls through to a fresh probe, so a damaged
+// cache file never fails a dispatch.
 func loadRegistryProbeCache(pwd string, want registryProbeCacheKey) (endpoint registrymanifest.Endpoint, tcpAddHost bool, ok bool) {
 	path := registryProbeCachePath(pwd)
 	if path == "" {
@@ -96,9 +89,7 @@ func loadRegistryProbeCache(pwd string, want registryProbeCacheKey) (endpoint re
 
 // storeRegistryProbeCache remembers a fresh probe verdict for key. pwd == ""
 // is a silent no-op, and an endpoint that is neither unix nor tcp is
-// rejected. Whether to probe at all is decided by RegistryProxyTransport's
-// callers (dispatch/box.go's needRegistryProxy || needSignalSocket gate,
-// mirrored by doctor's transport rows).
+// rejected.
 func storeRegistryProbeCache(pwd string, key registryProbeCacheKey, endpoint registrymanifest.Endpoint, tcpAddHost bool) error {
 	path := registryProbeCachePath(pwd)
 	if path == "" {

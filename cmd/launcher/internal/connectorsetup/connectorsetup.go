@@ -1,7 +1,6 @@
-// Package connectorsetup builds the Connector runtime a Launcher process
-// hosts Connectors in. The Launcher and the Daemon both build it here, so the
-// credential resolution, the sandbox, the credential refresh and the closing
-// order are one implementation (#7554).
+// Package connectorsetup builds the Connector runtime a Launcher process hosts
+// Connectors in. The Launcher and the Daemon both build it here, so credential
+// resolution, the sandbox, the refresh and the closing order have one home.
 package connectorsetup
 
 import (
@@ -40,9 +39,8 @@ type Input struct {
 	// process's SECRET_CMD.
 	SecretCmd string
 	// Setting is a credential env's plain value and Applied reports an env the
-	// caller already applied this run (see rowcredential.Resolution). The
-	// Launcher passes backendRowSetting (flag, document, then environment);
-	// the Daemon childEnvValue (document, then environment).
+	// caller already applied this run (see rowcredential.Resolution). The Launcher
+	// and the Daemon each pass their own precedence.
 	Setting func(env string) string
 	Applied func(env string) bool
 	// Drivers are the parsed Driver rows (driverrows.Parse) the runtime offers
@@ -75,11 +73,9 @@ type Options struct {
 	Run func(cmd string) (string, error)
 }
 
-// New resolves every row's credential, builds the Connector sandbox and
-// returns the runtime over in.Rows and in.Drivers. Closing the
-// runtime, once its sessions close, signals the refresh to stop, then closes the
-// sandbox, then records each backend's sandbox totals. It builds nothing on an
-// error.
+// New resolves every row's credential, builds the Connector sandbox and returns
+// the runtime over in.Rows and in.Drivers. Closing the runtime stops the
+// refresh, then closes the sandbox, then records each backend's sandbox totals.
 func New(in Input, opts Options) (*connectorruntime.Runtime, error) {
 	if opts.RefreshEvery > 0 && opts.OnRefreshError == nil {
 		return nil, errors.New("connectorsetup: RefreshEvery needs OnRefreshError")
@@ -122,10 +118,9 @@ func New(in Input, opts Options) (*connectorruntime.Runtime, error) {
 				}
 			}
 		}()
-		// Never wait for the goroutine: a `_CMD` hung at shutdown (an `op read`
-		// awaiting approval) must not block the sandbox close behind it. A tick
-		// can win the select against stop, so it re-checks stop: at most the one
-		// refresh already past that check when Close runs can still run after it.
+		// Never wait for the goroutine: a `_CMD` hung at shutdown (an `op read` awaiting
+		// approval) must not block the sandbox close behind it. At most the one refresh
+		// already past its stop check can still run after Close.
 		rt.OnClose(func() error { close(stop); return nil })
 	}
 	rt.OnClose(func() error {

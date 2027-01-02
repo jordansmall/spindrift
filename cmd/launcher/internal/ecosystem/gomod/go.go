@@ -56,9 +56,8 @@ type bindings struct {
 	Warnings []string
 }
 
-// computeBindings points Go's module-fetch tooling at the local Forwarder on
-// 127.0.0.1:port. GOPROXY is route-aware (issue #3260): it renders only when
-// routes[0]'s ecosystems block declares a go path (issue #3404), because a bare
+// computeBindings points Go's module-fetch tooling at the local Forwarder.
+// GOPROXY renders only when routes[0] declares a go path, because a bare
 // route-root URL would point Go at an upstream nothing declared for it. That
 // export also gates GONOPROXY and GOSUMDB; GOTOOLCHAIN=local holds regardless.
 func computeBindings(port int, prefix string, routes []registrymanifest.Route, env bindingInput) bindings {

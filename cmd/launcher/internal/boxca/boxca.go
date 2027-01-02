@@ -25,12 +25,9 @@ import (
 // behind the host (macOS VMs drift) still sees it as already valid.
 const notBeforeMargin = time.Hour
 
-// CA is a root plus one name-constrained intermediate. The JVM ignores a name
-// constraint on a trusted root and enforces it only on an intermediate (#8033
-// spike), so the constraint lives on the intermediate and the root's key is
-// dropped as soon as it has signed that one certificate. The constraint admits
-// each route host and its subdomains (RFC 5280), which a leading-dot exclusion
-// cannot close portably (JDK 8 inverts it).
+// CA is a root plus one name-constrained intermediate. The JVM enforces a name
+// constraint only on an intermediate, so the constraint lives there and the
+// root's key is dropped once it has signed that one certificate.
 type CA struct {
 	rootPEM   []byte
 	hosts     map[string]bool

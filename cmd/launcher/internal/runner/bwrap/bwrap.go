@@ -63,15 +63,13 @@ var readSelfCgroup = func() (string, error) {
 var cgroupFSRoot = "/sys/fs/cgroup"
 
 // writeCgroupLimit is os.WriteFile, swappable in tests to fail a single limit
-// write (pids.max or memory.max). Scoped to the limit writes only: Run's
-// cgroup.procs write stays a real os.WriteFile so tests can assert the PID
-// actually landed.
+// write. Run's cgroup.procs write stays a real os.WriteFile so tests can assert
+// the PID landed.
 var writeCgroupLimit = os.WriteFile
 
 // homeAgentStagingDir is the in-box path bwrap ro-binds agentFiles' baked
-// /home/agent subtree onto (issue #2843). It must be a fresh top-level path, not
-// nested under /agent: /agent is already bound read-only by the time this mount
-// is added, and bwrap cannot create a mountpoint inside a read-only bind.
+// /home/agent subtree onto. It must be top-level, not under /agent: bwrap
+// cannot create a mountpoint inside that read-only bind.
 const homeAgentStagingDir = "/home-agent-staged"
 
 // bwrapAdapter implements Runner for the daemonless bubblewrap sandbox.
@@ -90,10 +88,9 @@ type bwrapAdapter struct {
 	groupFile     string // baked nix store path for /etc/group
 	bakedPrefetch string // baked prefetch snippet handed to the Box as PREFETCH
 	// nixConfigFile is the baked store path for /etc/nix/nix.conf (ADR 0042),
-	// empty when the Consumer's nixInBox knob is off. That emptiness gates this
-	// mount and nixVarSnapshotDir's together, since nix is not on PATH either
-	// way. nixVarSnapshotDir stands in for /nix/var's overlay lower; it is always
-	// computed, so IsReady checks its presence on disk, not its emptiness.
+	// empty when nixInBox is off, which gates this mount and
+	// nixVarSnapshotDir's together. nixVarSnapshotDir is always computed, so
+	// IsReady checks its presence on disk.
 	nixConfigFile     string
 	nixVarSnapshotDir string
 	// nixVarSnapshotRoot is the pwd-derived root snapshotDirFor joins a
@@ -104,10 +101,9 @@ type bwrapAdapter struct {
 	// concurrent build's reclaim dropped them (issue #5996).
 	nixGCRootsRoot string
 	generation     string
-	// nixStoreWritable gives /nix/store the same overlay treatment as /nix/var
-	// (ADR 0042): an ephemeral tmpfs upper, so paths built in the Box vanish with
-	// the sandbox instead of touching host disk. buildArgs AND-gates it with
-	// nixConfigFile, so true here alone does nothing when nixInBox is off.
+	// nixStoreWritable overlays /nix/store with an ephemeral tmpfs upper (ADR
+	// 0042), so paths built in the Box vanish with it. buildArgs AND-gates it
+	// with nixConfigFile.
 	nixStoreWritable bool
 	// mountParams passes this run's host-mount facts from Config to
 	// BuildMountSpecs unmodified. DriverSessionCacheDir is ADR 0009; the
@@ -119,15 +115,13 @@ type bwrapAdapter struct {
 	// file is the only containment mechanism (ADR 0042, provisionCgroup).
 	pidsLimit string
 	// memoryLimit is the MEMORY_LIMIT knob (empty disables it). It backs the
-	// per-Box cgroup's memory.max control file (ADR 0042, provisionCgroup)
-	// rather than any bwrap flag, and memory.max takes a raw byte count
-	// (MemoryLimitToBytes), unlike podman's --memory which accepts the suffix.
+	// per-Box cgroup's memory.max, which takes a raw byte count
+	// (MemoryLimitToBytes).
 	memoryLimit string
 
 	// syscallFilterPath is the baked store path to the compiled BPF syscall
-	// filter (issue #2670), passed as "--seccomp <seccompFilterFD>". A failed
-	// open at Run time warns and proceeds without the filter (ADR 0042's
-	// degrade-don't-lie posture).
+	// filter. A failed open at Run time warns and proceeds without it (ADR
+	// 0042).
 	syscallFilterPath string
 
 	// connectorHost is the store path of the static connector-host package
@@ -142,30 +136,20 @@ type bwrapAdapter struct {
 	mu      sync.Mutex
 	running map[string]*os.Process
 
-	// provisioning refcounts box names between beginProvisioning and the
-	// matching handOff or release (issue #2960): while a per-Box cgroup dir's
-	// cgroup.procs is still empty, provisionCgroup's leftover reclaim would
-	// delete a sibling Run's mid-launch dir (issue #4164). Refcounted so two
-	// concurrent Runs for one name cannot release each other's guard. The
-	// entry also carries the cancel Kill closes to end a Run's wait on the
-	// host pre-build lock; it goes with the last guard, so a later Run of the
-	// name is not born cancelled.
+	// provisioning refcounts box names mid-launch, so provisionCgroup's
+	// leftover reclaim cannot delete a sibling Run's cgroup dir while its
+	// cgroup.procs is still empty. See provisioningGuard.
 	provisioning map[string]*provisioningGuard
 
 	// prefetchFallbackLogged holds the PrefetchFile paths whose read-error
-	// fallback prefetchFor has logged (issue #3356), so it logs once per
-	// adapter, not per launch. Never pruned. Keyed on PrefetchFile, not
-	// Generation, which is "" for an unsafe closure path and would collapse
-	// distinct generations.
+	// fallback was logged, so it logs once per adapter. Keyed on PrefetchFile,
+	// not Generation, which is "" for an unsafe closure path.
 	prefetchFallbackLogged map[string]struct{}
 
-	// generationLock is a shared flock on the held generation, held from
-	// construction until Close so a newer build's reclaim cannot take the
-	// snapshot between Boxes, when no per-Box lock is held. flock releases on
-	// process death, so a killed launcher needs no cleanup. generationMu guards
-	// it: concurrent Runs retry the hold, Close drops it and HoldAgentGeneration
-	// moves it. swappedGeneration is the hot-swapped generation the hold
-	// follows, nil while it is on the baked one.
+	// generationLock is a shared flock on the held generation, from
+	// construction to Close, so a newer build's reclaim cannot take the
+	// snapshot between Boxes. generationMu guards it. swappedGeneration is the
+	// hot-swapped generation the hold follows, nil on the baked one.
 	generationMu      sync.Mutex
 	generationLock    *os.File
 	swappedGeneration *runner.AgentGeneration
@@ -214,10 +198,7 @@ func bwrapPart(art inputdoc.Artifacts) inputdoc.BwrapArtifacts {
 }
 
 // New constructs a bwrap adapter for every runner-building command but build
-// (NewBuild); the error is a malformed family knob read through l. Unless
-// cfg.NetworkMode is the "host" opt-out (issue #2666), the sandbox gets its
-// own network namespace with egress via a hardened pasta helper (ADR 0042),
-// matching rootless podman.
+// (NewBuild); the error is a malformed family knob read through l.
 func New(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLookup, pwd string) (runner.Runner, error) {
 	a, err := newAdapter(cfg, art, l, pwd)
 	if err != nil {
@@ -258,14 +239,9 @@ func newAdapter(cfg runner.Config, art inputdoc.BwrapArtifacts, l runner.KnobLoo
 	return a, nil
 }
 
-// holdGeneration takes generationLock on the hot-swapped generation when there
-// is one, else the baked one, unless already held. It skips the flat path (no
-// generation, no lock: ADR 0042) and a root that does not exist yet, creating
-// no root because New also runs from doctor, sweep and reconcile; the cold
-// EnsureReady retries once the root exists. With nixInBox on it first retires a
-// flat snapshot, for those callers too, and holds off while one survives, since
-// the hold would block that retire; Run retries. A failure warns and carries
-// on.
+// holdGeneration takes generationLock on the hot-swapped generation, else the
+// baked one, unless already held. It creates no snapshot root, because New also
+// runs from doctor, sweep and reconcile; EnsureReady and Run retry.
 func (a *bwrapAdapter) holdGeneration() {
 	a.generationMu.Lock()
 	defer a.generationMu.Unlock()
@@ -306,10 +282,8 @@ func (a *bwrapAdapter) holdGenerationLocked() {
 var _ runner.GenerationHolder = (*bwrapAdapter)(nil)
 
 // HoldAgentGeneration moves the lifetime hold to gen after a store-closure
-// hot-swap; nil restores the baked generation. Taking the new hold before
-// dropping the old leaves no gap only when the new hold succeeds. When it
-// defers or fails the launcher holds nothing until Run's retry, and Boxes still
-// on the old generation keep their per-Box lock.
+// hot-swap; nil restores the baked generation. When the new hold defers or
+// fails the launcher holds nothing until Run's retry.
 func (a *bwrapAdapter) HoldAgentGeneration(gen *runner.AgentGeneration) {
 	a.generationMu.Lock()
 	defer a.generationMu.Unlock()
@@ -336,10 +310,8 @@ func (a *bwrapAdapter) Close() error {
 // unscopedGenerationLabel names a run whose nix-var snapshot has no generation.
 const unscopedGenerationLabel = "(unscoped)"
 
-// EnsureReady prepares the closure generation this run needs, as the OCI
-// adapter loads an image only when absent: a ready generation (see
-// generationReady) gets an "already realized" line and no image_build pair; a
-// cold one is realized under an image_build pair. IsReady backs --no-build.
+// EnsureReady prepares the closure generation this run needs. Only a cold one
+// is realized, under an image_build pair; IsReady backs --no-build.
 func (a *bwrapAdapter) EnsureReady() error {
 	if a.prepare.generationReady() {
 		gen := a.prepare.nixVarGeneration
@@ -357,10 +329,9 @@ func (a *bwrapAdapter) EnsureReady() error {
 	return nil
 }
 
-// IsReady checks, with nixInBox on or off, that every baked artifact path and
-// connector-host exist, and with nixInBox on that a nix-in-box snapshot
-// (written by `launcher build` or EnsureReady) is present (ADR 0042). Without
-// it a missing path surfaces only as a raw bwrap mount failure (issue #2664).
+// IsReady checks that every baked artifact path and connector-host exist and,
+// with nixInBox on, that a snapshot is present (ADR 0042). Without it a missing
+// path surfaces only as a raw bwrap mount failure.
 func (a *bwrapAdapter) IsReady() error {
 	if p := firstMissing(a.prepare.artifactPaths()...); p != "" {
 		return fmt.Errorf("%s is absent; run `spindrift build` first", p)
@@ -371,10 +342,9 @@ func (a *bwrapAdapter) IsReady() error {
 	if a.nixConfigFile == "" {
 		return nil
 	}
-	// Check db.sqlite itself: VacuumStoreDBInto creates its dir first, so a
-	// dir-only check passes a failed snapshot's leftover (issue #2664). Any
+	// Check db.sqlite itself: VacuumStoreDBInto creates its dir first. Any
 	// existing snapshot passes with no host probe: a host DB that moved on must
-	// not fail --no-build, and Run refreshes it (issue #6072).
+	// not fail --no-build, and Run refreshes it.
 	snapDir := newestSnapshotDir(a.nixVarSnapshotDir)
 	if snapDir == "" {
 		// A flat pre-#6072 snapshot counts as built; with none, this names the
@@ -408,10 +378,9 @@ func (a *bwrapAdapter) RegistryProxyTransport() (registrymanifest.Endpoint, bool
 	return registrymanifest.NewUnixEndpoint(""), false, nil
 }
 
-// pick returns override when non-empty, else baked. A ClosureGeneration with an
-// empty field (a partially-populated override) falls back to baked rather than
-// returning "": every caller appends a path segment, and an empty base would
-// point at the sandbox's own root instead of a store closure (issue #2682).
+// pick returns override when non-empty, else baked. Every caller appends a path
+// segment, so an empty base would point at the sandbox's own root instead of a
+// store closure.
 func pick(override, baked string) string {
 	if override != "" {
 		return override
@@ -447,10 +416,9 @@ func (a *bwrapAdapter) nixConfigFileFor(box runner.Box) string {
 	return pick(box.ClosureGeneration.NixConfigFile, a.nixConfigFile)
 }
 
-// prefetchFor resolves the PREFETCH value box's launch should --setenv. Not
-// pick: an empty prefetch is a legitimate swapped value (lib/mkHarness.nix's
-// prefetch ? ""), not "unset". An unreadable swapped prefetch must never take
-// down a Box, so a read error falls back to a.bakedPrefetch.
+// prefetchFor resolves the PREFETCH value for box's launch. Not pick: an empty
+// prefetch is a legitimate swapped value. A read error falls back to the baked
+// value rather than take down a Box.
 func (a *bwrapAdapter) prefetchFor(box runner.Box) string {
 	if box.ClosureGeneration == nil || box.ClosureGeneration.PrefetchFile == "" {
 		return a.bakedPrefetch
@@ -473,10 +441,9 @@ func (a *bwrapAdapter) prefetchFor(box runner.Box) string {
 	return string(content)
 }
 
-// snapshotDirFor resolves the nix-var snapshot generation directory box locks
-// for its lifetime (issue #2681); the Box mounts the db-<V> dir under it that
-// ensureRunSnapshot resolves (issue #6072). An empty or unsafe Generation falls
-// back to the baked dir: "" would resolve to the root and ".." escape it.
+// snapshotDirFor resolves the snapshot generation directory box locks for its
+// lifetime. An empty or unsafe Generation falls back to the baked dir: "" would
+// resolve to the root and ".." escape it.
 func (a *bwrapAdapter) snapshotDirFor(box runner.Box) string {
 	return a.snapshotDirOf(a.generationFor(box))
 }
@@ -491,10 +458,9 @@ func (a *bwrapAdapter) snapshotDirOf(gen string) string {
 }
 
 // generationFor is the generation box launches under: its own override, else
-// the adapter's baked one (empty on the flat path). The snapshot dir, Run's
-// lock gate and root re-registration key off it, so they cannot drift. The
-// launcher's lifetime hold shares only generationOf: it follows the swapped-in
-// generation, which a Box dispatched before the swap must not pull back.
+// the baked one (empty on the flat path). The lifetime hold uses generationOf
+// instead: it follows the swapped-in generation, which a Box dispatched before
+// the swap must not pull back.
 func (a *bwrapAdapter) generationFor(box runner.Box) string {
 	return a.generationOf(box.ClosureGeneration)
 }
@@ -516,12 +482,9 @@ func safeGeneration(gen *runner.AgentGeneration) string {
 	return runner.SafePathComponent(gen.Generation)
 }
 
-// reRootIfReclaimed re-registers box's GC roots when its artifact roots are
-// gone. A concurrent build's reclaim can drop them between this generation's
-// build and Run taking its lock; Run holds the shared lock here, so reclaim
-// cannot drop them again. The dir alone proves nothing: rooting connector-host
-// can recreate it holding only that link.
-// Best-effort like the build: an older launcher's generation has no roots dir.
+// reRootIfReclaimed re-registers box's GC roots when a concurrent build's
+// reclaim dropped them before Run took its shared lock. It checks an artifact
+// link, not the dir, which rooting connector-host can recreate.
 func (a *bwrapAdapter) reRootIfReclaimed(box runner.Box) {
 	gen := a.generationFor(box)
 	if gen == "" || a.nixGCRootsRoot == "" {
@@ -551,10 +514,8 @@ func (a *bwrapAdapter) reRootConnectorHost(gen string) {
 	}
 }
 
-// buildArgs constructs the bwrap arguments for box; pasta is never part of
-// them (see execTarget). etcDir holds only the pasta path's synthesised
-// /etc/resolv.conf, since passwd/group are baked store paths (issue #2663).
-// nixVarLower is the db-<V> dir Run resolved.
+// buildArgs constructs the bwrap arguments for box; pasta is never part of them
+// (see execTarget). nixVarLower is the db-<V> dir Run resolved.
 func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower string) []string {
 	var args []string
 	if a.nixConfigFile != "" && a.nixStoreWritable {
@@ -572,10 +533,8 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 		"--ro-bind", a.passwdFile, "/etc/passwd",
 		"--ro-bind", a.groupFile, "/etc/group",
 	)
-	// An empty nixConfigFile means nixInBox is off and nix is not on PATH. The
-	// overlay puts an ephemeral tmpfs upper over the VACUUMed snapshot (ADR
-	// 0042), so nix's writes in the Box (gcroots, profiles, WAL) never touch
-	// host disk.
+	// The overlay puts an ephemeral tmpfs upper over the VACUUMed snapshot (ADR
+	// 0042), so nix's writes in the Box never touch host disk.
 	if a.nixConfigFile != "" {
 		args = append(args, "--ro-bind", a.nixConfigFileFor(box), "/etc/nix/nix.conf")
 		args = append(args, "--overlay-src", nixVarLower, "--tmp-overlay", "/nix/var")
@@ -600,10 +559,8 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 	args = append(args, "--ro-bind", agentEnv+"/bin", "/bin")
 	agentFiles := a.agentFilesFor(box)
 	args = append(args, "--ro-bind", agentFiles+"/agent", "/agent")
-	// /home/agent is a writable tmpfs, so baked content is staged read-only
-	// at a top-level path (bwrap cannot fabricate a mountpoint inside the
-	// read-only /agent bind above) and the box program copies it in at
-	// startup (issue #2843).
+	// /home/agent is a writable tmpfs, so baked content is staged read-only at
+	// a top-level path and the box program copies it in at startup.
 	args = append(args, "--ro-bind", agentFiles+"/home/agent", homeAgentStagingDir)
 	// BuildMountSpecs owns every mount decision, shared with the OCI adapter;
 	// bwrap only renders. Its only writable mounts are the driver cache (issue
@@ -622,10 +579,10 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 		}
 		args = append(args, "--ro-bind", m.Source, m.Target)
 	}
-	// bwrap fabricates / as an agent-owned tmpfs (mode 755), so an unsandboxed nix
-	// build's HOME=/homeless-shelter would be creatable and then trip nix's
-	// "home directory exists" guard on every later build (issue #6009). Must stay
-	// after every op that fabricates a top-level path: those need a writable /.
+	// With a writable /, an unsandboxed nix build could create
+	// HOME=/homeless-shelter and trip nix's "home directory exists" guard on
+	// every later build. Must stay after every op that fabricates a top-level
+	// path.
 	args = append(args, "--chmod", "0555", "/")
 	// No --clearenv: the OffArgvKeys subset of box.Env reaches the sandbox
 	// through resolvedRunEnv, which Run sets as cmd.Env and bwrap inherits.
@@ -641,10 +598,9 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 			args = append(args, "--setenv", k, v)
 		}
 	}
-	// bwrap is PID 1 in its own unshared PID namespace, so --die-with-parent's
-	// PR_SET_PDEATHSIG kills the whole sandbox when bwrap's immediate OS parent
-	// dies (issue #2669): the launcher on the direct-exec chain, but only pasta
-	// on the pasta chain (see setDeathSignal's call site in Run).
+	// --die-with-parent kills the sandbox when bwrap's immediate parent dies:
+	// the launcher on the direct chain, but only pasta on the pasta chain (see
+	// setDeathSignal's call site in Run).
 	unshareFlags := slices.Clone(boxUnshareFlags)
 	// bwrap unshares net itself only for networkMode=none. Otherwise pasta
 	// creates and configures the namespace, and bwrap must inherit it rather
@@ -663,9 +619,8 @@ func (a *bwrapAdapter) buildArgs(etcDir string, box runner.Box, nixVarLower stri
 }
 
 // buildSandboxArgs renders bwrap's argv for the Connector sandbox: no network
-// or env, and only the connector-host store path bound, read-only, where a Box
-// binds the whole /nix/store. --seccomp is unconditional; the caller must place
-// the filter on seccompFilterFD or refuse to start.
+// or env, and only the connector-host store path bound. --seccomp is
+// unconditional; the caller must place the filter on seccompFilterFD.
 func (a *bwrapAdapter) buildSandboxArgs() []string {
 	return []string{
 		"--unshare-all", "--clearenv", "--cap-drop", "ALL", "--new-session", "--die-with-parent",
@@ -678,14 +633,10 @@ func (a *bwrapAdapter) buildSandboxArgs() []string {
 	}
 }
 
-// execTarget computes the top-level program and argv for box's bwrap
-// invocation, pasta outermost when network.Pasta applies. childExecsByName is
-// true when that program execvp's its child by bare name, so Run must forward
-// a PATH: exec.Command's LookPath resolves only the top-level program.
-//
-// filterOpen is true when syscallFilterPath is set and opened. buildArgs emits
-// --seccomp from the path alone, so an unopened filter has the flag stripped
-// here, or bwrap reads a dead fd 3 and the launch fails (issue #2670).
+// execTarget computes the top-level program and argv for box, pasta outermost
+// when network.Pasta applies. childExecsByName means Run must forward a PATH.
+// When filterOpen is false the --seccomp flag is stripped, or bwrap would read
+// a dead fd 3.
 func (a *bwrapAdapter) execTarget(etcDir string, box runner.Box, nixVarLower string, filterOpen bool) (string, []string, bool) {
 	bwrapArgs := a.buildArgs(etcDir, box, nixVarLower)
 	if !filterOpen {
@@ -731,16 +682,14 @@ func pastaFlags() []string {
 		"-f")
 }
 
-// pastaDNSForwardAddr is the address --dns-forward intercepts: pasta forwards
-// port 53/853 traffic sent to it to the host's resolver, an always-on rule
+// pastaDNSForwardAddr is the address --dns-forward intercepts, a rule
 // independent of --no-map-gw, so DNS works without reopening the host-loopback
-// splice (ADR 0042). The guest's /etc/resolv.conf names this address.
+// splice (ADR 0042). The guest's /etc/resolv.conf names it.
 const pastaDNSForwardAddr = "169.254.2.2"
 
 // seccompFilterFD is the fd bwrap's --seccomp names: the adapter's only
-// ExtraFiles entry, which Go numbers 3. pasta closes every inherited fd before
-// its exec, so on the pasta chain execTarget's trampoline opens the path onto
-// this fd after it instead (issue #5982).
+// ExtraFiles entry, which Go numbers 3. pasta closes inherited fds before its
+// exec, so on the pasta chain a trampoline reopens the path onto it.
 const seccompFilterFD = 3
 
 // pastaFilterTrampoline is the sh -c script run as pasta's COMMAND when the
@@ -752,12 +701,8 @@ var pastaFilterTrampoline = fmt.Sprintf(`f=$1; shift; exec "$@" %d<"$f"`, seccom
 var interceptProcFloor = runner.PortFloorProcPath()
 
 // pastaFloorScript is the sh -c script run as pasta's COMMAND under Intercept
-// Binding, ahead of the same exec the plain chain makes. It runs as root with
-// full capabilities inside pasta's own network namespace, so the write lowers
-// that namespace's floor and never the host's, before bwrap drops capabilities
-// or the filter applies. It fails closed: a Box that cannot bind 443 never
-// starts. The shell prints its own redirect error first; the second line names
-// the setting so the launch output says what was being set.
+// Binding. It runs as root inside pasta's own network namespace, so the write
+// lowers that namespace's port floor, never the host's. It fails closed.
 func pastaFloorScript(procPath string, filterOpen bool) string {
 	rest := `exec "$@"`
 	if filterOpen {
@@ -800,11 +745,10 @@ func resolvedRunEnv(boxEnv map[string]string) []string {
 	return out
 }
 
-// cgroupDirForName computes the per-Box or per-sandbox cgroup v2 directory
-// provisionCgroup creates, under the outermost ancestor delegating the want
-// controllers (the ones the caller will write, not the adapter's Box limits).
-// Creation-time only: IsRunning and ListRunning walk the whole tree, since the
-// creating and polling launchers often resolve different anchors.
+// cgroupDirForName computes the cgroup v2 directory provisionCgroup creates,
+// under the outermost ancestor delegating the want controllers. Creation-time
+// only: the polling launcher often resolves a different anchor, so IsRunning
+// and ListRunning walk the whole tree.
 func cgroupDirForName(name string, want []string) (string, error) {
 	parent, err := cgroupParentDir(want)
 	if err != nil {
@@ -851,10 +795,8 @@ func cgroupSubtreeControlHasAll(dir string, want []string) bool {
 }
 
 // cgroupDirWritable reports whether this process can create a subdirectory in
-// dir, by making and immediately removing a throwaway one: ownership and mode
-// alone do not settle it. A leftover probe from a launcher killed between the
-// Mkdir and the Remove would otherwise disqualify a good directory, so ErrExist
-// clears the stale dir and retries once, as ValidateCgroupDelegation does.
+// dir, by making and removing a throwaway one. A killed launcher's leftover
+// probe is cleared and retried once rather than disqualify a good directory.
 func cgroupDirWritable(dir string) bool {
 	probe := filepath.Join(dir, fmt.Sprintf("spindrift-anchor-probe-%d", os.Getpid()))
 	err := os.Mkdir(probe, 0o755)
@@ -870,11 +812,10 @@ func cgroupDirWritable(dir string) bool {
 	return true
 }
 
-// resolveCgroupAnchor returns the OUTERMOST strict ancestor of self (down to
-// self itself) that both lists every controller in want in its
-// cgroup.subtree_control and accepts a throwaway Mkdir. Outermost first because
-// cgroup v2 forbids enabling a controller on a cgroup holding processes, so the
-// launcher's own subtree_control is typically empty even under a real delegation.
+// resolveCgroupAnchor returns the outermost ancestor of self that lists every
+// controller in want and accepts a throwaway Mkdir. Outermost first: cgroup v2
+// forbids enabling a controller on a cgroup holding processes, so the
+// launcher's own subtree_control is typically empty.
 func resolveCgroupAnchor(self string, want []string) (string, bool) {
 	if len(want) == 0 {
 		return "", false
@@ -912,9 +853,8 @@ func resolveCgroupAnchor(self string, want []string) (string, bool) {
 }
 
 // cgroupParentDir is the anchor provisionCgroup and ValidateCgroupDelegation
-// share, so the doctor probes where the runner creates. Falling back to the
-// launcher's own cgroup is the degrade path (ADR 0042): it can still track a
-// Box's PID though cgroup v2 refuses it limits.
+// share, so the doctor probes where the runner creates. The fallback to the
+// launcher's own cgroup can track a Box's PID but not limit it (ADR 0042).
 func cgroupParentDir(want []string) (string, error) {
 	self, err := readSelfCgroup()
 	if err != nil {
@@ -943,11 +883,9 @@ var (
 	cgroupEmptyPoll  = 20 * time.Millisecond
 )
 
-// waitCgroupEmpty polls dir's cgroup.events for "populated 0" until
-// cgroupEmptyBound elapses. The kernel can still be tearing down the sandbox's
+// waitCgroupEmpty polls dir's cgroup.events until it is unpopulated or
+// cgroupEmptyBound elapses: the kernel can still be tearing down the sandbox's
 // PID namespace after bwrap is reaped, and an rmdir before then fails EBUSY.
-// An unreadable cgroup.events (a plain test dir, a dir already gone) counts as
-// empty.
 func waitCgroupEmpty(dir string) {
 	deadline := time.Now().Add(cgroupEmptyBound)
 	for {
@@ -959,12 +897,9 @@ func waitCgroupEmpty(dir string) {
 	}
 }
 
-// reclaimLeftoverCgroupDir removes dir, a per-Box cgroup that already existed at
-// Mkdir, and reports whether it did. It does so only when nothing can own it:
-// no PID in cgroup.procs, no other in-process Run provisioning the name (this
-// Run's own entry makes the count 1), and no tracked sibling in running, live
-// or awaiting its deferred removeCgroupDir. A launcher in another process is
-// the documented gap (ADR 0042, issue #2960).
+// reclaimLeftoverCgroupDir removes dir, a per-Box cgroup that already existed
+// at Mkdir, only when nothing in this process can own it. A launcher in another
+// process is the documented gap (ADR 0042).
 func (a *bwrapAdapter) reclaimLeftoverCgroupDir(name, dir string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -978,13 +913,9 @@ func (a *bwrapAdapter) reclaimLeftoverCgroupDir(name, dir string) bool {
 	return removeCgroupDir(dir) == nil
 }
 
-// provisionCgroup creates the cgroup v2 subtree for the Box or Connector
-// sandbox called name at the anchor cgroupDirForName resolves and writes
-// pids.max/memory.max (empty writes none) into it. Failing to create the dir
-// means no usable delegation, which ADR 0042 treats as expected: warn, return
-// "", run unenforced. A created dir is kept even on a failed limit write, for
-// PID tracking. A crashed launcher's leftover empty dir is reclaimed rather
-// than failing every retry on EEXIST (issue #4164).
+// provisionCgroup creates name's cgroup v2 subtree and writes its limits. No
+// usable delegation is expected (ADR 0042): warn, return "", run unenforced. A
+// created dir is kept even on a failed limit write, for PID tracking.
 func (a *bwrapAdapter) provisionCgroup(name, pidsLimit, memoryLimit string) (dir string) {
 	dir, err := cgroupDirForName(name, CgroupControllers(memoryLimit, pidsLimit))
 	if err != nil {
@@ -1015,11 +946,10 @@ func (a *bwrapAdapter) provisionCgroup(name, pidsLimit, memoryLimit string) (dir
 	return dir
 }
 
-// startInCgroup starts newCmd's command cloned straight into cgroupDir where
-// the kernel supports it, so pasta's and bwrap's forks never run outside the
-// limits (issue #4815), then hands its process off under name. newCmd is a
-// func because Start is one-shot and a refused CLONE_INTO_CGROUP retries on a
-// fresh Cmd. A failed start removes cgroupDir.
+// startInCgroup starts the command cloned straight into cgroupDir where the
+// kernel supports it, so pasta's and bwrap's forks never run outside the
+// limits. newCmd is a func because a refused CLONE_INTO_CGROUP retries on a
+// fresh Cmd.
 func (a *bwrapAdapter) startInCgroup(name, cgroupDir string, newCmd func() *exec.Cmd, handOff func(*os.Process)) (*exec.Cmd, error) {
 	// The fd only needs to outlive Start.
 	var cgroupFile *os.File
@@ -1076,10 +1006,9 @@ func interceptHosts(i runner.Intercept) string {
 	return b.String()
 }
 
-// writeTrustBundle composes the image's roots, read from the agentEnv this
-// launch binds so a ClosureGeneration swap trusts the roots its own closure
-// ships, with the Box CA certificate into etcDir. 0644: the Box's uid is not
-// the launcher's.
+// writeTrustBundle composes the image's roots with the Box CA certificate. The
+// roots come from the agentEnv this launch binds, so a swapped generation
+// trusts its own. 0644: the Box's uid is not the launcher's.
 func (a *bwrapAdapter) writeTrustBundle(etcDir string, box runner.Box) error {
 	rootsPath := a.agentEnvFor(box) + runner.ImageRootsPath
 	roots, err := os.ReadFile(rootsPath)
@@ -1090,9 +1019,8 @@ func (a *bwrapAdapter) writeTrustBundle(etcDir string, box runner.Box) error {
 }
 
 // Run launches a single issue into a bubblewrap sandbox. It returns
-// runner.ErrAlreadyRunning, before touching anything, when a Box of that name is
-// already live: tracked in this adapter (a sibling Run) or resident in a
-// spindrift-<name> cgroup (another launcher's).
+// runner.ErrAlreadyRunning, before touching anything, when a Box of that name
+// is live in this adapter or another launcher's cgroup.
 func (a *bwrapAdapter) Run(box runner.Box) error {
 	if err := box.Intercept.Validate(); err != nil {
 		return err
@@ -1147,14 +1075,9 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	// when provisionCgroup could not create the dir.
 	cgroupDir := a.provisionCgroup(box.Name, a.pidsLimit, a.memoryLimit)
 
-	// Shared flocks held for the sandboxed process's life are how
-	// reclaimStaleSnapshots sees a live Box using this generation (snapshot dir
-	// and GC roots) and how a mounted snapshot version escapes the sweep. A
-	// launcher that passed readiness holds no lock until here, so reclaim may
-	// have removed the generation first: recreate rather than fail. The Box
-	// mounts the host DB's current version dir and holds its lock too, so it
-	// sees every path valid at launch and no writer disturbs its lower (issue
-	// #6072).
+	// Shared flocks held for the Box's life are how reclaim sees its generation
+	// and snapshot version in use. Reclaim may have removed the generation
+	// before they are taken here: recreate rather than fail.
 	var nixVarSnapshotLock, nixVarVersionLock *os.File
 	// Taken before ensureRunSnapshot resolves the host DB version, so a host
 	// pre-build cannot realise paths after the Box's snapshot; see
@@ -1289,13 +1212,10 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 	return runner.AsRunError(waitErr)
 }
 
-// ensureRunSnapshot resolves the snapshot dir box mounts as /nix/var's lower:
-// the host DB's current version under genDir, written if absent, returned with
-// its shared lock held for the Box's life. Call it holding the generation's
-// shared lock when it could be taken. A generation dir a sibling's reclaim
-// removed took its GC roots along, so they are re-registered first. The write
-// takes no realize lock: the held locks keep reclaim out, and the
-// install-if-absent link covers a concurrent writer.
+// ensureRunSnapshot resolves the dir box mounts as /nix/var's lower: the host
+// DB's current version under genDir, written if absent, its shared lock held. A
+// generation dir a sibling's reclaim removed took its GC roots along, so they
+// are re-registered first.
 func (a *bwrapAdapter) ensureRunSnapshot(box runner.Box, genDir string) (string, *os.File, error) {
 	if _, err := os.Stat(genDir); err != nil && !os.IsNotExist(err) {
 		fmt.Printf("==> bwrap runner: warning: could not check nix-var snapshot %s (%v); not re-registering GC roots\n", genDir, err)
@@ -1340,14 +1260,10 @@ func (a *bwrapAdapter) untrackRunning(name string) {
 	delete(a.running, name)
 }
 
-// beginProvisioning marks name as mid-launch so provisionCgroup's leftover
-// reclaim skips it. handOff records proc in running and drops the guard under
-// one a.mu hold, so no observer sees the name in neither map; release is the
-// early-return path. One sync.Once keeps the second of them from
-// double-decrementing a concurrent same-name Run's refcount. cancelled closes
-// when Kill lands while name is still provisioning; if that is after the
-// caller's last check, handOff SIGKILLs the new process and the caller reports
-// the closed channel as runner.ErrKilled once the process is reaped.
+// beginProvisioning marks name as mid-launch. handOff records proc in running
+// and drops the guard under one a.mu hold, so no observer sees the name in
+// neither map; release is the early-return path. cancelled closes when Kill
+// lands while name is still provisioning.
 func (a *bwrapAdapter) beginProvisioning(name string) (handOff func(proc *os.Process), release func(), cancelled <-chan struct{}) {
 	a.mu.Lock()
 	if a.provisioning == nil {
@@ -1417,13 +1333,9 @@ func (g *provisioningGuard) cancelled() bool {
 // user, so nothing the Box wrote is out of the user's reach.
 func (a *bwrapAdapter) RemoveHostTree(path string) error { return os.RemoveAll(path) }
 
-// Kill sends SIGKILL to name's tracked live process, else to everything in
-// name's live cgroup, so a Box or Connector sandbox a previous launcher started
-// is killed by name as the OCI runners do (the orphan sweep, Reclaim's reap).
-// A miss (already exited, or never launched) is not an error: the reap is
-// best-effort. A name still provisioning in this process has no process yet, so
-// Kill cancels its Run's wait on the host pre-build lock instead (Run then
-// returns runner.ErrKilled); repeat Kills are harmless.
+// Kill sends SIGKILL to name's tracked process, else to everything in name's
+// live cgroup, which covers a previous launcher's. A name still provisioning
+// has no process yet, so Kill cancels its Run instead.
 func (a *bwrapAdapter) Kill(name string) error {
 	a.mu.Lock()
 	proc := a.running[name]
@@ -1441,12 +1353,10 @@ func (a *bwrapAdapter) Kill(name string) error {
 	return nil
 }
 
-// killCgroup SIGKILLs every process in each live cgroup for name, so an empty
-// leftover dir under another anchor cannot stand in for the live one.
-// cgroup.kill (Linux 5.14+) also takes descendants that forked meanwhile;
-// without it cgroup.procs' pids are signalled one by one, failures collected
-// so one unkillable pid does not spare the rest. A failed cgroup.kill write is
-// reported only if the fallback also failed.
+// killCgroup SIGKILLs every process in each live cgroup for name. cgroup.kill
+// (Linux 5.14+) also takes descendants that forked meanwhile; without it the
+// pids are signalled one by one, and a failed cgroup.kill write is reported
+// only if that fallback also failed.
 func killCgroup(name string) error {
 	var errs []error
 	for _, cg := range liveCgroups() {
@@ -1482,18 +1392,16 @@ func killCgroup(name string) error {
 }
 
 // IsRunning reports whether name has a live per-Box cgroup, answered from
-// ListRunning so an empty leftover dir under another anchor cannot mask a live
-// one and the two agree by construction. Every failure degrades to
-// false without a warning, since a poll loop calls it repeatedly.
+// ListRunning so the two agree. Failures degrade to false without a warning,
+// since a poll loop calls it.
 func (a *bwrapAdapter) IsRunning(name string) bool {
 	names, _ := a.ListRunning()
 	return slices.Contains(names, name)
 }
 
 // ListRunning reports the live spindrift-* cgroups anywhere under cgroupFSRoot,
-// so reconcile and the orphan sweep find Boxes and Connector sandboxes a prior
-// launcher started (issue #2669). With no cgroup v2 tree it returns nil and no
-// error.
+// so a prior launcher's Boxes and Connector sandboxes are found. With no cgroup
+// v2 tree it returns nil and no error.
 func (a *bwrapAdapter) ListRunning() ([]string, error) {
 	var names []string
 	for _, cg := range liveCgroups() {
@@ -1544,8 +1452,7 @@ func liveCgroups() []spindriftCgroup {
 }
 
 // leftoverCgroupDirs returns the Connector sandbox cgroup dirs whose
-// cgroup.procs reads as empty: what liveCgroups drops. An unreadable
-// cgroup.procs is skipped, as reclaimLeftoverCgroupDir does. Box dirs never
+// cgroup.procs reads as empty; an unreadable one is skipped. Box dirs never
 // match.
 func leftoverCgroupDirs() []spindriftCgroup {
 	var left []spindriftCgroup
@@ -1569,12 +1476,9 @@ func (a *bwrapAdapter) LeftoverCgroups() []string {
 }
 
 // RemoveLeftoverCgroup removes name's empty cgroup dir unless this adapter is
-// provisioning or running it. The caller owns the cross-launcher check; a
-// populated cgroup is also refused here, and by the kernel (EBUSY) beyond that.
-// In production the guard sees a fresh adapter's empty maps (the sweep builds a
-// new runner), so the caller's dead-pid filter is what protects a live sandbox;
-// the guard only covers same-adapter use. The per-name re-walk is deliberate:
-// it re-reads cgroup.procs right before the removal.
+// provisioning or running it. The sweep builds a fresh runner, so the caller's
+// dead-pid filter is what protects another launcher's live sandbox. The re-walk
+// re-reads cgroup.procs right before the removal.
 func (a *bwrapAdapter) RemoveLeftoverCgroup(name string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1612,8 +1516,8 @@ type bwrapBuildAdapter struct {
 	// dirs under; the run adapter mounts one of those as /nix/var's lower.
 	nixVarSnapshotDir string
 	// nixVarSnapshotRoot and nixVarGeneration are their own fields, not derived
-	// from nixVarSnapshotDir by path surgery, so reclaimStaleSnapshots' arguments cannot be misidentified (issue #2680).
-	// An empty nixVarGeneration is the flat/legacy path.
+	// from nixVarSnapshotDir by path surgery, so reclaimStaleSnapshots' arguments
+	// cannot be misidentified. An empty nixVarGeneration is the flat path.
 	nixVarSnapshotRoot string
 	nixVarGeneration   string
 	// Realized output paths of the closures above, plus the root dir under
@@ -1626,10 +1530,9 @@ type bwrapBuildAdapter struct {
 	nixConfigFile     string
 	syscallFilterPath string
 	nixGCRootsRoot    string
-	// hostPrebuild is the BWRAP_HOST_PREBUILD flake attribute publishSnapshot
-	// builds on the host; empty is off. revision is the launcher's own build
-	// revision: a daemon child's is the rev the daemon pinned, which pwd's
-	// checkout need not have as HEAD.
+	// hostPrebuild is the BWRAP_HOST_PREBUILD flake attribute; empty is off.
+	// revision is the launcher's own build revision: the rev a daemon pinned,
+	// which pwd's checkout need not have as HEAD.
 	hostPrebuild string
 	revision     string
 	pwd          string
@@ -1675,10 +1578,9 @@ type closureSpec struct {
 	drv   string
 }
 
-// EnsureReady realizes the agent store closures via nix build; nix is
-// idempotent, so an already-realized closure is fast. When nixConfigFileDrv is
-// set (nixInBox on) it also realizes the nix-config closure and snapshots the
-// host nix store DB (ADR 0042) for the run adapter's /nix/var overlay to mount.
+// EnsureReady realizes the agent store closures via nix build. With nixInBox on
+// it also realizes the nix-config closure and snapshots the host nix store DB
+// (ADR 0042).
 func (a *bwrapBuildAdapter) EnsureReady() error {
 	if err := a.ensureReady(); err != nil {
 		return err
@@ -1706,11 +1608,9 @@ func (a *bwrapBuildAdapter) reclaimStale() {
 	}
 }
 
-// ensureReady is the preparation both adapters share: realize the closures,
-// then lock and root the generation, pre-build BWRAP_HOST_PREBUILD and, when
-// nixInBox is on, write the snapshot if absent. It reports the image_build
-// pair even when all is realized: nix is fast then, and the defer clears the
-// pair on failure.
+// ensureReady is the preparation both adapters share. It reports the
+// image_build pair even when all is realized; the defer clears the pair on
+// failure.
 func (a *bwrapBuildAdapter) ensureReady() error {
 	report.ImageBuild(report.ImageBuildStarted)
 	defer report.ImageBuild(report.ImageBuildFinished)
@@ -1752,10 +1652,9 @@ func (a *bwrapBuildAdapter) prebuildOnHost() {
 	}
 }
 
-// pinnedRev resolves the launcher's build revision to a full rev in pwd's
-// repo. A daemon child's baked revision is the rev the daemon pinned in its
-// `nix run` flakeref (the daemon never moves the local branch), so HEAD is the
-// wrong rev; with no usable revision there is no fallback.
+// pinnedRev resolves the launcher's build revision to a full rev in pwd's repo.
+// A daemon child's revision is the rev the daemon pinned, so HEAD is the wrong
+// rev and there is no fallback.
 func (a *bwrapBuildAdapter) pinnedRev() (string, error) {
 	short := strings.TrimSuffix(a.revision, "-dirty")
 	if !launcherRevRE.MatchString(short) {
@@ -1784,11 +1683,9 @@ func hostOutput(name string, args ...string) (string, error) {
 }
 
 // runHostPrebuild roots the outputs of the attribute's derivation and of its
-// direct input derivations: an aggregate such as checks-inbox is an empty stamp
-// with no runtime references, so rooting it alone would let a host GC delete
-// every check output while the stamp stays valid. Outputs are rooted in the
-// generation's roots dir (reclaimed with it); an unscoped generation has none,
-// so they are built unrooted. Called under publishSnapshot's shared lock.
+// direct input derivations: an aggregate such as checks-inbox is an empty
+// stamp, so rooting it alone would let a host GC delete every check output. An
+// unscoped generation has no roots dir, so its outputs are built unrooted.
 func (a *bwrapBuildAdapter) runHostPrebuild() error {
 	rev, err := a.pinnedRev()
 	if err != nil {
@@ -1872,12 +1769,9 @@ func (a *bwrapBuildAdapter) realizeClosures() error {
 	return nil
 }
 
-// publishSnapshot locks and roots the generation's artifacts and, when nixInBox
-// is on, pre-builds BWRAP_HOST_PREBUILD and writes its store-DB snapshot for
-// the host DB's current version (ADR 0042, issues #6072, #6101). An existing
-// db.sqlite for that version is kept and not re-vacuumed, since a running Box
-// may be reading it; a host GC moves the version key, so a refresh lands in a
-// fresh dir instead.
+// publishSnapshot locks and roots the generation's artifacts and, with nixInBox
+// on, pre-builds BWRAP_HOST_PREBUILD and writes the store-DB snapshot (ADR
+// 0042). An existing db.sqlite is kept, since a running Box may be reading it.
 func (a *bwrapBuildAdapter) publishSnapshot() error {
 	// Guarded like Run's lock.
 	if a.nixVarSnapshotDir != "" && (a.nixConfigFileDrv != "" || a.nixConfigFile != "" || a.nixVarGeneration != "") {
@@ -1901,10 +1795,9 @@ func (a *bwrapBuildAdapter) publishSnapshot() error {
 		if a.nixConfigFileDrv != "" {
 			retireFlatSnapshot(a.nixVarSnapshotDir)
 		}
-		// A concurrent build skips only its own keepGeneration, so its exclusive
-		// probe would drop this generation's roots (and, with nix-in-box,
-		// RemoveAll the snapshot mid-VACUUM, #2680). Failing to lock must never
-		// fail the build.
+		// A concurrent build's reclaim skips only its own generation, so
+		// without this lock it would drop this one's roots and snapshot
+		// mid-write. Failing to lock must never fail the build.
 		defer UnlockSnapshot(lockGenerationShared(a.nixVarSnapshotDir))
 	}
 	// Registered while the lock, if taken, is held: a concurrent build's
@@ -1914,10 +1807,9 @@ func (a *bwrapBuildAdapter) publishSnapshot() error {
 	if a.nixConfigFileDrv == "" {
 		return nil
 	}
-	// Before the snapshot: it is keyed on the host DB version, so a host
-	// realise after a Box resolves the version makes in-box nix hit EPERM (ADR
-	// 0042). Under the generation lock so a concurrent reclaim cannot drop the
-	// pre-build's roots. Pointless without nix in the Box.
+	// Before the snapshot: a host realise after a Box resolves the DB version
+	// makes in-box nix hit EPERM (ADR 0042). Under the generation lock so a
+	// concurrent reclaim cannot drop the pre-build's roots.
 	a.prebuildOnHost()
 	// The version lock is dropped on return: a Box takes it itself for its life.
 	_, vlf, err := prepareSnapshotVersion(a.nixVarSnapshotDir)
@@ -1962,15 +1854,8 @@ func (a *bwrapBuildAdapter) generationReady() bool {
 }
 
 // reclaimStaleSnapshots removes generation directories under root that are
-// neither keepGeneration nor held by a live Box: a non-blocking exclusive Flock
-// on the generation's sibling lock fails while any Box holds Run's shared
-// lock. A snapshot dir's lock file is left for sweepOrphanedLock a pass later.
-// A surviving generation has its superseded version dirs swept. Per-entry
-// errors warn.
-//
-// A generation's GC-root dir under gcRootsRoot drops with its snapshot, under
-// the same lock; one with no snapshot (nix-in-box off, or a failed snapshot) is
-// probed on the lock it would have had and takes that lock file with it.
+// neither keepGeneration nor held by a live Box, each with its GC-root dir. A
+// snapshot dir's lock file is left for sweepOrphanedLock a pass later.
 func reclaimStaleSnapshots(root, gcRootsRoot, keepGeneration string) error {
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -2059,11 +1944,10 @@ func reclaimGeneration(root, gcRootsRoot, name string, lock lockDisposition) {
 	}
 }
 
-// currentVersionKeeper probes the host DB version once and returns, per
-// generation dir, the version dir a reclaim pass spares: the host's current one,
-// not the newest on disk (a GC that lowers max(id) leaves that one stale). A
-// failed probe falls back to the newest complete db-<V> snapshot on disk, or ""
-// when there is none; never a flat genDir.
+// currentVersionKeeper returns, per generation dir, the version dir a reclaim
+// pass spares: the host's current one, not the newest on disk, which a GC that
+// lowers max(id) leaves stale. A failed probe falls back to the newest complete
+// snapshot.
 func currentVersionKeeper() func(genDir string) string {
 	v, err := hostStoreDBVersion()
 	if err != nil {
@@ -2073,14 +1957,10 @@ func currentVersionKeeper() func(genDir string) string {
 	return func(genDir string) string { return snapshotVersionDir(genDir, v) }
 }
 
-// sweepStaleSnapshotVersions removes the db-<V> version dirs under genDir that
-// no Box mounts, sparing keep (issue #6072), the version the caller mounts or
-// is about to and which may be unlocked in between. Every other version,
-// incomplete ones included, and every dirless db-<V>.lock goes only under an
-// exclusive non-blocking flock on its lock, which fails while a Box or a
-// mid-VACUUM writer holds it. A bare-decimal V from a pre-#6101 launcher goes
-// as superseded. A genDir holding a flat pre-#6072 "nix" dir is not swept at
-// all (issue #6100): its db-<V> dirs sit inside an older Box's lower.
+// sweepStaleSnapshotVersions removes the db-<V> dirs under genDir that nothing
+// holds, sparing keep, which the caller may not have locked yet. A genDir
+// holding a flat "nix" dir is not swept at all: its db-<V> dirs sit inside an
+// older launcher's Box's lower.
 func sweepStaleSnapshotVersions(genDir, keep string) {
 	if _, err := os.Lstat(flatSnapshotPath(genDir)); err == nil {
 		return
@@ -2134,11 +2014,9 @@ func removeSnapshotVersion(dir string, withDir bool) {
 	}
 }
 
-// sweepOrphanedLock removes entryName from root when it is a "<generation>.lock"
-// whose generation dir was absent from knownGenerations, since the main loop
-// skips non-directory entries and these would otherwise accumulate forever.
-// knownGenerations, not a live os.Stat, makes it safe: a live check would also
-// treat "this pass just removed it" as orphaned (issue #2680).
+// sweepOrphanedLock removes entryName from root when it is a
+// "<generation>.lock" whose generation dir was absent from knownGenerations. A
+// live os.Stat would also treat "this pass just removed it" as orphaned.
 func sweepOrphanedLock(root, entryName, keepGeneration string, knownGenerations map[string]bool) {
 	generation, ok := strings.CutSuffix(entryName, ".lock")
 	if !ok || generation == keepGeneration {
@@ -2242,10 +2120,8 @@ func lockGenerationShared(snapshotDir string) *os.File {
 }
 
 // rootConnectorHost keeps connector-host live across a host garbage collection
-// between `spindrift build` and a --no-build run, which refuses once it is
-// gone; the Box's mounted artifacts are rooted separately. Best-effort, under
-// the generation's shared lock so a concurrent build's reclaim cannot drop the
-// link.
+// between `spindrift build` and a --no-build run. Best-effort, under the
+// generation's shared lock so a concurrent reclaim cannot drop the link.
 func (a *bwrapAdapter) rootConnectorHost() {
 	if a.generation == "" || a.nixGCRootsRoot == "" {
 		return
@@ -2264,11 +2140,8 @@ func (a *bwrapAdapter) rootConnectorHostAt(gen string) {
 }
 
 // StartConnectorSandbox starts connector-host alone under bwrap, tracked and
-// cgrouped like a Box so Kill(name) and ListRunning see it. It fails closed on
-// anything that would weaken isolation: a missing connector-host or syscall
-// filter (unlike a Box, which only warns), and never uses pasta, so the host
-// gets no network whatever the Box's mode is. A Kill that lands while it
-// provisions returns runner.ErrKilled, the killed process already reaped.
+// cgrouped like a Box. It fails closed on a missing connector-host or syscall
+// filter, where a Box only warns, and never uses pasta.
 func (a *bwrapAdapter) StartConnectorSandbox(name string) (runner.ConnectorSandbox, error) {
 	if a.syscallFilterPath == "" {
 		return runner.ConnectorSandbox{}, errors.New("no syscall filter in the input document; refusing to start an unfiltered Connector sandbox")
@@ -2353,11 +2226,9 @@ func (a *bwrapBuildAdapter) StartConnectorSandbox(string) (runner.ConnectorSandb
 
 var prebuildLinkRE = regexp.MustCompile(`^prebuild(-[0-9]+)?$`)
 
-// clearPrebuildLinks drops the out-links (and marker) of an earlier pre-build.
-// `nix build --out-link L` with N installables writes L, L-1, ... L-(N-1), so
-// a rebuild with fewer installables would otherwise leave the higher-numbered
-// links rooting superseded outputs. The marker goes too: a failed rebuild must
-// not leave it vouching for links that are gone.
+// clearPrebuildLinks drops the out-links and marker of an earlier pre-build.
+// `nix build --out-link L` numbers its links, so a rebuild with fewer
+// installables would leave the higher ones rooting superseded outputs.
 func clearPrebuildLinks(genDir string) error {
 	entries, err := os.ReadDir(genDir)
 	if err != nil {
@@ -2375,10 +2246,8 @@ func clearPrebuildLinks(genDir string) error {
 }
 
 // reportOOMKill calls report when the kernel OOM-killed a process inside the
-// cgroup at dir. A missing memory.events counts as no kills: an uncapped Box
-// gets one only when its anchor happens to enable the memory controller. The
-// limit is read back from memory.max because a failed write leaves the Box
-// running uncapped.
+// cgroup at dir. The limit is read back from memory.max because a failed write
+// leaves the Box running uncapped.
 func reportOOMKill(dir string, report func(runner.OOMKill)) {
 	events, err := os.ReadFile(filepath.Join(dir, "memory.events"))
 	if err != nil {

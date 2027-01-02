@@ -35,7 +35,7 @@ func quickstartCheckConfig(a answers) launcherchecks.Config {
 		CodeForge:    a.forge.name,
 
 		// The image build needs no Driver credential, only dispatch does, so
-		// a skipped one is pending rather than missing (issue #8300).
+		// a skipped one is pending rather than missing.
 		DriverCredentialsPending: true,
 
 		// ResearchDispatch and SelfContained stay zero because the wizard

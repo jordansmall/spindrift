@@ -15,12 +15,10 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// TestRun_SkipsAlreadyClaimedIssueAcrossFactories pins the core fix for issue
-// #3885: two Dispatches for the same issue, built from two SEPARATE Factories
-// sharing one pwd (the shape of two launcher processes racing the same
-// checkout), must not both touch disk. The first Run() holds the claim for
-// its whole life; the second must lose before it renames the first's live
-// log, re-stamps the run-lineage marker, or opens any new attempt log.
+// TestRun_SkipsAlreadyClaimedIssueAcrossFactories pins that two Dispatches for
+// one issue, built from separate Factories sharing one pwd (two launcher
+// processes racing a checkout), never both touch disk: the loser must lose
+// before it renames the live log, re-stamps the lineage marker, or opens a log.
 func TestRun_SkipsAlreadyClaimedIssueAcrossFactories(t *testing.T) {
 	dir := tempLogDir(t)
 
@@ -282,7 +280,7 @@ func TestHelperClaimAndBlock(t *testing.T) {
 // process (not just a second goroutine) holds the claim while the parent
 // asserts ClaimIssue reports ErrIssueClaimed, then kills the child and
 // asserts the claim frees up immediately -- a crash must never leave a
-// blocking claim behind (issue #3885).
+// blocking claim behind.
 func TestClaimIssue_CrossProcess(t *testing.T) {
 	dir := tempLogDir(t)
 

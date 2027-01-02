@@ -10,18 +10,16 @@ import (
 	"testing"
 )
 
-// Call scripts one invocation of a fake CLI binary: the exit code it
-// returns and the stdout/stderr it prints. Real podman/docker print their
-// name-collision refusal to stderr, not stdout, so a test pinning that
-// refusal must use stderr to actually exercise the stream Run tees.
+// Call scripts one invocation of a fake CLI binary. Real podman/docker print
+// their name-collision refusal to stderr, so a test pinning it must script
+// stderr.
 type Call struct {
 	Exit   int
 	Stdout string
 	Stderr string
-	// Shell is a /bin/sh snippet run before the call prints and exits, with
-	// the recording dir as cwd, so a scripted call can create, test or wait on
-	// marker files (never named call-*) and `exit` early to override Exit.
-	// Empty means no prelude.
+	// Shell is a /bin/sh snippet run before the call prints and exits, with the
+	// recording dir as cwd. It may use marker files (never named call-*) and
+	// `exit` early to override Exit.
 	Shell string
 }
 
@@ -54,10 +52,8 @@ func NewFakeCLI(t *testing.T, calls ...Call) (script, dir string) {
 	return script, dir
 }
 
-// NewFakeCLIBySubcommand is NewFakeCLI keyed on the invocation's first
-// argument (the runtime subcommand) instead of its position, recording to the
-// same call-NN.txt files. A subcommand with no scripted Call fails with exit
-// 127 and a stderr message naming it.
+// NewFakeCLIBySubcommand is NewFakeCLI keyed on the invocation's first argument
+// instead of its position. A subcommand with no scripted Call exits 127.
 func NewFakeCLIBySubcommand(t *testing.T, calls map[string]Call) (script, dir string) {
 	t.Helper()
 	if len(calls) == 0 {

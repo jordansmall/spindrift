@@ -16,14 +16,9 @@ import (
 )
 
 // Strategy is the fake Driver: the compiled Connector seamtest-driver.wasm
-// loaded through connectorhost, so every core test crosses the real Connector
-// seam (the package doc's Fake Driver section gives its log grammar).
-//
-// The Connector loads once per test binary and is never closed: compiling is
-// the expensive part. Each call returns a copy, so a caller may override
-// host-only fields (Totals, Heartbeat, ...); copies share the one Connector.
-// It panics on a load failure: a TestMain caller has no testing.TB and no
-// core test may skip the seam (ADR 0067).
+// loaded through connectorhost, speaking the canonical Event as its log grammar
+// (see Line). It loads once per test binary and is never closed. It panics on a
+// load failure: no core test may skip the seam (ADR 0067).
 func Strategy() driverkit.Strategy {
 	s, err := loadStrategy()
 	if err != nil {

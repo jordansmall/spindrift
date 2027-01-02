@@ -24,7 +24,7 @@ import (
 )
 
 // yarnBinEnv names a yarn berry binary; the goldens never run yarn, so only
-// this test notices berry rejecting a Forwarder URL (issue #6408).
+// this test notices berry rejecting a Forwarder URL.
 const yarnBinEnv = "SPINDRIFT_YARN_BIN"
 
 func tarballOf(t *testing.T, name string) []byte { return tarballOfVersion(t, name, "1.0.0") }

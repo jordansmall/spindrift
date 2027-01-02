@@ -80,7 +80,7 @@ func TestParseLogRealClaudeSubagentsBreakDownThePass(t *testing.T) {
 			t.Fatalf("pass %d agents = %+v, want the main loop first", p.Ordinal, p.Agents)
 		}
 		// The pass's own input and cache totals are the main row's, subagent
-		// output is 0 (issue #3213) bar the (subagents) residual row, and API
+		// output is 0 bar the (subagents) residual row, and API
 		// calls sum across rows.
 		m := p.Agents[0]
 		if m.InputTokens != p.InputTokens || m.CacheReadInputTokens != p.CacheReadInputTokens ||

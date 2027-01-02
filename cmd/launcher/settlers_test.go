@@ -8,8 +8,7 @@ import (
 )
 
 // Go has no exhaustive-switch check, so a Settle value added without an arm in
-// newSettlers would reach bootstrap as a launch context with no settler. This
-// feeds every value the axis declares and demands exactly one settler back.
+// newSettlers would reach bootstrap as a launch context with no settler.
 // Settle is an iota block and kindAxes keeps source order, so the i-th name is
 // Settle(i).
 func TestNewSettlers_EveryStrategyYieldsExactlyOneSettler(t *testing.T) {

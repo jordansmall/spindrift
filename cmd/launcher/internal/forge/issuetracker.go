@@ -83,10 +83,9 @@ type IssueTracker interface {
 	// TransitionState moves issue num from state from to state to, adding
 	// the label for to and removing the label for from.
 	TransitionState(num string, from, to DispatchState) error
-	// CompleteVerdict moves issue num from InProgress to its
-	// verdict-specific terminal label, the research kind's Complete
-	// transition (ADR 0022). Plain TransitionState cannot express which
-	// verdict a human should act on. Work-kind dispatches never call this.
+	// CompleteVerdict moves issue num from InProgress to its verdict-specific
+	// terminal label, the research kind's Complete transition (ADR 0022).
+	// Work-kind dispatches never call this.
 	CompleteVerdict(num string, verdict Verdict) error
 	// Comment posts a comment on the issue.
 	Comment(num, body string) error
@@ -100,15 +99,12 @@ type IssueTracker interface {
 }
 
 // BlockersLister is the optional IssueTracker capability for adapters with a
-// native reverse-dependency concept, the issues a given issue blocks. Only
-// github, jira, and forgejo track blocked/blocking bidirectionally, so the
-// reverse direction costs one more native call rather than a whole-backlog
-// scan (issue #1744).
+// native reverse-dependency concept, so the issues a given issue blocks cost
+// one native call rather than a whole-backlog scan.
 type BlockersLister interface {
-	// BlocksOf returns the canonical issues that num blocks, DepsOf's
-	// reverse direction. Always DepSourceNative: no body-text grammar
-	// declares a forward "blocks" relationship, so a body-sourced
-	// blocked-by edge has no reverse to surface.
+	// BlocksOf returns the issues that num blocks, DepsOf's reverse direction.
+	// Always DepSourceNative: no body-text grammar declares a forward "blocks"
+	// relationship.
 	BlocksOf(num string) ([]Dependency, error)
 }
 
@@ -143,12 +139,8 @@ func SubIssuesOf(it IssueTracker, num string) (SubIssues, error) {
 }
 
 // LabeledBacklogLister is the optional IssueTracker capability for the
-// finding-backlog dedup scan (issue #3873), which reads closed findings too:
-// a closed finding is a triage decision the host must not refile.
-// ListOpenIssues won't do: on GitHub it truncates to the *oldest*
-// ResultPageLimit issues. Its newest-first order means a truncated page drops
-// the oldest findings, not the ones a later run is likeliest to re-file. An
-// implementation may return the labels that succeeded with a nil error, failing
+// finding-backlog dedup scan, which reads closed findings too: a closed finding
+// is a triage decision the host must not refile. An implementation may fail
 // only when every label failed.
 type LabeledBacklogLister interface {
 	// ListIssuesWithLabels returns every issue in state carrying at least
@@ -159,8 +151,7 @@ type LabeledBacklogLister interface {
 
 // RouteMatcher is the optional IssueTracker capability that tells whether one
 // issue belongs to the tracker's Issue route (ADR 0075). Issue reads stay
-// unrouted, so a caller holding an issue number from outside the route's
-// listings asks this before acting on it. An empty route matches every issue.
+// unrouted, so a caller holding a number from outside the route's listings asks.
 type RouteMatcher interface {
 	// MatchesRoute reports whether issue number carries every route selector.
 	// A missing issue is an error, as for Issue.
@@ -168,31 +159,20 @@ type RouteMatcher interface {
 }
 
 // IssueSearcher is the optional IssueTracker capability for a free-text search
-// of the backlog, so the in-Box Filer can dedup against it without a forge
-// token (issue #6895). The query comes from an untrusted Box: an
-// implementation must treat it as plain terms, never as tracker query syntax
-// that could widen the search past this repo.
+// of the backlog, so the in-Box Filer can dedup without a forge token. The
+// query comes from an untrusted Box: treat it as plain terms, never as tracker
+// query syntax that could widen the search past this repo.
 type IssueSearcher interface {
-	// SearchIssues returns the issues in state whose title or body contains
-	// any whitespace-separated term of text, in the tracker's own order, at
-	// most limit. An issue sharing only some terms still matches, so a search
-	// finds near-duplicates; the tracker may rank closer matches first.
-	// state must be IssueOpen or IssueClosed. A non-empty label restricts the
-	// result to issues carrying exactly that label. Results carry Number,
-	// Title, State and Labels. An implementation MAY return an error for text it
-	// cannot search verbatim: GitHub and Forgejo reject a double quote,
-	// backslash or control character, or more than six terms (Forgejo counts
-	// a repeated term once); the other adapters pass the text through.
+	// SearchIssues returns at most limit issues in state whose title or body
+	// contains any whitespace-separated term of text, so it finds
+	// near-duplicates. An implementation MAY return an error for text it cannot
+	// search verbatim.
 	SearchIssues(text string, state IssueState, label string, limit int) ([]Issue, error)
 }
 
-// MergeLabeledIssues calls fetch once per label, merges the results by
-// Number, and sorts them newest first by less (the caller's id order, oldest
-// first; forge does not parse keys itself). A failed label (missing from the
-// repo, or a transient rate limit) is logged and skipped so it cannot
-// discard what the other labels found; only a failure on every label is
-// returned, so a total outage still reaches the caller's fallback. source
-// prefixes the warning and error text (e.g. "gh issue list").
+// MergeLabeledIssues calls fetch once per label, merges the results by Number,
+// and sorts them newest first by less (the caller's oldest-first id order). A
+// failed label is logged and skipped; only a failure on every label is returned.
 func MergeLabeledIssues(source string, labels []string, less func(a, b string) bool, fetch func(label string) ([]Issue, error)) ([]Issue, error) {
 	seen := make(map[string]bool)
 	var issues []Issue
@@ -223,20 +203,17 @@ func MergeLabeledIssues(source string, labels []string, less func(a, b string) b
 }
 
 // HostPostedCommenter is the optional IssueTracker capability for adapters
-// whose Comment the Launcher may call host-side from its own credential
-// (issue #1914): a read-only Box holds no write token, so its comment travels
-// as a SPINDRIFT_COMMENT stdout block. Every adapter satisfies it today; it
-// exists so the read-only gate (issue #1916) has a name to assert against.
+// whose Comment the Launcher may call host-side on behalf of a read-only Box.
+// Every adapter satisfies it; it gives the read-only gate a name to assert.
 type HostPostedCommenter interface {
 	// Comment posts a comment on the issue.
 	Comment(num, body string) error
 }
 
 // HostPostedIssueFiler is the optional IssueTracker capability for host-side
-// issue filing (issue #2018): a read-only Box cannot create an issue, so it
-// hands the Launcher a SPINDRIFT_ISSUE_INTENT stdout signal (ADR 0034). Labels
-// always come from the caller and the destination repo from the tracker
-// instance, never from the Box's payload (issue #1949).
+// issue filing on behalf of a read-only Box (ADR 0034). Labels always come from
+// the caller and the destination repo from the tracker instance, never from the
+// Box's payload.
 type HostPostedIssueFiler interface {
 	// PostIssue files a new issue and returns its reference.  An error wrapping
 	// ErrFiledUnusableURL means the issue WAS filed, only its URL was unusable:
@@ -256,18 +233,13 @@ type IssueRef struct {
 	URL string
 }
 
-// DemandCounter is the optional IssueTracker capability for adapters that
-// can answer "how many issues are waiting?" for the daemon's Demand probe
-// (ADR 0059). The count is advisory: it tallies labelled candidates, not
-// issues whose blockers have cleared, so a caller treats a nonzero count as
-// "worth starting a child", never as a promise of dispatchable work.
+// DemandCounter is the optional IssueTracker capability behind the daemon's
+// Demand probe (ADR 0059). The count is advisory: it tallies labelled
+// candidates, not issues whose blockers have cleared.
 type DemandCounter interface {
-	// CountReady returns the number of open issues in the Dispatchable
-	// state -- the set ListIssues(Dispatchable) returns.
-	//
-	// fresh asks an adapter that caches change tokens (e.g. an ETag) to skip
-	// its conditional request and re-read; an adapter without a cache
-	// ignores it.
+	// CountReady returns the number of open issues in the Dispatchable state.
+	// fresh asks an adapter that caches change tokens (e.g. an ETag) to skip its
+	// conditional request and re-read.
 	CountReady(fresh bool) (int, error)
 	// ProbeInterval is the adapter's default cadence for re-asking
 	// CountReady; a cheap in-process scan answers faster than a
@@ -276,10 +248,9 @@ type DemandCounter interface {
 }
 
 // IssueLabeler is the optional IssueTracker capability for adding labels
-// outside TransitionState's DispatchState mapping (issue #4074): the
-// butler's patch rung promotes its finding issue to a work label after a
-// failed patch push or PR create, and the butler label family has no Ready
-// label to transition through.
+// outside TransitionState's DispatchState mapping: the butler's patch rung
+// promotes its finding issue to a work label, and the butler label family has
+// no Ready label to transition through.
 type IssueLabeler interface {
 	// AddLabels adds labels to issue num, leaving any labels already present
 	// untouched.
@@ -287,9 +258,8 @@ type IssueLabeler interface {
 }
 
 // IssueUnlabeler is the optional IssueTracker capability for removing labels
-// outside TransitionState's DispatchState mapping (issue #8273): the recover
-// kind clears the operator's agent-recover label on claim, a label no
-// DispatchState carries.
+// outside TransitionState's DispatchState mapping: the recover kind clears the
+// operator's agent-recover label on claim.
 type IssueUnlabeler interface {
 	// RemoveLabels removes labels from issue num, ignoring any it does not
 	// carry.
@@ -297,21 +267,18 @@ type IssueUnlabeler interface {
 }
 
 // IssueTypeChecker is the optional IssueTracker capability for adapters whose
-// issue creation needs a configured issue type the project may not offer
-// (Jira's JIRA_ISSUE_TYPE, issue #6352), so doctor can catch the mismatch
-// before the first host-side filing fails.
+// issue creation needs a configured issue type (Jira's JIRA_ISSUE_TYPE), so
+// doctor can catch a mismatch before the first host-side filing fails.
 type IssueTypeChecker interface {
 	// CheckIssueType returns an error wrapping ErrUnknownIssueType when the
 	// configured type is absent from the project, and otherwise the required
-	// create-screen fields the host's own create request does not fill, each
-	// named for an operator. Any other error means the check could not run.
+	// create fields the host's create request does not fill.
 	CheckIssueType() (unfilled []string, err error)
 }
 
 // StatusMappingChecker is the optional IssueTracker capability for adapters
-// that map dispatch states to workflow statuses (Jira's JIRA_STATUS_MAPPING,
-// issue #6353), so doctor can catch a mapped status the project's workflow
-// lacks before a transition to it silently never happens.
+// that map dispatch states to workflow statuses (Jira's JIRA_STATUS_MAPPING),
+// so doctor can catch a mapped status the project's workflow lacks.
 type StatusMappingChecker interface {
 	// CheckMappedStatuses returns the mapped status names absent from the
 	// project's workflow, deduplicated and sorted; empty when none is missing
@@ -323,11 +290,10 @@ type StatusMappingChecker interface {
 // Done category) on a StatusCategoryReader's answer.
 const StatusCategoryDone = "done"
 
-// StatusCategoryReader is the optional IssueTracker capability for adapters
-// that map dispatch states to workflow statuses and can read each status's
-// category (issue #7337), so a routed daemon can warn when Complete maps to
-// a terminal status: closing on a green PR releases cross-route dependents
-// before that PR merges (ADR 0075).
+// StatusCategoryReader is the optional IssueTracker capability for reading a
+// mapped workflow status's category, so a routed daemon can warn when Complete
+// maps to a terminal status: closing on a green PR releases cross-route
+// dependents before that PR merges (ADR 0075).
 type StatusCategoryReader interface {
 	// MappedStatusCategory returns the category of the workflow status state
 	// maps to: "" when state maps to none or the tracker reports no category
@@ -337,8 +303,7 @@ type StatusCategoryReader interface {
 
 // LandingRecorder is the optional IssueTracker capability for adapters that
 // can persist where a Dispatch's work landed (ADR 0029). Only the local
-// adapter implements it; github and jira issues close through the forge's own
-// mechanisms and have no such ref to persist.
+// adapter implements it.
 type LandingRecorder interface {
 	// RecordLanding persists landing (a PR URL or push-only branch ref) as
 	// issue num's immutable landing reference. Only the ref is stored, no
@@ -347,27 +312,18 @@ type LandingRecorder interface {
 }
 
 // LandingPassRecorder is the optional IssueTracker capability for recording
-// which pass produced a landing's outcome (ADR 0029, issue #2983). Advisory
-// provenance only: no settle decision or Resolved tier selection reads it.
-// Only the local adapter implements it.
-//
-// The pass is recorded at settle's landing write (issue #5272), so it need
-// not describe the merged head: settle-dispatched CI fix passes on a read-only
-// PR-shaped forge move the head without re-recording it; a push-only landing
-// has no fix pass, so there it is the merged head. Reconcile's ref upgrades
-// leave it unchanged; a landing reconcile discovers clears it.
+// which pass produced a landing's outcome (ADR 0029). It is advisory
+// provenance: no settle decision reads it.
 type LandingPassRecorder interface {
-	// RecordLandingPass persists the 1-indexed pass number and role
-	// ("implement", "review", "fix", "land", ...) of the pass that produced
-	// issue num's recorded landing. Best-effort and additive: it never
-	// changes what RecordLanding does. Pass 0 with an empty kind clears it.
+	// RecordLandingPass persists the 1-indexed pass number and role of the pass
+	// that produced issue num's recorded landing. Best-effort. Pass 0 with an
+	// empty kind clears it.
 	RecordLandingPass(num string, pass int, kind string) error
 }
 
 // IssueCloser is the optional IssueTracker capability for adapters with a
 // native open/closed axis reconcile can flip (ADR 0029). Only the local
-// adapter implements it; a github or jira issue closes through the forge's
-// own merged-PR auto-close.
+// adapter implements it.
 type IssueCloser interface {
 	// CloseIssue marks issue num closed (the local closed: axis, ADR 0029).
 	// Reconcile is its usual caller; settle's already-resolved arm (issue
@@ -375,13 +331,10 @@ type IssueCloser interface {
 	CloseIssue(num string) error
 }
 
-// MergeCloser is the optional IssueTracker capability for settle's backstop
-// close after a forge merge (issue #1892) and its close on
-// status=already-resolved (issue #4015). It is not named CloseIssue because
-// ISSUE_TRACKER=local with CODE_FORGE=github is valid, and a shared name
-// would let the merge backstop close a local issue, whose closed: axis only
-// reconcile writes for landed work (settle's already-resolved close uses
-// IssueCloser, issue #4017).
+// MergeCloser is the optional IssueTracker capability for settle's close after
+// a forge merge and on an already-resolved outcome. It is not named CloseIssue:
+// ISSUE_TRACKER=local with CODE_FORGE=github is valid, and a shared name would
+// let the merge backstop close a local issue, which only reconcile may.
 type MergeCloser interface {
 	// CloseMergedIssue closes issue num once settle has independently
 	// confirmed either a genuine merge or that the work is already resolved
@@ -391,8 +344,7 @@ type MergeCloser interface {
 
 // AbandonedFlagger is the optional IssueTracker capability for adapters with a
 // native abandoned axis reconcile can flip (ADR 0029). Only the local adapter
-// implements it; a github or jira PR closed without merging needs no further
-// local tracking.
+// implements it.
 type AbandonedFlagger interface {
 	// FlagAbandoned marks issue num abandoned (the local abandoned: axis,
 	// ADR 0029) when its landing PR was closed without merging. Reconcile
@@ -405,31 +357,26 @@ type AbandonedFlagger interface {
 // implements it; github and jira have no such grouping to query.
 type SeamLister interface {
 	// AllIssues returns every issue the tracker holds, open or closed, in
-	// canonical order and whatever its parent, state, or dispatch marker.
-	// The auto-surface sweep uses it to find every distinct resolved parent
-	// across a mixed batch (ADR 0033, issue #1734).
+	// canonical order. The auto-surface sweep uses it to find every distinct
+	// resolved parent across a mixed batch (ADR 0033).
 	AllIssues() ([]Issue, error)
 }
 
 // PriorClaimStateReader is the optional IssueTracker capability for reading
-// the terminal dispatch state an issue held just before its latest claim onto
-// InProgress, which the claim's TransitionRemoveLabels strip destroys. Since
-// agent-recover.yml claims ahead of the launcher, this is the recover path's
-// one route back to agent-complete instead of a downgrade (issue #2477).
+// the terminal dispatch state an issue held before its latest claim, which the
+// claim's label strip destroys. agent-recover.yml claims ahead of the launcher,
+// so this is the recover path's one route back to agent-complete.
 type PriorClaimStateReader interface {
-	// PriorClaimState returns the terminal DispatchState (Complete or
-	// Failed) the issue carried before its most recent claim onto
-	// InProgress, and whether one was found. It reports false when the
-	// issue's history holds no terminal-label removal, such as a fresh
-	// dispatch that was never terminal.
+	// PriorClaimState returns the terminal DispatchState (Complete or Failed)
+	// the issue carried before its most recent claim, and whether its history
+	// holds one.
 	PriorClaimState(num string) (DispatchState, bool, error)
 }
 
 // LabeledTracker is the optional IssueTracker capability for adapters whose
-// whole DispatchState space reduces to one DispatchLabels value (github,
-// forgejo, local, the Fake; jira's StatusMapping blend does not). Doctor's
-// Recoverable check and the forgetest contract's unmappedTerminal use it to
-// spot a state the labels leave unmapped, like research's Complete (ADR 0022).
+// whole DispatchState space reduces to one DispatchLabels value (jira's
+// StatusMapping blend does not). Callers use it to spot a state the labels
+// leave unmapped, like research's Complete (ADR 0022).
 type LabeledTracker interface {
 	// StateLabels returns the DispatchLabels family this tracker resolves
 	// DispatchState values through.

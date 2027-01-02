@@ -28,25 +28,10 @@ type Options struct {
 	OnRefreshError func(error)
 }
 
-// Start writes o.Value to o.Dir/o.Name and, when o.Cmd is set, re-runs it
-// every o.Every to rewrite the file; after a failed attempt it waits o.Retry
-// instead, so one failure cannot cost a whole Every. Each wait runs from the
-// end of the previous attempt, so a slow command pushes the schedule later:
-// successful refreshes come every Every plus the command's runtime. Value is
-// the already-resolved initial secret: running Cmd here would mint a second
-// credential. A failed refresh keeps the last good value and reports the error
-// through OnRefreshError.
-//
-// stop never waits for the command, only for an in-flight file write: a hung
-// `_CMD` must not block shutdown. Once stop returns nothing is written or
-// reported, so the caller may remove Dir right after; a straggling command's
-// result is discarded.
-//
-// The file is 0644 because rootless podman remaps the Box uid, which then
-// needs o+r; the caller keeps dir at 0755 inside a 0700 parent so other host
-// users stay out. Writes go through a same-dir rename because the Box mounts
-// the directory: a rename swaps the entry atomically, where an in-place write
-// could expose a truncated token to a reader.
+// Start writes o.Value (already resolved: running Cmd here would mint a second
+// credential) to o.Dir/o.Name and refreshes it with o.Cmd. stop never waits for
+// a hung command, and nothing is written once it returns. The file is 0644 for
+// rootless podman's remapped uid, and is replaced by same-dir rename.
 func Start(o Options) (stop func(), err error) {
 	if o.Cmd != "" && o.OnRefreshError == nil {
 		return nil, errors.New("tokenfile: Cmd needs OnRefreshError")

@@ -8,11 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/branchrecovery"
 )
 
-// recoverBranch positions the agent branch ahead of everything that reads the
-// tree: the registry's in-tree rewrite and the devShell probe both must see
-// the rebased tree, and the rewrite must not dirty it before the rebase.
-// Advise-only never cuts, adopts or rebases a branch (ADR 0022, issue #640)
-// and a self-contained Box has no clone.
+// recoverBranch runs ahead of everything that reads the tree: the registry's
+// in-tree rewrite must not dirty it before the rebase. Advise-only never cuts,
+// adopts or rebases a branch (ADR 0022).
 func (r *boxRun) recoverBranch() error {
 	if r.env.SelfContained || r.adviseOnly {
 		return nil
@@ -35,11 +33,9 @@ func (r *boxRun) recoveryConfig() branchrecovery.Config {
 	}
 }
 
-// openPRQuery is the open-PR question this Box asks, answered from the host's
-// BOX_HOST_OPEN_PR (issue #7146); nil when the forge is unregistered or the
-// host does not answer for it. The Box holds no forge client or token, so an
-// unset or unusable answer is an error, never "no PR": the caller must not
-// force-reset on it.
+// openPRQuery answers the open-PR question from the host's BOX_HOST_OPEN_PR;
+// nil when the host does not answer for the forge. An unset or unusable answer
+// is an error, never "no PR": the caller must not force-reset on it.
 func (r *boxRun) openPRQuery() func() (bool, error) {
 	if s, ok := backendkit.ByName(r.codeForge()); !ok || !s.HostAnswersOpenPR {
 		return nil
@@ -64,10 +60,9 @@ func (r *boxRun) codeForge() string {
 	return r.env.CodeForge
 }
 
-// forgeDescriptor is codeForge's registry row. An unregistered name gets a zero
-// Descriptor, so every in-box capability reads false. The host's forwarded relay
-// fact, when set, marks the forge relay-capable whatever its name; it exists for
-// a third-party forge because the Box holds no backend rows.
+// forgeDescriptor is codeForge's registry row, zero for an unregistered name.
+// The host's forwarded relay fact marks a third-party forge relay-capable,
+// because the Box holds no backend rows.
 func (r *boxRun) forgeDescriptor() backend.Descriptor {
 	desc, _ := backend.ByName(r.codeForge())
 	if r.env.OutboxRelayCapable {

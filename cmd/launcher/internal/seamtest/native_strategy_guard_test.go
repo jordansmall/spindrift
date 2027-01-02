@@ -14,11 +14,8 @@ import (
 const driverkitPath = "spindrift.dev/launcher/internal/driver/driverkit"
 
 // nativeDecoderSites returns file:line for every native Strategy decoder in
-// src: a driverkit.Strategy literal setting NewDecoder (under the file's own
-// import name for driverkit, or bare when dot-imported; also as a type-elided
-// element of a slice, array or map of Strategy), or an assignment to
-// <expr>.NewDecoder. A positional literal is flagged too: it must set every
-// field, NewDecoder included.
+// src: a driverkit.Strategy literal setting NewDecoder, in any spelling, or an
+// assignment to <expr>.NewDecoder.
 func nativeDecoderSites(t *testing.T, filename string, src any) []string {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -105,9 +102,7 @@ func nativeDecoderSites(t *testing.T, filename string, src any) []string {
 
 // TestNoNativeStrategyOutsideDrivers fails when core builds a native
 // driverkit.Strategy decoder. ADR 0067 is all-or-none: core's fake Driver is
-// the compiled Connector (seamtest.Strategy), never a native Strategy (issue
-// #6794). The bundled Drivers (internal/driver) and the Connector adapter
-// (internal/connectorhost) are the only legitimate builders.
+// the compiled Connector (seamtest.Strategy), never a native Strategy.
 func TestNoNativeStrategyOutsideDrivers(t *testing.T) {
 	root := filepath.Join("..", "..")
 	allowed := []string{"internal/driver", "internal/connectorhost"}

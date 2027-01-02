@@ -1,19 +1,6 @@
-// Command box is the Box's in-box driver (ADR 0058). In order it checks the
-// required env (the dispatch key, keying and git identity, plus the forge
-// token and repo unless fully local or self-contained with no reachable
-// tracker), prints the writable-store notice, clones the Target repo (issue
-// #4302), installs the read-only guards (issue #4299), recovers the agent
-// branch and runs the pre-work rebase (issue #4301) so no branch publication
-// runs unguarded (issue #4446), binds the registry proxy, reverted on exit
-// (issue #4298), decides the toolchain (issue #4297), lays out the Driver
-// skills dir and home agent files (issue #4296), runs the conflict-resolve
-// pass if the rebase stopped on conflicts, assembles the prompt, runs the
-// first Driver run through the orchestrator, then settles: marker nudges, the
-// outcome backstop, the already-resolved demotion, the lockfile scan, and
-// bundle-out, and exits with the run's exit code. entrypoint.sh is a
-// generated shim that only execs it with the preamble values. Under podman box
-// runs as PID 1 and splits into an init parent that only reaps orphans and
-// forwards signals and a worker child (see init.go).
+// Command box is the Box's in-box driver (ADR 0058); run in box.go holds the
+// phase order. entrypoint.sh is a generated shim that only execs it with the
+// preamble values. Under podman box is PID 1 and splits as init.go describes.
 package main
 
 import (
@@ -43,9 +30,7 @@ import (
 )
 
 // parseFlags requires every flag, so a contract drift in entrypoint.sh fails
-// loudly instead of defaulting a flag to its zero value. Emptiness is validated
-// where a value is used. The assembly flags carry the shell-local values
-// entrypoint.sh cannot export without changing the Driver's environment.
+// loudly instead of defaulting a flag to its zero value.
 func parseFlags(args []string, stderr io.Writer) (inputs, error) {
 	var in inputs
 	a := &in.Assembly

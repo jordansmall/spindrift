@@ -221,10 +221,9 @@ func storeOutsideClosure(listing string, closure []string) []string {
 	return extra
 }
 
-// Control runs the escape battery against the escape-probe connector-host
-// at host (see HostDir) started without a sandbox, and asserts every
-// reachable target is reached. It proves the probe's primitives work, so a
-// failure under Sandbox is the sandbox's doing, not a broken probe.
+// Control runs the escape battery against the escape-probe connector-host at
+// host with no sandbox and asserts every target is reached, so a failure under
+// Sandbox is the sandbox's doing, not a broken probe.
 func Control(t *testing.T, host string) {
 	targets := escapeTargets(t)
 
@@ -290,11 +289,9 @@ func startEscapeSandbox(ctx context.Context, t *testing.T, r runner.Runner) *con
 	return s
 }
 
-// Sandbox runs the escape battery inside r's Connector sandbox, whose
-// connector-host is the escape-probe build at host (see HostDir), and
-// asserts nothing outside the sandbox is reachable: no file, socket, network
-// or credential of the Launcher. Only the host binary, which the sandbox
-// holds, may be read, and /nix/store may list only the host's closure.
+// Sandbox runs the escape battery inside r's Connector sandbox and asserts
+// nothing outside it is reachable. Only the host binary may be read, and
+// /nix/store may list only the host's closure.
 func Sandbox(t *testing.T, r runner.Runner, host string) {
 	targets := escapeTargets(t)
 	closure := nixClosure(t, host)
@@ -339,10 +336,9 @@ func Sandbox(t *testing.T, r runner.Runner, host string) {
 	}
 }
 
-// RouteRefusal loads a fixture network Connector through r's Connector
-// sandbox the way a backend row does, has it request a host outside its Route
-// table, and asserts the Launcher refuses it and audits the refusal itself. It
-// changes the working directory (t.Chdir), so callers must not run in parallel.
+// RouteRefusal has a fixture network Connector request a host outside its Route
+// table and asserts the Launcher refuses and audits it. It calls t.Chdir, so
+// callers must not run in parallel.
 func RouteRefusal(t *testing.T, r runner.Runner) {
 	t.Setenv(escapeCredentialEnv, "sentinel")
 	var hits atomic.Int32
@@ -399,22 +395,9 @@ func RouteRefusal(t *testing.T, r runner.Runner) {
 	}
 }
 
-// Impersonation has a Connector whose sandbox is compromised forge an
-// http_request frame for a Connector that is not its own, through r's
-// per-Connector sandboxes (connectorsandbox pool), and asserts no credential is
-// attached. Two cases, both against one backend that records every request:
-//
-//   - A backend row A, in its own sandbox, forges the frame under session 2, the
-//     id the Connector B would hold had A and B shared a pipe. A is session 1 of
-//     its own pipe, so the Launcher refuses the frame, which names a session
-//     it never opened (ErrMalformedOutput), and fails A's pipe; B, in its own
-//     sandbox, still serves and reaches the backend with its credential alone.
-//   - A Driver Connector, in the pool's shared Driver sandbox with no Host grant,
-//     forges the frame under its own session: the Launcher refuses a Host call
-//     the session was never granted (ErrMalformedOutput).
-//
-// It changes the working directory (t.Chdir), so callers must not run in
-// parallel.
+// Impersonation has a Connector in a compromised sandbox forge an http_request
+// frame for a Connector that is not its own, and asserts no credential is
+// attached. It calls t.Chdir, so callers must not run in parallel.
 func Impersonation(t *testing.T, r sandbox.Starter) {
 	const credA, credB = escapeCredentialEnv + "_A", escapeCredentialEnv + "_B"
 	t.Setenv(credA, "sentinel-a")

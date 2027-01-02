@@ -21,10 +21,9 @@ type Demand struct {
 	IDs []string
 }
 
-// demandFlight is one in-flight Runner.Demand call for a kind, shared by
-// every slot that finds the kind stale while it runs, the same shape as
-// hostRunner's tipFlight. Joiners need no result: they re-decide on the
-// schedule the leader's Observe already updated.
+// demandFlight is one in-flight Runner.Demand call for a kind, shared by every
+// slot that finds the kind stale while it runs. Joiners need no result: they
+// re-decide on the schedule the leader's Observe already updated.
 type demandFlight struct {
 	done chan struct{}
 }
@@ -39,19 +38,10 @@ const (
 )
 
 // probe refreshes Demand for each of kinds and reports what the slot does
-// next. A kind is probed once however many slots ask at once: the first
-// caller leads, the rest re-decide on the leader's Observe.
-//
-// A leader's error counts toward the breaker like a ResolveTip failure: a
-// tracker that cannot even be counted is a systemic fault. It still
-// Observes demandFailed first, so the kind rests one interval instead of
-// every slot re-probing it. A rate limit is the exception (ADR 0059): a
-// known refusal span, not a fault, so it reaches neither the breaker nor
-// the failure backoff; the schedule pauses the tracker's kinds and Decide
-// parks the slot until the pause ends.
-//
-// The Awake window is re-checked before every kind: a probe can outlive the
-// window, and the slot must not ask about the next kind while it is shut.
+// next. A leader's error counts toward the breaker like a ResolveTip failure,
+// except a rate limit (ADR 0059): a known refusal span, which pauses the
+// tracker's kinds rather than backing off. The Awake window is re-checked
+// before every kind, since a probe can outlive it.
 func (p *pool) probe(ctx context.Context, slot int, kinds []Kind) probeResult {
 	for _, kind := range kinds {
 		if wait, _ := p.cfg.Awake.Until(p.clk.Now()); wait > 0 {

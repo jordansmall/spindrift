@@ -78,13 +78,9 @@ func LoadValidateMarkersFile(path string) ([]ValidateMarkerRow, error) {
 	return rows, nil
 }
 
-// Validate runs the reject/warn marker matrix after every fragment is
-// rendered and before the Driver is invoked (issues #2249, #2356). It reads
-// gates from one Gates(e) call so it cannot drift from Assemble's gating, and
-// dispatches on row data rather than id (#2318). It first reports the removed
-// fragment variable Assemble deferred to it, so that error is a
-// *ValidateError and a caller that skips Validate never sees it;
-// deprecated-variable warnings precede the matrix's.
+// Validate runs the reject/warn marker matrix after every fragment is rendered.
+// It reads gates from one Gates(e) call so it cannot drift from Assemble's
+// gating, and first reports the removed variable Assemble deferred to it.
 func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string, err error) {
 	if result.removedVarErr != nil {
 		return nil, result.removedVarErr
@@ -95,7 +91,7 @@ func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string
 	// SIGNAL_CARRIER_SOCKET picks the verb (SocketMarker) over the marker for
 	// any row that has one; a row with no SocketMarker (reviewer-verdict,
 	// which never crosses the Signal socket) is carrier-blind and always
-	// scans for Marker (issue #3726).
+	// scans for Marker.
 	socketCarrier := gates["SIGNAL_CARRIER_SOCKET"]
 
 	for _, row := range rows {
@@ -111,7 +107,7 @@ func Validate(e Env, result Result, rows []ValidateMarkerRow) (warnings []string
 			haystack = result.Prompt
 		case whenReviewPrompt:
 			// ReviewPromptText, not Handoff.ReviewPromptFile, which holds a
-			// path rather than rendered text (#2975).
+			// path rather than rendered text.
 			gateActive = result.ReviewPromptText != ""
 			haystack = result.ReviewPromptText
 		case whenNotAdviseOnly:

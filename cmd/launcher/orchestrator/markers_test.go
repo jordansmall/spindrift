@@ -10,12 +10,10 @@ import (
 	"spindrift.dev/launcher/internal/outcome"
 )
 
-// TestPromptMarkersMatchScanner is the marker-contract parity guard (issue
-// #2038, ADR 0035): the marker literals passmachine.Scan and scanPassOutcome
-// look for are Go constants, but the prompts that must emit them verbatim are
-// free-text markdown, so a reworded prompt silently loses the marker its pass
-// reader acts on (see outcome.Token for the outcome side). The caveman-fragment
-// table below (#2710, table-driven since #2974) pins each exemption list.
+// TestPromptMarkersMatchScanner is the marker-contract parity guard (ADR
+// 0035): the markers passmachine.Scan and scanPassOutcome look for are Go
+// constants, but the prompts that must emit them verbatim are free-text
+// markdown, so a reworded prompt silently loses the marker its reader acts on.
 func TestPromptMarkersMatchScanner(t *testing.T) {
 	repoRoot := filepath.Join("..", "..", "..")
 

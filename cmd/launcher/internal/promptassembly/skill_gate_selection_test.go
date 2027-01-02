@@ -42,7 +42,7 @@ func TestAssembleAutoFormatAndLintGates(t *testing.T) {
 	}
 }
 
-// CI_FAILURE_SUMMARY is a presence check on the value itself (issue #2354):
+// CI_FAILURE_SUMMARY is a presence check on the value itself:
 // a non-empty CIFailureSummary both opens the gate and substitutes its own
 // text into the fragment. fix-prompt.md is the only base template wiring
 // ${CI_FAILURE_STEP}, hence the fix-pass Env.
@@ -138,12 +138,10 @@ func TestAssembleReviewPromptCavemanGate(t *testing.T) {
 	}
 }
 
-// A research prompt wires ${CAVEMAN_STEP_RESEARCH} on CAVEMAN_BAKED (issue
-// #2708) and ${CHECK_HYGIENE_STEP} on CHECK_HYGIENE_BAKED (issue #3227), in
-// both the repo-backed and the self-contained base, and never a skill
-// preamble: its fallback prose only suits the tdd/commit/code-review guidance
-// research does not render. The self-contained base has no repo to run
-// anything in, so it never wires CHECK_HYGIENE_STEP whatever the skill's state.
+// A research prompt wires ${CAVEMAN_STEP_RESEARCH} on CAVEMAN_BAKED in both
+// bases and ${CHECK_HYGIENE_STEP} on CHECK_HYGIENE_BAKED in the repo-backed one
+// only (the self-contained base has no repo to run anything in), and never a
+// skill preamble, whose fallback prose only suits guidance research omits.
 func TestAssembleResearchSkillStepGates(t *testing.T) {
 	reg, env := syntheticRegistry(t,
 		[]FragmentRow{
@@ -190,7 +188,7 @@ func TestAssembleResearchSkillStepGates(t *testing.T) {
 	}
 }
 
-// The research verdict's relay forks on tracker backend (issue #2708): a
+// The research verdict's relay forks on tracker backend: a
 // github Box relays it as a SPINDRIFT_COMMENT line, the local tracker from its
 // own folder's fragment. The relay line carries the run nonce, and both bases
 // (self-contained included) fork the same way, since the gates read the

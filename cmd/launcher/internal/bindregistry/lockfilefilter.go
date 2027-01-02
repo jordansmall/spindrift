@@ -22,10 +22,8 @@ type lockfileFilterPair struct {
 	Forwarder string `json:"forwarder"`
 }
 
-// lockfileFilterPairs derives one pair per route buildIntreeHostRewrites keeps
-// (a host shared by several routes is dropped there too: a lockfile URL cannot
-// say which prefix it belongs to). A route without an upstream scheme yields no
-// pair, as its upstream base URL cannot be rebuilt.
+// lockfileFilterPairs derives one pair per route buildIntreeHostRewrites keeps.
+// A route without an upstream scheme yields none: its base URL cannot be rebuilt.
 func lockfileFilterPairs(routes []registrymanifest.Route, port int) []lockfileFilterPair {
 	rewrites, _ := buildIntreeHostRewrites(routes, port)
 	var pairs []lockfileFilterPair
@@ -78,10 +76,9 @@ func ParseLockfileFilterDirection(s string) (LockfileFilterDirection, error) {
 }
 
 // RunLockfileFilter is git's clean or smudge filter over a yarn v1 lockfile:
-// smudge swaps each upstream base URL for its Forwarder's, clean swaps back.
-// Matching is byte-exact (no case folding) and one-pass, so text naming no
-// mapped URL passes through unchanged. A missing or malformed map is an
-// error, never a silent pass-through: the filter is git-required.
+// smudge swaps each upstream base URL for its Forwarder's, clean swaps back,
+// byte-exact. A missing or malformed map is an error, never a silent
+// pass-through: the filter is git-required.
 func RunLockfileFilter(direction LockfileFilterDirection, mapPath string, in io.Reader, out io.Writer) error {
 	raw, err := os.ReadFile(mapPath)
 	if err != nil {

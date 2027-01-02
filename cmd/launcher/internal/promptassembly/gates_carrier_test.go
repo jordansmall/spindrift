@@ -30,7 +30,7 @@ func TestGatesSignalCarrierBase(t *testing.T) {
 }
 
 // TestGatesSignalCarrierConjunctions covers the base-gate x carrier
-// conjunction pairs (issue #3726): each pair is on exactly when its base
+// conjunction pairs: each pair is on exactly when its base
 // gate is on and the carrier matches, and both members are off whenever the
 // base gate itself is off, regardless of carrier.
 func TestGatesSignalCarrierConjunctions(t *testing.T) {

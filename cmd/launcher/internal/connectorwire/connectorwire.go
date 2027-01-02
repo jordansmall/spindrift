@@ -1,7 +1,6 @@
 // Package connectorwire holds the wire records and text rules both Connector
-// adapters (connectortracker and connectorforge) decode, so the issue-comment
-// and review-comment trust paths share one decoder. Neither adapter may
-// import the other; both import this package.
+// adapters decode, so the issue-comment and review-comment trust paths share one
+// decoder. Neither adapter may import the other.
 package connectorwire
 
 import (
@@ -55,8 +54,7 @@ func (c Comment) Check() error {
 
 // Core maps the wire comment to core's. Association passes through
 // forge.KnownAssociation, so a Connector cannot mint trust with an invented
-// value. A ResearchMarker comment gets the marker line re-prefixed on both the
-// issue and review paths.
+// value.
 func (c Comment) Core() forge.Comment {
 	body := c.Body
 	if c.ResearchMarker {

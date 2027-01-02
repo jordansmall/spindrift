@@ -387,7 +387,7 @@ func TestRunDeltaReviewGateFiresAndBlocks(t *testing.T) {
 		t.Errorf("corrective outcome Note = %q, want it to mention the delta review", parsed.Note)
 	}
 	// The fixture repo has no origin/<base> ref, so the approved commit cannot
-	// land and the BLOCK stays a human-triage stop (issue #8549).
+	// land and the BLOCK stays a human-triage stop.
 	if !strings.Contains(parsed.Note, "could not land: could not resolve the base branch") {
 		t.Errorf("corrective outcome Note = %q, want it to name why the approved commit could not land", parsed.Note)
 	}
@@ -442,9 +442,9 @@ func TestRunDeltaReviewGateFiresOnGateWorkDeclarationDespiteConfinedDelta(t *tes
 	}
 }
 
-// TestRunDeltaReviewGateAtMaxSlicesStillRunsExtraPass pins issue #8334:
-// --max-slices no longer gates the delta pass, so a land pass at the cap
-// (pass 5 here) is still followed by the delta review as pass 6.
+// TestRunDeltaReviewGateAtMaxSlicesStillRunsExtraPass pins that --max-slices
+// does not gate the delta pass: a land pass at the cap (pass 5 here) is still
+// followed by the delta review as pass 6.
 func TestRunDeltaReviewGateAtMaxSlicesStillRunsExtraPass(t *testing.T) {
 	chdirToFreshGitRepo(t)
 	f := newDeltaReviewLoopFixture(t)
@@ -526,7 +526,7 @@ exit 0
 // TestRunDeltaReviewGateCapLandBlockDoesNotLandRejectedCommit: when the round
 // cap, not an APPROVE, commits the run to the land pass, the reviewed-commit
 // anchor is a commit the reviewer BLOCKED, so a delta-review BLOCK must stay a
-// human-triage stop instead of landing it (issue #8549).
+// human-triage stop instead of landing it.
 func TestRunDeltaReviewGateCapLandBlockDoesNotLandRejectedCommit(t *testing.T) {
 	repo := chdirToFreshGitRepo(t)
 	gitOutputT(t, repo, "update-ref", "refs/remotes/origin/main", gitOutputT(t, repo, "rev-parse", "HEAD"))

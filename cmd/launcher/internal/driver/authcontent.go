@@ -13,10 +13,9 @@ import (
 // OAuth login rather than an API key.
 const oauthEntryType = "oauth"
 
-// AuthContent describes an env var holding a Provider-keyed auth store (a JSON
-// object keyed by Provider id) whose OAuth entries are limited to
-// OAuthProviders. It exists because the Driver refreshes an OAuth token inside
-// the Box: that is safe only for a Provider whose refresh token never rotates.
+// AuthContent describes an env var holding a Provider-keyed auth store whose
+// OAuth entries are limited to OAuthProviders: the Driver refreshes an OAuth
+// token inside the Box, which is safe only when the refresh token never rotates.
 type AuthContent struct {
 	// Env is the env var holding the auth store.
 	Env string `json:"env"`

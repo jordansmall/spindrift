@@ -39,9 +39,8 @@ type PassTally struct {
 	// Agents is the segment's per-agent breakdown, keyed, deduped and sorted as
 	// usageByAgent does the whole log, so rows summed across segments are its
 	// rows. Under SessionTotals the main-loop row's OutputTokens is the
-	// segment's output less its subagent residual, and a non-zero
-	// usage.SubagentsAgent row holds that residual. Nil when the segment saw no
-	// usage event.
+	// segment's output less its subagent residual, which a
+	// usage.SubagentsAgent row holds. Nil when the segment saw no usage event.
 	Agents []usage.AgentUsage
 	// Results is each result's text in order: one per result whose totals
 	// decoded under SessionTotals (a NoTotals result contributes nothing), and
@@ -108,11 +107,9 @@ func (s *passState) finish(src TotalsSource) PassTally {
 
 // ReadPasses splits the Pass log at path at each pass_start host op and
 // tallies each segment (pass_starts + 1 of them), so Dispatch Records read
-// per-pass figures without parsing a CLI's grammar. visit, when non-nil, sees
-// every non-blank line after its tally is updated. An opts.WriteTool call on
+// per-pass figures without parsing a CLI's grammar. An opts.WriteTool call on
 // trackWrite counts once its tool result arrives without IsError; one still
-// unanswered at a segment boundary is dropped. A missing log is one empty
-// tally.
+// unanswered at a segment boundary is dropped. A missing log is one empty tally.
 func ReadPasses(path string, opts PassOptions, trackWrite string, visit func(PassLine)) ([]PassTally, error) {
 	l, err := DecodeLog(path, opts.NewDecoder)
 	if err != nil {

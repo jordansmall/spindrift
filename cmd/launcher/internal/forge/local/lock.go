@@ -16,11 +16,10 @@ type AccumulationLock struct {
 	file *os.File
 }
 
-// AcquireAccumulationLock takes a non-blocking exclusive lock on repoPath+".lock".
-// It serializes two independent spindrift processes (research and dispatch, say) that
-// would otherwise seed or mount the same Accumulation repo at once (issue #2441). It
-// errors instead of blocking so an operator sees "try again" rather than a silent hang.
-// It creates the lock file's parent directory, since the repo may not exist yet.
+// AcquireAccumulationLock takes a non-blocking exclusive lock on
+// repoPath+".lock", serializing spindrift processes that would seed or mount
+// the same Accumulation repo at once. It errors instead of blocking so an
+// operator sees "try again" rather than a silent hang.
 func AcquireAccumulationLock(repoPath string) (*AccumulationLock, error) {
 	lockPath := repoPath + ".lock"
 
@@ -38,8 +37,8 @@ func AcquireAccumulationLock(repoPath string) (*AccumulationLock, error) {
 		if !errors.Is(err, flock.ErrHeld) {
 			return nil, fmt.Errorf("lock accumulation lock file %s: %w", lockPath, err)
 		}
-		// Wrap the bare errno, not err: ErrHeld's text would otherwise
-		// change this operator-facing message from its pre-flock wording.
+		// Wrap the bare errno, not err, to keep ErrHeld's text out of this
+		// operator-facing message.
 		return nil, fmt.Errorf("accumulation repo %s is locked by another process (lock file %s): %w", repoPath, lockPath, syscall.EWOULDBLOCK)
 	}
 

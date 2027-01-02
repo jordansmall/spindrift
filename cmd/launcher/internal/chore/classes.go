@@ -8,12 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// parseClasses parses BUTLER_CHORE_CLASSES (ADR 0056, promotion) or
-// BUTLER_PATCH_CLASSES (ADR 0057, patch rung): space-separated
-// "<chore>=<class>[,<class>...]" entries. Neither reaches the Box as-is:
-// BUTLER_CHORE_CLASSES never crosses (butlerChoreClasses has boxEnv = false),
-// and BUTLER_PATCH_CLASSES is re-rendered as CHORE_PATCH_CLASSES only under
-// the conditions internal/butler's Runner.run checks.
+// parseClasses parses BUTLER_CHORE_CLASSES (ADR 0056) or BUTLER_PATCH_CLASSES
+// (ADR 0057): space-separated "<chore>=<class>[,<class>...]" entries. Neither
+// reaches the Box as-is.
 func parseClasses(s string) (map[string][]string, error) {
 	out := map[string][]string{}
 	for _, entry := range strings.Fields(s) {

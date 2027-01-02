@@ -114,7 +114,7 @@ func TestStrategies_BindingEnvVarMatchesRenderedExports(t *testing.T) {
 }
 
 // No npm-family Strategy re-renders its home config once the Target repo is on
-// disk (issue #3201); a Strategy that does must fail here rather than pass
+// disk; a Strategy that does must fail here rather than pass
 // silently.
 func TestStrategies_RepoAwareHomeConfigPresence(t *testing.T) {
 	want := map[string]bool{
@@ -135,8 +135,7 @@ func TestStrategies_RepoAwareHomeConfigPresence(t *testing.T) {
 }
 
 // The only caller reaches repo-aware Strategies by filtering HomeConfigRows, so
-// a Strategy setting RepoAwareHomeConfig with a nil HomeConfig never runs at all
-// (issue #3201).
+// a Strategy setting RepoAwareHomeConfig with a nil HomeConfig never runs at all.
 func TestStrategies_RepoAwareHomeConfigRequiresHomeConfig(t *testing.T) {
 	for _, row := range strategies {
 		if row.RepoAwareHomeConfig != nil && row.HomeConfig == nil {

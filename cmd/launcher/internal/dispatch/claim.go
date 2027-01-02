@@ -14,7 +14,7 @@ import (
 )
 
 // ErrIssueClaimed reports that another Dispatch, in this process or another
-// sharing the working dir, already holds the issue's claim (issue #3885).
+// sharing the working dir, already holds the issue's claim.
 var ErrIssueClaimed = errors.New("dispatch: issue already claimed by another process")
 
 // issueClaimPath never matches AllAttemptLogPaths' names, so quarantine cannot

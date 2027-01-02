@@ -16,20 +16,9 @@ import (
 )
 
 // MaterializeRef writes ref's committed ecosystem config files into a throwaway
-// directory read as a checkout. Committed content serves both the bare
-// Accumulation repo (ADR 0033) and a non-bare one, whose uncommitted state must
-// never leak in. cleanup is always non-nil and a no-op on the error return,
-// so defer it at once.
-//
-// A NestedConfigs row also gets its committed subdirectory configs, one per
-// directory, written at their real subpaths. A nested symlink is skipped
-// outright, as the working-tree path never reads one below the root.
-//
-// An in-tree symlink resolves to its target, as in a checkout. These skip like
-// a missing file: a directory at the config path (Extract hard-errors on it in
-// a checkout, but a snapshot has no failing read, only nothing to declare), an
-// absolute or out-of-tree symlink (a snapshot must never read the host file it
-// names), and a dangling link.
+// directory read as a checkout, so uncommitted state never leaks in (ADR 0033).
+// An out-of-tree or dangling symlink, a nested symlink, and a directory at the
+// config path are skipped like a missing file. cleanup is never nil.
 func MaterializeRef(repoDir, ref string, rows []ecosystem.Strategy) (dir string, cleanup func(), err error) {
 	dir, _, cleanup, err = materialize(repoDir, ref, rows)
 	return dir, cleanup, err
@@ -91,12 +80,9 @@ func materialize(repoDir, ref string, rows []ecosystem.Strategy) (dir string, ne
 	}
 	cleanup = func() { os.RemoveAll(tmp) }
 
-	// Only a row's first present root spelling is written: on a case-insensitive
-	// filesystem a second spelling would clobber the one Extract must read.
-	// NestedConfigPaths already picks per directory what the row reads (one
-	// spelling, or every spelling for an EveryConfigPath row), so nested
-	// candidates are all written; an EveryConfigPath row's root spellings are
-	// all read too.
+	// Only a row's first present root spelling is written, unless it is an
+	// EveryConfigPath row: on a case-insensitive filesystem a second spelling
+	// would clobber the one Extract must read.
 	done := make(map[int]bool)
 	for i, c := range cands {
 		if blobs[i] == nil || (!c.nested && done[c.row] && !rows[c.row].EveryConfigPath) {

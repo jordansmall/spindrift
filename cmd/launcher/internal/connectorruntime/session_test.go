@@ -307,7 +307,6 @@ func TestHandlesForOneTargetShareOneLiveConnector(t *testing.T) {
 	})
 }
 
-// One row serving both axes keeps one Connector, however each axis opens.
 func TestTrackerAndCodeForgeOfOneRowShareOneConnector(t *testing.T) {
 	e := newEnv(t, "forge-tracker.wasm")
 	tr := e.tracker(t)
@@ -693,8 +692,6 @@ func TestOpenAfterCloseFailsAndLoadsNothing(t *testing.T) {
 	})
 }
 
-// A Code Forge refused for the host's own configuration leaves the Connector
-// the tracker of the same row is using alone.
 func TestCodeForgeComposeFailureLeavesTheTrackersConnector(t *testing.T) {
 	e := newEnv(t, "forge-tracker.wasm")
 	tr := e.tracker(t)
@@ -711,8 +708,6 @@ func TestCodeForgeComposeFailureLeavesTheTrackersConnector(t *testing.T) {
 	}
 }
 
-// The read-only forge view shares the session with a direct Connector request,
-// and a dead guest is reloaded behind it.
 func TestForgeReaderSharesTheSessionAndSurvivesAReload(t *testing.T) {
 	e := newEnv(t, connectorforgetest.PRWasm)
 	rd, err := e.rt.ForgeReader(e.row, e.spec.SessionSpec, "forge.example")

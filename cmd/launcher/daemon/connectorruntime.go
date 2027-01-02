@@ -23,13 +23,9 @@ const connectorCredentialRefresh = 30 * time.Minute
 var newConnectorRuntime = connectorsetup.New
 
 // connectorInput says which credential rows the Daemon reads. Only a kind that
-// probes the tracker reads any, resolving them through their `_CMD` and
-// refusing an unset credential: otherwise no row is read this run, and each
-// keeps a plain-value source.
-//
-// Values come from the document, then the process environment, as a Launcher
-// child reads them. The CODE_FORGE row is read though the probe reads only the
-// tracker, so that refusing fails fast.
+// probes the tracker reads any, through their `_CMD`, refusing an unset one.
+// The CODE_FORGE row is read though the probe reads only the tracker, so that
+// refusing fails fast.
 func connectorInput(doc *inputdoc.Document, kinds []daemon.Kind, pwd string) connectorsetup.Input {
 	shared := doc.Artifacts.Shared
 	in := connectorsetup.Input{

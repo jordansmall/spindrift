@@ -10,7 +10,7 @@ import (
 
 // TestLedgerFor_RejectsIssueKeyedKind pins that an issue-keyed kind, whose row
 // has no Ledger ref namespace, fails loudly instead of yielding a Ledger whose
-// every ref is invalid (issue #8310).
+// every ref is invalid.
 func TestLedgerFor_RejectsIssueKeyedKind(t *testing.T) {
 	c := config{dispatchKind: dispatchkind.Work}
 	_, _, _, err := ledgerFor(c, backendkit.Strategy{})

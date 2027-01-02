@@ -80,16 +80,13 @@ func WithBaseBranch(branch string) ExecOption {
 
 // WithCommitIdentity sets the committer identity Rebase configures on its
 // throwaway clone, so a sync that writes a commit does not depend on ambient
-// git config, which a bare CI runner lacks. An empty name or email leaves that
-// key unset.
+// git config, which a bare CI runner lacks.
 func WithCommitIdentity(name, email string) ExecOption {
 	return func(e *execClient) { e.userName, e.userEmail = name, email }
 }
 
-// NewExecClient returns the Connector-backed adapter for the given repo slug. One
-// instance implements IssueTracker, CodeForge, and PRForge, so a caller may
-// use it for every seam it needs or construct one per seam. labels maps
-// canonical DispatchState values to GitHub label names.
+// NewExecClient returns the Connector-backed adapter for the given repo slug.
+// One instance implements IssueTracker, CodeForge, and PRForge.
 func NewExecClient(repo string, labels forge.DispatchLabels, opts ...ExecOption) *execClient {
 	e := &execClient{repo: repo, labels: labels}
 	for _, opt := range opts {

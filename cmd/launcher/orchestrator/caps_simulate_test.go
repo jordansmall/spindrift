@@ -9,7 +9,7 @@ import (
 )
 
 // TestSimulateReviewRoundCapPass pins simulateReviewRoundCapPass's pass-count
-// arithmetic against passmachine.Transition (issue #2548). caps_test.go's
+// arithmetic against passmachine.Transition. caps_test.go's
 // TestValidateCaps boundary values derive from
 // simulateReviewRoundCapPass(N, ...)+1, so validateCaps's own arithmetic rests
 // on these values.
@@ -158,7 +158,7 @@ func groundTruthCapFiredPass(t *testing.T, maxReviewRounds int, reviewPassEnable
 // TestSimulateReviewRoundCapPassLinearity checks simulateReviewRoundCapPass
 // against groundTruthCapFiredPass's independent simulation across a range of
 // maxReviewRounds values, for both loop shapes. That is the evidence that the
-// linear extrapolation (issue #2548) reproduces
+// linear extrapolation reproduces
 // passmachine.Transition's real per-round pass cost.
 func TestSimulateReviewRoundCapPassLinearity(t *testing.T) {
 	const maxN = 15

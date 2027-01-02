@@ -1,7 +1,6 @@
 // Package recordsdigest is the Digest Strategy a records-scoped Chore fills
-// in and the registry of those fillings (ADR 0070 decision 2). Like
-// backendkit, it lets the records adapter render a Chore's digest without
-// naming the Chore; built-in Digests register from internal/hostbundle.
+// in and the registry of those fillings (ADR 0070 decision 2), so the records
+// adapter renders a Chore's digest without naming the Chore.
 package recordsdigest
 
 import (
@@ -25,14 +24,12 @@ func NotRegistered(chore string) error {
 }
 
 // Limits are the row's sample floor and digest byte cap. The Digest reads
-// them from its row-owned knobs through ReadKnobs (issue #5700).
+// them from its row-owned knobs through ReadKnobs.
 type Limits struct {
 	// MinSample marks a row thin when fewer window Records back it.
 	MinSample int
 	// MaxBytes caps the digest's size; zero or less means uncapped. The tuning
-	// Digest trims Evidence first, Outliers second, and Prior findings third,
-	// always from the tail; its aggregate tables are never trimmed, so a cap
-	// below them is exceeded.
+	// Digest never trims its aggregate tables, so a cap below them is exceeded.
 	MaxBytes int
 }
 
@@ -86,16 +83,12 @@ type Strategy struct {
 	// anchor syntax is the Chore's own, so the adapter cannot parse it; it drops
 	// any finding with no cites or one citing an anchor outside this set.
 	Anchors func(digest string) map[string]bool
-	// ParsePrior reads a prior finding into the Chore's own form. Nil means
-	// the Chore takes no prior findings, and the adapter does not query the
-	// backlog. Set it with WithPrior, which pairs it with Render; set by hand,
-	// nothing checks the two agree.
+	// ParsePrior reads a prior finding into the Chore's own form; nil means the
+	// Chore takes none. Set it with WithPrior, which pairs it with Render.
 	ParsePrior func(settle.PriorFinding) any
-	// Validate applies the Chore's own settle rules, beyond the adapter's cite
-	// check, to a filed intent against the stored digest the Box was served,
-	// under Render's Limits; tracked lazily lists the scanned HEAD's tracked
-	// files. A non-empty reason drops the finding, "" keeps it; an error fails
-	// the settle and leaves the claim standing.
+	// Validate applies the Chore's own settle rules to a filed intent against
+	// the stored digest the Box was served. A non-empty reason drops the finding;
+	// an error fails the settle and leaves the claim standing.
 	Validate func(in signalwire.IssueIntent, digest string, limits Limits, tracked func() (map[string]bool, error)) (reason string, err error)
 	// DedupTerms returns the Chore's dedup pattern terms for a finding.
 	DedupTerms func(settle.Finding) []string
@@ -106,9 +99,7 @@ type Strategy struct {
 }
 
 // WithPrior sets s's ParsePrior and Render from a pair that share the prior
-// type P, so the compiler checks they agree; the one type assertion lives here.
-// Render skips a prior of another type: the adapter fills Input.Prior only from
-// ParsePrior, so only a hand-built Input can hold one.
+// type P, so the compiler checks they agree.
 func WithPrior[P any](s Strategy, parse func(settle.PriorFinding) P, render func(Input, []P) Output) Strategy {
 	s.ParsePrior = func(f settle.PriorFinding) any { return parse(f) }
 	s.Render = func(in Input) Output {

@@ -11,8 +11,7 @@ import (
 )
 
 // gluedOutcomeResult is the pi Driver's decoded final text for the
-// outcome-glued corpus case (its result.golden.txt, which the Connector's
-// conformance check pins): the SPINDRIFT_OUTCOME token glued to the end of a
+// outcome-glued corpus case: the SPINDRIFT_OUTCOME token glued to the end of a
 // sentence. Root package, like the other corpus readers, so it runs where the
 // connectors tree is present.
 func gluedOutcomeResult(t *testing.T) string {

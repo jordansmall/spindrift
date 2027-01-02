@@ -509,7 +509,7 @@ func TestHandoffCarriedBackoffStepContinuesFromTheCarriedWait(t *testing.T) {
 }
 
 // A flight inherited from under an older gate generation than the carried one
-// is the same observation as the sibling that closed the gate (#4618): its
+// is the same observation as the sibling that closed the gate: its
 // no-work exit must neither double the backoff nor move the deadline. One
 // that started under the carried generation is a fresh observation.
 func TestHandoffInheritedNoWorkExitIsJudgedAgainstItsOwnGateGeneration(t *testing.T) {

@@ -1,9 +1,8 @@
 // Command daemon drives daemon.Loop against a real operator checkout: it
-// resolves each iteration's revision with git and runs each child with nix
-// (issue #3538). It is a separate binary, not a launcher subcommand, because
-// it cannot exec the launcher store path it was built against — that path is
-// precisely the stale one a rebuild exists to replace — so it always shells
-// out to `nix run` with the app attribute baked in (see runner.go).
+// resolves each iteration's revision with git and runs each child with nix. It
+// is a separate binary, not a launcher subcommand, because the launcher store
+// path it was built against is the stale one a rebuild exists to replace, so
+// it always shells out to `nix run` (see runner.go).
 package main
 
 import (
@@ -64,12 +63,10 @@ type parsedArgs struct {
 }
 
 // parseArgs parses `daemon --input <path> [--feature-branch <branch>]
-// [--check-only] [--restart-in-place] [dispatch|research|butler|recover]`,
-// flags in any order. No selector draws every kind off one pool (issues
-// #3541, #3878); `dispatch` alone is how an operator without the research
-// labels runs it; `recover` is queue-mode `spindrift recover` (#4656). The
-// bare default's butler and recover stay provisional until gateKinds, which
-// has the document to resolve their knobs against.
+// [--check-only] [--restart-in-place] [<kind verb>]`, flags in any order. No
+// selector draws every kind off one pool; the bare default's kinds stay
+// provisional until gateKinds, which has the document to resolve their knobs
+// against.
 func parseArgs(args []string) (parsedArgs, error) {
 	var inputPath string
 	var havePath bool
@@ -162,13 +159,9 @@ func memoChores(resolve func(dispatchkind.LedgerKnobs) chore.Knobs) func(dispatc
 
 // gateKinds drops from a bare invocation every kind whose Enablement row is
 // unmet, so a daemon without Chores runs the other kinds instead of being
-// refused by `doctor --butler`, and one without a PR outbox runs without
-// recover; an explicitly named kind fails startup instead. A surviving
-// butler's config is validated by that doctor run (issue #3920). Chores are
-// loaded lazily, per row, so a daemon with no EnabledByChores kind never fails
-// on Chore config it does not use. chore.Load returns early with no Chores set,
-// so only a daemon with a Chore enabled fails on a bad Chore interval or
-// class allow-list.
+// refused by `doctor --butler`; an explicitly named kind fails startup
+// instead. Chores are loaded lazily, per row, so a daemon with no
+// EnabledByChores kind never fails on Chore config it does not use.
 func gateKinds(kinds []daemon.Kind, explicitSelector bool, knobs gateKnobs) ([]daemon.Kind, error) {
 	loadChores := memoChores(knobs.chores)
 	kept := make([]daemon.Kind, 0, len(kinds))
@@ -263,13 +256,10 @@ func strippedKeys(doc *inputdoc.Document) []string {
 	return keys
 }
 
-// warnStrippedChildEnv warns for each of keys set (non-empty, as
-// inputdoc.Document.Lookup tests it) in the daemon's own environment.
-// withoutKeys (internal/daemon/command.go) strips each before exec, so no
-// child sees it. The daemon ignores it too, except an inputdoc.IsDaemonOnly key, which it reads through
-// Document.Lookup so an ambient value still wins (ADR 0020;
-// TestDaemonOnlyKnobs_MatchesDocLookupSites). Every other knob resolves
-// document-first via childKnob, as a child sees it (issue #4623).
+// warnStrippedChildEnv warns for each of keys set in the daemon's own
+// environment: withoutKeys (internal/daemon/command.go) strips each before
+// exec, so no child sees it. The daemon ignores it too, except an
+// inputdoc.IsDaemonOnly key, whose ambient value still wins (ADR 0020).
 func warnStrippedChildEnv(keys []string, stderr io.Writer) {
 	for _, key := range keys {
 		if v := os.Getenv(key); v != "" {
@@ -285,12 +275,10 @@ func warnStrippedChildEnv(keys []string, stderr io.Writer) {
 	}
 }
 
-// resolveDriverEnv applies the baked-Driver-wins rule (ADR 0064, issue #5050)
-// to the daemon, printing the mismatch warning once. Children and the doctor
-// preflight run through the wrapper, which re-sources harness.env and
-// restores DRIVER, so stripping it cannot work; instead this returns a
-// DriverWarnedEnv entry for their envs so they don't warn again, or nil when
-// there is nothing to warn about.
+// resolveDriverEnv applies the baked-Driver-wins rule (ADR 0064) to the
+// daemon, printing the mismatch warning once. Children and the doctor
+// preflight run through the wrapper, which restores DRIVER, so stripping it
+// cannot work; this returns a DriverWarnedEnv entry so they don't warn again.
 func resolveDriverEnv(doc *inputdoc.Document, stderr io.Writer) []string {
 	var baked string
 	if doc != nil {
@@ -334,8 +322,7 @@ func parseIdleFloor(raw string) (time.Duration, error) {
 
 // parseIdleCap turns DAEMON_IDLE_CAP's resolved string value into the idle
 // backoff's ceiling, and rejects a cap below floor: the backoff doubles up
-// from DAEMON_IDLE_FLOOR (internal/daemon/backoff.go), so a cap under it would make the
-// wait shrink partway through a jammed kind's doubling instead of climbing.
+// from DAEMON_IDLE_FLOOR, so a cap under it would make the wait shrink.
 func parseIdleCap(raw string, floor time.Duration) (time.Duration, error) {
 	idleCap, err := inputdoc.ParseDuration("DAEMON_IDLE_CAP", "positive duration", raw, time.Nanosecond)
 	if err != nil {
@@ -379,8 +366,8 @@ func validateSignalCarrier(raw string) error {
 }
 
 // validateBoxAccess refuses a BOX_FORGE_AND_ISSUE_ACCESS value the schema
-// removed (issue #6901) at daemon start, so every child does not fail on it
-// instead. Any other value is the child launcher's own validateChoice to judge.
+// removed at daemon start, so every child does not fail on it instead. Any
+// other value is the child launcher's own validateChoice to judge.
 func validateBoxAccess(raw string) error {
 	if msg, removed := inputdoc.RemovedChoice("BOX_FORGE_AND_ISSUE_ACCESS", raw); removed {
 		return errors.New(msg)
@@ -435,10 +422,9 @@ func repoRoot(dir string) (string, error) {
 	return gitRevParse(dir, "--show-toplevel")
 }
 
-// gitDir resolves dir's absolute git dir. The checkout lock (issue #3543)
-// lives there, not under repoRoot: the daemon never mutates the operator's
-// working tree, and the git dir is per-checkout even for a linked worktree,
-// the granularity "one daemon per checkout" needs.
+// gitDir resolves dir's absolute git dir. The checkout lock lives there, not
+// under repoRoot: the daemon never mutates the operator's working tree, and
+// the git dir is per-checkout even for a linked worktree.
 func gitDir(dir string) (string, error) {
 	return gitRevParse(dir, "--absolute-git-dir")
 }
@@ -535,12 +521,10 @@ func (hostClock) Sleep(ctx context.Context, d time.Duration) {
 }
 
 // announceStop re-derives the pool's Stop/Abort pair from the stopsignal
-// latch rather than handing daemon.Config the relay's channels, so it can
-// emit each "shutdown" event before closing the matching channel: the pool
-// turns a closed Stop into "halt", which must follow the shutdown event.
-// cancel ends startupPreflight's context on the first latch, since no pool
-// exists yet to honour Ctrl-C there. quit unparks the goroutine when no
-// second signal arrives, so repeated test calls don't leak it.
+// latch so it can emit each "shutdown" event before closing the matching
+// channel: the pool turns a closed Stop into "halt", which must follow it.
+// cancel ends startupPreflight's context on the first latch; quit unparks the
+// goroutine when no second signal arrives.
 func announceStop(stop, abort <-chan struct{}, quit <-chan struct{}, cancel context.CancelFunc, em *daemon.Emitter) (poolStop, poolAbort <-chan struct{}) {
 	stopCh := make(chan struct{})
 	abortCh := make(chan struct{})
@@ -569,7 +553,7 @@ func announceStop(stop, abort <-chan struct{}, quit <-chan struct{}, cancel cont
 // apart from daemon.Runner so the loop's seam never grows RunDoctor.
 // fetchRevision, not ResolveTip, makes the self-eval unreachable from the
 // preflight by type: a self-eval failure is a per-slot backoff, never
-// grounds to refuse startup (issue #3625).
+// grounds to refuse startup.
 type preflightRunner interface {
 	fetchRevision(ctx context.Context) (string, error)
 	RunDoctor(ctx context.Context, revision string) (exit int, labelsLine string, err error)
@@ -631,9 +615,7 @@ func preflightRefusal(em *daemon.Emitter, revision, outcome string, h daemon.Hal
 // finish is mainRun's one path from a pre-loop Halt to an exit code. The
 // order is load-bearing: a merged stdout+stderr stream must read halt event,
 // diagnostic, then any PublishHalted write-failure warning. sw == nil is the
-// instance-lock refusal, which must never stomp the live holder's status
-// file. An in-loop halt does not come through here: the pool has already
-// emitted and published it, so mainRun uses h.ExitCode() alone.
+// instance-lock refusal, which must never stomp the live holder's status file.
 func finish(stderr io.Writer, em *daemon.Emitter, sw *daemon.StatusWriter, kinds []daemon.Kind, h daemon.Halt) int {
 	em.Emit(h.Event())
 	fmt.Fprintf(stderr, "daemon: %s\n", h.Diagnostic())
@@ -810,9 +792,9 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	}
 
 	// The daemon's own knobs are validated before any Box runs, so a bad value
-	// refuses the start rather than halting mid-run. RESEARCH_RESERVATION is inert for a single kind,
-	// so it is checked only with several, lest a work-only operator fail on
-	// a reservation above their MAX_PARALLEL.
+	// refuses the start rather than halting mid-run. RESEARCH_RESERVATION is
+	// inert for a single kind, so it is checked only with several, lest a
+	// work-only operator fail on a reservation above their MAX_PARALLEL.
 	withSelf, multiKind := selfProgram != "", len(args.Kinds) > 1
 	own, err := resolveDaemonOnlyKnobs(doc, stderr, withSelf, multiKind)
 	if err != nil {
@@ -1032,12 +1014,9 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 	}
 
 	// Validated here so every config-invalid halt from this binary goes
-	// through finish (the route probe above is the one earlier such halt);
-	// Loop's invalidConfig is reached only by embedders and tests. A resumed
-	// image whose config cannot take the handoff (a dropped kind,
-	// MAX_PARALLEL below a handed-off slot) refuses like a failed preflight:
-	// before any halt event and before rootSelf. Without a rollback, the
-	// deferred wait-out drains the inherited children.
+	// through finish. A resumed image whose config cannot take the handoff (a
+	// dropped kind, MAX_PARALLEL below a handed-off slot) refuses like a failed
+	// preflight: before any halt event and before rootSelf.
 	if err := cfg.Validate(); err != nil {
 		h := daemon.Halt{Class: daemon.HaltInvalidConfig, Detail: err.Error()}
 		if tryRollBack(h.Diagnostic()) {
@@ -1060,16 +1039,13 @@ func mainRun(argv []string, stdout, stderr io.Writer) int {
 
 // superviseLoop runs the pool and, each time it commits an in-place restart,
 // execs the prebuilt daemon with the children kept running. handedOff reports
-// that the exec happened (only a test seam returns from one), so the caller
-// must leave the lock for the successor. A stop latched before the exec, or an
-// exec that fails, re-enters the pool with the same handoff document: the
-// first drains, the second keeps supervising under a blocked self-update.
+// that the exec happened, so the caller must leave the lock for the successor.
 // stopSig is the raw stop latch the pre-exec check reads: cfg.Stop closes only
 // after the shutdown event is emitted, which a stalled consumer can delay.
 func superviseLoop(cfg daemon.Config, stopSig <-chan struct{}, r *hostRunner, em *daemon.Emitter, clk daemon.Clock, lock *daemon.CheckoutLock, selfProgram string) (code int, handedOff bool) {
 	for {
 		// Never cancelled in production: cfg.Stop/cfg.Abort stop the pool. Loop
-		// takes a context only for tests and embedders (issue #3626).
+		// takes a context only for tests and embedders.
 		h := daemon.Loop(context.Background(), cfg, r, em, clk)
 		if h.Handoff == nil {
 			return h.ExitCode(), false

@@ -71,11 +71,9 @@ func RepointRegistryURL(value string, rc registryvocab.RewriteContext) (registry
 
 // SpliceTemplateRawPath re-splices a URL-template value's path from the
 // original's raw bytes: url.Parse drops RawPath for a path with a literal
-// brace, so RepointRegistryURL's re-encoding would escape the braces (a client
-// would then send them unsubstituted) and normalise other escapes. Only a
-// path spelling one of markers literally is touched; query, fragment and bytes
-// like a bare space are copied verbatim. LearnedPath narrows to just above the
-// first marker's segment. A declined edit (empty To) is returned as-is.
+// brace, so RepointRegistryURL's re-encoding would escape the braces. Only a
+// path spelling one of markers literally is touched. LearnedPath narrows to
+// just above the first marker's segment. A declined edit is returned as-is.
 func SpliceTemplateRawPath(original string, edit registryvocab.RewriteEdit, rc registryvocab.RewriteContext, markers []string) registryvocab.RewriteEdit {
 	if edit.To == "" {
 		return edit
@@ -114,10 +112,8 @@ func SpliceTemplateRawPath(original string, edit registryvocab.RewriteEdit, rc r
 	return edit
 }
 
-// normalizeHostPort lowercases hostport and strips a default port for scheme
-// (443 for https, 80 for http), so a match-host written without a port compares
-// equal to one that spells the default out. A hostport with no port at all is
-// returned lowercased unchanged.
+// normalizeHostPort lowercases hostport and strips a default port for scheme,
+// so a match-host written without a port equals one that spells the default out.
 func normalizeHostPort(hostport, scheme string) string {
 	host, port, err := net.SplitHostPort(hostport)
 	if err != nil {

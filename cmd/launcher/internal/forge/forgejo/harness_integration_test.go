@@ -96,9 +96,8 @@ func parseForgejoHostPort(portCmdOutput string) (int, error) {
 }
 
 // forgejoAdminCreateArgs builds the argv (without cli/exec/container) for
-// `forgejo admin user create`. --must-change-password=false is required
-// because the harness has no interactive terminal to satisfy a forced
-// password change on first login.
+// `forgejo admin user create`. --must-change-password=false is required: the
+// harness has no interactive terminal for a forced password change.
 func forgejoAdminCreateArgs(username, password, email string) []string {
 	return []string{
 		"forgejo", "admin", "user", "create",
@@ -128,9 +127,8 @@ func forgejoVersionURL(baseURL string) string {
 }
 
 // requireForgejoRuntime returns the CLI name ("podman" or "docker") for the
-// first runtime on PATH with a reachable daemon, skipping cleanly when neither
-// is usable. It mirrors internal/runner/oci's requireRealOCI (issue #576)
-// without importing that package.
+// first runtime on PATH with a reachable daemon, skipping when neither is
+// usable.
 func requireForgejoRuntime(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -494,9 +492,8 @@ func assertNotListed(t *testing.T, tr forge.IssueTracker, state forge.DispatchSt
 
 // TestForgejoIntegration_DispatchLifecycle boots a throwaway Forgejo and
 // drives claim, work, PR, merge, complete through the Connector's tracker and
-// Code Forge, exercising the real REST wire format rather than the contract
-// tests' httptest fake. It is opt-in behind the "integration" tag and
-// self-skips with no daemon.
+// Code Forge over the real REST wire format. It is opt-in behind the
+// "integration" tag and self-skips with no daemon.
 func TestForgejoIntegration_DispatchLifecycle(t *testing.T) {
 	cli := requireForgejoRuntime(t)
 	declaredRoutes(t) // skip before booting a container when no Connector was built

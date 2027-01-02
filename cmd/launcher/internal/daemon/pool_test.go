@@ -17,10 +17,9 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// notifyWriter is an Emitter sink that also records each write as a line,
-// so a test can block until a specific event has actually been recorded
-// rather than guessing at goroutine timing. Write must never block: the
-// pool emits while holding p.mu, so a stalled sink would stall every slot.
+// notifyWriter is an Emitter sink that also records each write as a line, so
+// a test can block until a specific event is recorded. Write must never block:
+// the pool emits while holding p.mu, so a stalled sink would stall every slot.
 type notifyWriter struct {
 	mu     sync.Mutex
 	buf    bytes.Buffer
@@ -110,10 +109,8 @@ func TestNotifyWriterWriteNeverBlocks(t *testing.T) {
 	}
 }
 
-// TestPoolRunsSlotsConcurrentlyAndNeverAbandonsAStartedChild pins the two
-// guarantees a pool exists for: with every slot's discovery released at once
-// (r.onStart announces each slot immediately, so none parks on the baton), N
-// children really run at once, and halting one slot still lets every
+// TestPoolRunsSlotsConcurrentlyAndNeverAbandonsAStartedChild pins that N
+// children really run at once, and that halting one slot still lets every
 // sibling's started child return and emit its own child_finish.
 func TestPoolRunsSlotsConcurrentlyAndNeverAbandonsAStartedChild(t *testing.T) {
 	const slots = 3
@@ -211,9 +208,8 @@ func TestPoolSlots1RunsOneChildAtATime(t *testing.T) {
 }
 
 // TestPoolBreakerTripsAtThresholdAcrossSlots pins that the breaker counts
-// failures across the pool, not per slot: slots 0 and 1 each fail once and
-// back off (threshold 3); slot 2's failure is the third and trips it. Slots 0
-// and 1's post-backoff children still return rather than being abandoned.
+// failures across the pool, not per slot, and that the backed-off slots'
+// later children still return rather than being abandoned.
 func TestPoolBreakerTripsAtThresholdAcrossSlots(t *testing.T) {
 	const slots = 3
 	const threshold = 3
@@ -247,10 +243,9 @@ func TestPoolBreakerTripsAtThresholdAcrossSlots(t *testing.T) {
 		t.Fatalf("distinct slots started = %v, want %d distinct slots", seen, slots)
 	}
 
-	// Slot 0 fails (1st pool-wide failure, below threshold): it backs off
-	// and restarts. Awaiting a start again is only possible once that
-	// restart's StartChild call is in flight, so it also proves the breaker
-	// recorded slot 0's failure before slot 1's is sent below.
+	// Awaiting a start again is only possible once slot 0's restart is in
+	// flight, so it proves the breaker recorded slot 0's failure before slot
+	// 1's is sent below.
 	r.releaseSlot(t, 0, ChildResult{Exit: 1})
 	if got := r.awaitStart(t); got != 0 {
 		t.Fatalf("restart after backoff = slot %d, want slot 0", got)
@@ -327,9 +322,8 @@ func TestPoolBreakerTripsAtThresholdAcrossSlots(t *testing.T) {
 }
 
 // TestPoolBreakerTripsAtThresholdConcurrently pins an atomic crossing:
-// releasing every slot's failure at once must not let each slot observe the
-// breaker past threshold and emit its own breaker_trip. Run with -race
-// -count=N: the race detector and repeated scheduling exercise the window.
+// releasing every slot's failure at once must emit one breaker_trip, not one
+// per slot. Run with -race -count=N to exercise the window.
 func TestPoolBreakerTripsAtThresholdConcurrently(t *testing.T) {
 	const slots = 3
 	const threshold = 3
@@ -353,9 +347,8 @@ func TestPoolBreakerTripsAtThresholdConcurrently(t *testing.T) {
 				req.OnRecord(Record{Event: report.EventBox, Key: dispatchkey.Issue(fmt.Sprintf("issue-%d", req.Slot))})
 			}
 			// Non-blocking: a non-crossing slot loops through backoff into
-			// StartChild unboundedly often while the crossing slot sits
-			// between recordAndCheck and halt. Only the first `slots` sends
-			// are read, so a blocking send would park a slot forever.
+			// StartChild unboundedly often, and only the first `slots` sends are
+			// read, so a blocking send would park a slot forever.
 			select {
 			case started <- req.Slot:
 			default:
@@ -432,11 +425,9 @@ func TestPoolBreakerTripsAtThresholdConcurrently(t *testing.T) {
 	}
 }
 
-// TestPoolExit3WithSiblingRunningReportsIdleNotJam pins the routine half of
-// the occupancy axis: a slot's exit 3 while a sibling is genuinely still
-// running (blocked mid-child, not merely between calls) must report
-// idle, not jam — the issues this slot found none-dispatchable were
-// claimed or overlap-deferred against that very sibling.
+// TestPoolExit3WithSiblingRunningReportsIdleNotJam pins that a slot's exit 3
+// while a sibling is genuinely still running reports idle, not jam: the
+// issues were claimed or overlap-deferred against that sibling.
 func TestPoolExit3WithSiblingRunningReportsIdleNotJam(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -497,10 +488,9 @@ func TestPoolExit3WithSiblingRunningReportsIdleNotJam(t *testing.T) {
 }
 
 // TestPoolExit3SiblingPhasesNotEngaged pins which sibling phases do not
-// suppress a jam: running a butler child (for any reporting kind), resolving
-// (no claim yet, issue #3735), and backing off (no releasable claim, issue
-// #4205). Only a dispatch/research child counts. jammed is set on every row:
-// it records the queue condition, whatever the sibling does.
+// suppress a jam: running a butler child, resolving, and backing off. jammed
+// is set on every row: it records the queue condition, whatever the sibling
+// does.
 func TestPoolExit3SiblingPhasesNotEngaged(t *testing.T) {
 	tests := []struct {
 		name          string
@@ -546,9 +536,8 @@ func TestPoolExit3SiblingPhasesNotEngaged(t *testing.T) {
 	}
 }
 
-// TestPoolExit3WithPoolIdleIsAJam pins the jam half of the occupancy axis:
-// a slot's exit 3 with every sibling truly parked (asleep in their own
-// idle wait, not occupied) must be reported as a jam, carrying the slot
+// TestPoolExit3WithPoolIdleIsAJam pins that a slot's exit 3 with every
+// sibling parked in its own idle wait is reported as a jam, carrying the slot
 // number, and the daemon keeps going rather than halting on it.
 func TestPoolExit3WithPoolIdleIsAJam(t *testing.T) {
 	const slots = 2
@@ -591,10 +580,9 @@ func TestPoolExit3WithPoolIdleIsAJam(t *testing.T) {
 	r.releaseSlot(t, 0, ChildResult{Exit: 3})
 	nw.waitForLine(t, "\"event\":\"jam\"")
 
-	// End the test: cancelling the top-level ctx reaches both slots
-	// through their gated Sleep call (blocked on ctx.Done()), so both
-	// return via haltIfStopping without ever starting a third StartChild call
-	// this test never scripts a release for.
+	// Cancelling ctx reaches both slots through their gated Sleep, so both
+	// return via haltIfStopping without a third StartChild call, which this
+	// test scripts no release for.
 	cancel()
 	reason := (<-done).String()
 	if !strings.Contains(reason, "context-cancelled") {
@@ -620,15 +608,9 @@ func TestPoolExit3WithPoolIdleIsAJam(t *testing.T) {
 }
 
 // TestPoolExit3WithSiblingResolvingReportsJam pins that a sibling blocked
-// inside ResolveTip does not suppress the jam alarm (issue #3735): it holds
-// no claim yet, and ResolveTip's single flight makes sibling resolving
-// windows overlap by construction, so counting them would mask jams.
-//
-// Calls 1/2 are the two slots' round-1 fetches, in either order (the baton
-// is taken after the resolve, issue #3625). Call 3 is deterministically slot
-// 0's second-round fetch: slot 1's kind stays gated after its exit 3, and
-// with clk parked its idleSleep blocks rather than spinning into an
-// unreleased StartChild, so it never issues a competing fetch.
+// inside ResolveTip does not suppress the jam alarm: it holds no claim yet.
+// Calls 1/2 are the slots' round-1 fetches in either order; call 3 is slot
+// 0's second-round fetch, with clk parked.
 func TestPoolExit3WithSiblingResolvingReportsJam(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -675,10 +657,8 @@ func TestPoolExit3WithSiblingResolvingReportsJam(t *testing.T) {
 	r.releaseSlot(t, 1, ChildResult{Exit: 3})
 	nw.waitForLine(t, "\"event\":\"jam\"")
 
-	// End the test: cancelling ctx releases slot 0's blocked fetch (the
-	// hook itself selects on ctx.Done()) and any wait slot 1 has since
-	// parked in, so both slots return via haltIfStopping without either one
-	// ever needing a scripted result this test does not provide.
+	// Cancelling ctx releases slot 0's blocked fetch and any wait slot 1 has
+	// parked in, so neither needs a scripted result this test does not provide.
 	cancel()
 	reason := (<-done).String()
 	if !strings.Contains(reason, "context-cancelled") {
@@ -693,11 +673,9 @@ func TestPoolExit3WithSiblingResolvingReportsJam(t *testing.T) {
 	}
 }
 
-// TestPoolResolvingSlotResetsToIdleOnCancel pins the reset half of phase
-// tracking (issue #3623): a slot that returns from inside the resolving
-// span (here, ctx cancellation landing mid-fetch) must not go on
-// publishing "resolving" in the status file after it has left runSlot
-// entirely.
+// TestPoolResolvingSlotResetsToIdleOnCancel pins that a slot returning from
+// inside the resolving span (ctx cancelled mid-fetch) does not go on
+// publishing "resolving" after it has left runSlot.
 func TestPoolResolvingSlotResetsToIdleOnCancel(t *testing.T) {
 	const slots = 2
 	dir, sw := statusDir(t)
@@ -738,16 +716,8 @@ func TestPoolResolvingSlotResetsToIdleOnCancel(t *testing.T) {
 }
 
 // TestPoolExit3WithSiblingBackingOffReportsJam pins that a sibling asleep in
-// a failure backoff does not suppress the jam alarm (issue #4205). Slot 0's
-// first child fails the StartChild seam (runErrAt/runErr) into backoffOrHalt's
-// parked Sleep; slot 1's fetch is held at onResolve until that Sleep is
-// entered (sleepSignal), so slot 1's exit 3 lands while slot 0 is genuinely
-// backing off.
-//
-// leadSlot launches alone and resolves (call 1) before siblingSlot launches:
-// the baton does not gate ResolveTip (issue #3625), so both round-1 resolves
-// would otherwise race for calls 1/2, and runErrAt=1, a global StartChild
-// index, needs slot 0's StartChild to land on index 1.
+// a failure backoff does not suppress the jam alarm. leadSlot launches and
+// resolves alone first, so runErrAt=1 lands on slot 0's StartChild.
 func TestPoolExit3WithSiblingBackingOffReportsJam(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{
@@ -795,10 +765,8 @@ func TestPoolExit3WithSiblingBackingOffReportsJam(t *testing.T) {
 		runSlot(pctx, siblingSlot, cfg, p)
 	}()
 
-	// Slot 0's seam error lands it in backoffOrHalt's parked Sleep; slot 1
-	// stays held at the hook (call 2, its own fetch) until this fires, so
-	// there is exactly one sleepSignal to drain before slot 1 is let
-	// through.
+	// Slot 1 stays held at the hook until slot 0 is in backoffOrHalt's parked
+	// Sleep, so there is exactly one sleepSignal to drain.
 	<-clk.sleepSignal
 	close(backingOff)
 
@@ -822,12 +790,9 @@ func TestPoolExit3WithSiblingBackingOffReportsJam(t *testing.T) {
 	}
 }
 
-// TestIdleSleepClampsSliceToRemainingWait pins idleSleep's clamp (issue
-// #3625): with less than an IdleFloor left before a jammed kind's deadline,
-// the slice shrinks to what's left and no resolve is wanted. That config is
-// legal (IdleCap need not be a multiple of IdleFloor, nor a deadline land on
-// an IdleFloor boundary), but the shipped 5m/30m pair always divides evenly,
-// so nothing else here reaches the clamp.
+// TestIdleSleepClampsSliceToRemainingWait pins idleSleep's clamp: with less
+// than an IdleFloor left before a jammed kind's deadline, the slice shrinks
+// and no resolve is wanted. The shipped 5m/30m pair never reaches the clamp.
 func TestIdleSleepClampsSliceToRemainingWait(t *testing.T) {
 	r := &scriptedRunner{}
 	clk := &testClock{}
@@ -873,8 +838,7 @@ func (w *probeWriter) Write(p []byte) (int, error) {
 
 // setupAwakeWindowRace stages several slots parking on the same closed
 // window, released at once by one clock step, and returns the decoded event
-// stream once every awaitWindow goroutine has returned. hook, if non-nil, runs
-// after newPool but before the slots start (e.g. to point pw's probe at p.mu).
+// stream. hook, if non-nil, runs after newPool but before the slots start.
 func setupAwakeWindowRace(t *testing.T, slots int, hook func(p *pool, pw *probeWriter)) []Event {
 	t.Helper()
 	pw := &probeWriter{}
@@ -914,9 +878,8 @@ func setupAwakeWindowRace(t *testing.T, slots int, hook func(p *pool, pw *probeW
 }
 
 // TestPoolAwakeWindowClosingEmitsExactlyOneCloseAndOpenAcrossSlots pins the
-// edge-triggered contract: with several slots all parking on the same
-// closed window, the stream carries exactly one awake_close and one
-// awake_open, never one per parked slot.
+// edge-triggered contract: one awake_close and one awake_open, never one per
+// parked slot.
 func TestPoolAwakeWindowClosingEmitsExactlyOneCloseAndOpenAcrossSlots(t *testing.T) {
 	const slots = 3
 	events := setupAwakeWindowRace(t, slots, nil)
@@ -940,8 +903,7 @@ func TestPoolAwakeWindowClosingEmitsExactlyOneCloseAndOpenAcrossSlots(t *testing
 
 // TestPoolAwakeWindowClosingWalkExhaustedCarriesReason pins that awaitWindow
 // threads Until's exhausted result to awake_close: Reason names the degraded
-// walk rather than "outside the Awake window", and Wait is the untilHorizon
-// re-check, not a real opening.
+// walk and Wait is the untilHorizon re-check, not a real opening.
 func TestPoolAwakeWindowClosingWalkExhaustedCarriesReason(t *testing.T) {
 	pw := &probeWriter{}
 	w, now := exhaustingWindow(t)
@@ -984,11 +946,9 @@ func TestPoolAwakeWindowClosingWalkExhaustedCarriesReason(t *testing.T) {
 	}
 }
 
-// TestPoolAwakeWindowCloseOrderedBeforeOpenAcrossSlots pins issue #3623's
-// ordering: mutate holds p.mu while applying a change and emitting its
-// events, so one mutate's events reach the stream before any later one's. A
-// probe on the writer catches an event reaching the stream while p.mu is
-// free, the one way this ordering could break.
+// TestPoolAwakeWindowCloseOrderedBeforeOpenAcrossSlots pins that one mutate's
+// events reach the stream before any later one's. A probe on the writer
+// catches an event reaching the stream while p.mu is free.
 func TestPoolAwakeWindowCloseOrderedBeforeOpenAcrossSlots(t *testing.T) {
 	const slots = 2
 	events := setupAwakeWindowRace(t, slots, func(p *pool, pw *probeWriter) {
@@ -1025,9 +985,8 @@ func TestPoolAwakeWindowCloseOrderedBeforeOpenAcrossSlots(t *testing.T) {
 }
 
 // TestAwaitWindowReportsAwaitingWindowThenIdle pins noteAwakeClose's phase
-// write (issue #3623): a slot parked on a shut window publishes
-// PhaseAwaitingWindow, since siblingsEngaged and the status file read the
-// phase, not the edge-triggered event; noteAwakeOpen resets it on reopen.
+// write: siblingsEngaged and the status file read the phase, not the
+// edge-triggered event; noteAwakeOpen resets it on reopen.
 func TestAwaitWindowReportsAwaitingWindowThenIdle(t *testing.T) {
 	win, err := ParseWindow("09:00-17:00 UTC")
 	if err != nil {
@@ -1067,10 +1026,8 @@ func TestAwaitWindowReportsAwaitingWindowThenIdle(t *testing.T) {
 }
 
 // TestJamIgnoresSiblingAwaitingWindow pins that a sibling parked on a shut
-// Awake window (issues #3623, #3571) is not listed as engaged
-// by siblingsEngaged: it holds no claim, so it reads like an idle sibling.
-// Adding that phase to the engaged cases would silently suppress the jam
-// alarm for the entire time the pool sits outside its Awake window.
+// Awake window is not engaged: counting it would suppress the jam alarm for
+// the whole time the pool sits outside its window.
 func TestJamIgnoresSiblingAwaitingWindow(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -1082,10 +1039,8 @@ func TestJamIgnoresSiblingAwaitingWindow(t *testing.T) {
 	p, _ := newPool(context.Background(), cfg, r, em, clk)
 	defer p.cancel()
 
-	// Park slot 1 on the shut window directly at the pool seam, without
-	// running awaitWindow itself: noteAwakeClose is the one call that
-	// writes the awaiting-window phase, and that phase write is exactly
-	// what siblingsEngaged must see as unengaged.
+	// Parked at the pool seam, without running awaitWindow: noteAwakeClose is
+	// the one call that writes the awaiting-window phase.
 	p.noteAwakeClose(1, time.Hour, false)
 
 	p.noteWaitResult(0, KindOf(dispatchkind.Work), "rev1", true, slotFlight{})
@@ -1105,11 +1060,9 @@ func TestJamIgnoresSiblingAwaitingWindow(t *testing.T) {
 	}
 }
 
-// TestBatonParkPublishesIdle pins awaitBaton's phase write (issue #3625): a
-// slot parked on the baton reads PhaseIdle though it enters still
-// PhaseResolving. A sibling's none-dispatchable read beside it is a jam, but
-// since a resolving sibling is not engaged either (#3735), only the phase
-// assertion guards the reset.
+// TestBatonParkPublishesIdle pins awaitBaton's phase write: a slot parked on
+// the baton reads PhaseIdle though it enters PhaseResolving. Neither phase
+// is engaged, so only the phase assertion guards the reset.
 func TestBatonParkPublishesIdle(t *testing.T) {
 	const slots = 2
 	clk := &testClock{}
@@ -1161,10 +1114,9 @@ func TestBatonParkPublishesIdle(t *testing.T) {
 	wg.Wait()
 }
 
-// TestAwaitWindowPublishesOnEveryIteration pins issue #3623's tradeoff:
-// mutate publishes unconditionally, so a second iteration that still finds
-// the window shut (no transition, nothing new to report) still writes the
-// status file.
+// TestAwaitWindowPublishesOnEveryIteration pins that mutate publishes
+// unconditionally: a second iteration that still finds the window shut
+// still writes the status file.
 func TestAwaitWindowPublishesOnEveryIteration(t *testing.T) {
 	win, err := ParseWindow("22:00-06:00 UTC")
 	if err != nil {
@@ -1176,9 +1128,8 @@ func TestAwaitWindowPublishesOnEveryIteration(t *testing.T) {
 	clk.park()
 
 	// A counting now func: each Publish advances the stamped Time by one, so
-	// Time tells write count apart from content equality, which a repeated
-	// "still shut" write would share. Publish calls now under its own mutex,
-	// so the counter needs no guard.
+	// Time tells write count apart from content equality. Publish calls now
+	// under its own mutex, so the counter needs no guard.
 	var writes int
 	dir := t.TempDir()
 	sw := NewStatusWriter(dir, func() time.Time {
@@ -1196,10 +1147,8 @@ func TestAwaitWindowPublishesOnEveryIteration(t *testing.T) {
 	defer cancel()
 
 	// Nothing publishes between awake_open and the first ResolveTip, so the
-	// Time read here is the one that transition wrote. Cancelling halts Loop
-	// so no later publish lands; the cancel precedes the read so a read
-	// failure, which ends this goroutine, still lets Loop return rather than
-	// wedging the test until the package timeout.
+	// Time read here is that transition's. The cancel precedes the read so a
+	// read failure still lets Loop return rather than wedging the test.
 	var afterOpen string
 	r := &scriptedRunner{revisions: []string{"rev1"}}
 	r.onResolve = func(hookCtx context.Context, _ int) error {
@@ -1239,7 +1188,7 @@ func TestAwaitWindowPublishesOnEveryIteration(t *testing.T) {
 	}
 }
 
-// TestNoteTipMovedStampsJammedKinds pins tip_moved's Kinds (issue #3541) to
+// TestNoteTipMovedStampsJammedKinds pins tip_moved's Kinds to
 // exactly the kinds jammed when the tip moved, in cfg.Kinds order, and that a
 // queue-empty kind is never included and keeps its gate deadline.
 func TestNoteTipMovedStampsJammedKinds(t *testing.T) {
@@ -1319,10 +1268,9 @@ func TestNoteTipMovedStampsJammedKinds(t *testing.T) {
 	}
 }
 
-// TestIdleSleepFirstJamWaitResolvesNothingExtra pins the opportunistic-
-// resolve threshold: a slot's very first no-work wait, grown to exactly one
-// IdleFloor, must not ask for an opportunistic resolve — only a wait that
-// outlives its first IdleFloor slice earns one.
+// TestIdleSleepFirstJamWaitResolvesNothingExtra pins that a first no-work
+// wait of exactly one IdleFloor asks for no opportunistic resolve: only a
+// wait that outlives its first slice earns one.
 func TestIdleSleepFirstJamWaitResolvesNothingExtra(t *testing.T) {
 	r := &scriptedRunner{}
 	clk := &testClock{}
@@ -1371,10 +1319,9 @@ func TestResolveOpportunisticFailureIsNoChangeObserved(t *testing.T) {
 	}
 }
 
-// TestResolveTipPostPickKindSiteReportsMoved pins at the pool seam that a
-// Moved tip seen by runSlot's post-Decide fetch reports noteTipMoved (issue
-// #3625): a resolve made once a kind is known runnable must still clear the
-// jammed sibling kind's gate.
+// TestResolveTipPostPickKindSiteReportsMoved pins that a Moved tip seen by
+// runSlot's post-Decide fetch reports noteTipMoved, clearing the jammed
+// sibling kind's gate.
 func TestResolveTipPostPickKindSiteReportsMoved(t *testing.T) {
 	r := &scriptedRunner{revisions: []string{"rev2"}, moved: []bool{true}}
 	clk := &testClock{}
@@ -1416,9 +1363,8 @@ func TestResolveTipPostPickKindSiteReportsMoved(t *testing.T) {
 }
 
 // TestNoteTipMovedNoEventWithNothingJammed pins that a Moved tip with
-// nothing jammed emits no tip_moved (issue #3625): resolveTip reports every
-// Moved tip, so without the guard tip_moved would fire on every base-branch
-// advance, not only the ones that unblocked something.
+// nothing jammed emits no tip_moved, or the event would fire on every
+// base-branch advance.
 func TestNoteTipMovedNoEventWithNothingJammed(t *testing.T) {
 	r := &scriptedRunner{}
 	clk := &testClock{}
@@ -1440,15 +1386,9 @@ func TestNoteTipMovedNoEventWithNothingJammed(t *testing.T) {
 }
 
 // TestLoopMultiSlotSiblingResolveClearsJam pins that Tip.Moved is
-// Runner-global (hostRunner.lastRevision/haveLastRevision in
-// cmd/launcher/daemon/runner.go, issue #3625): exactly one resolution
-// observes a given move, and whichever slot that is must report it or the
-// pool loses it. Dispatch is seeded jammed and research left runnable, so
-// both slots start research and reach the post-Decide resolve concurrently
-// (the baton does not gate ResolveTip). Both are scripted to observe the same
-// Moved=true/rev2, as concurrent joiners of a coalesced flight would; only one
-// noteTipMoved should find dispatch still jammed, so exactly one tip_moved
-// reaches the stream.
+// Runner-global: both slots are scripted to observe the same Moved=true, as
+// joiners of a coalesced flight would, and only one noteTipMoved finds
+// dispatch jammed, so one tip_moved.
 func TestLoopMultiSlotSiblingResolveClearsJam(t *testing.T) {
 	const slots = 2
 	cfg := dualKindConfig(slots, 0)
@@ -1513,8 +1453,7 @@ func TestLoopMultiSlotSiblingResolveClearsJam(t *testing.T) {
 }
 
 // TestSlotOrderDerivesFromKinds pins slotOrder to the kinds argument rather
-// than a hardcoded two-kind pair (issue #3541): preferReserved puts research
-// first, otherwise last, every other kind keeps its given relative order, and
+// than a hardcoded pair: every other kind keeps its given relative order and
 // the input slice is never mutated.
 func TestSlotOrderDerivesFromKinds(t *testing.T) {
 	const kindOther Kind = "other"
@@ -1582,7 +1521,7 @@ func TestSlotOrderDerivesFromKinds(t *testing.T) {
 	}
 }
 
-// TestSlotOrderIdleTierAlwaysLast pins issue #3878's idle tier: the butler
+// TestSlotOrderIdleTierAlwaysLast pins the idle tier: the butler
 // is tried last on every slot, reservation or not; only reserved-vs-normal
 // moves with the reservation.
 func TestSlotOrderIdleTierAlwaysLast(t *testing.T) {
@@ -1707,12 +1646,9 @@ func openWindowClosingSoon(t *testing.T, now time.Time, closesIn time.Duration) 
 	return windowFromOffsets(t, now, -time.Hour, closesIn)
 }
 
-// TestPoolStatusState pins projectStatus's State precedence (issue #3545):
-// halted outranks everything, working outranks asleep (a child started
-// before the window closed is still running), then jammed vs waiting is
-// distinguished by whether any gated kind is jammedNow, and checking is the
-// default. Cases drive Loop and read the live status file at a deterministic
-// instant (issue #3620), except "asleep from a shut window" (see its comment).
+// TestPoolStatusState pins projectStatus's State precedence. Cases drive Loop
+// and read the live status file at a deterministic instant, except "asleep
+// from a shut window" (see its comment).
 func TestPoolStatusState(t *testing.T) {
 	tests := []struct {
 		name string
@@ -1733,10 +1669,8 @@ func TestPoolStatusState(t *testing.T) {
 					revisions: []string{"rev1"},
 					onResolve: func(ctx context.Context, call int) error {
 						once.Do(func() {
-							// cancel() before the read (see
-							// TestAwaitWindowPublishesOnEveryIteration's r.onResolve):
-							// a readStatus failure must still unblock Loop rather
-							// than Goexit past the cancel.
+							// cancel() before the read: a readStatus failure must still
+							// unblock Loop rather than Goexit past the cancel.
 							cancel()
 							st = readStatus(t, dir)
 						})
@@ -1821,13 +1755,9 @@ func TestPoolStatusState(t *testing.T) {
 			want: StateJammed,
 		},
 		{
-			// Builds a pool directly: it pins an instant no Loop hook
-			// reaches. State must derive from the window, not the
-			// edge-triggered awakeShut flag, or it would disagree with
-			// nextCheck (already naming the reopening). onSleep fires after
-			// noteAwakeClose flips awakeShut, so a read there would pass
-			// against a flag-derived state too, and no hook fires between
-			// Loop's up-front publish and the flip.
+			// Builds a pool directly: it pins an instant no Loop hook reaches.
+			// State must derive from the window, not the edge-triggered awakeShut
+			// flag; a read in onSleep would pass against a flag-derived state too.
 			name: "asleep from a shut window even before any slot parks",
 			run: func(t *testing.T, dir string, sw *StatusWriter) *Status {
 				clk := &testClock{}
@@ -1918,9 +1848,8 @@ func TestPoolStatusState(t *testing.T) {
 }
 
 // TestPoolStatusReasonWalkExhausted pins that projectStatus surfaces Until's
-// walk-exhausted case (awake.go) in Status.Reason in any non-halted State:
-// NextCheck then names only a re-check, not a real reopening, and Reason is
-// how a reader tells the two apart (issue #3590).
+// walk-exhausted case in Status.Reason in any non-halted State, which is how
+// a reader tells a re-check NextCheck from a real reopening.
 func TestPoolStatusReasonWalkExhausted(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -1967,19 +1896,10 @@ func TestPoolStatusReasonWalkExhausted(t *testing.T) {
 	}
 }
 
-// TestPoolStatusSlots pins that the published Status names each slot's
-// kind, revision and in-flight issues from occupancy, leaving an unoccupied
-// slot bare. Slot 0 (leadSlot) alone occupies; slot 1 never does.
-//
-// Slot 0 launches alone and resolves (call 1) before slot 1 launches: the
-// baton does not gate ResolveTip (issue #3625), so a bare call>=2 script could
-// block slot 0 itself, the holder that never explicitly takes the baton, and
-// deadlock. Slot 1's resolve is then call 2 and parks on ctx.Done().
-//
-// Slot 0 stays in call 1 until slot 1 has entered its resolve: resolveTip
-// publishes PhaseResolving before calling ResolveTip, so that hold orders
-// slot 1's phase ahead of onStart's status read, which could otherwise
-// snapshot slot 1 as still idle.
+// TestPoolStatusSlots pins that the published Status names each slot's kind,
+// revision and in-flight issues, leaving an unoccupied slot bare. Slot 0
+// holds in its resolve until slot 1 has entered its own, so slot 1's
+// PhaseResolving is published ahead of onStart's status read.
 func TestPoolStatusSlots(t *testing.T) {
 	dir, sw := statusDir(t)
 	clk := &testClock{}
@@ -2065,10 +1985,9 @@ func TestPoolStatusSlots(t *testing.T) {
 	}
 }
 
-// TestPoolNoteRecordBoxDedupesRepeatIssueInStatusButNotInEvents pins issue
-// #3627: a child that boxes the same issue twice (a fix-pass) publishes it
-// once in the slot's status Issues, while the box event fires per record so
-// the stream shows both phases.
+// TestPoolNoteRecordBoxDedupesRepeatIssueInStatusButNotInEvents pins that a
+// fix-pass box for the same issue publishes it once in the slot's status
+// Issues, while the box event fires per record.
 func TestPoolNoteRecordBoxDedupesRepeatIssueInStatusButNotInEvents(t *testing.T) {
 	clk := &testClock{}
 	cfg := testConfig(1)
@@ -2150,11 +2069,9 @@ func TestPoolStatusPublishesLatestBoxPhaseAsPass(t *testing.T) {
 	}
 }
 
-// TestPoolStatusPublishesLatestModelRecord pins that a running slot's
-// status carries its child's latest model record, that a later model record
-// replaces it and a later box record clears it, and that neither a finished
-// child nor a fresh one on the same slot inherits it. Each record is also
-// emitted as a model event.
+// TestPoolStatusPublishesLatestModelRecord pins that a running slot's status
+// carries its child's latest model record, that a box record clears it, and
+// that neither a finished child nor a fresh one on the slot inherits it.
 func TestPoolStatusPublishesLatestModelRecord(t *testing.T) {
 	clk := &testClock{}
 	cfg := testConfig(1)
@@ -2211,9 +2128,8 @@ func TestPoolStatusPublishesLatestModelRecord(t *testing.T) {
 }
 
 // TestPoolStatusChecksOrderAndNextCheck pins that Checks is built in
-// cfg.Kinds order (not a map's) and carries a nextCheck only for a gated
-// kind. Reservation: 1 makes the sole slot try research first (exit 2,
-// gated), then dispatch, where onStart reads the status file.
+// cfg.Kinds order and carries a nextCheck only for a gated kind.
+// Reservation: 1 makes the sole slot try research first, then dispatch.
 func TestPoolStatusChecksOrderAndNextCheck(t *testing.T) {
 	dir, sw := statusDir(t)
 	clk := &testClock{}
@@ -2261,10 +2177,8 @@ func TestPoolStatusChecksOrderAndNextCheck(t *testing.T) {
 
 // TestPoolStatusElapsedGateReadsAsCheckingNotWaiting pins that once a gated
 // kind's deadline passes, a Status published before the next Decide reports
-// the kind runnable now (empty NextCheck) and the pool StateChecking, never a
-// stale past NextCheck under StateWaiting (a seven-hours-stale awake_open
-// publish was the reproduction). Built directly: no Loop publish lands
-// between the deadline passing and the next Decide.
+// it runnable now and the pool StateChecking. Built directly: no Loop publish
+// lands in that gap.
 func TestPoolStatusElapsedGateReadsAsCheckingNotWaiting(t *testing.T) {
 	clk := &testClock{}
 	cfg := testConfig(1)
@@ -2291,13 +2205,8 @@ func TestPoolStatusElapsedGateReadsAsCheckingNotWaiting(t *testing.T) {
 }
 
 // TestPoolExit3DuringSiblingOccupancyStaysJammedAfterSiblingClears pins that
-// jammedNow keys off the child's outcome, not state.siblingsEngaged: it drives
-// the real runSlot call site so a regression to that predicate fails here.
-// Slot 1 runs a research child when slot 0's dispatch exits 3, so
-// siblingsEngaged is true, yet dispatch's jammed flag must flip true and stay
-// true once the sibling clears: an open, none-dispatchable queue must never
-// read as "every queue empty". Runs runSlot by hand, off Loop, to fake slot
-// 1's occupancy (p.startChild) at an exact instant no Loop hook pins.
+// jammedNow keys off the child's outcome, not state.siblingsEngaged. Runs
+// runSlot by hand to fake slot 1's occupancy at an instant no Loop hook pins.
 func TestPoolExit3DuringSiblingOccupancyStaysJammedAfterSiblingClears(t *testing.T) {
 	const slots = 2
 	r := &scriptedRunner{revisions: []string{"rev1"}}
@@ -2315,10 +2224,9 @@ func TestPoolExit3DuringSiblingOccupancyStaysJammedAfterSiblingClears(t *testing
 	p, pctx := newPool(context.Background(), cfg, r, em, clk)
 	defer p.cancel()
 
-	// Research starts already gated (idle, not jammed): with two kinds
-	// configured, an ungated research would have slot 0's own loop retry
-	// it the moment dispatch backs off, rather than parking in idleSleep —
-	// this test's synchronization point.
+	// Research starts already gated: an ungated research would have slot 0
+	// retry it the moment dispatch backs off, rather than parking in
+	// idleSleep, this test's synchronization point.
 	p.markNoWork(KindOf(dispatchkind.Research), clk.Now(), false)
 	startChildAs(p, 1, KindOf(dispatchkind.Research), "rev1")
 
@@ -2358,9 +2266,7 @@ func TestPoolExit3DuringSiblingOccupancyStaysJammedAfterSiblingClears(t *testing
 }
 
 // TestPoolStatusChecksCarryPerKindJammed pins that which kind is jammed is
-// recoverable from the published Checks (KindCheck.Jammed), not just the
-// pool-level State. Driven like TestPoolStatusState's "jammed" case: onSleep
-// reads once every kind is gated and the slot parks in idleSleep.
+// recoverable from the published Checks, not just the pool-level State.
 func TestPoolStatusChecksCarryPerKindJammed(t *testing.T) {
 	dir, sw := statusDir(t)
 	clk := &testClock{}
@@ -2409,10 +2315,9 @@ func TestPoolStatusChecksCarryPerKindJammed(t *testing.T) {
 }
 
 // TestPoolPublishReportsWriteFailureDiagnostic pins that a failed status
-// write reports "daemon: status file write failed" to the emitter's errW and
-// never panics or halts the daemon. The write fails by pointing
-// NewStatusWriter at a missing directory; chmod 0500 is avoided because the
-// Nix check sandbox may run as root, where mode bits do not deny writes.
+// write warns on the emitter's errW and never halts the daemon. The write
+// fails via a missing directory, not chmod: the Nix check sandbox may run as
+// root, where mode bits do not deny writes.
 func TestPoolPublishReportsWriteFailureDiagnostic(t *testing.T) {
 	clk := &testClock{}
 	cfg := testConfig(1)
@@ -2430,8 +2335,7 @@ func TestPoolPublishReportsWriteFailureDiagnostic(t *testing.T) {
 
 // TestPoolStatusNextCheckFloorsOnAwakeWindow pins that with the Awake window
 // shut, every kind's nextCheck is the later of its backoff deadline and the
-// reopening, never empty ("runnable now"). Built directly: one row asserts
-// asleep before awakeShut ever flips, a state Loop never produces.
+// reopening. Built directly: one row is a state Loop never produces.
 func TestPoolStatusNextCheckFloorsOnAwakeWindow(t *testing.T) {
 	const (
 		reopen   = "2026-01-01T22:00:00Z"
@@ -2457,9 +2361,7 @@ func TestPoolStatusNextCheckFloorsOnAwakeWindow(t *testing.T) {
 		},
 		{
 			// Snapshotted before any awaitWindow parks, so awakeShut never
-			// flipped: state must derive from the window (as nextCheck
-			// does) rather than read checking beside a reopening ten hours
-			// out.
+			// flipped: state must derive from the window, as nextCheck does.
 			name:      "shut window reports asleep even before awakeShut flips",
 			window:    "22:00-06:00 UTC",
 			awakeShut: false,
@@ -2554,10 +2456,9 @@ func startChildAs(p *pool, slot int, kind Kind, revision string) {
 	})
 }
 
-// TestPoolStartChildChoosesKindFromLiveReservedCount pins issue #3582: the
-// research floor is a live count of running research children, not a
-// per-slot preference, so a free slot picks research whenever fewer than
-// Reservation research children are running, whichever slot it is.
+// TestPoolStartChildChoosesKindFromLiveReservedCount pins that the research
+// floor is a live count of running research children, not a per-slot
+// preference.
 func TestPoolStartChildChoosesKindFromLiveReservedCount(t *testing.T) {
 	work, research := KindOf(dispatchkind.Work), KindOf(dispatchkind.Research)
 	tests := []struct {
@@ -2593,10 +2494,9 @@ func TestPoolStartChildChoosesKindFromLiveReservedCount(t *testing.T) {
 	}
 }
 
-// TestPoolStartChildChoreKeyedNonHolderNeverSwitchesToIssueKeyed pins issue #4583:
-// a slot that skipped the baton for a butler provisional kind is not the
-// discovering slot, so startChild must keep the butler rather than re-decide
-// onto work. The baton holder (leadSlot) discovers anyway and may take work.
+// TestPoolStartChildChoreKeyedNonHolderNeverSwitchesToIssueKeyed pins that a
+// slot that skipped the baton for a butler provisional kind keeps the butler
+// rather than re-deciding onto work; the baton holder may take work.
 func TestPoolStartChildChoreKeyedNonHolderNeverSwitchesToIssueKeyed(t *testing.T) {
 	work, butler := KindOf(dispatchkind.Work), KindOf(dispatchkind.Butler)
 	tests := []struct {
@@ -2637,10 +2537,9 @@ func TestPoolStartChildFallsBackToProvisionalKindWhenNothingRunnable(t *testing.
 	}
 }
 
-// TestPoolStartChildDeclinesProbedKindWhoseCountZeroed pins ADR 0059: unlike
-// an exit-driven kind, a probed kind whose count a sibling zeroed since
-// runSlot decided is not started as an empty child. The slot stays idle and
-// no child_start is emitted.
+// TestPoolStartChildDeclinesProbedKindWhoseCountZeroed pins ADR 0059: a
+// probed kind whose count a sibling zeroed since runSlot decided is not
+// started as an empty child.
 func TestPoolStartChildDeclinesProbedKindWhoseCountZeroed(t *testing.T) {
 	clk := &testClock{now: time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)}
 	var buf bytes.Buffer
@@ -2691,11 +2590,9 @@ func TestOccupancyCountsRunningAndStartingPerKind(t *testing.T) {
 }
 
 // TestPoolConcurrentNoWorkUnderOneGateRaisesBackoffOnce: four slots of one
-// exit-driven kind start under one gate and all exit empty. That is one
-// observation of one empty queue, so the kind climbs one backoff step, not
-// four (issue #4618). A prior empty result puts the gate generation above zero, so a
-// child that failed to carry its start gate back reads as stale rather than
-// passing by coincidence.
+// exit-driven kind start under one gate and all exit empty, so the kind
+// climbs one backoff step, not four. A prior empty result puts the gate
+// generation above zero, so a child that lost its start gate reads as stale.
 func TestPoolConcurrentNoWorkUnderOneGateRaisesBackoffOnce(t *testing.T) {
 	work := KindOf(dispatchkind.Work)
 	const slots = 4
@@ -2756,7 +2653,7 @@ func TestLiveKeysCollectsOnlyRunningSlotsKeys(t *testing.T) {
 	}
 }
 
-// TestPoolStatusPublishesButlerPatchCIWait pins issue #4966: a butler child's
+// TestPoolStatusPublishesButlerPatchCIWait pins that a butler child's
 // chore-keyed ci_wait line parses and marks its running slot as waiting on CI.
 func TestPoolStatusPublishesButlerPatchCIWait(t *testing.T) {
 	var buf bytes.Buffer

@@ -343,9 +343,8 @@ var dynamicEnvReadSites = map[string]string{
 const launcherModule = "spindrift.dev/launcher"
 
 // envRead is one env read found in source. Func is the enclosing top-level
-// declaration, keyed "<dir>.<Func>", "<dir>.<Recv>.<Method>" or, for a
-// package-level var, "<dir>.<var>"; dir is relative to cmd/launcher ("main"
-// for the root package). Name is meaningful only when Dynamic is false.
+// declaration, keyed "<dir>.<Func>", "<dir>.<Recv>.<Method>" or "<dir>.<var>",
+// dir relative to cmd/launcher. Name is meaningful only when Dynamic is false.
 type envRead struct {
 	Pos     string
 	Func    string
@@ -604,9 +603,8 @@ func scanEnvTree(root string) ([]envRead, error) {
 }
 
 // envReadProblems applies the total rule: every read names a known or
-// allow-listed constant, or sits in a function listed in dyn. allow maps a
-// non-knob name to why it is read; dyn maps a dynamic read site's key to why.
-// Entries nothing reads, and entries without a reason, are problems too.
+// allow-listed constant, or sits in a function listed in dyn. Entries nothing
+// reads, and entries without a reason, are problems too.
 func envReadProblems(reads []envRead, known map[string]bool, allow, dyn map[string]string) []string {
 	var out []string
 	named := map[string]bool{}

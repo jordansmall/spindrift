@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// This test pins the handoff schema (issue #1997): a fresh implementor pass
+// This test pins the handoff schema: a fresh implementor pass
 // continues without a transcript, so every documented field has to survive
 // the round trip unchanged.
 func TestRunStateRoundTrip(t *testing.T) {
@@ -33,7 +33,7 @@ func TestRunStateRoundTrip(t *testing.T) {
 	}
 }
 
-// ReviewFindings (issue #2037) carries the review pass's own
+// ReviewFindings carries the review pass's own
 // Blocking/Non-blocking text, distinct from the bare LastVerdict word.
 func TestRunStateRoundTripIncludesReviewFindings(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -54,7 +54,7 @@ func TestRunStateRoundTripIncludesReviewFindings(t *testing.T) {
 	}
 }
 
-// PassSummaryPath (issue #2549) points at the most recent implement/fix
+// PassSummaryPath points at the most recent implement/fix
 // pass's free-form summary of what it did and what remains.
 func TestRunStateRoundTripIncludesPassSummaryPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -75,7 +75,7 @@ func TestRunStateRoundTripIncludesPassSummaryPath(t *testing.T) {
 	}
 }
 
-// DispositionsPath (issue #2550) points at the fix pass's per-finding
+// DispositionsPath points at the fix pass's per-finding
 // dispositions file.
 func TestRunStateRoundTripIncludesDispositionsPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -96,7 +96,7 @@ func TestRunStateRoundTripIncludesDispositionsPath(t *testing.T) {
 	}
 }
 
-// DispositionsLogPath (issue #2550) points at the per-run, append-only
+// DispositionsLogPath points at the per-run, append-only
 // dispositions log seedReviewPrompt reads.
 func TestRunStateRoundTripIncludesDispositionsLogPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -117,7 +117,7 @@ func TestRunStateRoundTripIncludesDispositionsLogPath(t *testing.T) {
 	}
 }
 
-// ReviewedCommitAnchor (issue #2551) holds the git commit SHA the
+// ReviewedCommitAnchor holds the git commit SHA the
 // orchestrator's repo workdir was at when the most recent review pass ran.
 func TestRunStateRoundTripIncludesReviewedCommitAnchor(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -138,7 +138,7 @@ func TestRunStateRoundTripIncludesReviewedCommitAnchor(t *testing.T) {
 	}
 }
 
-// DecisionsPath (issue #2695) points at the implement/fix pass's
+// DecisionsPath points at the implement/fix pass's
 // per-decision file.
 func TestRunStateRoundTripIncludesDecisionsPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -159,7 +159,7 @@ func TestRunStateRoundTripIncludesDecisionsPath(t *testing.T) {
 	}
 }
 
-// DecisionsLogPath (issue #2695) points at the per-run, append-only
+// DecisionsLogPath points at the per-run, append-only
 // decisions log seedPromptFromState reads.
 func TestRunStateRoundTripIncludesDecisionsLogPath(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
@@ -180,10 +180,9 @@ func TestRunStateRoundTripIncludesDecisionsLogPath(t *testing.T) {
 	}
 }
 
-// This test pins the pass-one production path (issue #1997): --state-file
-// defaults to a fixed tmp path nothing has written yet, so a missing file
-// has to read as "no handoff yet". An error there would fail the
-// orchestrator's first invocation on any box before it reached driver-exec.
+// The pass-one production path: --state-file defaults to a path nothing has
+// written yet, so a missing file must read as "no handoff yet" or the
+// orchestrator's first invocation fails.
 func TestReadRunStateNoFileYetReturnsZeroValue(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "never-written.json")
 	got, err := ReadRunState(path)
@@ -207,10 +206,9 @@ func TestReadRunStateEmptyPathReturnsZeroValue(t *testing.T) {
 	}
 }
 
-// WriteRunState must never truncate in place (issue #2008): the new content
-// becomes visible at path only through a rename swap, so a reader holding the
-// old fd still sees complete old content, and a kill mid-write leaves either
-// the old file or an orphaned temp file, never a half-written one at path.
+// WriteRunState must never truncate in place: a reader holding the old fd
+// still sees complete old content, and a kill mid-write never leaves a
+// half-written file at path.
 func TestWriteRunStateIsAtomicViaRename(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
 	old := RunState{LastVerdict: "OLD"}
@@ -272,9 +270,8 @@ func TestWriteRunStateLeavesNoTempFileOnSuccess(t *testing.T) {
 }
 
 // The fixture is hand-written rather than produced by WriteRunState on
-// purpose: it stands in for a state file a prior pass wrote before this
-// package existed, and covers every field the pre-extraction orchestrator
-// wrote, not just the ones exercised elsewhere in this file (AC2).
+// purpose: it stands in for a state file an older build wrote, and covers
+// every field that build wrote.
 func TestReadRunStateParsesPreExtractionFixture(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "run-state.json")
 	fixture := `{
@@ -323,11 +320,9 @@ func TestReadRunStateCorruptFileReturnsError(t *testing.T) {
 	}
 }
 
-// IsEmpty (issue #2552) is true only for the zero value. DoneSlices and
-// RemainingSlices stay out of the non-empty cases on purpose: they are
-// dispatch-internal bookkeeping (issue #2059's dedup in
-// orchestrator/dispatch.go) that seedPromptFromState never renders, so alone
-// they must not seed a "Run-state handoff" block with nothing in it (#2549).
+// DoneSlices and RemainingSlices stay out of the non-empty cases on purpose:
+// nothing renders them, so alone they must not seed a "Run-state handoff"
+// block with nothing in it.
 func TestRunStateIsEmpty(t *testing.T) {
 	if !(RunState{}).IsEmpty() {
 		t.Error("IsEmpty() of the zero value = false, want true")
@@ -335,22 +330,18 @@ func TestRunStateIsEmpty(t *testing.T) {
 	if !(RunState{DoneSlices: []string{"scout"}, RemainingSlices: []string{"land"}}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only DoneSlices/RemainingSlices set = false, want true")
 	}
-	// DispositionsPath joins DoneSlices/RemainingSlices in the "set but still
-	// IsEmpty" case (issue #2550): seedPromptFromState, the
-	// only caller, never renders it. seedReviewPrompt's own narrower
-	// check governs the round-N review prompt DispositionsPath seeds.
+	// DispositionsPath is also "set but still IsEmpty": only the review seed
+	// uses it.
 	if !(RunState{DispositionsPath: "/tmp/dispositions.md"}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only DispositionsPath set = false, want true")
 	}
-	// DispositionsLogPath is the same case: seedPromptFromState reads it too
-	// (orchestrator/run.go), but it never exists without PassSummaryPath
-	// already set, so DispositionsLogPath alone must not make the state
-	// non-empty.
+	// DispositionsLogPath too: it never exists without PassSummaryPath already
+	// set.
 	if !(RunState{DispositionsLogPath: "/tmp/dispositions-log.md"}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only DispositionsLogPath set = false, want true")
 	}
 	// ReviewedCommitAnchor is the same case: only seedReviewPrompt
-	// (issue #2551) reads it.
+	// reads it.
 	if !(RunState{ReviewedCommitAnchor: "0123456789abcdef0123456789abcdef01234567"}).IsEmpty() {
 		t.Error("IsEmpty() of a state with only ReviewedCommitAnchor set = false, want true")
 	}

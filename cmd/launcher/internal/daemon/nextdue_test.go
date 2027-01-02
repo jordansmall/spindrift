@@ -186,7 +186,7 @@ func TestPoolNoteRecordNotDueMergesWithoutClaiming(t *testing.T) {
 }
 
 // TestLoopButlerOnlyPoolStartsEveryChildWithoutTheBaton: a Chore-keyed kind
-// skips the discovery baton (issue #4583) — the Ledger's compare-and-swap
+// skips the discovery baton — the Ledger's compare-and-swap
 // settles races between butler children — so every slot of a butler-only
 // Daemon starts its own child at once, none parking on baton_hold.
 func TestLoopButlerOnlyPoolStartsEveryChildWithoutTheBaton(t *testing.T) {

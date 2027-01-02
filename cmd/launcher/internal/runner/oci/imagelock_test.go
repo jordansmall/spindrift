@@ -11,10 +11,8 @@ import (
 	"time"
 )
 
-// redirectImageLockDir points imageLockDir at a single captured dir for the
-// life of the test. Capturing t.TempDir()'s result in a variable matters:
-// calling t.TempDir() again inside the closure would hand every acquire a
-// fresh directory and defeat the redirect.
+// redirectImageLockDir points imageLockDir at one captured dir: calling
+// t.TempDir() inside the closure would hand every acquire a fresh directory.
 func redirectImageLockDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -139,10 +137,8 @@ func TestImageLockPath_StableInsideDirAndDiffersByImage(t *testing.T) {
 const imageLockHolderHelperEnv = "SPINDRIFT_IMAGE_LOCK_HOLDER_DIR"
 
 // TestImageLockHolderHelper is not a real test: it is re-executed as a
-// subprocess (via os.Args[0]) by
-// TestAcquireImageLock_ReleasedAfterHolderKilled to hold an imageLock until
-// killed. It returns immediately as a no-op under a normal `go test` run,
-// since the sentinel env var is unset.
+// subprocess by TestAcquireImageLock_ReleasedAfterHolderKilled to hold an
+// imageLock until killed, and is a no-op without the sentinel env var.
 func TestImageLockHolderHelper(t *testing.T) {
 	dir := os.Getenv(imageLockHolderHelperEnv)
 	if dir == "" {
@@ -157,11 +153,8 @@ func TestImageLockHolderHelper(t *testing.T) {
 	}
 	fmt.Println("ready")
 	time.Sleep(time.Minute)
-	// Keep lock (and the fd its flock rides on) reachable across the sleep
-	// above — the exact window the parent kills us in. os.OpenFile attaches a
-	// close-on-unreachable cleanup to the *os.File, so without this a GC cycle
-	// could close the fd and drop the flock mid-sleep, releasing the lock for
-	// a reason the test does not mean to measure.
+	// os.OpenFile attaches a close-on-unreachable cleanup to the *os.File, so
+	// without this a GC cycle could close the fd and drop the flock mid-sleep.
 	runtime.KeepAlive(lock)
 }
 

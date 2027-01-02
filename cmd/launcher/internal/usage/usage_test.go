@@ -141,7 +141,7 @@ func TestModelUsage_Fields(t *testing.T) {
 	}
 }
 
-// TestBudgetExceeded covers the shared cap rule (issues #2001, #2694, #6617):
+// TestBudgetExceeded covers the shared cap rule:
 // either dimension can trip alone, a zero cap never fires whatever the usage,
 // the comparison is >= (at-cap fires), and the reason names every tripped cap.
 func TestBudgetExceeded(t *testing.T) {

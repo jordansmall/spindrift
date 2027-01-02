@@ -1,8 +1,7 @@
 // Package registrypathset derives the set of URL subtrees a registry proxy may
 // forward to each upstream host from a dispatch snapshot's committed config
 // files, and nothing else: no ambient default, environment variable, or network
-// probe can add a path, so absence of declaration is absence of binding. It
-// stays separate from registrydiscover, whose output is host-to-credential.
+// probe can add a path.
 package registrypathset
 
 import (
@@ -15,9 +14,8 @@ import (
 )
 
 // HostPathSet is every subtree one upstream host serves. Host is
-// registryvocab.HostKey-normalized so it compares equal to a registry route's
-// match-host; Origin keeps the scheme and the port, since it names the upstream
-// to reach rather than the key to match on.
+// registryvocab.HostKey-normalized so it equals a registry route's match-host;
+// Origin keeps the scheme and port, since it names the upstream to reach.
 type HostPathSet struct {
 	Host     string
 	Origin   string
@@ -34,10 +32,8 @@ type dedupeKey struct {
 }
 
 // Derive scans repoDir's committed config files and returns one HostPathSet per
-// declared host, keeping one subtree per declaration: an Artifactory-shaped repo
-// declaring an internal and a remote cargo registry on one host serves both
-// index subtrees. Hosts come out in first-declaration order, subtrees in
-// declaration order. go declares no in-tree path, so derives nothing.
+// declared host, in first-declaration order, keeping one subtree per
+// declaration: one host can serve two cargo registries' index subtrees.
 func Derive(repoDir string, rows []ecosystem.Strategy) ([]HostPathSet, error) {
 	declared, _, err := registrydiscover.Extract(repoDir, rows)
 	if err != nil {

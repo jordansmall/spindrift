@@ -11,12 +11,10 @@ import (
 	"testing"
 )
 
-// runGitT runs git in dir with a fixed committer identity rather than the
-// ambient git config, so these tests behave the same on any machine, and with
-// commit.gpgsign off so a developer's global signing config cannot hang a
-// commit on a passphrase prompt. Auto-gc and auto-maintenance are off because
-// git can fork them detached after a commit or rebase, and one still writing
-// .git/objects fails t.TempDir()'s RemoveAll with "directory not empty".
+// runGitT runs git in dir with a fixed committer identity and commit.gpgsign
+// off, so these tests ignore the ambient git config. Auto-gc and
+// auto-maintenance are off because git can fork them detached after a commit,
+// and one still writing .git/objects fails t.TempDir()'s RemoveAll.
 func runGitT(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	full := append([]string{
@@ -484,11 +482,9 @@ func TestParsePreImageRanges(t *testing.T) {
 			want: nil,
 		},
 		{
-			// core.quotePath (on by default) renders a non-ASCII path
-			// quoted with backslash-escaped octal, a shape neither
-			// oldPathHeaderRe nor newPathHeaderRe matches, so the path
-			// never gets ranges (issue #3503) — a documented, safe
-			// degradation rather than a bug.
+			// core.quotePath (on by default) quotes a non-ASCII path, a shape
+			// neither path header regexp matches, so the path never gets
+			// ranges: a safe degradation.
 			name: "quoted non-ASCII path yields no ranges",
 			diff: "diff --git \"a/\\303\\251.txt\" \"b/\\303\\251.txt\"\n" +
 				"--- \"a/\\303\\251.txt\"\n" +
@@ -560,16 +556,14 @@ func TestDeltaRangesJSONTag(t *testing.T) {
 	}
 }
 
-// TestCompute_Ranges pins Delta.Ranges (issue #3503), plus Files and Paths for
-// trailing-space paths (issue #6561), across both Compute paths: direct-diff
+// TestCompute_Ranges pins Delta.Ranges, plus Files and Paths for
+// trailing-space paths, across both Compute paths: direct-diff
 // and rebase-invariant. Each subtest builds its own disposable repo since the
 // setups differ (single-line change, rebase, insertion, deletion, multi-hunk).
 func TestCompute_Ranges(t *testing.T) {
-	// The direct-diff path twice over one fixture: once in a pristine repo,
-	// once in one whose ambient config rewrites the diff preImageRanges
-	// parses. Unpinned, each of diff.noprefix, diff.srcPrefix/diff.dstPrefix,
-	// color.ui and diff.external empties the ranges on its own, so the two
-	// runs share a `want` rather than drifting apart by hand.
+	// The direct-diff path twice over one fixture: in a pristine repo, and in
+	// one whose ambient config rewrites the diff preImageRanges parses. The
+	// two runs share a `want` so they cannot drift apart.
 	for _, c := range []struct {
 		name string
 		// config holds repo-local `git config <key> <value>` pairs.
@@ -617,7 +611,7 @@ func TestCompute_Ranges(t *testing.T) {
 
 	// A path ending in a space keys identically in numstat and in the diff
 	// headers (which stop only at TAB); a collision with its trimmed twin
-	// "foo" must not merge the two (issue #6561).
+	// "foo" must not merge the two.
 	for _, c := range []struct {
 		name      string
 		edit      []string
@@ -685,12 +679,10 @@ func TestCompute_Ranges(t *testing.T) {
 	})
 
 	t.Run("mixed provenance", func(t *testing.T) {
-		// shared.txt is edited by all three of: the anchor commit (line 3),
-		// the base's own movement (line 35), and the land commit (line 20).
-		// anchor..HEAD's hunks for shared.txt therefore mix the land pass's
-		// own edit with the base's, which cannot be told apart in anchor
-		// coordinates — shared.txt must still count as a touched path, but
-		// it must never get a Ranges entry.
+		// shared.txt is edited by the anchor commit (line 3), the base's own
+		// movement (line 35), and the land commit (line 20), so anchor..HEAD's
+		// hunks mix the land pass's edit with the base's. It must still count
+		// as a touched path but never get a Ranges entry.
 		base := make([]string, 40)
 		for i := range base {
 			base[i] = "line" + strconv.Itoa(i+1)

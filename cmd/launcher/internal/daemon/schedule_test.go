@@ -1369,7 +1369,7 @@ func TestScheduleUpperBoundGateHoldsAndLiftsOnRise(t *testing.T) {
 }
 
 // A bundle identity the backoff has not seen lifts the gate whatever the
-// count does (issue #4705).
+// count does.
 func TestScheduleUpperBoundGateLiftsOnNewIdentity(t *testing.T) {
 	gated := func() Schedule {
 		s := upperBoundSchedule()

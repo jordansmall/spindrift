@@ -17,10 +17,9 @@ type PreflightVerdict struct {
 	Remedy  string // what to do about it; empty when Healthy
 }
 
-// ClassifyPreflight maps a `doctor` exit code to the daemon's startup
-// preflight verdict by reading exitcode.DoctorTable — a separate table from
-// Interpret's, since the two processes share small integers with different
-// meanings. A code the table does not know is "doctor-unknown".
+// ClassifyPreflight maps a `doctor` exit code to the daemon's startup preflight
+// verdict via exitcode.DoctorTable, separate from Interpret's table since the
+// two processes share small integers with different meanings.
 func ClassifyPreflight(exit int) PreflightVerdict {
 	if row, ok := exitcode.LookupDoctor(exit); ok {
 		return PreflightVerdict{Exit: exit, Outcome: row.Outcome, Healthy: row.Healthy, Detail: row.Detail, Remedy: row.Remedy}

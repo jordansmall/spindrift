@@ -19,7 +19,7 @@ import (
 )
 
 // hermeticHome points $HOME at a fresh directory and empties the synthetic and
-// stub Strategies' home-directory env vars (issue #3201): a run reaching a
+// stub Strategies' home-directory env vars: a run reaching a
 // home-config write would otherwise land in the real ambient one.
 func hermeticHome(t *testing.T) {
 	t.Helper()
@@ -33,7 +33,7 @@ func hermeticHome(t *testing.T) {
 }
 
 // lookPathFound stubs ResolveGate's LookPath dep to report socat found without
-// touching PATH (issue #3141): the Nix test sandbox has no socat. Callers
+// touching PATH: the Nix test sandbox has no socat. Callers
 // always inject a fake SpawnFunc, so the path is never run.
 func lookPathFound(string) (string, error) { return "/fake/bin/socat", nil }
 
@@ -67,7 +67,7 @@ func listenOnFakeSocket(t *testing.T, socketPath string) {
 }
 
 // setUnixManifestEnv sets REGISTRY_PROXY_MANIFEST (ADR 0045) to a manifest
-// naming a unix endpoint (issue #3141).
+// naming a unix endpoint.
 func setUnixManifestEnv(t *testing.T, socketPath string, routes ...registrymanifest.Route) {
 	t.Helper()
 	m := registrymanifest.Manifest{Endpoint: registrymanifest.NewUnixEndpoint(socketPath), Binding: registryvocab.BindingConfig, Routes: routes}
@@ -113,11 +113,9 @@ type bindOutcome struct {
 	exports   []ecosystem.EnvExport
 }
 
-// runBindings mirrors the production in-process sequencing: ResolveGate once,
-// then BindHomes over the same gate, capturing the published exports. Zero
-// timing and LookPath deps default to the production timings and a found
-// socat; a nil SpawnTCP is left nil, so a test not expecting the TCP branch
-// panics if it is reached.
+// runBindings mirrors the production sequencing: ResolveGate once, then
+// BindHomes over the same gate. A nil SpawnTCP is left nil, so a test not
+// expecting the TCP branch panics if it is reached.
 func runBindings(rows []ecosystem.Strategy, deps GateDeps) bindOutcome {
 	var out bytes.Buffer
 	var res bindOutcome
@@ -221,7 +219,7 @@ func forwarderLineOf(out string) string {
 	return ""
 }
 
-// Issue #3141: the launcher sets the manifest only when the registry proxy is
+// The launcher sets the manifest only when the registry proxy is
 // genuinely enabled, so its absence is the "feature off" signal.
 func TestBindHomes_ManifestAbsentIsNoOp(t *testing.T) {
 	clearManifestEnv(t)
@@ -280,7 +278,7 @@ func TestBindHomes_ManifestMalformedJSONWarnsAndSkipsBindings(t *testing.T) {
 	}
 }
 
-// Issue #2931: every other bindings-mode test injects lookPathFound, leaving
+// Every other bindings-mode test injects lookPathFound, leaving
 // this branch uncovered. The lookPath check only gates the spawn path, so it must run
 // after probe, not before.
 func TestBindHomes_SocatMissingWarnsAndSkipsBindings(t *testing.T) {
@@ -344,7 +342,7 @@ func TestBindHomes_AlreadyListeningWritesBindings(t *testing.T) {
 	}
 }
 
-// Issue #3181: bindings mode collects exports by walking the Strategies; a
+// Bindings mode collects exports by walking the Strategies; a
 // stub Strategy's export reaching the published set proves the walk, which a
 // by-name call site would never see.
 func TestBindHomes_ExportsComeFromRowsWalk(t *testing.T) {
@@ -500,7 +498,7 @@ func TestBindHomes_ExportOrderFollowsRows(t *testing.T) {
 	}
 }
 
-// Issue #3142: bindings mode has no per-ecosystem route mapping, so it binds
+// Bindings mode has no per-ecosystem route mapping, so it binds
 // everything to gate.manifest.Routes[0]. The distinctive non-"r0" prefix
 // proves propagation from the manifest rather than a hardcoded default.
 func TestBindHomes_BindsToFirstRoutePrefixNotSecond(t *testing.T) {
@@ -530,10 +528,8 @@ func TestBindHomes_BindsToFirstRoutePrefixNotSecond(t *testing.T) {
 	}
 }
 
-// Issue #3142: a live Forwarder with zero routes has no prefix to bind to, so
-// it warns and skips rather than binding to the bare, 404ing
-// "http://127.0.0.1:<port>/" URL. Defensive: the launcher always mints a route
-// when it sets REGISTRY_PROXY_MANIFEST.
+// A live Forwarder with zero routes has no prefix to bind to, so it warns and
+// skips rather than binding to the bare, 404ing "http://127.0.0.1:<port>/".
 func TestBindHomes_NoRoutesWarnsAndSkipsBindings(t *testing.T) {
 	res := bindReady(t, rowsWith()) // no routes at all
 	if !res.ok {
@@ -564,7 +560,7 @@ func TestBindHomes_EmptyRoutePrefixWarnsAndSkipsBindings(t *testing.T) {
 	}
 }
 
-// Issue #2931: the Go port once dropped entrypoint.sh's success log line,
+// The Go port once dropped entrypoint.sh's success log line,
 // leaving the success path printing nothing.
 func TestBindHomes_AlreadyListeningPrintsSuccessLines(t *testing.T) {
 	home := syntheticHome(t)
@@ -582,7 +578,7 @@ func TestBindHomes_AlreadyListeningPrintsSuccessLines(t *testing.T) {
 	}
 }
 
-// Issues #3259 and #3260: a BindingEnvVar Strategy whose var the route leaves
+// A BindingEnvVar Strategy whose var the route leaves
 // unexported must not appear in the summary, which would claim a binding that
 // does not exist.
 func TestBindHomes_SummaryOmitsUnexportedBindingVars(t *testing.T) {
@@ -651,10 +647,8 @@ func TestBindHomes_TimeoutSkipsHomeConfig(t *testing.T) {
 }
 
 // With a Strategy's home var and $HOME both unset, bindings mode must fail
-// loud rather than resolve the home under the cwd or "/", which
-// MkdirAll/WriteFile happily create as root while binding nothing anyone
-// reads. Nor may it print a line claiming a binding or a live Forwarder when
-// that later write failed (issue #2931).
+// loud rather than resolve the home under the cwd or "/", and must not print a
+// line claiming a binding or a live Forwarder.
 func TestBindHomes_EmptyHomeEnvVarAndHomeFailsLoud(t *testing.T) {
 	t.Setenv(synthetic.Strategy.HomeConfig.HomeEnvVar, "")
 	t.Setenv("HOME", "")
@@ -676,7 +670,7 @@ func TestBindHomes_EmptyHomeEnvVarAndHomeFailsLoud(t *testing.T) {
 	}
 }
 
-// Issue #2931: a Strategy's EnvExports warnings must not print before the
+// A Strategy's EnvExports warnings must not print before the
 // fallible writes, or the output claims an override that was never applied.
 func TestBindHomes_HomeResolveFailureOmitsRowWarnings(t *testing.T) {
 	t.Setenv(synthetic.Strategy.HomeConfig.HomeEnvVar, "")
@@ -725,7 +719,7 @@ func TestBindHomes_TimeoutWarnsAndSkipsBindings(t *testing.T) {
 }
 
 // Spawn returning an error, rather than a readiness timeout, also warns naming
-// both the endpoint and the error (issue #3141).
+// both the endpoint and the error.
 func TestBindHomes_ForwarderSpawnErrorWarnsNamingEndpoint(t *testing.T) {
 	socketPath := mountSocketManifest(t)
 
@@ -745,7 +739,7 @@ func TestBindHomes_ForwarderSpawnErrorWarnsNamingEndpoint(t *testing.T) {
 	}
 }
 
-// Issue #2931: an already-ready Forwarder must not fail bindings mode because
+// An already-ready Forwarder must not fail bindings mode because
 // socat has since left PATH. LookPath is wired to t.Fatal to prove it is never
 // reached.
 func TestBindHomes_AlreadyListeningSkipsSocatCheck(t *testing.T) {
@@ -779,10 +773,9 @@ func TestBindHomes_AlreadyListeningSkipsSocatCheck(t *testing.T) {
 	}
 }
 
-// Bindings mode's TCP-fallback transport (issue #3111, manifest-driven since
-// #3141) must spawn via GateDeps.SpawnTCP, never the injected socket-shaped
-// Spawn, and publish the same bindings and home config as socket mode,
-// proving the downstream computation is transport-blind.
+// Bindings mode's TCP-fallback transport must spawn via GateDeps.SpawnTCP,
+// never the socket-shaped Spawn, and publish the same bindings and home config
+// as socket mode.
 func TestBindHomes_TCPTransportWritesBindings(t *testing.T) {
 	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "s3cr3t")
 	setTCPManifestEnv(t, "registry.example", "9443", registrymanifest.Route{Prefix: "r0"})
@@ -820,7 +813,7 @@ func TestBindHomes_TCPTransportWritesBindings(t *testing.T) {
 			gotHost, gotUpstreamPort, gotSecret, gotListenPort, "registry.example", 9443, "s3cr3t", ForwarderPort)
 	}
 
-	// Issue #3044: a spawned Forwarder's PID (4242 above) must reach the output
+	// A spawned Forwarder's PID (4242 above) must reach the output
 	// so a bats teardown can kill the Setsid-detached child directly.
 	if want := "==> registry proxy Forwarder pid 4242"; !strings.Contains(res.out, want) {
 		t.Errorf("out = %q, want it to contain %q", res.out, want)
@@ -837,10 +830,8 @@ func TestBindHomes_TCPTransportWritesBindings(t *testing.T) {
 	}
 }
 
-// A TCP endpoint with REGISTRY_PROXY_TCP_SECRET unset warns and skips (the gate
-// is unusable, BindHomes still returns true) rather than failing: the launcher
-// always mints the secret with the endpoint, so a missing one is a real
-// misconfiguration.
+// A TCP endpoint with REGISTRY_PROXY_TCP_SECRET unset warns and skips rather
+// than failing: the gate is unusable, and BindHomes still returns true.
 func TestBindHomes_TCPTransportMissingSecretWarnsAndSkipsBindings(t *testing.T) {
 	t.Setenv("REGISTRY_PROXY_TCP_SECRET", "")
 	setTCPManifestEnv(t, "registry.example", "9443")
@@ -964,11 +955,9 @@ func renderRepoAware(port int, prefix string, routes []registrymanifest.Route, r
 	return b.String(), exports, warnings
 }
 
-// AC1 for issue #3141: one in-tree apply runs both in-tree apply modes off one
-// ResolveGate result and must probe/spawn the Forwarder exactly once. probe
-// always reports "not ready", so a gate resolved per mode would spawn twice.
-// The repo-aware Strategy is a stub: the synthetic Strategy has no repo-aware
-// home config, and one carrying it is excluded from the in-tree rewrite.
+// One in-tree apply runs both in-tree apply modes off one ResolveGate result.
+// probe always reports "not ready", so a gate resolved per mode would spawn
+// twice. The repo-aware Strategy is a stub: the synthetic Strategy has none.
 func TestApplyInTree_SharedGateSpawnsForwarderAtMostOnceAcrossBothModes(t *testing.T) {
 	dir := newEmptyTestRepo(t)
 	writeConfig(t, dir, synthetic.Strategy.InTreeConfigPath, intreeRegistriesContent, true)

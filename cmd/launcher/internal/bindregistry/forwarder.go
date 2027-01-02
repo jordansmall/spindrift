@@ -47,10 +47,9 @@ func DialProbe(port int) bool {
 }
 
 // SpawnSocat starts socat detached, bridging a UNIX socket to a TCP listener
-// on 127.0.0.1:port. It returns the exec.LookPath error unwrapped so callers
-// can tell "socat is missing" from "socat started but never became ready".
-// Side effect: it marks every inherited fd above stderr close-on-exec, which
-// is process-wide and outlives this call.
+// on 127.0.0.1:port. The exec.LookPath error comes back unwrapped so callers
+// can tell a missing socat from one that never became ready. It marks every
+// inherited fd above stderr close-on-exec, process-wide.
 func SpawnSocat(socketPath string, port int) (int, error) {
 	path, err := exec.LookPath("socat")
 	if err != nil {
@@ -90,9 +89,8 @@ func startDetached(cmd *exec.Cmd) (int, error) {
 }
 
 // closeOnExecInheritedFDs marks every open fd above stderr close-on-exec.
-// os/exec only manages fds it opened, so one inherited without FD_CLOEXEC
-// survives into the detached Forwarder, which would hold it open forever and
-// hang whatever waits for it to close.
+// os/exec only manages fds it opened, so an inherited one would survive into
+// the detached Forwarder and hang whatever waits for it to close.
 func closeOnExecInheritedFDs() error {
 	dir, err := os.Open("/dev/fd")
 	if err != nil {
@@ -118,9 +116,8 @@ func closeOnExecInheritedFDs() error {
 }
 
 // EnsureForwarderReady makes sure a Forwarder is listening on 127.0.0.1:port,
-// spawning one and polling until ready or timeout elapses. An already-ready
-// probe never spawns, so a re-apply cannot start a second Forwarder. A timeout
-// is not an error: the caller turns "not ready" into a warning.
+// spawning one only when the probe fails, so a re-apply cannot start a second.
+// A timeout is not an error: the caller turns "not ready" into a warning.
 func EnsureForwarderReady(socketPath string, port int, probe ProbeFunc, spawn SpawnFunc, timeout, pollInterval time.Duration) (ready bool, pid int, err error) {
 	if probe(port) {
 		return true, 0, nil

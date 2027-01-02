@@ -1,8 +1,7 @@
-// Package sandbox is the Connector sandboxes a run starts through its runner.
-// A Sandbox starts on its first load. A Pool holds the one sandbox every Driver
-// Connector shares and hands each credential-holding Connector a sandbox of its
-// own, so no Connector's credential shares a pipe or an address space with
-// another's.
+// Package sandbox is the Connector sandboxes a run starts through its runner. A
+// Pool holds the one sandbox every Driver Connector shares and gives each
+// credential-holding Connector its own, so no credential shares a pipe or an
+// address space with another's.
 package sandbox
 
 import (
@@ -105,10 +104,9 @@ type Sandbox struct {
 
 	mu    sync.Mutex
 	state state
-	// cur is the latest generation, running or dead; nil while idle, after a
-	// start whose runner call failed, and between a retirement and the next
-	// start. A daemon's Sandbox lives as long as its
-	// process, so earlier generations are retired, not kept.
+	// cur is the latest generation, running or dead; nil while idle, after a failed
+	// start, and between a retirement and the next start. Earlier generations are
+	// retired, not kept, because a daemon's Sandbox lives as long as its process.
 	cur *generation
 	// past totals the retired generations' stats; served is whether any
 	// generation's hello succeeded.
@@ -182,11 +180,8 @@ func (s *Sandbox) ensure() (*connectorhost.Sessions, error) {
 }
 
 // retire folds a generation that is being replaced into past and stops it off
-// s.mu: the stop can hang on a host that will not die. The stats fold now
-// because a dead host's meter no longer grows. Close retries the kill only while
-// the stop is still running; a Kill that failed after it returned is left to the
-// Orphans sweep, and a stop that never returns keeps its goroutine for the life
-// of the process. s.mu is held.
+// s.mu, since the stop can hang on a host that will not die. A Kill that failed
+// is left to the Orphans sweep. s.mu is held.
 func (s *Sandbox) retire(g *generation) {
 	s.past = g.addStats(s.past)
 	s.startStop(context.Background(), g)
@@ -227,10 +222,9 @@ func (g *generation) stop(ctx context.Context) error {
 	return errors.Join(append(errs, g.kill())...)
 }
 
-// kill is the stop hook of a started generation. Closing its stdin is the first
-// signal and this the backstop, so it runs until it succeeds once however many
-// paths reach it. A failed stop is reported and left unmarked so a later call on
-// g, such as Close's, retries and returns the real error.
+// kill is the stop hook of a started generation, the backstop to closing its
+// stdin. A failed stop is left unmarked so a later call, such as Close's,
+// retries and returns the real error.
 func (g *generation) kill() error {
 	g.stopMu.Lock()
 	defer g.stopMu.Unlock()
@@ -306,16 +300,10 @@ func (s *Sandbox) Stats() (connectorsandbox.Stats, bool) {
 	return st, s.served
 }
 
-// Close closes the Sandbox, so no load starts a sandbox after it, and stops the
-// current sandbox, if one started. It also retries the Kill of every
-// generation whose retirement is still running, once, up front. It waits for
-// all those stops to finish until ctx ends. The current stop, if still running
-// then, is killed once more, and every stop still running is given one shared
-// reapGrace past ctx to reap, so the waits end at most that long after ctx. A
-// stop still running after that is reported still stopping by name and left
-// running off s.mu. No Close reports success before the host is reaped.
-// Concurrent Closes serialize on closeMu; s.mu is taken only to snapshot the
-// generations.
+// Close closes the Sandbox, so no load starts a sandbox after it, and stops
+// every generation, waiting until ctx ends plus one shared reapGrace. A stop
+// still running then is reported by name; no Close reports success before the
+// host is reaped.
 func (s *Sandbox) Close(ctx context.Context) error {
 	s.closeMu.Lock()
 	defer s.closeMu.Unlock()

@@ -125,10 +125,10 @@ func corpusProblems(root string, names []string) []string {
 	return problems
 }
 
-// TestEveryDriverRunsItsCorpus pins issue #5506: registering a Driver without
-// a corpus and the test that replays it must fail, and so must a corpus no
-// registered Driver owns. A Connector-only Driver keeps its corpus beside its
-// Connector and is replayed by driverrows's TestCorpus.
+// TestEveryDriverRunsItsCorpus pins that registering a Driver without a corpus
+// and the test that replays it fails, and so does a corpus no registered
+// Driver owns. A Connector-only Driver keeps its corpus beside its Connector
+// and is replayed by driverrows's TestCorpus.
 func TestEveryDriverRunsItsCorpus(t *testing.T) {
 	t.Parallel()
 	names := driver.DescriptorNames()

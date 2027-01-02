@@ -8,16 +8,14 @@ import (
 	"spindrift.dev/launcher/internal/runner"
 )
 
-// ErrDegraded marks a Probe error as indeterminate (the probe could not tell),
-// not an affirmative detection: the failure never blocks, even at Required
-// tier, though Reporter.Results still prints it as advisory. It is runner's
-// value so a Prerequisite Probe can wrap it without importing doctor.
+// ErrDegraded marks a Probe error as indeterminate, not an affirmative
+// detection: it never blocks, even at Required tier. It is runner's value so
+// a Prerequisite Probe can wrap it without importing doctor.
 var ErrDegraded = runner.ErrDegraded
 
-// ErrPending marks a row's failure as an expected, deferred gap the operator
-// fills in later (e.g. a Driver credential Quickstart let them skip):
-// Reporter.Results prints it as "pending:" with its remedy, but it never
-// blocks. On an Advisory row it makes a quiet run print it.
+// ErrPending marks a row's failure as a deferred gap the operator fills in
+// later (e.g. a Driver credential Quickstart let them skip): it never blocks,
+// and prints as "pending:" even in a quiet run.
 var ErrPending = errors.New("pending")
 
 // Tier classifies a Check as blocking (Required) or non-blocking (Advisory).
@@ -70,10 +68,8 @@ func runOne(c Check) Result {
 }
 
 // Blocking reports whether r's failure stops the run: a Required-tier failure
-// wrapping none of ErrDegraded (issue #2962), ErrPending, or
-// backendkit.ErrUnsupported. The fail-fast chains here and cmd/launcher's
-// configuration classification both route through it so they cannot drift
-// apart.
+// wrapping none of ErrDegraded, ErrPending, or backendkit.ErrUnsupported. The
+// fail-fast chains and cmd/launcher's configuration classification share it.
 func Blocking(r Result) bool {
 	return r.Check.Tier == Required && r.Err != nil && !errors.Is(r.Err, ErrDegraded) && !errors.Is(r.Err, ErrPending) && !errors.Is(r.Err, backendkit.ErrUnsupported)
 }
@@ -125,9 +121,8 @@ func FirstRequiredError(results []Result) error {
 }
 
 // RemedyError pairs a blocking Check's Probe error with the Check, so Error()
-// can append the Remedy hint. The remedy line is indented as in
-// Reporter.Results, so an errors.Join of several keeps each remedy visibly
-// attached to its own error.
+// can append the Remedy hint, indented so an errors.Join of several keeps each
+// remedy attached to its own error.
 type RemedyError struct {
 	// Err is the failing Check's Probe error, unmodified.
 	Err error
@@ -165,10 +160,9 @@ func remedySuffix(remedy, msg string) string {
 	return remedy
 }
 
-// WithRemedy returns r.Err carrying r.Check's Remedy hint, so a caller that
-// returns only an error value still tells an operator how to fix the failure.
-// It returns r.Err verbatim when the Remedy is empty or only repeats the error
-// text, and a literal nil, never a nil *RemedyError, when r.Err is nil.
+// WithRemedy returns r.Err carrying r.Check's Remedy hint, or r.Err verbatim
+// when the Remedy adds nothing. A nil r.Err yields a literal nil, never a nil
+// *RemedyError.
 func WithRemedy(r Result) error {
 	if r.Err == nil {
 		return nil

@@ -332,13 +332,9 @@ const (
 
 // TestRealExec_InPlaceRestartUnderARealStop sends a real SIGTERM across a real
 // in-place restart, in two windows: inside the predecessor's SIG_IGN settle,
-// where the stop is dropped by design (ADR 0063's #5016 amendment), so the
-// successor still comes up and the child is untouched; and after the successor
-// re-attached its child, where it drains. Only the settle-window case, with a
-// lengthened settle, checks the lock before the exec: the shipped settle is
-// too short to observe, so the post-start case checks it from the paused
-// successor on. The successor checks the lock is released before it exits, so
-// a release by process death cannot pass for one by the drain.
+// where the stop is dropped by design (ADR 0063), and after the successor
+// re-attached its child, where it drains. The successor checks the lock is
+// released before it exits, so a release by process death cannot pass for one.
 func TestRealExec_InPlaceRestartUnderARealStop(t *testing.T) {
 	for _, tc := range []struct {
 		name   string

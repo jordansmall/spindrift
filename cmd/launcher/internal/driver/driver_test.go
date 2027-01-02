@@ -9,8 +9,6 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 )
 
-// TestNewUnknownDriverErrors verifies that an unrecognized DRIVER value is
-// rejected rather than silently falling back.
 func TestNewUnknownDriverErrors(t *testing.T) {
 	t.Parallel()
 	if _, err := NewSet().New("bogus"); err == nil {
@@ -37,7 +35,7 @@ func TestProviderNamespacedModels(t *testing.T) {
 
 // TestEffortOnModelLevels pins the Go mirror of the Nix effortOnModelLevels
 // fact: only a Driver that reads effort from a model id's `:<level>` suffix
-// carries levels (issue #5625).
+// carries levels.
 func TestEffortOnModelLevels(t *testing.T) {
 	t.Parallel()
 	want := []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}

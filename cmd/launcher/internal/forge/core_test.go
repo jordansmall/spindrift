@@ -8,10 +8,8 @@ import (
 	"spindrift.dev/launcher/internal/fakehook"
 )
 
-// TestCoreFieldShape asserts that core holds exactly the six members
-// admitted under the "writers in two different capabilities" rule (issue
-// #2358): mu, Hooks, prStates, LandingCallLog, ProbeErr, and ProbeRepo — no more,
-// no fewer, with these exact names and types.
+// TestCoreFieldShape asserts that core holds exactly the members admitted
+// under the "writers in two different capabilities" rule.
 func TestCoreFieldShape(t *testing.T) {
 	want := map[string]reflect.Type{
 		"mu":             reflect.TypeOf(sync.Mutex{}),

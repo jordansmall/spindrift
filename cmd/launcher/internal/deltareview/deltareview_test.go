@@ -511,12 +511,10 @@ func TestDecide(t *testing.T) {
 			wantFire: false,
 		},
 		{
-			// Replay of the PR #3499 approving round (issue #3478): the land
-			// delta was "2 files changed, 8 insertions(+), 1 deletion(-)"
-			// over nix/checks/commit-fragment-parity.nix and
-			// nix/checks/prompts.nix, but the reviewer's findings cited
-			// lines elsewhere in both files, so both landed hunks should
-			// have fired a delta-review pass rather than passing silently.
+			// Replay of the PR #3499 approving round: the land delta touched
+			// nix/checks/commit-fragment-parity.nix and nix/checks/prompts.nix,
+			// but the reviewer's findings cited lines elsewhere in both files,
+			// so both landed hunks should have fired a delta-review pass.
 			name: "issue 3478 replay: PR 3499 approving round",
 			delta: landdelta.Delta{
 				Known: true, Files: 2, Insertions: 8, Deletions: 1,

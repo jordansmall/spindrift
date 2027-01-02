@@ -8,19 +8,14 @@ import (
 	"time"
 )
 
-// ValidateRuntime checks that runtime ("podman", "docker", "rancher", or
-// "bwrap") names a binary on PATH. Each family's prerequisites run it on
-// Config.Runtime through RuntimePrerequisite, the same field the OCI
-// constructor resolves through BinaryFor. RUNNER_KIND, not this value, selects
-// the runner family.
+// ValidateRuntime checks that runtime names a binary on PATH. RUNNER_KIND, not
+// this value, selects the runner family.
 func ValidateRuntime(runtime string) error {
 	return ValidateRuntimeWithLookup(runtime, exec.LookPath)
 }
 
 // ValidateRuntimeWithLookup is ValidateRuntime with the PATH lookup injected,
-// so callers with their own lookPath abstraction (quickstart's
-// Environment.LookPath) reuse this logic and message text instead of
-// hand-rolling a check that drifts from it (issue #2561).
+// so callers with their own lookPath reuse this logic and message text.
 func ValidateRuntimeWithLookup(runtime string, lookPath func(string) (string, error)) error {
 	if runtime == "" {
 		return fmt.Errorf("RUNTIME is not set")
@@ -62,18 +57,16 @@ const RuntimeStartPrerequisiteName = "runtime-start"
 
 // CgroupDelegationPrerequisiteName is the Name of the bwrap family's
 // doctor-only row that `doctor --require-cgroup-delegation` promotes. It lives
-// here, not in the bwrap package, so the launcher can name it without
-// importing a family.
+// here so the launcher can name it without importing a family.
 const CgroupDelegationPrerequisiteName = "bwrap-cgroup-delegation"
 
 // runtimeStartTimeout bounds a start probe so a wedged daemon cannot hang
 // doctor. A var so a test can shrink it.
 var runtimeStartTimeout = 30 * time.Second
 
-// RunRuntimeStartProbe runs argv and, on failure, returns an error carrying
-// the probe's combined output verbatim, so the runtime's own diagnosis (an
-// AppArmor denial, a missing newuidmap) reaches the operator unparaphrased.
-// A missing binary has no output and reports the exec error instead.
+// RunRuntimeStartProbe runs argv and, on failure, returns an error carrying the
+// probe's combined output verbatim, so the runtime's own diagnosis reaches the
+// operator. A missing binary reports the exec error instead.
 func RunRuntimeStartProbe(argv ...string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), runtimeStartTimeout)
 	defer cancel()

@@ -54,9 +54,7 @@ func withRegistryProxyTransportFake(t *testing.T, fake *runner.Fake) {
 
 // The not-configured arm must not call the seam: a dispatch probes for the
 // registry proxy only when routes are configured (`needRegistryProxy` in
-// internal/dispatch/box.go), so this row must not start a container for a
-// question no dispatch asks. A socket-carrier dispatch still probes with no
-// routes; the signal-socket-transport row reports that.
+// internal/dispatch/box.go), so this row must not start a container either.
 func TestRegistryProxyTransportCheck_UnsetFileReportsNotConfiguredWithoutProbing(t *testing.T) {
 	fake := runner.NewFake()
 	withRegistryProxyTransportFake(t, fake)

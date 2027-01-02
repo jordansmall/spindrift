@@ -69,7 +69,7 @@ func TestByVerb(t *testing.T) {
 	}
 }
 
-// TestKeyingString pins the DISPATCH_KEYING wire values (issue #3996).
+// TestKeyingString pins the DISPATCH_KEYING wire values.
 func TestKeyingString(t *testing.T) {
 	if got := ByIssue.String(); got != "issue" {
 		t.Errorf("ByIssue.String() = %q, want %q", got, "issue")
@@ -79,7 +79,7 @@ func TestKeyingString(t *testing.T) {
 	}
 }
 
-// TestAllOrder pins the daemon's default pool order (issue #3541): work
+// TestAllOrder pins the daemon's default pool order: work
 // before research before butler before recover.
 func TestAllOrder(t *testing.T) {
 	if len(All) != 5 || All[0] != Work || All[1] != Research || All[2] != Butler || All[3] != Recover || All[4] != Security {
@@ -106,7 +106,7 @@ func TestUniqueAcrossAll(t *testing.T) {
 }
 
 // TestEveryAxisSetForEveryKind guards against a future kind adding a
-// Descriptor without setting every axis (issue #3989): a zero value here
+// Descriptor without setting every axis: a zero value here
 // (empty string, 0 for the iota-from-1 enums, or a zero DoctorPreflight)
 // would misbehave downstream rather than fail loudly like ByName's
 // unknown-family panic.
@@ -136,7 +136,7 @@ func TestEveryAxisSetForEveryKind(t *testing.T) {
 			t.Fatalf("%s: AnnounceVerb unset", d.Name)
 		}
 		// An advise-only kind's Complete is a verdict or a filing, not a landing,
-		// so it must not inherit the Code Forge's landing banner (issue #5164).
+		// so it must not inherit the Code Forge's landing banner.
 		if d.AdviseOnly && d.CompleteBanner == "" {
 			t.Fatalf("%s: advise-only kind with no CompleteBanner", d.Name)
 		}
@@ -160,7 +160,7 @@ func TestEveryAxisSetForEveryKind(t *testing.T) {
 }
 
 // TestEnablementRows pins which kinds a bare daemon always draws and which
-// wait on a Chore being enabled (issue #4574) or on a relayed outbox (issue
+// wait on a Chore being enabled or on a relayed outbox (issue
 // #4656) or a Security source being enabled (ADR 0083): the butler, recover
 // and security are gated.
 func TestEnablementRows(t *testing.T) {
@@ -179,7 +179,7 @@ func TestEnablementRows(t *testing.T) {
 }
 
 // TestDoctorPreflightRows pins how the daemon's startup preflight selects
-// each kind's doctor flag (issue #4590).
+// each kind's doctor flag.
 func TestDoctorPreflightRows(t *testing.T) {
 	want := map[*Descriptor]DoctorPreflight{
 		Work:     NoPreflight(),
@@ -214,7 +214,7 @@ func TestPreflightConstructorsRejectEmptyFlag(t *testing.T) {
 }
 
 // TestDoctorPreflightFlag pins the flag each preflight mode passes under a
-// bare and an explicit selector (issue #4627).
+// bare and an explicit selector.
 func TestDoctorPreflightFlag(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -239,7 +239,7 @@ func TestDoctorPreflightFlag(t *testing.T) {
 }
 
 // TestDoctorPreflightFlagPanicsOnUnset keeps an unset preflight loud: Flag
-// panics rather than reading the zero value as no flag (issue #4627).
+// panics rather than reading the zero value as no flag.
 func TestDoctorPreflightFlagPanicsOnUnset(t *testing.T) {
 	defer func() {
 		if recover() == nil {
@@ -266,8 +266,8 @@ func TestPatchLabelIsButlerOnly(t *testing.T) {
 	}
 }
 
-// TestUnclaimedGateIsButlerOnly guards UnclaimedGate's butler-only scope
-// (issue #4076): only the butler's landed patch PR settles a PR on an issue
+// TestUnclaimedGateIsButlerOnly guards UnclaimedGate's butler-only scope:
+// only the butler's landed patch PR settles a PR on an issue
 // the kind never claimed.
 func TestUnclaimedGateIsButlerOnly(t *testing.T) {
 	if !Butler.UnclaimedGate {
@@ -477,8 +477,8 @@ func TestDefaultIsWork(t *testing.T) {
 	}
 }
 
-// TestTriggerLabelIsRecoverOnly guards TriggerLabel's recover-only scope
-// (issue #8273): only the recover kind takes one issue by an operator label.
+// TestTriggerLabelIsRecoverOnly guards TriggerLabel's recover-only scope:
+// only the recover kind takes one issue by an operator label.
 func TestTriggerLabelIsRecoverOnly(t *testing.T) {
 	if Recover.TriggerLabel != "agent-recover" {
 		t.Fatalf("Recover.TriggerLabel = %q, want agent-recover", Recover.TriggerLabel)
@@ -588,7 +588,7 @@ func TestEnablementUnitsFrom(t *testing.T) {
 	}
 }
 
-// TestLandsPR pins which kinds can land a PR on the Code Forge (issue #8663).
+// TestLandsPR pins which kinds can land a PR on the Code Forge.
 // Security shares Butler's SettleLedger settle but has no PatchRef, so
 // settle alone cannot derive it; a new kind must be pinned here rather than
 // default silently.

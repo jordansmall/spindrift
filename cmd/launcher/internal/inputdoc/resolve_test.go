@@ -54,7 +54,7 @@ func TestAmbientKnobError_NoSettingsPath_FlagOnly(t *testing.T) {
 }
 
 // A launcherIgnores knob's flag is inert (see FlagEntry), so the error must
-// name only the settings path (issue #3698).
+// name only the settings path.
 func TestAmbientKnobError_LauncherIgnores_SettingsPathOnly(t *testing.T) {
 	withSchemaFlags(t, FlagEntry{Env: "DAEMON_IDLE_FLOOR", Flag: "daemon-idle-floor", SettingsPath: "dispatch.daemonIdleFloor", LauncherIgnores: true})
 

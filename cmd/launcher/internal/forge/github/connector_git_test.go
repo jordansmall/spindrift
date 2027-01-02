@@ -530,11 +530,9 @@ func TestConnectorRow_RebasePRHeadAuthenticatesAtTheCloneURL(t *testing.T) {
 	gitexectest.RequireAuthOnlyUnder(t, git.Requests(), "/"+connectorRepo+".git/")
 }
 
-// requireLedgerPushReadsRotatedToken pushes a Ledger entry through a routed
-// row's Ledger site over rt, calls rotate to move the row's credential to
-// "rotated-token", and pushes again: git must present the original token on
-// the first push and the rotated one on the second, though the site was built
-// once before either.
+// requireLedgerPushReadsRotatedToken pushes a Ledger entry, rotates the row's
+// credential, and pushes again: git must present the original token first and
+// the rotated one second, though the site was built once before either.
 func requireLedgerPushReadsRotatedToken(t *testing.T, rt *connectorruntime.Runtime, rotate func()) {
 	t.Helper()
 	const chore, rotated = "chore-rotated", "rotated-token"

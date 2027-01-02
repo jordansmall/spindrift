@@ -8,9 +8,8 @@ import (
 	"spindrift.dev/launcher/internal/runner/runnertest"
 )
 
-// Issue #445 replaced a long positional-argument list with a single Config
-// struct, so every OCI-relevant Config field must reach the adapter; the
-// image artifacts arrive through the OCI part of the input artifacts.
+// Every OCI-relevant Config field must reach the adapter; the image artifacts
+// arrive through the OCI part of the input artifacts.
 func TestNewOCI_UsesConfigAndArtifacts(t *testing.T) {
 	cfg := runner.Config{
 		Runtime:     "podman",

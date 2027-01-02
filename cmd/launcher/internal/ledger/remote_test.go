@@ -84,9 +84,8 @@ func TestNewRemoteUnreachableNotLostRace(t *testing.T) {
 }
 
 // TestRemoteAppendAppliedDespitePushError asserts that a push the remote
-// applies while the client still sees an error (e.g. the connection drops
-// after receive-pack updates the ref) returns the new commit, not
-// ErrLostRace: the remote now holds our own commit, so the claim won.
+// applies while the client still sees an error returns the new commit, not
+// ErrLostRace: the remote holds our own commit, so the claim won.
 func TestRemoteAppendAppliedDespitePushError(t *testing.T) {
 	setGitIdentityEnv(t)
 	bare := ledgertest.NewRepo(t)
@@ -135,19 +134,17 @@ func TestRemoteRedactsCredentials(t *testing.T) {
 	}
 }
 
-// TestRemoteAppendPushFailureRedactsCredentials asserts that a push that
-// fails for a real reason (a rejecting pre-receive hook, not a lost lease)
-// still redacts the URL's credential in the returned error;
+// TestRemoteAppendPushFailureRedactsCredentials asserts that a push rejected
+// by a pre-receive hook still redacts the URL's credential in the error;
 // TestRemoteRedactsCredentials fails at the fetch and never reaches push.
 func TestRemoteAppendPushFailureRedactsCredentials(t *testing.T) {
 	setGitIdentityEnv(t)
 	bare := ledgertest.NewRepo(t)
 	tokened := "https://user:secret@example.invalid/x.git"
 
-	// Reject every push, echoing the tokened URL to stderr (git relays a
-	// hook's stderr as "remote: ..." lines) the way a real forge's error
-	// page might, so the push failure's combined output carries the
-	// credential unless Remote.Append redacts it.
+	// Reject every push, echoing the tokened URL to stderr as a real forge's
+	// error page might, so the output carries the credential unless Append
+	// redacts it.
 	hook := filepath.Join(bare, "hooks", "pre-receive")
 	script := "#!/bin/sh\necho \"remote: rejecting push to " + tokened + "\" >&2\nexit 1\n"
 	if err := os.WriteFile(hook, []byte(script), 0o755); err != nil {
@@ -220,10 +217,9 @@ func TestRemoteReadHistoryNoFetch(t *testing.T) {
 	}
 }
 
-// TestRemoteStaleMirrorInvisibleUntilRace asserts that an already-open
-// Remote's mirror does not pick up a rival's push just because the rival
-// pushed: only losing its own compare-and-swap against the remote triggers
-// the mirror's next sync.
+// TestRemoteStaleMirrorInvisibleUntilRace asserts that an open Remote's
+// mirror does not pick up a rival's push until it loses its own
+// compare-and-swap against the remote.
 func TestRemoteStaleMirrorInvisibleUntilRace(t *testing.T) {
 	setGitIdentityEnv(t)
 	bare := ledgertest.NewRepo(t)
@@ -330,10 +326,8 @@ func TestRemoteLsRemote_StalledIsBoundedAndKillsTheWholeProcessGroup(t *testing.
 	testutil.RequireChildKilled(t, pidFile)
 }
 
-// A push that times out means the remote is unreachable: Append must return
-// at once, as a deadline error rather than ErrLostRace, without spending
-// another bound on ls-remote or a re-sync fetch.
-//
+// A push that times out must return at once, as a deadline error rather than
+// ErrLostRace, without spending another bound on ls-remote or a re-sync.
 // Serial: git shims go on PATH via t.Setenv.
 func TestRemoteAppend_StalledPushIsBoundedAndSkipsRequeryAndResync(t *testing.T) {
 	setGitIdentityEnv(t)

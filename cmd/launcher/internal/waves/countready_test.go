@@ -40,11 +40,8 @@ func TestCountReady_ExcludesBlockedIssue(t *testing.T) {
 	}
 }
 
-// Regression test for the dropClaimed omission a review flagged on #2939:
-// main.go built the headless stale-drain pending closure before RunContinuous
-// ran, so it could not see the in-run claimed set, and an eventually
-// consistent GitHub listing inflated heldBack. CountReady now takes that
-// claimed set and applies dropClaimed before scanning.
+// CountReady takes the in-run claimed set and applies dropClaimed before
+// scanning: an eventually consistent listing would otherwise inflate heldBack.
 func TestCountReady_ExcludesClaimedIssue(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"

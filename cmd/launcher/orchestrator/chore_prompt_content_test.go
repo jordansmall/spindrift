@@ -2,13 +2,11 @@ package main
 
 import "testing"
 
-// TestDocsDriftChoreSiteKeys pins the docs-drift Chore's doc-site key rule
-// (issue #6395): the doc-site key rides alongside the code-site key, never
-// instead of it. A `wrong-code-comment` finding keys on the commented symbol
-// alone (issue #6483), since an evidence-file term varied by sweep and refiled
-// the finding as a partial overlap; a symbol-less comment keys on the bare
-// path, and a stale code comment counts as drift. The Markdown anchor recipe
-// itself is pinned on the markdown-site-key.md fragment.
+// TestDocsDriftChoreSiteKeys pins the docs-drift Chore's doc-site key rule:
+// the doc-site key rides alongside the code-site key, never instead of it. A
+// `wrong-code-comment` finding keys on the commented symbol alone, since an
+// evidence-file term varies by sweep and would refile the finding; a
+// symbol-less comment keys on the bare path.
 func TestDocsDriftChoreSiteKeys(t *testing.T) {
 	assertPromptClauses(t, "chores/docs-drift.md", []promptClause{
 		{

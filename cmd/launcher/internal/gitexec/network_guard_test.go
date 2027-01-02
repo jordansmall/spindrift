@@ -20,11 +20,9 @@ import (
 var networkVerbs = []string{"clone", "fetch", "push", "ls-remote"}
 
 // networkAllow is the one allow-list: sites that build a network verb but only
-// ever against a local path. A site is "<file>:<enclosing func>:<verb>", so a
-// different network verb in an exempt function is still flagged; a directory
-// entry ending in "/" covers a test-support package. An entry matching no
-// source fails the test, so a deleted or renamed site cannot leave a stale
-// exemption behind.
+// ever against a local path. A site is "<file>:<enclosing func>:<verb>"; a
+// directory entry ending in "/" covers a test-support package. An entry
+// matching no source fails the test, so no stale exemption survives.
 var networkAllow = []allowEntry{
 	{"internal/forge/bundlerelay/bundlerelay.go:PushBranch:fetch", "fetches the Box's local source dir into the scratch clone"},
 	{"internal/forge/bundlerelay/bundlerelay.go:prepareBundleFetch:fetch", "fetches a bundle file from the outbox, a local path"},
@@ -60,12 +58,9 @@ const modulePath = "spindrift.dev/launcher"
 // bindings maps a local name to the expressions assigned to it.
 type bindings map[string][]ast.Expr
 
-// bindingsOf collects what each name is assigned within n: := and = (so an
-// accumulating x = append(x, ...) too), var specs, a range loop's value
-// variable, which stands for the ranged expression's elements, and a struct
-// field, by its field name, when assigned (c.git = ...) or set in a literal
-// (C{git: ...}). A multi-value assignment from one call binds its first name
-// to that call. It is flow-insensitive: every assignment to a name counts.
+// bindingsOf collects what each name is assigned within n, a range loop's
+// value variable and a struct field by its field name included. It is
+// flow-insensitive: every assignment to a name counts.
 func bindingsOf(n ast.Node) bindings {
 	b := bindings{}
 	bind := func(id ast.Expr, e ast.Expr) {
@@ -110,11 +105,9 @@ func bindingsOf(n ast.Node) bindings {
 	return b
 }
 
-// flatten collects the string literals a git command's args spell out: bare
-// literals, []string literal elements, the args of nested append calls and of
-// exec.LookPath, and whatever a name was bound to, looked up in env's scopes
-// in order. Other calls contribute nothing, so gitexec.NoAutoMaintenance("-c")
-// is invisible rather than misread.
+// flatten collects the string literals a git command's args spell out,
+// following names through env's scopes in order. Other calls contribute
+// nothing, so gitexec.NoAutoMaintenance("-c") is invisible rather than misread.
 func flatten(args []ast.Expr, env ...bindings) []string {
 	seen := map[string]bool{}
 	var walk func([]ast.Expr) []string
@@ -280,10 +273,8 @@ func (s *fileScope) isBuilder(c *ast.CallExpr, env bindings) bool {
 func isGitProgram(l string) bool { return path.Base(l) == "git" }
 
 // callsInto reports whether c calls something in set. Syntax alone cannot type
-// a receiver, so a method call matches its receiver's type when that is a
-// parameter or receiver of the enclosing function (types), and any type's
-// otherwise; an untyped receiver also matches an exported method wrapper of
-// any package, which a local variable of that type may call.
+// a receiver, so a method call matches its receiver's type when the enclosing
+// function declares it (types), and any type's otherwise.
 func (s *fileScope) callsInto(set map[wrapKey]bool, c *ast.CallExpr, types map[string]string) bool {
 	q, n := calleeName(c)
 	if dir, ok := s.imports[q]; ok {
@@ -357,11 +348,9 @@ func argsParam(t ast.Expr) bool {
 	return false
 }
 
-// isWrapper reports whether a function is a git wrapper: a function whose last
-// parameter is a variadic or []string and whose body feeds that parameter, or
-// a local copy of it, to a builder, to a call that known says is a wrapper (a
-// wrapper of a wrapper), or to one of its own function parameters, which its
-// caller supplies as the builder.
+// isWrapper reports whether a function is a git wrapper: its last parameter
+// can carry a command line and its body feeds that parameter to a builder, to
+// a known wrapper, or to one of its own function parameters.
 func isWrapper(ft *ast.FuncType, body *ast.BlockStmt, s *fileScope, known func(*ast.CallExpr) bool) bool {
 	if body == nil || ft.Params == nil || len(ft.Params.List) == 0 {
 		return false
@@ -1011,13 +1000,10 @@ func f(r *R) { r.gitRemote("fetch", "") }`},
 	}
 }
 
-// TestNoNetworkGitOutsideGitexec is a Source guard (ADR 0085). It fails when a
-// launcher non-test source builds a clone, fetch, push or ls-remote git command
-// outside internal/gitexec (issue #8652): such a call has no deadline and no
-// process-group kill, so a stalled remote hangs the caller. launcher-go-test
-// copies a core tree without the bundled forges; launcher-binaries-go-test
-// copies the whole tree and sets SPINDRIFT_NETWORK_GIT_GUARD_FULL_TREE, where
-// the walk must reach them.
+// TestNoNetworkGitOutsideGitexec is a Source guard (ADR 0085): a network git
+// command built outside internal/gitexec has no deadline and no process-group
+// kill. launcher-go-test copies a core tree without the bundled forges; the
+// walk must reach them only under SPINDRIFT_NETWORK_GIT_GUARD_FULL_TREE.
 func TestNoNetworkGitOutsideGitexec(t *testing.T) {
 	root := filepath.Join("..", "..")
 	srcs := map[string]string{}

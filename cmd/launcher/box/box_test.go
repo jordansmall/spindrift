@@ -249,7 +249,7 @@ func (f *fixture) write(path, content string) {
 	}
 }
 
-// firstRun scripts the Driver run box now performs itself: what the first
+// firstRun scripts the Driver run box performs itself: what the first
 // orchestrator call writes to its stream log and exits with.
 func (f *fixture) firstRun(text string, rc int, rawLines ...string) {
 	f.first = resumeScript{result: text, rawLines: rawLines, rc: rc}
@@ -1295,7 +1295,7 @@ func TestFirstRun_PrintsItsOutcomeLineExactlyOnce(t *testing.T) {
 	}
 }
 
-// Regression (#1611): claude sometimes wraps the outcome line in markdown, which
+// Regression: claude sometimes wraps the outcome line in markdown, which
 // the extractor's leading-token anchor would otherwise miss.
 func TestFirstRun_ReemitsAMarkdownWrappedOutcomeLineBare(t *testing.T) {
 	for name, wrapped := range map[string]string{
@@ -1788,7 +1788,7 @@ func TestAssemblePrompt_NoReviewPromptFileWhenNoneRendered(t *testing.T) {
 }
 
 // A fix pass renders no review prompt, so assembly must leave no file behind
-// for the life of the Box and the handoff must name none (issue #2975).
+// for the life of the Box and the handoff must name none.
 func TestAssemblePrompt_FixPassLeavesNoReviewPromptFile(t *testing.T) {
 	env := coveredWorkEnv()
 	env.FixPass = 1
@@ -1809,7 +1809,7 @@ func TestAssemblePrompt_FixPassLeavesNoReviewPromptFile(t *testing.T) {
 }
 
 // The flag-supplied Driver settings ride the Handoff to the orchestrator and
-// driver-exec, which do not read them from the environment (issue #2975).
+// driver-exec, which do not read them from the environment.
 func TestAssemblePrompt_HandoffCarriesTheDriverSettings(t *testing.T) {
 	in := assemblyFixture(t)
 	in.Passthrough = promptassembly.Passthrough{
@@ -2170,7 +2170,7 @@ func TestAssemblePrompt_NoPromptHashesWithoutRecordID(t *testing.T) {
 }
 
 // The recovery-gate tests below settle the fixture's passes through each
-// Driver's real ResolveExit (issue #5348), covering the seam between a
+// Driver's real ResolveExit, covering the seam between a
 // Driver's rc and the gates that read it.
 
 const opencodeErrorEvent = `{"type":"error","error":"boom"}`
@@ -2324,9 +2324,7 @@ const (
 )
 
 // probeAssembly is assemblyFixture with a synthetic prompts dir and registry
-// holding the skill-gated rows: a preamble listing the baked skills, caveman,
-// and the tdd on/off pair. It leaves the production templates and fragments
-// out of tests that only ask which skill gates fired.
+// holding only the skill-gated rows, for tests that ask which skill gates fired.
 func probeAssembly(t *testing.T, skills ...string) assemblyInputs {
 	t.Helper()
 	in := assemblyFixture(t, skills...)
@@ -2374,7 +2372,7 @@ func TestFirstRun_UsageBaselineFileFollowsTheSessionCacheDir(t *testing.T) {
 }
 
 // An "initial" pass pins a fresh session under the issue's fixed id, so the
-// previous run's cumulative figures for that id are void (issue #6706); a
+// previous run's cumulative figures for that id are void; a
 // "resume" continues the session and keeps them.
 func TestFirstRun_UsageBaselineFileClearedOnlyByAnInitialSession(t *testing.T) {
 	for _, c := range []struct {

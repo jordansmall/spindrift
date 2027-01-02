@@ -18,9 +18,8 @@ import (
 )
 
 // AuthRemote starts a smart-HTTP server for a fresh bare repository seeded
-// with one commit on main and returns the credential-free clone URL and the
-// bare repository's directory. Every request whose basic-auth user and
-// password do not match gets 401. The server stops with the test.
+// with one commit on main. Every request whose basic-auth credentials do not
+// match gets 401. The server stops with the test.
 func AuthRemote(t testing.TB, user, pass string) (cleanURL, bareDir string) {
 	t.Helper()
 	r := NewAuthRemote(t, user, pass)
@@ -29,10 +28,9 @@ func AuthRemote(t testing.TB, user, pass string) (cleanURL, bareDir string) {
 
 // Remote is one authenticated smart-HTTP server; see NewAuthRemote.
 type Remote struct {
-	// URL and OtherURL are credential-free clone URLs of two repositories on
-	// the same host. MovedURL redirects every request to the same suffix under
-	// URL's path before the auth gate; MovedAfterAuthURL does so only for a
-	// request that authenticated.
+	// URL and OtherURL are two repositories on the same host. MovedURL redirects
+	// to URL's path before the auth gate; MovedAfterAuthURL only once
+	// authenticated.
 	URL, OtherURL, MovedURL, MovedAfterAuthURL string
 	BareDir                                    string
 
@@ -49,11 +47,9 @@ type Request struct {
 // Requests returns every request received so far, in arrival order.
 func (r *Remote) Requests() []Request { return r.handler.Requests() }
 
-// NewAuthRemote is AuthRemote with a second repository (other.git), a
-// redirecting path (moved.git -> repo.git), a second one that redirects only
-// after authenticating (renamed.git -> repo.git), and a record of which
-// requests carried an Authorization header. The first redirect answers before
-// the auth gate, as a forge's rename redirect may.
+// NewAuthRemote is AuthRemote with a second repository, a path that redirects
+// before the auth gate (as a forge's rename redirect may), one that redirects
+// only after authenticating, and a record of each request.
 func NewAuthRemote(t testing.TB, user, pass string) *Remote {
 	t.Helper()
 	root := t.TempDir()

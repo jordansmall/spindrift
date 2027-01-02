@@ -9,19 +9,17 @@ import (
 
 // ReportFD is the file descriptor SPINDRIFT_REPORT_FD names in a child's
 // environment: the only exec.Cmd.ExtraFiles entry lands at fd 3. The host
-// runner's pipe wiring and this env value must agree, which is why both
-// point here.
+// runner's pipe wiring and the env value both read it.
 const ReportFD = 3
 
 // reportFDEnv is the environment variable name that carries ReportFD to a
 // child; not exported, since only ChildCommand ever sets it.
 const reportFDEnv = "SPINDRIFT_REPORT_FD"
 
-// PoolChildEnv marks a daemon pool child's environment (issue #7342). The
-// child's reconcileAfterDispatch skips the late-merge sweep when it is set,
-// because the daemon runs that sweep itself (LateMergeSweepVerb) outside the
-// pool's slots. Launcher-internal like SPINDRIFT_REPORT_FD, not a knob: the
-// launcher rejects knob names in its environment, so a marker cannot reuse one.
+// PoolChildEnv marks a daemon pool child's environment. The child's
+// reconcileAfterDispatch skips the late-merge sweep when it is set, because the
+// daemon runs that sweep itself (LateMergeSweepVerb). Launcher-internal, not a
+// knob: the launcher rejects knob names in its environment.
 const PoolChildEnv = "SPINDRIFT_DAEMON_POOL_CHILD"
 
 // InPoolChild reads the PoolChildEnv marker here, not inline at callers, so the
@@ -54,10 +52,8 @@ type Command struct {
 	Env  []string
 }
 
-// appendFeatureBranch appends "--base-branch <featureBranch>" to argv when
-// featureBranch is non-empty, for both ChildCommand (every kind, including
-// research) and DoctorCommand: empty means no flag, so the invocation keeps
-// its baked BASE_BRANCH.
+// appendFeatureBranch appends "--base-branch <featureBranch>" to argv; empty
+// means no flag, so the invocation keeps its baked BASE_BRANCH.
 func appendFeatureBranch(argv []string, featureBranch string) []string {
 	if featureBranch == "" {
 		return argv
@@ -71,10 +67,9 @@ func appendFeatureBranch(argv []string, featureBranch string) []string {
 const signalCarrierEnv = "BOX_SIGNAL_CARRIER"
 
 // liftSignalCarrier strips signalCarrierEnv from env and, when its value is
-// non-empty, appends "--box-signal-carrier <value>" to argv. The launcher
-// exits config-invalid on any non-secret knob in its environment, so the
-// value must travel as a flag; empty means unset, leaving the child its
-// schema default.
+// non-empty, appends "--box-signal-carrier <value>" to argv: the launcher exits
+// config-invalid on any non-secret knob in its environment, so the value must
+// travel as a flag.
 func liftSignalCarrier(argv, env []string) ([]string, []string) {
 	prefix := signalCarrierEnv + "="
 	for _, e := range env {
@@ -86,18 +81,9 @@ func liftSignalCarrier(argv, env []string) ([]string, []string) {
 }
 
 // ChildCommand builds the Command for one pinned child launcher invocation.
-// It is pure: the caller supplies the environment and the knob keys to
-// strip; it never reads os.Environ.
-//
-// The child's environment is the daemon's minus every key in Knobs: those
-// are the Launcher input document's settings, the child's own knob source,
-// so a leaked daemon value would shadow the child's resolution.
-// BOX_SIGNAL_CARRIER reaches the child as a flag (see liftSignalCarrier).
-//
-// The flakeref is built before the kind is parsed, so a spec wrong both ways
-// reports the flakeref error: the pin, which keeps the daemon off a moving
-// working tree, is the half worth naming first. TestChildCommand pins that
-// order.
+// The child's environment is the daemon's minus every key in Knobs, since a
+// leaked daemon value would shadow the child's own resolution of its settings.
+// A spec wrong both ways reports the flakeref (pin) error first.
 func ChildCommand(s ChildSpec) (Command, error) {
 	flakeref, err := appFlakeref(s.RepoPath, s.AppAttr, s.Revision, "a child must always be pinned")
 	if err != nil {
@@ -111,10 +97,9 @@ func ChildCommand(s ChildSpec) (Command, error) {
 	argv := []string{
 		"nix", "run", flakeref, "--",
 		string(kind),
-		// The pool cap lives in the daemon, so each child must be exactly
-		// one Box. The knobs are pinned so the guarantee does not depend
-		// on which one a dispatch path honours, nor on whether the Launcher
-		// input enables continuous dispatch (which ignores --max-jobs).
+		// The pool cap lives in the daemon, so each child must be exactly one
+		// Box. Every knob is pinned so that does not depend on which one a
+		// dispatch path honours (continuous dispatch ignores --max-jobs).
 		"--max-jobs", "1",
 		"--max-parallel", "1",
 		"--continuous-dispatch=0",
@@ -132,11 +117,9 @@ func ChildCommand(s ChildSpec) (Command, error) {
 	}, nil
 }
 
-// withoutKeys filters env down to the entries whose key (the text before the
-// first '=') is not in keys, preserving order. It always returns a non-nil
-// slice: as exec.Cmd.Env, nil means "inherit the parent's environment",
-// exactly the ambient-knob leak this prevents. An entry with no '=' always
-// passes through.
+// withoutKeys filters env down to the entries whose key is not in keys,
+// preserving order. It always returns a non-nil slice: as exec.Cmd.Env, nil
+// means "inherit the parent's environment", exactly the leak this prevents.
 func withoutKeys(env, keys []string) []string {
 	strip := make(map[string]struct{}, len(keys))
 	for _, k := range keys {
@@ -157,9 +140,8 @@ func withoutKeys(env, keys []string) []string {
 }
 
 // appFlakeref validates repoPath/revision and pins attr's frag into a git
-// flakeref, for ChildCommand and DoctorCommand. SelfCommand keeps its own
-// frag handling: it rejects an empty attr rather than defaulting it.
-// unpinnedMsg is each call site's wording for the empty-revision error.
+// flakeref. SelfCommand keeps its own frag handling: it rejects an empty attr
+// rather than defaulting it. unpinnedMsg words the empty-revision error.
 func appFlakeref(repoPath, attr, revision, unpinnedMsg string) (string, error) {
 	if err := validateRepoPathAndRevision(repoPath, revision, unpinnedMsg); err != nil {
 		return "", err
@@ -175,9 +157,7 @@ func appFlakeref(repoPath, attr, revision, unpinnedMsg string) (string, error) {
 
 // validateRepoPathAndRevision runs the checks appFlakeref and SelfCommand
 // share: repoPath must be absolute and free of the chars that would open a
-// second query string, fragment, or query param in the flakeref, and
-// revision must be non-empty. The attr/frag checks diverge on empty-frag
-// policy, so they stay with each caller.
+// query string or fragment in the flakeref, and revision must be non-empty.
 func validateRepoPathAndRevision(repoPath, revision, unpinnedMsg string) error {
 	if repoPath == "" || !path.IsAbs(repoPath) {
 		return fmt.Errorf("repo path must be an absolute path, got %q", repoPath)
@@ -191,14 +171,10 @@ func validateRepoPathAndRevision(repoPath, revision, unpinnedMsg string) error {
 	return nil
 }
 
-// pinnedFlakeref builds a git flakeref pinned to revision at repoPath, with
-// frag (already stripped of its leading ".#") appended as the fragment when
-// non-empty.
-//
-// git+file:// (not a bare path) because only a git flakeref accepts ?rev=,
-// and that pin is the whole point: the daemon must never evaluate a moving
-// working tree. allRefs=1 because the resolved tip lives on a
-// remote-tracking ref the local checkout's own branch may lag behind.
+// pinnedFlakeref builds a git flakeref pinned to revision at repoPath.
+// git+file:// because only a git flakeref accepts ?rev=, and the daemon must
+// never evaluate a moving working tree. allRefs=1 because the resolved tip
+// lives on a remote-tracking ref the local branch may lag behind.
 func pinnedFlakeref(repoPath, revision, frag string) string {
 	flakeref := fmt.Sprintf("git+file://%s?rev=%s&allRefs=1", repoPath, revision)
 	if frag != "" {
@@ -251,9 +227,7 @@ const selfDrvApply = `p: let c = builtins.attrNames (builtins.getContext p); in 
 
 // SelfDrvCommand builds the argv that evaluates the .drv path behind the
 // daemon's program at a pinned revision. `nix build` cannot take the program
-// string itself (it errors "has context ... but the string is not the right
-// placeholder"), so the build goes through the derivation, which the
-// program string's context names.
+// string itself, so the build goes through the derivation its context names.
 func SelfDrvCommand(s SelfSpec) ([]string, error) {
 	argv, err := SelfCommand(s)
 	if err != nil {
@@ -290,14 +264,9 @@ type DoctorSpec struct {
 	Flags []string
 }
 
-// DoctorCommand builds the Command for the daemon's startup preflight: the
-// same pinned flakeref and env stripping as ChildCommand, invoking "doctor"
-// with no --max-jobs/--max-parallel, since doctor dispatches nothing. Pure
-// like ChildCommand.
-//
-// reportFDEnv is stripped and never re-added: the preflight emits no
-// records, so it must see no ambient report fd either (issue #3627).
-// PoolChildEnv likewise: the preflight is no pool child (issue #7342).
+// DoctorCommand builds the Command for the daemon's startup preflight:
+// ChildCommand's pinned flakeref, invoking "doctor" with no
+// --max-jobs/--max-parallel, since doctor dispatches nothing.
 func DoctorCommand(s DoctorSpec) (Command, error) {
 	flakeref, err := appFlakeref(s.RepoPath, s.AppAttr, s.Revision, "a preflight must always be pinned")
 	if err != nil {
@@ -321,9 +290,8 @@ type LateMergeSweepSpec struct {
 }
 
 // LateMergeSweepCommand builds the Command for the daemon's own late-merge
-// sweep (issue #7342): DoctorCommand's pinned flakeref and env stripping,
-// invoking LateMergeSweepVerb. The sweep is no pool child and reports no
-// records, so PoolChildEnv and reportFDEnv are stripped, never re-added.
+// sweep: DoctorCommand's pinned flakeref and env stripping, invoking
+// LateMergeSweepVerb.
 func LateMergeSweepCommand(s LateMergeSweepSpec) (Command, error) {
 	flakeref, err := appFlakeref(s.RepoPath, s.AppAttr, s.Revision, "a late-merge sweep must always be pinned")
 	if err != nil {

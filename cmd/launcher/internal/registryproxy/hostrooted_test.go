@@ -50,7 +50,7 @@ func TestNew_ThreadsEnforcedSubtreesWithoutError(t *testing.T) {
 	}
 }
 
-// Issue #3256 AC 1: a host-rooted route with two enforced subtrees
+// A host-rooted route with two enforced subtrees
 // on one host forwards a request under either subtree to the upstream origin
 // at the verbatim remaining path, with the route credential attached.
 func TestHostRooted_ForwardsVerbatimRemainderForEachEnforcedSubtree(t *testing.T) {
@@ -91,7 +91,7 @@ func TestHostRooted_ForwardsVerbatimRemainderForEachEnforcedSubtree(t *testing.T
 	}
 }
 
-// Issue #3256 AC 2: a request outside the enforced set gets a 403, the fake
+// A request outside the enforced set gets a 403, the fake
 // upstream records no request for it, and the body names the refusing policy
 // and lists the enforced paths.
 func TestHostRooted_RefusesPathOutsideEnforcedSet(t *testing.T) {
@@ -206,7 +206,7 @@ func TestHostRooted_RootSubtreeAdmitsWholeHost(t *testing.T) {
 	}
 }
 
-// Issue #3257: a host-rooted route with two index bases rewrites the
+// A host-rooted route with two index bases rewrites the
 // index.json served under either base, even where download is a sibling of the
 // index base rather than nested under it (the Artifactory layout). The row
 // matches per declared index base, not just the bare "/index.json" literal a
@@ -329,7 +329,7 @@ func TestHostRooted_PathResemblingIndexJSONNotMatchedAsRow(t *testing.T) {
 	}
 }
 
-// Issue #3256 AC 3: the inbound client's own Authorization header never
+// The inbound client's own Authorization header never
 // reaches upstream, whether an authenticated route replaces it, an
 // unauthenticated pass-through route deletes it, or the route attaches its
 // credential to another header (AuthScheme "header:<Name>").
@@ -388,7 +388,7 @@ func TestNew_StripsInboundAuthorization(t *testing.T) {
 	}
 }
 
-// Issue #3257 AC 1/2/3: once an index.json rewrite learns a same-host download
+// Once an index.json rewrite learns a same-host download
 // subtree sitting beside the index base rather than under it (the
 // Artifactory layout), a later download into that subtree is admitted even
 // though it was never in the route's static EnforcedPaths.
@@ -487,7 +487,7 @@ func TestHostRooted_LearnedDownloadBaseAdmitsDownloadNestedShape(t *testing.T) {
 	}
 }
 
-// Issue #3257 AC 5: a download path requested before any index.json fetch
+// A download path requested before any index.json fetch
 // could learn its download subtree is refused with 403, and the fake upstream
 // records no request.
 func TestHostRooted_DownloadRefusedBeforeIndexJSONFetched(t *testing.T) {
@@ -518,7 +518,7 @@ func TestHostRooted_DownloadRefusedBeforeIndexJSONFetched(t *testing.T) {
 	}
 }
 
-// Issue #3257 AC 4: an index.json response naming a download on a host other than
+// An index.json response naming a download on a host other than
 // the route's match-host is relayed unrewritten, and the route learns nothing
 // from it, so a later request to what would have been the download's path is still
 // refused.
@@ -557,7 +557,7 @@ func TestHostRooted_CrossHostDownloadNeverLearned(t *testing.T) {
 	}
 }
 
-// Issue #3257 AC 4: two registries sharing one host each accumulate
+// Two registries sharing one host each accumulate
 // their own download subtree independently, and a third path neither index.json
 // ever named is still refused.
 func TestHostRooted_TwoIndexBasesLearnIndependently(t *testing.T) {

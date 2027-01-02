@@ -1,7 +1,6 @@
 // Package reconcile implements ADR 0029's reconcile sweep: the sole authority
-// that closes a landed local issue once Code Forge reality (a merged landing
-// PR) says the work landed (settle closes an already-resolved issue
-// directly, issue #4017). The sweep only observes, it never lands code.
+// that closes a landed local issue once Code Forge reality says the work
+// landed. The sweep only observes, it never lands code.
 package reconcile
 
 import (
@@ -22,32 +21,28 @@ type Result struct {
 	// in ListIssues order.
 	Reset []string
 	// Stuck maps an open issue's number to its recorded branch when the
-	// healing path's ancestry check (issue #1809) found that branch not yet
-	// merged into the ticket's integration branch. Surface (issue #1811)
-	// reads it instead of redoing the ancestry check.
+	// healing path found that branch not yet merged into the ticket's
+	// integration branch, so Surface need not redo the ancestry check.
 	Stuck map[string]string
 }
 
 // LivenessProbe reports whether an InProgress issue's Box is still alive
-// (#600, ADR 0029). Every liveness fact reaches Run through this seam, which
+// (ADR 0029). Every liveness fact reaches Run through this seam, which
 // never touches os.Stat or the container runtime, so tests can fake it.
 type LivenessProbe interface {
 	// LogStale reports whether num's Box log has gone stale beyond
 	// reconcile's threshold.
 	LogStale(num string) bool
 	// ContainerLive reports whether num's Box container is running.
-	// reachable is false when the container runtime could not be queried at
-	// all, which Run reads as no evidence of a live container rather than
-	// proof of one, so an unreachable runtime never blocks a reset.
+	// reachable is false when the container runtime could not be queried,
+	// which Run reads as no live container, so it never blocks a reset.
 	ContainerLive(num string) (live, reachable bool)
 }
 
 // Run closes every open issue whose recorded landing has merged, queried
-// read-only through caps (issue #2946): PRForge, or LandingContainmentQuery on
-// a local Code Forge with no PR (ADR 0033, issue #2151). It then resets a dead
-// InProgress issue (#600), skipped on local, which has no PR to key that off.
-// With no IssueCloser or query seam, Run returns empty, not an error.
-// branchPrefix is BRANCH_PREFIX: every agent branch is named from it.
+// read-only through caps (ADR 0033), then resets a dead InProgress issue,
+// skipped on local, which has no PR to key that off. With no IssueCloser or
+// query seam, Run returns empty, not an error.
 func Run(it forge.IssueTracker, cf forge.CodeForge, lp LivenessProbe, caps forge.Capabilities, scopeFor func(num string) forge.SeedScope, branchPrefix string) (Result, error) {
 	closer := caps.IssueCloser
 	if closer == nil {
@@ -122,13 +117,9 @@ type prReconciler struct {
 	branchPrefix string
 }
 
-// reconcile checks one open issue against live PR state: it closes the issue
-// on a merged landing PR, discovers an unrecorded landing by agent branch,
-// resolves a bare branch landing to its PR, and flags one whose landing PR
-// closed unmerged. A recorded branch landing other than the issue's own agent
-// branch, or one resolving to no PR or only a closed one, prints the
-// landing-unverifiable line and the sweep continues. A PR resolved from a branch is recorded only once its state
-// is read.
+// reconcile checks one open issue against live PR state. A recorded branch
+// landing that cannot be verified prints the landing-unverifiable line and the
+// sweep continues.
 func (p prReconciler) reconcile(res *Result, iss forge.Issue) error {
 	landing := iss.Landing
 	bareBranch := ""
@@ -177,11 +168,10 @@ func (p prReconciler) reconcile(res *Result, iss forge.Issue) error {
 	if err != nil {
 		return fmt.Errorf("reconcile issue %s: PR state for %s: %w", iss.Number, landing, err)
 	}
-	// No forge call ties a PR to a dispatch attempt (PRForBranch returns a URL
-	// and the agent branch is the same every attempt), so a closed-unmerged PR
-	// under a bare branch can't be told from a prior attempt's (issue #5006).
-	// An open PR is one a new attempt adopts, and a merged prior PR would
-	// already have closed the issue, so only closed is skipped.
+	// The agent branch is the same every attempt, so a closed-unmerged PR
+	// under a bare branch can't be told from a prior attempt's. An open PR is
+	// one a new attempt adopts, and a merged prior PR would already have
+	// closed the issue, so only closed is skipped.
 	if bareBranch != "" && state == forge.PRClosed {
 		fmt.Printf("    #%s  landing=%s  status=landing-unverifiable  !! PR %s for branch %s closed unmerged; may be a prior attempt's\n", iss.Number, iss.Landing, landing, bareBranch)
 		return nil
@@ -228,7 +218,7 @@ func clearLandingPass(lpr forge.LandingPassRecorder, num string) {
 }
 
 // ownsAgentBranch reports whether a recorded bare branch is iss's own agent
-// branch, printing the unverifiable line when it is not (issue #5005).
+// branch, printing the unverifiable line when it is not.
 func ownsAgentBranch(branchPrefix string, iss forge.Issue, branch string) bool {
 	want := forge.AgentBranchName(branchPrefix, iss.Number)
 	if branch == want {
@@ -248,9 +238,9 @@ func (p prReconciler) resolveBranch(num, branch string) (url string, found bool,
 }
 
 // localLandingReconciler bundles the seams the local-landing path needs per
-// issue. A nil repair (no forge.LandingRepair) leaves no ancestor check, so a
-// branch ref prints a loud "no repair surface" line (issue #1809). scopeFor is
-// a callback so reconcile imports no adapter (issue #1819).
+// issue. A nil repair leaves no ancestor check, so a branch ref prints a loud
+// "no repair surface" line. scopeFor is a callback so reconcile imports no
+// adapter.
 type localLandingReconciler struct {
 	closer    forge.IssueCloser
 	container forge.LandingContainmentQuery
@@ -263,11 +253,8 @@ type localLandingReconciler struct {
 }
 
 // reconcile checks one open issue's recorded landing, parsed into a typed
-// forge.Landing (issue #1809): no landing discovers one by agent branch, an
-// integration ref closes the issue once contained (issue #2151), a branch ref
-// naming the issue's own agent branch takes the healing path (any other branch
-// is unverifiable, issue #5005), and any other shape prints a loud
-// unverifiable line, never a not-merged-yet pass.
+// forge.Landing. A shape it cannot verify prints a loud unverifiable line,
+// never a not-merged-yet pass.
 func (l localLandingReconciler) reconcile(res *Result, iss forge.Issue) error {
 	if iss.Landing == "" {
 		return l.discover(res, iss)
@@ -302,9 +289,8 @@ func (l localLandingReconciler) reconcile(res *Result, iss forge.Issue) error {
 
 // reconcileBranchRef heals a LandingBranchRef: a branch already contained in
 // the ticket's integration branch means the merge landed but the post-merge
-// upgrade never ran, so repair rewrites the record to the integration-ref form
-// and closes the seam. A branch not contained prints a stuck verdict naming it
-// and leaves the issue open (issue #1809).
+// upgrade never ran, so repair rewrites the record and closes the seam. A
+// branch not contained prints a stuck verdict and leaves the issue open.
 func (l localLandingReconciler) reconcileBranchRef(res *Result, iss forge.Issue, landing forge.Landing) error {
 	if l.repair == nil {
 		fmt.Printf("    #%s  landing=%s  status=landing-unverifiable  !! Code Forge has no repair surface to check branch %s against\n", iss.Number, iss.Landing, landing.Branch)
@@ -343,11 +329,10 @@ func (l localLandingReconciler) reconcileBranchRef(res *Result, iss forge.Issue,
 	return l.close(res, iss.Number)
 }
 
-// discover is the local-forge counterpart of the PR branch-discovery fallback
-// (issue #2151): when an issue has no recorded landing, because the Box died
-// before the launcher parsed its outcome line, discover checks the agent
-// branch for containment instead. It stays silent when no repair seam can
-// persist the result, or when the branch is not contained, the common case.
+// discover is the local-forge counterpart of the PR branch-discovery fallback:
+// for an issue with no recorded landing (the Box died before its outcome line
+// was parsed) it checks the agent branch for containment. It stays silent when
+// no repair seam can persist the result or the branch is not contained.
 func (l localLandingReconciler) discover(res *Result, iss forge.Issue) error {
 	if l.lr == nil || l.repair == nil {
 		return nil
@@ -382,11 +367,10 @@ func (l localLandingReconciler) close(res *Result, num string) error {
 	return nil
 }
 
-// isOrphaned reports the full composite death signal for num: no PR in any
-// state for its agent branch, no pushed branch, a stale Box log, and, only
-// when the container runtime answered, no live container. A closed unmerged PR
-// withholds the reset rather than re-dispatching rejected work; the branch
-// check catches the die-after-push-before-PR window a PR-only check misses.
+// isOrphaned reports the composite death signal for num: no PR in any state
+// for its agent branch, no pushed branch, a stale Box log, and no live
+// container. A closed unmerged PR withholds the reset rather than re-dispatch
+// rejected work; the branch check catches a death after push but before PR.
 func isOrphaned(pr forge.PRForge, cf forge.CodeForge, lp LivenessProbe, branchPrefix, num string) (bool, error) {
 	branch := forge.AgentBranchName(branchPrefix, num)
 	if _, found, err := pr.PRForBranch(branch); err != nil {

@@ -12,7 +12,7 @@ import (
 )
 
 // sessionResult is a result event for session S carrying the cumulative
-// figures claude reports (issue #6706).
+// figures claude reports.
 func sessionResult(ts string, cost float64, apiMs int64, opus, haiku int) string {
 	return seamtest.Line(driverkit.Event{Kind: driverkit.KindResult, Timestamp: seamtest.Millis(ts), NumTurns: 3,
 		SessionID: "S", Tokens: driverkit.Tokens{Output: 1835, CostUSD: cost}, DurationAPIMs: apiMs,

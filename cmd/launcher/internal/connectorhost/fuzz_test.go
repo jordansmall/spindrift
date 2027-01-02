@@ -30,13 +30,9 @@ func allowedGuestErr(err error) bool {
 	return err == nil || errors.Is(err, ErrMalformedOutput) || errors.Is(err, ErrOutputTooLarge)
 }
 
-// FuzzHandshake runs what the host reads back from connector_handshake. The
-// seeds in testdata/fuzz/FuzzHandshake are the fixture Connectors' real output
-// plus hand-picked edge cases. Go's fuzz minimizer can stall a worker at 0
-// execs/sec on these targets: pass -fuzzminimizetime=0 for a long session (a
-// hung target then trips Go's per-input hang detector instead), and lower
-// -parallel if the default worker count dies with "fuzzing process hung or
-// terminated unexpectedly".
+// FuzzHandshake runs what the host reads back from connector_handshake. Go's
+// fuzz minimizer can stall a worker on these targets: pass -fuzzminimizetime=0
+// for a long session, and lower -parallel if the workers die.
 func FuzzHandshake(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		raw, err := readOutput(fakeMemory(data), "connector_handshake", uint64(len(data)), limitsFor(0).output)
@@ -57,10 +53,9 @@ func FuzzHandshake(f *testing.F) {
 	})
 }
 
-// FuzzCall runs what the host reads back from connector_call: the output
-// buffer, the {result, error} envelope, and the result shapes the Driver
-// Strategy decodes it into. The seeds in testdata/fuzz/FuzzCall are the
-// fixture Connectors' real responses plus hand-picked edge cases.
+// FuzzCall runs what the host reads back from connector_call: the output buffer,
+// the {result, error} envelope, and the result shapes the Driver Strategy
+// decodes it into.
 func FuzzCall(f *testing.F) {
 	f.Fuzz(func(t *testing.T, data []byte, ptr, n uint32) {
 		raw, err := readOutput(fakeMemory(data), "connector_call", uint64(ptr)<<32|uint64(n), limitsFor(0).output)
@@ -114,9 +109,8 @@ func checkDriverShapes(t *testing.T, resp *response) {
 }
 
 // FuzzStreamFilterResult runs what the host reads back from driver.streamWrite
-// and driver.streamFlush: the {result, error} envelope and the base64 data it
-// decodes into the bytes the filter writes to the log. A guest cannot make it
-// panic or return bytes other than the decoding of its own data string.
+// and driver.streamFlush. A guest cannot make it panic or return bytes other
+// than the decoding of its own data string.
 func FuzzStreamFilterResult(f *testing.F) {
 	f.Add([]byte(`{"result":{"data":""}}`))
 	f.Add([]byte(`{"result":{}}`))

@@ -19,11 +19,9 @@ func WriteFixture(t *testing.T, dir, rel, body string) {
 	}
 }
 
-// BareRepoWithConfigs builds the fixture the way an Accumulation repo actually
-// looks (ADR 0033): a source checkout commits files on branch, then pushes
-// them to a second, bare repo with no working tree at all. It returns the bare
-// repo and the source checkout, so a test can compare a ref snapshot against a
-// real checkout of the same tree; symlinks maps a link path to its target.
+// BareRepoWithConfigs builds the shape of an Accumulation repo (ADR 0033): a
+// source checkout commits files on branch and pushes them to a bare repo. It
+// returns both; symlinks maps a link path to its target.
 func BareRepoWithConfigs(t *testing.T, branch string, files, symlinks map[string]string) (bare, src string) {
 	t.Helper()
 	src = t.TempDir()

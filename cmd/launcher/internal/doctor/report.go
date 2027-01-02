@@ -11,16 +11,14 @@ import (
 )
 
 // Reporter owns every line doctor writes to its report stream: a success
-// row, a finding keyed on Tier, or a passthrough line. verbose drives the
-// quiet/verbose split (issue #3777); doctor.go's quiet-only recap reads it
-// directly.
+// row, a finding keyed on Tier, or a passthrough line.
 type Reporter struct {
 	w       io.Writer
 	verbose bool
 }
 
 // NewReporter returns a Reporter that writes to w. verbose false suppresses
-// Success rows and Advisory-tier Finding rows (issue #3777).
+// Success rows and Advisory-tier Finding rows.
 func NewReporter(w io.Writer, verbose bool) *Reporter {
 	return &Reporter{w: w, verbose: verbose}
 }
@@ -32,7 +30,7 @@ func NewDiscardReporter() *Reporter {
 
 // AdvisoryWriter returns the writer for a sub-component (e.g. a launch gate's
 // Check) that writes raw operator-facing prose, so that prose obeys the same
-// quiet gate as an advisory: row (issue #3777).
+// quiet gate as an advisory: row.
 func (r *Reporter) AdvisoryWriter() io.Writer {
 	if r.verbose {
 		return r.w
@@ -47,7 +45,7 @@ func (r *Reporter) visible(t Tier) bool {
 }
 
 // Success writes an "ok: " row, followed by a newline. Suppressed unless
-// verbose (issue #3777): a passing check has nothing for a quiet run to act
+// verbose: a passing check has nothing for a quiet run to act
 // on.
 func (r *Reporter) Success(format string, a ...any) {
 	if !r.verbose {
@@ -57,10 +55,9 @@ func (r *Reporter) Success(format string, a ...any) {
 	fmt.Fprint(r.w, "ok: "+line+"\n")
 }
 
-// Finding writes a "MISSING: " (Required) or "advisory: " (Advisory) row,
-// followed by a newline. The prefix is keyed on t, not on any Check's own
-// Tier, so a caller demoting a row (e.g. for ErrDegraded) passes the demoted
-// tier. Advisory is suppressed unless verbose (issue #3777).
+// Finding writes a "MISSING: " (Required) or "advisory: " (Advisory) row. The
+// prefix is keyed on t, not on a Check's own Tier, so a caller demoting a row
+// passes the demoted tier. Advisory is suppressed unless verbose.
 func (r *Reporter) Finding(t Tier, format string, a ...any) {
 	if !r.visible(t) {
 		return
@@ -70,9 +67,8 @@ func (r *Reporter) Finding(t Tier, format string, a ...any) {
 }
 
 // Unsupported writes an "unsupported: " row naming a check the backend's
-// Connector cannot serve. It is not a failure, so it carries no remedy, but a
-// quiet run still prints it: a check that never ran must not read as a clean
-// report.
+// Connector cannot serve. A quiet run still prints it: a check that never ran
+// must not read as a clean report.
 func (r *Reporter) Unsupported(format string, a ...any) {
 	fmt.Fprint(r.w, "unsupported: "+fmt.Sprintf(format, a...)+"\n")
 }
@@ -84,10 +80,9 @@ func (r *Reporter) Pending(format string, a ...any) {
 	fmt.Fprint(r.w, "pending: "+fmt.Sprintf(format, a...)+"\n")
 }
 
-// remedyLine writes a finding's indented "  remedy: <remedy>" line, or
-// nothing when remedySuffix reports the remedy repeats the error text. It
-// ignores verbose: Results gates it on the row's visibility, except for a
-// pending row, which always shows.
+// remedyLine writes a finding's indented remedy line, or nothing when the
+// remedy repeats the error text. It ignores verbose: Results gates it on the
+// row's visibility.
 func (r *Reporter) remedyLine(remedy, msg string) {
 	if suffix := remedySuffix(remedy, msg); suffix != "" {
 		fmt.Fprint(r.w, remedyLinePrefix+suffix+"\n")
@@ -111,13 +106,10 @@ func rowPrefix(t Tier) string {
 	return "MISSING"
 }
 
-// Results reports one row per Result: an "ok: <name>" success row, or a
-// status line keyed on r.Check.Tier plus a "  remedy: <remedy>" line on
-// failure. An Err wrapping ErrDegraded prints as "advisory:" whatever the
-// Check's own Tier, with the sentinel's text trimmed off; one wrapping
-// backendkit.ErrUnsupported prints as "unsupported: <name> (<reason>)" with no
-// remedy; one wrapping ErrPending prints as "pending: <name>: <msg>" with its
-// remedy, even in a quiet run.
+// Results reports one row per Result. An Err wrapping ErrDegraded prints as
+// "advisory:" whatever the Tier, one wrapping backendkit.ErrUnsupported as
+// "unsupported:" with no remedy, and one wrapping ErrPending as "pending:"
+// even in a quiet run.
 func (r *Reporter) Results(results []Result) {
 	for _, res := range results {
 		if res.Err == nil {
@@ -139,7 +131,7 @@ func (r *Reporter) Results(results []Result) {
 			continue
 		}
 		// visible gates both lines together: a suppressed row must not
-		// leave its remedy printed underneath nothing (issue #3777).
+		// leave its remedy printed underneath nothing.
 		if !r.visible(tier) {
 			continue
 		}
@@ -178,10 +170,7 @@ func RuntimeOutcomes() []Outcome {
 
 // classify is the one place a failed Result is sorted, shared by
 // Reporter.Results and RuntimeResultOf so the text and the JSON cannot drift.
-// It returns the outcome, the error text with any sentinel trimmed (the reason,
-// for an unsupported row), and the tier Results renders the row at: the
-// Check's own Tier, demoted to Advisory by ErrDegraded. The outcome follows
-// Blocking, not that tier. res.Err must be non-nil.
+// The outcome follows Blocking, not the returned tier. res.Err must be non-nil.
 func classify(res Result) (Outcome, string, Tier) {
 	msg := res.Err.Error()
 	switch {
@@ -217,9 +206,8 @@ type RuntimeResult struct {
 }
 
 // RuntimeResultOf builds the document for results. Unlike Reporter.Results it
-// lists every row whatever the verbosity. Output is the success line on a pass
-// and the failure text on a failure; for an unsupported row it is the bare
-// reason, without the name and parentheses Results wraps around it.
+// lists every row whatever the verbosity, and an unsupported row's Output is
+// the bare reason.
 func RuntimeResultOf(results []Result) RuntimeResult {
 	doc := RuntimeResult{V: RuntimeResultVersion, Pass: true, Rows: make([]RuntimeRow, 0, len(results))}
 	for _, res := range results {

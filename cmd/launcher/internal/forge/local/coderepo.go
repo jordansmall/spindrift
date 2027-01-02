@@ -7,10 +7,8 @@ import (
 )
 
 // SeedAccumulationRepo creates the bare Accumulation repo at repoPath if it is
-// missing, then pushes pwd's baseBranch ref into it, host-side with no forge or
-// tracker call (ADR 0033). Re-running leaves the agent and Integration branches
-// in repoPath untouched. repoPath must be absolute: the push runs from inside
-// pwd, so a relative path would resolve against two working directories.
+// missing, then pushes pwd's baseBranch ref into it (ADR 0033), leaving other
+// branches untouched. repoPath must be absolute: the push runs from inside pwd.
 func SeedAccumulationRepo(repoPath, pwd, baseBranch string) error {
 	if _, err := os.Stat(repoPath); os.IsNotExist(err) {
 		if out, err := exec.Command("git", "init", "--bare", repoPath).CombinedOutput(); err != nil {

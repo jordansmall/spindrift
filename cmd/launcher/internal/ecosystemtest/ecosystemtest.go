@@ -1,60 +1,6 @@
-// Package ecosystemtest is the kit an ecosystem Strategy's package calls from its
-// own tests: Run replays a corpus of Target-repo trees through the registry
-// pipeline's stages in order and checks each stage's output against the golden
-// beside the case (issue #5654). It takes an ecosystem.Strategy and a directory,
-// never the registered list, so a Strategy proves itself over its own corpus, plus the
-// neighbour Strategies a case names, which the caller resolves.
-//
-// A corpus directory holds one subdirectory per case:
-//
-//	repo/                         the Target-repo tree, with its committed registry config
-//	stores/<credresolver key>     optional operator credential store files (e.g. stores/netrc)
-//	routes.toml                   optional operator routes file; route resolution reads it
-//	                              instead of discovery's rendered output; one the parser
-//	                              refuses is pinned in routes.golden.json, and the stages
-//	                              that consume the resolved routes (path-set, binding,
-//	                              bindings summary, rewrites, lockfile filter) have no golden;
-//	                              classification and the lockfile scan still run; a top-level
-//	                              binding = "intercept" there switches the case to Intercept
-//	                              Binding (ADR 0079): the binding golden holds only the inert
-//	                              env-ref placeholders, the bindings summary and lockfile
-//	                              filter stages have no golden, and the rewrites stage runs
-//	                              the Intercept handler, which passes bodies through
-//	env.json                      optional JSON object of string to string: the prior
-//	                              environment the binding and bindings summary stages
-//	                              read (default empty)
-//	case.json                     optional JSON object, unknown keys refused: "rows", the
-//	                              names of neighbour Strategies replayed beside the primary Strategy
-//	                              (naming the primary Strategy too fixes its place in the order,
-//	                              as registration order does in production; else it comes first),
-//	                              and "port", the Forwarder port the binding and rewrites
-//	                              stages render against (default bindregistry.ForwarderPort);
-//	                              the lockfile scan and bindings summary run production code
-//	                              on the fixed ForwarderPort, so "port" does not reach them;
-//	                              and "probe", the stubbed discovery probe's response, an
-//	                              object of "www-authenticate" and "headers" (string to
-//	                              string) read by the live probe's parsing and then filled
-//	                              from a matched Host profile; absent, the probe answers
-//	                              bearer for every host and no profile is consulted
-//	upstream/<match-host>/<path>  optional upstream response bodies the proxy rewrites (stage 8)
-//	classification.golden.txt     stage 1: the lockfile classification, empty when no lockfile matches
-//	lockfile-scan.golden.txt      stage 2: the warnings for a tracked lockfile still naming the
-//	                              Forwarder URL, empty when none does
-//	discovery.golden.toml         stage 3: the routes file discovery proposes
-//	routes.golden.json            stage 4: the resolved routes, or {"refused": <error>}
-//	pathset.golden.json           stage 5: {"derived": the in-tree path-sets, "enforced":
-//	                              each route's enforced paths and tagged subtrees}
-//	binding.golden.json           stage 6: the env exports, home config and in-tree rewrite
-//	                              (under Intercept, {"binding":"intercept"} and the placeholders)
-//	summary.golden.txt            stage 7: what bindings mode prints for those routes
-//	rewrites.golden.json          stage 8: the proxy's responses for the upstream bodies
-//	lockfile-filter.golden.txt    stage 9: each tracked identity lockfile smudged to the Forwarder
-//	                              and cleaned back; a lockfile naming no Forwarder URL that does
-//	                              not round-trip fails the stage
-//
-// A stage the Strategy does not take part in has no golden and is skipped; a stale
-// golden for one fails. Importing this package from non-test code pulls in
-// testing; only _test.go files should do so.
+// Package ecosystemtest is the kit an ecosystem Strategy's package calls from
+// its own tests: Run replays a corpus of Target-repo trees through the registry
+// pipeline's stages. README.md describes the corpus layout.
 package ecosystemtest
 
 import (
@@ -86,10 +32,8 @@ import (
 // registry to ask in a corpus.
 const probedAuthScheme = "bearer"
 
-// stage is one pipeline stage. It runs when takesPart holds and, for an
-// afterRoutes stage, the case's routes file was not refused; replay produces
-// the bytes its golden holds. afterRoutes marks a stage that consumes the
-// resolved routes.
+// stage is one pipeline stage. afterRoutes marks one that consumes the
+// resolved routes, so it is skipped when the case's routes file was refused.
 type stage struct {
 	name        string
 	golden      string
@@ -183,11 +127,9 @@ var stages = []stage{
 // StrategyLookup is allowed for a corpus whose cases name no neighbour.
 type StrategyLookup func(name string) (ecosystem.Strategy, bool)
 
-// Run replays every case under corpusDir against row: one subtest per case. A
-// corpusDir with no case fails. After the cases, the corpus guards check that
-// the corpus exercises each field row declares. lookup resolves the neighbour
-// Strategy names a case's case.json lists; it may be nil when no case names a
-// neighbour.
+// Run replays every case under corpusDir against row, one subtest per case,
+// then the corpus guards check that the corpus exercises each field row
+// declares. lookup may be nil when no case names a neighbour Strategy.
 func Run(t *testing.T, row ecosystem.Strategy, corpusDir string, lookup StrategyLookup) {
 	t.Helper()
 	update := golden.Update()
@@ -225,10 +167,8 @@ func caseDirs(t testing.TB, corpusDir string) []string {
 }
 
 // replayCase runs every stage over the case in dir and returns one error per
-// failing stage. A missing golden for a stage the Strategy takes part in fails like
-// any other mismatch; update mode writes it instead. A case whose operator
-// routes file is refused skips the stages that consume the resolved routes;
-// classification, which reads the repo alone, still runs.
+// failing stage. A case whose operator routes file is refused skips the stages
+// that consume the resolved routes.
 func replayCase(row ecosystem.Strategy, dir string, update bool, lookup StrategyLookup) []error {
 	cfg, err := readCaseConfig(dir)
 	if err != nil {
@@ -531,11 +471,9 @@ func (c *replay) pathSet() ([]byte, error) {
 	return json.Marshal(out)
 }
 
-// proxyRoutes is the proxy route table the afterRoutes stages run against:
-// the production projection (registrypathset.ApplyToRoute, then
-// registryproxy.AssignPrefixes) over the path sets derived from every
-// Strategy the case names.
-// Credentials stay empty: no secret is resolved.
+// proxyRoutes is the proxy route table the afterRoutes stages run against: the
+// production projection over the path sets derived from every Strategy the
+// case names. Credentials stay empty: no secret is resolved.
 func (c *replay) proxyRoutes() ([]registryproxy.Route, error) {
 	return c.proxied.get(func() ([]registryproxy.Route, error) {
 		parsed, err := c.parsedRoutes()

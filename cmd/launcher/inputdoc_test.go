@@ -89,7 +89,7 @@ func setArtifact(t *testing.T, key, value string) {
 	useDoc(t, doc)
 }
 
-// The wrapper no longer pre-populates env (ADR 0020), so a boxEnv knob like
+// The wrapper exports no knob env (ADR 0020), so a boxEnv knob like
 // MODEL reaches the Box with its baked value only through the knob tiers: the
 // document first, then the schema default table.
 func TestResolveBoxEnvVar_FallsBackToDocumentThenSchemaDefault(t *testing.T) {
@@ -113,8 +113,7 @@ func TestResolveBoxEnvVar_FallsBackToDocumentThenSchemaDefault(t *testing.T) {
 
 // A name that is not a schema knob is a secret, read live from env: the
 // --secret-cmd fallback exports secrets after Resolve, so a value set after
-// useDoc must still reach the Box, and a document setting under that name must
-// not.
+// useDoc must reach the Box, and a document setting under that name must not.
 func TestResolveBoxEnvVar_SecretsReadLiveAndIgnoreDocumentSettings(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings: map[string]string{"GH_TOKEN": "from-settings"},
@@ -130,7 +129,7 @@ func TestResolveBoxEnvVar_SecretsReadLiveAndIgnoreDocumentSettings(t *testing.T)
 }
 
 // An ambient env var named like an artifact must never swap a nix-built
-// reference (issue #6611): loadConfig reads artifacts from the document only.
+// reference: loadConfig reads artifacts from the document only.
 func TestLoadConfig_ArtifactsIgnoreAmbientEnv(t *testing.T) {
 	setRunner(t, "bwrap", "bwrap")
 	setArtifact(t, "IMAGE_TAG", "spindrift:from-doc")
@@ -270,7 +269,7 @@ func unsetEnvForTest(t *testing.T, names ...string) {
 	}
 }
 
-// The host git config is snapshotted once at loadConfig (issue #5333), so the
+// The host git config is snapshotted once at loadConfig, so the
 // per-dispatch resolver never reads it, whatever the name.
 func TestResolveBoxEnvVar_NeverReadsGitConfig(t *testing.T) {
 	useDoc(t, nil)

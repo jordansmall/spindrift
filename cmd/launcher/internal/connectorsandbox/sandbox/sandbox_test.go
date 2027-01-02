@@ -507,10 +507,9 @@ func shortReapGrace(t *testing.T, d time.Duration) {
 	t.Cleanup(func() { reapGrace = old })
 }
 
-// stuckFirstHost is a killableHosts whose first generation's Wait never
-// returns until unstick is called, the way a host whose Kill failed never
-// reaps. Register unstick as a cleanup after the Sandbox's Close, so it runs
-// first, since a failing test may leave Sandbox state locked behind the hang.
+// stuckFirstHost is a killableHosts whose first generation's Wait never returns
+// until unstick is called. Register unstick as a cleanup after the Sandbox's
+// Close, so it runs first: a failing test may leave state locked behind the hang.
 func stuckFirstHost() (h *killableHosts, unstick func()) { return stuckHosts(1) }
 
 // stuckHosts is stuckFirstHost with the first n generations stuck.

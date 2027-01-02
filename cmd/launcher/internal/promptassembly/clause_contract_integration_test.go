@@ -19,11 +19,9 @@ import (
 )
 
 // clauseContracts binds spindrift's own prompt fragments and, through the
-// nixRenderedSources pseudo-cell, its Nix-rendered templates; a Consumer override
-// of a fragment keeps free wording. A clause several fragments carry alike is
-// in sharedClauses, and one a hand-mirrored pair must keep in step is also
-// compared in twinContracts, which pins the pair equal where this table pins
-// only what each must say.
+// nixRenderedSources pseudo-cell, its Nix-rendered templates; a Consumer
+// override of a fragment keeps free wording. A clause several fragments carry
+// alike is in sharedClauses; twinContracts also pins a hand-mirrored pair equal.
 var clauseContracts = []clauseContract{
 	// scout-prompt.md (a base template, raw source in the nix-rendered-sources pseudo-cell)
 	{
@@ -873,7 +871,7 @@ var clauseContracts = []clauseContract{
 	},
 
 	// review-loop-orchestrator-filer.md and review-loop-orchestrator-no-filer.md:
-	// the twins differ only in the FILE ISSUES mentions (issue #5300) and
+	// the twins differ only in the FILE ISSUES mentions and
 	// twinContracts pins the pair equal, so this table holds only what each must
 	// say.
 	{
@@ -4207,7 +4205,7 @@ var reviewGatedArms = []string{"code-review-baked.md", "code-review-unbaked.md"}
 // landPassForbiddenMarkers are the code-out actions the land-pass-order
 // fragment must never carry: the land pass is reachable on a read-only Box,
 // where any of them would be an ungated code-out action. `gh api` is listed
-// although its read-only uses are legitimate (issue #3214).
+// although its read-only uses are legitimate.
 var landPassForbiddenMarkers = []string{
 	"git push",
 	"git bundle create",
@@ -4305,15 +4303,9 @@ func generatedContracts() []clauseContract {
 	return out
 }
 
-// nixRenderedSources names the pseudo-cell of Nix-rendered source files.
-// The assembler records only fragment spans, so a contract on a base prompt
-// template or a skill body checks the file as the seam fixtures hold it: the
-// templates under prompts/ keyed by file name, nix-checks-skill.md, and every
-// fragments/<path> and chores/<name>.md file keyed by its path. The connector
-// scaffold's filer-dedup.md is keyed connector-tracker-filer-dedup.md: it lies
-// outside fragments/, and the bare key puts it under the top-level-template
-// absent sweeps. Their step placeholders (${CHECK_HYGIENE_STEP}) are
-// unsubstituted.
+// nixRenderedSources names the pseudo-cell of Nix-rendered source files, for
+// contracts on a base template or skill body, which the assembler records no
+// span for. Step placeholders there are unsubstituted.
 const nixRenderedSources = "nix-rendered-sources"
 
 // nixRenderedSourceRenders reads the pseudo-cell's files, failing if a key
@@ -4346,12 +4338,9 @@ func nixRenderedSourceRenders(t *testing.T, renders renderedFragments) map[strin
 		t.Fatalf("read connector-tracker filer-dedup scaffold: %v", err)
 	}
 	sources["connector-tracker-filer-dedup.md"] = []string{string(scaffoldDedup)}
-	// Raw "fragments/<path>" keys are for a fragment no golden cell renders (it
-	// would fail the vacuity guard), an obligation on the unsubstituted source
-	// (code-review-baked.md's ${REVIEW_FANOUT_AGENT}), or a fragment that
-	// renders only into the agents JSON. Otherwise contract on the golden-cell
-	// name: raw text is unsubstituted. A "chores/<name>.md" body is never a
-	// fragment span, so it is only reachable raw.
+	// Raw "fragments/<path>" keys are for a fragment no golden cell renders or
+	// an obligation on the unsubstituted source; otherwise contract on the
+	// golden-cell name. A "chores/<name>.md" body is only reachable raw.
 	for _, sub := range []string{"fragments", "chores"} {
 		subDir := filepath.Join(dir, sub)
 		err = filepath.WalkDir(subDir, func(path string, d fs.DirEntry, err error) error {
@@ -4404,12 +4393,7 @@ const (
 )
 
 // outcomeLineWithoutLanding matches an outcome line that lacks issue= then
-// landing=: a first field other than issue=, an issue= line with nothing after
-// it, or a field after issue= other than landing=. RE2 has no lookahead, so
-// each complement is spelled out. A prose mention of the token has no key=
-// field and passes. The contract text is whitespace-normalized, so a bare
-// issue= line mid-region shows the next line's first word as its next field
-// and the `$` branch only covers a bare line that ends the region.
+// landing=. RE2 has no lookahead, so each complement is spelled out.
 var outcomeLineWithoutLanding = regexp.MustCompile(`SPINDRIFT_OUTCOME (?:` +
 	`(?:[^i\W]\w*|i|is|iss|issu|i[^s\W]\w*|is[^s\W]\w*|iss[^u\W]\w*|issu[^e\W]\w*|issue\w+)=|` +
 	`issue=\S+(?:$| (?:[^l\s]|l[^a]|la[^n]|lan[^d]|land[^i]|landi[^n]|landin[^g]|landing[^=])))`)
@@ -4491,7 +4475,7 @@ var tddUnbakedOnlyMarkers = regexp.MustCompile(`(?i:hard rule)|RED:|GREEN:|REFAC
 
 // TestTDDUnbakedVocabularyStaysOutOfBakedCells scans the whole prompt of every
 // golden cell, not one fragment, so a future fragment growing the dangling
-// Hard rule reference is caught too (issue #3219). The unbaked cells must
+// Hard rule reference is caught too. The unbaked cells must
 // still show every marker, so renaming one cannot pass vacuously.
 func TestTDDUnbakedVocabularyStaysOutOfBakedCells(t *testing.T) {
 	unbakedSeen := map[string]bool{}
@@ -4571,8 +4555,8 @@ var twinContracts = []twinContract{
 	},
 }
 
-// relayTwinMechanism are the two mechanism clauses the log and socket relay
-// twins differ in.
+// relayLogMechanism and relaySocketMechanism are the two mechanism clauses the
+// log and socket relay twins differ in.
 const (
 	relayLogMechanism    = "It emits `SPINDRIFT_ISSUE_INTENT` lines instead of filing directly"
 	relaySocketMechanism = "It sends each one over the Signal socket via `driver-exec signal issue-intent` instead of filing directly"

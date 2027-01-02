@@ -28,10 +28,9 @@ func tokenPrefix(token string) string {
 	return token[:i+1]
 }
 
-// IntrospectToken asks c what token may do on t, in canonical terms. The host
-// must have loaded c with token as its credential: the request carries only
-// the token's prefix. It returns ErrNoTokenGrant when c does not declare
-// "forge.tokenGrant".
+// IntrospectToken asks c what token may do on t. The host must have loaded c
+// with token as its credential: the request carries only the token's prefix. It
+// returns ErrNoTokenGrant when c does not declare "forge.tokenGrant".
 func IntrospectToken(c *connectorhost.Connector, t Target, token string) (forge.TokenIntrospection, error) {
 	return introspectToken(newPushOnly(c.Call, c.Capabilities, c, t, retry.Clock{}).call, c.Capabilities, t, token)
 }

@@ -75,7 +75,7 @@ func TestLoadHandoffFileMissing(t *testing.T) {
 	}
 }
 
-// Pins the graceful degrade of -max-budget-tokens (issues #2694, #2975): a
+// Pins the graceful degrade of -max-budget-tokens: a
 // negative or malformed value collapses to 0 instead of erroring, matching the
 // host's inputdoc NonnegInt tolerance for MAX_BUDGET_TOKENS, so the Box is
 // never stricter than the host about that knob.

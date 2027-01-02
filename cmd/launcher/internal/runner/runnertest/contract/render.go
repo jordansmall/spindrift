@@ -76,19 +76,16 @@ func PutEnv(env map[string]string, k, v string) error {
 type RenderingHarness interface {
 	// Family is the harness's runner family: runner.KindOCI or runner.KindBwrap.
 	Family() string
-	// Render runs l.Box through the adapter's real Run under l.Network
-	// against a recording fake CLI (runnertest.NewFakeCLI) whose launch
-	// invocation prints Stdout to stdout, and returns that invocation's
-	// recorded argv. The adapter must be configured with
-	// runnertest.DriverSessionCacheTarget as its Driver session-cache dir.
+	// Render runs l.Box through the adapter's real Run under l.Network against
+	// a recording fake CLI and returns the launch invocation's argv. The
+	// adapter must use runnertest.DriverSessionCacheTarget as its Driver
+	// session-cache dir.
 	Render(t *testing.T, l Launch) []string
 	// Decode parses argv from Render back into what it rendered.
 	Decode(t *testing.T, argv []string) Decoded
 	// Baked lists the env keys and mount targets the adapter renders for l
-	// regardless of its Box. The contract subtracts each listed entry
-	// exactly once before comparing, so a duplicate of one still fails. They
-	// are keyed by env key and mount target because their values vary per
-	// closure generation and per run.
+	// regardless of its Box, keyed that way because their values vary per run.
+	// The contract subtracts each exactly once, so a duplicate still fails.
 	Baked(l Launch) BakedSet
 	// ImageRoots is the public-roots file the harness's fake environment holds
 	// where the adapter reads it (runner.ImageRootsPath), which the adapter
@@ -115,11 +112,9 @@ const (
 type familyOnly struct {
 	Family string
 	Reason string
-	// Otherwise rewrites the row's launch into what every other family
-	// renders instead: the field absent, or the mode it aliases to. The row's
-	// own facet then pins that rendering, so a wrong one is not mistaken for
-	// the absence the guard promises. A stale guard fails too: the facet must
-	// NOT hold for the row's own launch on any other family.
+	// Otherwise rewrites the row's launch into what every other family renders
+	// instead. The row's facet then pins that rendering, and must NOT hold for
+	// the row's own launch on any other family, so a stale guard fails too.
 	Otherwise func(Launch) Launch
 }
 
@@ -366,10 +361,8 @@ func boolInt(b bool) int {
 	return 0
 }
 
-// mounts wants the launch's binds to be exactly the ones the spec asks for,
-// in any order, plus under Intercept Binding one read-only bind at
-// runner.TrustBundleTarget whatever its source: the intercept facet pins what
-// that file holds.
+// mounts wants exactly the binds the spec asks for, in any order, plus under
+// Intercept Binding one read-only bind at runner.TrustBundleTarget.
 func mounts(d Decoded, l Launch) error {
 	all := slices.Clone(d.Mounts)
 	if l.Box.Intercept.On() {
@@ -495,10 +488,8 @@ func rendering(t *testing.T, h RenderingHarness, rows []row, unrendered map[stri
 	}
 }
 
-// validate fails on a malformed table: a guard without a reason or an
-// Otherwise, a guard on a launch-wide field, a row for an unknown field, a Box
-// field no row and no unrendered entry covers, or a network mode (the zero
-// value included) no networkField row covers.
+// validate fails on a malformed table: a bad guard, a row for an unknown field,
+// or a Box field or network mode no row covers.
 func validate(t *testing.T, rows []row, unrendered map[string]string) error {
 	boxType := reflect.TypeOf(runner.Box{})
 	covered := map[string]bool{}
@@ -595,10 +586,9 @@ func routeHosts(hosts ...string) func(*testing.T, *runner.Box) {
 	}
 }
 
-// intercept wants exactly the route hosts mapped to loopback, in order, the
-// port floor lowered to 443, and the trust bundle the Box saw to be the
-// image's roots plus the Box CA certificate; none of them when Intercept is
-// off.
+// intercept wants the route hosts mapped to loopback in order, the port floor
+// lowered to 443 and the trust bundle the Box saw; none of them when Intercept
+// is off.
 func intercept(d Decoded, l Launch) error {
 	var wantBundle []byte
 	if l.Box.Intercept.On() {

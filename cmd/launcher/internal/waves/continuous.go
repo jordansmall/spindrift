@@ -17,11 +17,9 @@ import (
 	"spindrift.dev/launcher/internal/terminate"
 )
 
-// defaultPollInterval is the background refill poll's cadence (issue #1637),
-// retrying a transient refill miss without waiting for a Box to finish. Three
-// minutes, not 30s (issue #2874): each tick spends tracker rate-limit budget.
-// No operator knob: continuous dispatch is deprecated for the daemon
-// (issue #3547).
+// defaultPollInterval is the background refill poll's cadence, retrying a
+// transient refill miss without waiting for a Box to finish. Three minutes,
+// not 30s: each tick spends tracker rate-limit budget.
 const defaultPollInterval = 3 * time.Minute
 
 func resolvePollInterval(override time.Duration) time.Duration {
@@ -33,24 +31,17 @@ func resolvePollInterval(override time.Duration) time.Duration {
 
 // ErrImageStale is returned by RunContinuous when the loaded image would be
 // rebuilt against the current base-branch tip: no further Boxes launch,
-// in-flight ones finish on the image they started with, and the driving loop
-// can then rebuild and re-invoke (exit code 4, see main.go's runExitCode).
+// in-flight ones finish, and the driving loop can rebuild and re-invoke.
 var ErrImageStale = errors.New("image stale; rebuild and re-invoke")
 
-// ErrSignalledStop is returned by RunContinuous once cfg.Stop has been closed:
-// no further Boxes launch, in-flight ones finish, and the driving loop exits
-// without a rebuild (exit code 7, see main.go's runExitCode). It takes
-// precedence over ErrImageStale and ErrOpenNoneDispatchable, so an explicit
-// wind-down is never masked by a verdict found in the same drain (#3520).
-// Dispatch's one-shot wave returns it too, once its shutdown.Gate reports
-// signalled (#3522).
+// ErrSignalledStop is returned by RunContinuous, and by Dispatch's one-shot
+// wave, once cfg.Stop has been closed. It takes precedence over ErrImageStale
+// and ErrOpenNoneDispatchable, so an explicit wind-down is never masked.
 var ErrSignalledStop = errors.New("stop requested; drained outstanding work")
 
-// Discoverer re-queries the dispatchable Batch. RunContinuous calls it at
-// startup and again before every slot refill, so a blocker that merges mid-run
-// is picked up without a fresh invocation. A caller must check Failed
-// explicitly (#752, #1103): an issue whose own DepsOf call errored looks
-// identical in Edges to a confirmed zero-blocker issue.
+// Discoverer re-queries the dispatchable Batch, so a blocker that merges
+// mid-run is picked up. A caller must check Failed explicitly: an issue whose
+// DepsOf call errored looks like a zero-blocker issue in Edges.
 type Discoverer func() (Batch, error)
 
 // FreshnessChecker answers whether a refill may launch a new Box. applicable
@@ -58,17 +49,16 @@ type Discoverer func() (Batch, error)
 // refill always proceeds; fresh is meaningless then.
 type FreshnessChecker func() (applicable, fresh bool, message string)
 
-// nextReady returns the first issue ready to dispatch, applying the same
-// blocked-skip and touch-overlap-defer selection drainMaxJobs does but
-// stopping at the first match, since a refill only fills one freed slot.
-// sources goes unrendered here: its only consumer, writeBlockedMarker, fires
-// for OriginClaimed, a mode continuous dispatch never uses (#662).
+// nextReady returns the first issue ready to dispatch, applying drainMaxJobs's
+// selection but stopping at the first match, since a refill fills one slot.
+// sources goes unrendered: its only consumer fires for OriginClaimed, which
+// continuous dispatch never uses.
 func nextReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverlap func(string) (string, bool), issues []Issue, edges map[string][]string, sources Sources, depsOfFailed map[string]bool, logged map[string]string) (Issue, bool) {
 	// Pruning keeps logged bounded over a long session, and lets an issue that
 	// leaves and returns re-log its state.
 	pruneAbsent(logged, issues)
 	// skip drops a line unchanged since the issue's last one: refill re-walks
-	// this list on every completion and ~3m poll tick (#1637). A nil logged
+	// this list on every completion and ~3m poll tick. A nil logged
 	// (unit tests) disables it.
 	skip := func(num, line string) {
 		if logged != nil && logged[num] == line {
@@ -111,23 +101,18 @@ func pruneAbsent(m map[string]string, issues []Issue) {
 }
 
 // issueReadiness is nextReady's classification as a pure query, with no
-// printing or dedup (the stale-drain heldBack count reuses it, #2678). line
-// is what nextReady would print for a not-ready result, and reasons are the
-// per-blocker lines it prints for every issue it evaluates. holds are the
-// unsatisfied blocker edges of an issue held by them (nil for a ready, deferred
-// or DepsOf-failed one). route classifies each held same-tracker blocker; nil
-// (dispatch) reads no route and pays no MatchesRoute read.
-// err is the first forge.ErrRateLimit a read met.
+// printing or dedup. A nil route reads no route. err is the first
+// forge.ErrRateLimit a read met.
 func issueReadiness(cfg Config, it forge.IssueTracker, cf forge.CodeForge, checkOverlap func(string) (string, bool), iss Issue, edges map[string][]string, depsOfFailed map[string]bool, route forge.RouteMatcher) (ready bool, line string, reasons []string, holds []HeldBlocker, err error) {
 	if !cfg.IgnoreBlockers {
-		// Resolved per call rather than threaded in (issue #2946): caps never
+		// Resolved per call rather than threaded in: caps never
 		// varies within one Dispatch or RunContinuous invocation.
 		caps := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
 		holds, reasons, err = evalBlockers(it, caps, cfg.BranchPrefix, iss.Number, edges, cfg.SeedScopeOf, route)
 	}
 	switch {
 	case !cfg.IgnoreBlockers && depsOfFailed[iss.Number]:
-		// Own DepsOf call failed (#752, #1103): edges[iss.Number] is not a
+		// Own DepsOf call failed: edges[iss.Number] is not a
 		// confirmed zero-blocker result. Hold; the next refill retries.
 		return false, fmt.Sprintf("    ~~ #%s blocker check failed; will retry\n", iss.Number), reasons, nil, err
 	case len(holds) > 0:
@@ -154,23 +139,16 @@ type DemandCount struct {
 }
 
 // CountReady counts issues in batch that issueReadiness calls ready, minus
-// those this run already claimed (a listing taken after an in-run claim is
-// eventually consistent). It is a quiet query: nothing reaches stdout, and the
-// error is the first forge.ErrRateLimit any read met (except batch.RateLimit
-// under cfg.IgnoreBlockers, which skips the dependency read), with the count
-// still the best available. Only an unresolved blocker edge excludes an issue
-// durably; a touch overlap or a failed DepsOf check is transient. It reads no
-// route, so continuous dispatch's pending count pays no MatchesRoute read.
+// those this run already claimed. It prints nothing and reads no route. On a
+// forge.ErrRateLimit the count is still the best available.
 func CountReady(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool) (int, error) {
 	d, err := countDemand(cfg, it, cf, batch, claimed, nil)
 	return d.Ready, err
 }
 
 // CountDemand is CountReady's count plus the held classification of the
-// candidates that count leaves out for an unresolved blocker edge, reading each
-// held same-tracker blocker's route. A non-nil error (the first
-// forge.ErrRateLimit any read met, a route read included) means the whole answer
-// is unreliable: callers fail rather than report a short Held.
+// candidates left out for an unresolved blocker edge. A non-nil error means
+// the whole answer is unreliable: callers fail rather than report a short Held.
 func CountDemand(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Batch, claimed map[string]bool) (DemandCount, error) {
 	route := forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{}).RouteMatcher
 	return countDemand(cfg, it, cf, batch, claimed, route)
@@ -204,9 +182,8 @@ func countDemand(cfg Config, it forge.IssueTracker, cf forge.CodeForge, batch Ba
 }
 
 // dropClaimed filters a refill's discover result against the in-run claimed
-// set (issue #1646): an eventually-consistent listing can still show a
-// just-claimed issue. Dropping here, not in nextReady's loop, avoids a skip
-// line that would repeat O(N^2) times over a run.
+// set: an eventually-consistent listing can still show a just-claimed issue.
+// Dropping here, not in nextReady's loop, avoids a repeated skip line.
 func dropClaimed(issues []Issue, claimed map[string]bool) []Issue {
 	unclaimed := make([]Issue, 0, len(issues))
 	for _, iss := range issues {
@@ -218,7 +195,7 @@ func dropClaimed(issues []Issue, claimed map[string]bool) []Issue {
 }
 
 // reportStaleDrainReleasingMu runs queue.ReportStaleDrain's blocking I/O with
-// mu released; mu is held on entry and exit (#2775). Both callers run
+// mu released; mu is held on entry and exit. Both callers run
 // staleDrain.finish under mu first, making inProgress() false, so no second
 // drain report can race in behind this one.
 func reportStaleDrainReleasingMu(mu *sync.Mutex, queue Queue, report StaleDrainReport) {
@@ -227,11 +204,9 @@ func reportStaleDrainReleasingMu(mu *sync.Mutex, queue Queue, report StaleDrainR
 	mu.Lock()
 }
 
-// RunContinuous runs the opt-in slot-refill dispatch mode (#527): it fills up
-// to cfg.MaxParallel slots from queue.Discover, then consults fresh before
-// refilling each slot a finished Box frees, returning ErrImageStale once a
-// stale image has drained. The in-run claimed set, not the forge's label swap,
-// is what stops a second Box launching for one issue (issue #3035).
+// RunContinuous runs the opt-in slot-refill dispatch mode, returning
+// ErrImageStale once a stale image has drained. The in-run claimed set, not
+// the forge's label swap, is what stops a second Box launching for one issue.
 func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge.CodeForge, f *dispatch.Factory, s settle.Settler, queue Queue, fresh FreshnessChecker) error {
 	if err := queue.EnsureLogDirExists(); err != nil {
 		return err
@@ -243,58 +218,54 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		terminated = session.Terminated
 	}
 	if terminated == nil {
-		// Only tests reach this (see Session.Terminated). The abort path needs
-		// a Registry: Reclaim's Mark stops a surviving Box goroutine Failing or
-		// Settling an issue already released to Dispatchable (#3521). An
-		// unmarked Registry behaves like nil, so no non-abort path changes.
+		// Only tests reach this (see Session.Terminated). The abort path needs a
+		// Registry: Reclaim's Mark stops a surviving Box goroutine Failing or
+		// Settling an issue already released to Dispatchable.
 		terminated = terminate.NewRegistry()
 	}
 	reaper := f.AsReaper()
 
-	// mu guards every piece of run state below (#653): bootstrap, completion
+	// mu guards every piece of run state below: bootstrap, completion
 	// and poll-tick refills all run under it, so they never interleave.
 	var mu sync.Mutex
 	idle := sync.NewCond(&mu)
 	stale := false
-	// signalled latches a wind-down request seen on cfg.Stop (#3520).
+	// signalled latches a wind-down request seen on cfg.Stop.
 	signalled := false
-	// aborted latches a second-signal abort seen on cfg.Abort (#3521). Any
+	// aborted latches a second-signal abort seen on cfg.Abort. Any
 	// mu-held site may be first to see cfg.Abort closed; the latch, not a
 	// single writer, keeps it to one reclaim.
 	aborted := false
 	// aborting spans that one reclaim, so the terminal wait cannot return
 	// while a Reclaim sits between its Kill and the InProgress->Dispatchable
 	// transition: the killed Box's completion goroutine empties inflight inside
-	// that window, which would strand the issue on InProgress (#3521).
+	// that window, which would strand the issue on InProgress.
 	aborting := false
 	dispatchedAny := false
 	claimed := make(map[string]bool)
 	// inflight, unlike claimed, forgets an issue the moment it finishes, or the
-	// abort watcher would drag a Complete issue back to Dispatchable (#3521).
-	// Claim and the watcher's snapshot share mu, so a Box is either in the
-	// snapshot or never launches. It also stands in for a sync.WaitGroup,
-	// unsafe here: the poll tick would call wg.Add with no causal link to a
-	// counted Box.
+	// abort watcher would drag a Complete issue back to Dispatchable. Claim and
+	// the watcher's snapshot share mu, so a Box is either in the snapshot or
+	// never launches. A sync.WaitGroup would be Added to by the poll tick.
 	inflight := make(map[string]bool)
-	// logged keys an issue to the last skip line printed for it (#1637).
+	// logged keys an issue to the last skip line printed for it.
 	logged := make(map[string]string)
-	// claimSkips is logged's counterpart for claim-failure skip lines (#4892).
+	// claimSkips is logged's counterpart for claim-failure skip lines.
 	claimSkips := make(map[string]string)
 	closed := false
 	var staleDrain staleDrainTracker
-	// Tests override now to make freeSlotSecs deterministic (issue #2678).
+	// Tests override now to make freeSlotSecs deterministic.
 	now := cfg.now
 	if now == nil {
 		now = time.Now
 	}
-	// Tests inject a fake Clock for the rate-limited re-discover backoff
-	// (issue #2866).
+	// Tests inject a fake Clock for the rate-limited re-discover backoff.
 	clock := cfg.Clock
 	if clock.Sleep == nil {
 		clock = retry.RealClock()
 	}
 
-	// observeStop is a non-blocking latch on cfg.Stop (#3520). Caller holds mu.
+	// observeStop is a non-blocking latch on cfg.Stop. Caller holds mu.
 	// announce is false only for the final post-drain latch, where a drain
 	// line would mislead.
 	observeStop := func(announce bool) {
@@ -318,7 +289,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 
 	// reclaimInFlight snapshots inflight and drops mu for
 	// shutdown.AbortInFlight's I/O; mu is held on entry and exit. AbortInFlight
-	// is the same Reclaim loop dispatchWave's shutdown.Gate uses (#3522).
+	// is the same Reclaim loop dispatchWave's shutdown.Gate uses.
 	reclaimInFlight := func() {
 		nums := make([]string, 0, len(inflight))
 		for num := range inflight {
@@ -332,12 +303,10 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		idle.Broadcast()
 	}
 
-	// observeAbort is a non-blocking latch on cfg.Abort (#3521). Caller holds
-	// mu. Unlike observeStop it runs the one-time reclaim itself, so whichever
-	// site first sees cfg.Abort closed does it. Leaving the reclaim to the
-	// watcher alone races the shutdown join below, and can lose under
-	// scheduler pressure when nothing was in flight, dropping the
-	// announcement.
+	// observeAbort is a non-blocking latch on cfg.Abort. Caller holds mu.
+	// Unlike observeStop it runs the one-time reclaim itself, so whichever site
+	// first sees cfg.Abort closed does it: leaving the reclaim to the watcher
+	// alone races the shutdown join below and can drop the announcement.
 	observeAbort := func() {
 		if aborted || cfg.Abort == nil {
 			return
@@ -374,9 +343,8 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 			stale = true
 			fmt.Printf("==> %s\n", msg)
 			staleDrain.begin(now(), limiter.Cap())
-			// heldBack comes from the Queue's own side-effect-free count
-			// (#2939). A Pending error reports unknown, not a fabricated 0
-			// (#2678).
+			// heldBack comes from the Queue's own side-effect-free count.
+			// A Pending error reports unknown, not a fabricated 0.
 			if n, err := queue.Pending(claimed); err != nil {
 				fmt.Fprintf(os.Stderr, "continuous: query pending for stale-drain report: %v\n", err)
 				staleDrain.heldBackUnknown = true
@@ -409,10 +377,9 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 			}
 			backoff := cfg.Policy.Backoff(clock).Duration(attempt)
 			fmt.Fprintf(os.Stderr, "continuous: re-discover: rate limited; retry %d/%d in %s\n", attempt, cfg.Policy.Max, backoff)
-			// mu is dropped so the stop watcher can print its drain line
-			// during the backoff (#3520). Another refill may run meanwhile;
-			// safe, since this one re-reads Discover, claimed, and the flags
-			// after re-taking mu.
+			// mu is dropped so the stop watcher can print its drain line during
+			// the backoff. Another refill may run meanwhile; this one re-reads
+			// Discover, claimed, and the flags after re-taking mu.
 			mu.Unlock()
 			clock.Sleep(backoff)
 			mu.Lock()
@@ -435,7 +402,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		checkOverlap := waveOverlapCheck(cfg, selIt, selCF)
 		unclaimed := dropClaimed(batch.Issues, claimed)
 		pruneAbsent(claimSkips, batch.Issues)
-		// A failed claim must not strand the free slot (#4892): walk on to the
+		// A failed claim must not strand the free slot: walk on to the
 		// next candidate. The failed issue is retried on the next trigger.
 		var iss Issue
 		var c *dispatch.Claim
@@ -462,7 +429,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		dispatchedAny = true
 		claimed[iss.Number] = true
 		// New arms the kill latch, so it runs under mu before the inflight
-		// entry, not in the goroutine (#3521): every issue reclaimInFlight can
+		// entry, not in the goroutine: every issue reclaimInFlight can
 		// reap is already armed, and no later New re-arms a latch Kill closed.
 		d := f.NewClaimed(c, iss.Title)
 		inflight[iss.Number] = true
@@ -480,7 +447,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 			// interval just ended); below the delete it under-bills one Box.
 			staleDrain.checkpointIfNeeded(now(), len(inflight))
 			// Must run before the abort watcher can next take mu, or a Box that
-			// just finished on its own would still look in-flight to it (#3521).
+			// just finished on its own would still look in-flight to it.
 			delete(inflight, iss.Number)
 			// Released under mu, not before taking it: a slot freed earlier lets
 			// a refill already holding mu claim it ahead of this completion's
@@ -500,7 +467,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 
 	// drainRefill fills every free slot that has ready work and reports how many
 	// it launched. A slot an earlier refill missed stays free until a later
-	// call claims it, so one trigger is not worth exactly one launch (#1587).
+	// call claims it, so one trigger is not worth exactly one launch.
 	drainRefill = func() int {
 		n := 0
 		for refill() {
@@ -535,7 +502,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 	})
 
 	// The stop watcher is joined before return, so signalled has no writer
-	// left when read below (#3520).
+	// left when read below.
 	var stopWatchDone, stopExited chan struct{}
 	if cfg.Stop != nil {
 		stopWatchDone = make(chan struct{})
@@ -556,7 +523,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 
 	// The abort watcher services an abort arriving while nothing else will call
 	// refill again (blocked in idle.Wait(), or past the last poll tick), which
-	// would otherwise wait for the final re-check after shutdown (#3521).
+	// would otherwise wait for the final re-check after shutdown.
 	var abortWatchDone, abortExited chan struct{}
 	if cfg.Abort != nil {
 		abortWatchDone = make(chan struct{})
@@ -594,9 +561,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 
 	// A watcher's select picks arbitrarily when its signal and *WatchDone are
 	// both ready, so a signal closing as the drain ends could flip the verdict
-	// on a coin toss; re-reading after the joins settles it (#3520, #3521).
-	// observeAbort has no quiet mode; with inflight empty it only prints
-	// "nothing in flight".
+	// on a coin toss; re-reading after the joins settles it.
 	mu.Lock()
 	observeStop(false)
 	observeAbort()

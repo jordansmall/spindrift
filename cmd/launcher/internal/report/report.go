@@ -1,7 +1,6 @@
-// Package report gives the child (Launcher) process a way to tell the parent
-// (daemon) what it is doing without polluting stdout, which the Box and its
-// subprocesses already own. The parent hands down a pipe write-end fd via
-// SPINDRIFT_REPORT_FD; this package writes one JSON line per event to it.
+// Package report lets the child (Launcher) process tell the parent (daemon)
+// what it is doing without polluting stdout: one JSON line per event on the
+// pipe fd the parent hands down via SPINDRIFT_REPORT_FD.
 package report
 
 import (
@@ -17,20 +16,16 @@ import (
 )
 
 // MaxLine is the largest line this package writes and the most the daemon's
-// reader (cmd/launcher/daemon/runner.go's readReports) accepts, newline
-// included. One shared number, so writer and reader cannot drift: a reader
-// limit declared separately once silently discarded a long-Note record
-// (issue #3627).
+// reader accepts, newline included. One shared number, so writer and reader
+// cannot drift.
 const MaxLine = 4096
 
 // clipMark is appended to a shortened Note so a reader can tell the note
 // was clipped rather than merely short.
 const clipMark = "…"
 
-// Record is one line of the report protocol, always terminated by "\n" and
-// containing exactly one JSON object. Key is an issue for an ordinary
-// Dispatch and a Chore for a butler run (ADR 0056); daemon.ParseRecord
-// enforces on the reading side that a known event carries one.
+// Record is one line of the report protocol: exactly one JSON object. Key is
+// an issue for an ordinary Dispatch and a Chore for a butler run (ADR 0056).
 type Record struct {
 	Event string
 	Key   dispatchkey.Key
@@ -105,15 +100,14 @@ func (n NextDue) Wire() string {
 	return n.At.UTC().Format(time.RFC3339Nano)
 }
 
-// recordVersion is the report pipe's Published-surface version marker, written
-// as "v" on every line (ADR 0084). Bump it by the rule in ADR 0074 section 3.
-// Decoding never checks its value: the Daemon's children run its own build
-// (ADR 0084).
+// recordVersion is the report pipe's Published-surface version marker,
+// written as "v" on every line (ADR 0084). Bump it by the rule in ADR 0074
+// section 3. Decoding never checks it: the Daemon's children run its own build.
 const recordVersion = 1
 
 // recordWire is Record's JSON shape. The Key splits back into the
 // "issue"/"chore" pair the wire has always carried, so the field names stayed
-// the same across the move to dispatchkey.Key (issue #3988).
+// the same across the move to dispatchkey.Key.
 type recordWire struct {
 	V     int    `json:"v"`
 	Event string `json:"event"`
@@ -174,9 +168,8 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 
 // EventBox, EventSettled, EventNotDue, EventModel, EventCIWait,
 // EventImageBuild and EventLimitWait are the Record.Event values this package
-// ever writes.
-// Every reader uses these names, so a typo is a compile error rather than a
-// silent parse miss (issue #3627).
+// writes. Every reader uses these names, so a typo is a compile error rather
+// than a silent parse miss.
 const (
 	EventBox     = "box"
 	EventSettled = "settled"
@@ -226,9 +219,8 @@ const (
 // Events is every event name the Daemon writes to the Events file: the relayed
 // child Record events that reach it (box, settled, model, image_build) plus the
 // Daemon's own. not_due and ci_wait are Record-only: they update a flight and
-// never reach the file. TestEventStreamGuard (internal/daemon) holds this equal to
-// the emit sites. A fresh slice each call, so no caller can mutate shared
-// state.
+// never reach the file. TestEventStreamGuard (internal/daemon) holds this
+// equal to the emit sites.
 func Events() []string {
 	return []string{
 		EventBox, EventSettled, EventModel, EventImageBuild,
@@ -241,11 +233,9 @@ func Events() []string {
 	}
 }
 
-// ImageBuildState is an image_build record's State. The type keeps the state
-// vocabulary apart from other strings, so a plain string variable does not
-// compile where a state is expected; a misspelled literal still compiles, and
-// only daemon.ParseRecord's runtime check rejects it. Record.State stays a
-// plain string because ci_wait shares it.
+// ImageBuildState is an image_build record's State. A misspelled literal still
+// compiles; only daemon.ParseRecord's runtime check rejects it. Record.State
+// stays a plain string because ci_wait shares it.
 type ImageBuildState string
 
 const (
@@ -254,15 +244,13 @@ const (
 )
 
 // NextDueOnTipMove is the next_due wire value for a Chore that only a
-// branch-head move lifts, so no instant names when it becomes due. The
-// Dashboard mirrors it; the contract fixture
+// branch-head move lifts. The Dashboard mirrors it; the contract fixture
 // (dashboard/testdata/contract) pins it.
 const NextDueOnTipMove = "on_tip_move"
 
 // ParseNextDue is the one decoder for a not_due record's NextDue: the
 // NextDueOnTipMove sentinel, or an RFC3339Nano instant. Anything else,
-// including the empty string and the zero instant (which the writer's own
-// zero value would produce), is an error.
+// including the empty string and the zero instant, is an error.
 func ParseNextDue(s string) (NextDue, error) {
 	if s == NextDueOnTipMove {
 		return NextDue{OnTipMove: true}, nil
@@ -278,9 +266,8 @@ func ParseNextDue(s string) (NextDue, error) {
 }
 
 // PhaseInitial, PhaseConflictResolve and PhaseRecover are the fixed Box.phase
-// values; a fix pass carries a number, so build it with PhaseFixPass.
-// PhaseRecover is a recover take's claim: it runs no Box, so it announces
-// itself with this phase to give the daemon's flight its key.
+// values. PhaseRecover is a recover take's claim: it runs no Box, so this
+// phase gives the daemon's flight its key.
 const (
 	PhaseInitial         = "initial"
 	PhaseConflictResolve = "conflict-resolve"
@@ -293,39 +280,31 @@ func PhaseFixPass(pass int) string {
 	return fmt.Sprintf("fix-pass-%d", pass)
 }
 
-// Reporter writes Records to a single fd. All methods are nil-receiver safe
-// so call sites never need to branch on "is reporting on" — a nil *Reporter
-// (the FromEnv result when SPINDRIFT_REPORT_FD is unset or refused) makes
-// every call a no-op.
+// Reporter writes Records to a single fd. All methods are nil-receiver safe:
+// a nil *Reporter (reporting off) makes every call a no-op.
 type Reporter struct {
 	mu sync.Mutex
-	// fd is the raw, unowned report-pipe descriptor the parent passed down.
-	// Never hand it to os.NewFile, exec.Cmd.ExtraFiles or anything else that
-	// claims ownership: a finalizer would close a descriptor someone else
-	// holds and let its number be recycled. Only syscall touches it.
+	// fd is the raw, unowned report-pipe descriptor. Never hand it to os.NewFile
+	// or anything else that claims ownership: a finalizer would close a descriptor
+	// someone else holds.
 	fd int
 }
 
-// Box records that a Box started for key (issue or Chore, ADR 0056) at phase.
-// passLog is the Pass log the phase writes, relative to the checkout; "" when
-// the phase runs no Box (PhaseRecover). recordID is the Dispatch Record the
-// phase belongs to, "" when none was minted.
+// Box records that a Box started for key at phase. passLog and recordID are
+// "" when the phase runs no Box (PhaseRecover) or no Record was minted.
 func (r *Reporter) Box(key dispatchkey.Key, phase, passLog, recordID string) {
 	r.emit(Record{Event: EventBox, Key: key, Phase: phase, PassLog: passLog, RecordID: recordID})
 }
 
-// Settled records key's terminal state, once, using the host-decided
-// vocabulary from the existing outcome/settle machinery. prURL is the PR the
-// Dispatch opened or adopted, "" when none; recordID is the Dispatch Record the
-// state settles, "" when none was minted.
+// Settled records key's terminal state, once. prURL is the PR the Dispatch
+// opened or adopted, "" when none.
 func (r *Reporter) Settled(key dispatchkey.Key, state, reason, note, prURL, recordID string) {
 	r.RecoverSettled(key, "", state, reason, note, prURL, recordID)
 }
 
 // Outcome is how a recover run's settled record reads. OutcomeLanded covers
-// any complete settle: a merged PR, a green PR left open under manual merge,
-// or a recover-declined issue that was already complete. OutcomeReleased is a
-// stranded issue released back to dispatchable; OutcomeParked is any other end.
+// any complete settle, OutcomeReleased a stranded issue released back to
+// dispatchable, OutcomeParked any other end.
 type Outcome string
 
 const (
@@ -335,7 +314,7 @@ const (
 )
 
 // RecoverSettled is Settled for a recover run, the only settled record that
-// carries an outcome (issue #8463).
+// carries an outcome.
 func (r *Reporter) RecoverSettled(key dispatchkey.Key, outcome Outcome, state, reason, note, prURL, recordID string) {
 	r.emit(Record{Event: EventSettled, Key: key, State: state, Reason: reason, Outcome: outcome, Note: note, PRURL: prURL, RecordID: recordID})
 }
@@ -372,8 +351,7 @@ func (r *Reporter) ImageBuild(state ImageBuildState) {
 
 // LimitWait records that a run started waiting out a model-account limit; the
 // next repeated box record marks its end. A zero resetAt means the reset is
-// unknown and reset_at is omitted; otherwise it is written in UTC. Keyless: see
-// EventLimitWait.
+// unknown.
 func (r *Reporter) LimitWait(resetAt time.Time) {
 	var wire string
 	if !resetAt.IsZero() {
@@ -383,9 +361,8 @@ func (r *Reporter) LimitWait(resetAt time.Time) {
 }
 
 // emit swallows write failures: a broken report pipe must never fail a
-// dispatch, since the reporter is only a side channel. The swallow can cost
-// the next record too (a partial write leaves a newline-less fragment the
-// reader glues onto it), which beats blocking or failing the child.
+// dispatch. A partial write can cost the next record too, which beats
+// blocking or failing the child.
 func (r *Reporter) emit(rec Record) {
 	if r == nil {
 		return
@@ -416,9 +393,8 @@ func (r *Reporter) emit(rec Record) {
 	}
 }
 
-// clippedLine marshals rec to its wire line (JSON + "\n"), shortening Note,
-// the one unbounded field, so the result never exceeds MaxLine. A shortened
-// Note always keeps clipMark, so an absent note never means a dropped reason.
+// clippedLine marshals rec to its wire line, shortening Note, the one
+// unbounded field, to fit MaxLine. A shortened Note always keeps clipMark.
 // ok=false only when not even clipMark alone fits.
 func clippedLine(rec Record) (line []byte, ok bool) {
 	line, err := json.Marshal(rec)
@@ -433,9 +409,8 @@ func clippedLine(rec Record) (line []byte, ok bool) {
 		return nil, false
 	}
 	// JSON escaping inflates a byte up to sixfold, so the encoded overshoot is
-	// not a rune count to drop: subtracting it emptied the note (issue #3627).
-	// Encoded length is non-decreasing in kept runes, so binary-search the
-	// longest prefix whose re-encoded line fits.
+	// not a rune count to drop. Encoded length is non-decreasing in kept runes, so
+	// binary-search the longest prefix whose re-encoded line fits.
 	note := []rune(rec.Note)
 	encode := func(keep int) ([]byte, bool) {
 		candidate := rec
@@ -469,11 +444,9 @@ func clippedLine(rec Record) (line []byte, ok bool) {
 	return best, true
 }
 
-// FromEnv reads SPINDRIFT_REPORT_FD via getenv and, if set, validates and
-// wraps the named descriptor. It returns nil when the variable is unset, and
-// nil after one stderr line when the value is not an open pipe descriptor,
-// rather than write into the wrong file. On success the fd is marked
-// close-on-exec, so no later spawn can hold the write end open.
+// FromEnv reads SPINDRIFT_REPORT_FD via getenv and wraps the named descriptor.
+// It returns nil when the variable is unset or names no open pipe. The fd is
+// marked close-on-exec, so no later spawn can hold the write end open.
 func FromEnv(getenv func(string) string, stderr io.Writer) *Reporter {
 	v := getenv("SPINDRIFT_REPORT_FD")
 	if v == "" {

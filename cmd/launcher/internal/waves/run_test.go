@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Regression test for #524: OriginSelective shares drainMaxJobs with the queue
-// path, so a declared-touches overlap defers the candidate and Run exits with
-// ErrOpenNoneDispatchable instead of dispatching. The old selective-only
-// overlap bypass existed only to gate entry into the deleted multi-wave loop.
+// OriginSelective shares drainMaxJobs with the queue path, so a
+// declared-touches overlap defers the candidate and Run exits with
+// ErrOpenNoneDispatchable instead of dispatching.
 func TestRun_Selective_NoEdges_TouchOverlapDefersThenExits(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -204,7 +203,7 @@ func TestRun_Discovered_NoEdges_TouchOverlapDispatchesOnNextInvocation(t *testin
 	}
 }
 
-// ADR 0019 (issue #4284): one invocation dispatches only the blocker and
+// ADR 0019: one invocation dispatches only the blocker and
 // carries it through merge during settle; the dependent waits for a fresh
 // invocation, which then sees the blocker's merged PR and dispatches it.
 func TestRun_Discovered_DependencyEdge_DispatchesDependentOnNextInvocation(t *testing.T) {

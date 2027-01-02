@@ -59,8 +59,7 @@ type hostRunner struct {
 	flight   *tipFlight
 
 	// lastRevision/haveLastRevision are the Runner-global, not per-slot,
-	// Tip.Moved baseline (issue #3625); the first resolution reports
-	// Moved == false.
+	// Tip.Moved baseline; the first resolution reports Moved == false.
 	lastRevision     string
 	haveLastRevision bool
 
@@ -113,7 +112,7 @@ type hostRunnerConfig struct {
 
 // newHostRunner rejects a nil cfg.env: past here withoutKeys makes it
 // indistinguishable from an empty environment, and it would exec every
-// child with no PATH rather than inherit the parent's (#3692).
+// child with no PATH rather than inherit the parent's.
 func newHostRunner(cfg hostRunnerConfig) (*hostRunner, error) {
 	if cfg.env == nil {
 		return nil, errors.New("host runner: no captured environment (hostRunnerConfig.env is nil) — children would exec with no PATH; pass os.Environ()")
@@ -185,9 +184,9 @@ func (g tipGit) LsRemote(op string, heads bool, patterns ...string) ([]byte, err
 const tipRemoteName = "origin"
 
 // FetchHead has a WaitDelay because a remote helper (git-remote-https/ssh)
-// that inherited stderr can outlive a SIGKILLed git and keep Output blocked
-// (issue #5278). exec.ErrWaitDelay only reports on a zero exit, but is still
-// a failure here: the captured output may be truncated.
+// that inherited stderr can outlive a SIGKILLed git and keep Output blocked.
+// exec.ErrWaitDelay only reports on a zero exit, but is still a failure here:
+// the captured output may be truncated.
 func (g tipGit) FetchHead() (string, error) {
 	cmd := exec.CommandContext(g.ctx, "git", "-C", g.repoPath, "rev-parse", "FETCH_HEAD")
 	cmd.WaitDelay = fetchWaitDelay
@@ -223,11 +222,10 @@ func tipError(step string, err error) error {
 }
 
 // fetchRevision fetches baseBranch and returns FETCH_HEAD, under ctx so a
-// stop tears the fetch down instead of hanging (issue #3538). It has no lock:
+// stop tears the fetch down instead of hanging. It has no lock:
 // startupPreflight calls it strictly before Loop starts, and after that
 // ResolveTip's single flight is the only caller, so two fetches never race
-// on FETCH_HEAD (issue #3539). It also confirms r.featureBranch still exists
-// on the remote (issue #3883).
+// on FETCH_HEAD. It also confirms r.featureBranch still exists on the remote.
 func (r *hostRunner) fetchRevision(ctx context.Context) (string, error) {
 	git := runnerTipRemote(ctx, r.repoPath)
 	// dir "." because the Remote's own -C already roots every command at
@@ -313,8 +311,7 @@ func (r *hostRunner) ResolveTip(ctx context.Context) (daemon.Tip, error) {
 		if runnerFlightJoined != nil {
 			runnerFlightJoined()
 		}
-		// A joiner whose own ctx died must not keep waiting on another's
-		// fetch: that is the hang issue #3538 forbids.
+		// A joiner whose own ctx died must not keep waiting on another's fetch.
 		select {
 		case <-flight.done:
 			// A ctx.Err() here is the leader's cancellation, not this joiner's.
@@ -727,8 +724,8 @@ func (r *hostRunner) StartChild(ctx context.Context, req daemon.ChildRequest) (d
 	// Without its own group, a terminal Ctrl-C would reach the child twice:
 	// the group SIGINT plus forwardSignals' SIGTERM. The child's
 	// stopsignal.Relay counts deliveries, so it would escalate past the drain
-	// to abort a running Box (issue #3538). See "Background realize process
-	// isolation" in docs/reference.md.
+	// to abort a running Box. See "Background realize process isolation" in
+	// docs/reference.md.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// The daemon's stdout is the event stream, so child output goes straight
 	// to a file (the Child log, else the daemon's stderr) with no pipe: a
@@ -757,7 +754,7 @@ func (r *hostRunner) StartChild(ctx context.Context, req daemon.ChildRequest) (d
 	}
 	// No stdin: in a background process group a tty read stops with SIGTTIN
 	// and would hang the slot, so a `<SECRET>_CMD` must be non-interactive
-	// under the daemon — unlock the vault before starting it (issue #3548).
+	// under the daemon: unlock the vault before starting it.
 
 	reportRead, reportWrite, err := os.Pipe()
 	if err != nil {
@@ -955,14 +952,9 @@ func openChildLog(path string) (*os.File, error) {
 
 // readReports feeds each report line daemon.ParseRecord accepts to onRecord
 // until a read fails, returning that error so a caller can tell a deadline
-// from EOF. A deadline-cut fragment is stashed in st.partial for the next
-// call; an over-long line's discard and the once-only reports also persist
-// in st across calls. ReadSlice over a report.MaxLine buffer, not a Scanner
-// or ReadString, bounds memory: an over-long line is discarded to its
-// newline, never accumulated. report.MaxLine is the writer's cap too, so only
-// a hostile or buggy child hits that path (issue #3627). Malformed lines are
-// skipped and reported once; a kind mismatch has its own once-only report, so
-// an earlier malformed line cannot hide an emitter regression.
+// from EOF. ReadSlice over a report.MaxLine buffer bounds memory: an over-long
+// line is discarded to its newline, never accumulated. A kind mismatch is
+// reported apart from a malformed line, which would otherwise hide it.
 func readReports(r *os.File, kind daemon.Kind, onRecord func(daemon.Record), st *reportState) error {
 	reader := bufio.NewReaderSize(r, report.MaxLine)
 	reportOnce := func(err error) {
@@ -1065,9 +1057,9 @@ func (r *hostRunner) RunDoctor(ctx context.Context, revision string) (exit int, 
 var runnerSweepCommand = exec.CommandContext
 
 // SweepLateMerges shells out to the pinned launcher's hidden late-merge sweep
-// verb (issue #7342), so the forge reads run outside every pool slot. Its
-// output goes to the daemon's stderr (stdout is the JSON event stream), and a
-// non-zero exit is an error carrying the exit — the caller only warns.
+// verb, so the forge reads run outside every pool slot. Its output goes to
+// the daemon's stderr (stdout is the JSON event stream), and a non-zero exit
+// is an error carrying the exit, which the caller only warns about.
 func (r *hostRunner) SweepLateMerges(ctx context.Context, revision string) error {
 	sweepCmd, err := daemon.LateMergeSweepCommand(daemon.LateMergeSweepSpec{RepoPath: r.repoPath, AppAttr: r.appAttr, Revision: revision, Env: r.env, Knobs: r.knobs, FeatureBranch: r.featureBranch})
 	if err != nil {
@@ -1131,11 +1123,8 @@ func (m *markerLineWriter) line() string {
 // forwardSignals relays stop as SIGTERM and abort as SIGINT onto p for the
 // life of one Wait. Two distinct signals, because two of the same kind can
 // coalesce into one pending delivery, and the child counts deliveries
-// (stopsignal.Relay, #3521). sent latches what was delivered, so a resumed
-// Wait never repeats one; the goroutine is its only writer and stopForwarding
-// joins it, so sequential calls need no lock. stopForwarding blocks until the
-// goroutine is gone: otherwise an unscheduled goroutine could see stop closed
-// too and signal a child that already exited.
+// (stopsignal.Relay). stopForwarding joins the goroutine, which could
+// otherwise signal a child that already exited; sent thus needs no lock.
 func forwardSignals(p *os.Process, stop, abort <-chan struct{}, sent *signalsSent) (stopForwarding func()) {
 	done := make(chan struct{})
 	gone := make(chan struct{})
@@ -1273,9 +1262,8 @@ func (r *hostRunner) forgetHandles() {
 // execHandoff replaces this image with h.ToPath, handing h over on a pipe
 // named by --handoff-fd, for both the forward handoff and the rollback. Only
 // dups of the lock and report pipes survive the exec, so on a failed exec
-// this image carries on untouched. The caller sets h.FromPath, h.ToPath and
-// h.Revision, which the successor reads. A nil return means the exec happened
-// (only a test seam returns).
+// this image carries on untouched. A nil return means the exec happened (only
+// a test seam returns).
 func execHandoff(h daemon.Handoff, lock *os.File, stop <-chan struct{}, env, selfArgs []string) error {
 	select {
 	case <-stop:

@@ -35,10 +35,9 @@ var uriTemplateMarkers = []string{"{"}
 
 // repositorySignatures reports whether a resource's @type (a string, or rarely
 // an array of strings) names the RepositorySignatures resource. NuGet 6.x
-// refuses it over the Forwarder's http endpoint (NU1301), and it only serves
-// signature verification of an upstream the Box cannot reach, so it is
-// dropped rather than repointed. It is dropped from every routed index, even
-// one with no match-host resource, so such an index still counts as rewritten.
+// refuses it over the Forwarder's http endpoint (NU1301), and it only verifies
+// an upstream the Box cannot reach, so it is dropped from every routed index
+// rather than repointed.
 func repositorySignatures(resourceType any) bool {
 	isSignatures := func(s string) bool {
 		return s == "RepositorySignatures" || strings.HasPrefix(s, "RepositorySignatures/")
@@ -120,18 +119,10 @@ func rewriteServiceIndex(body []byte, rc registryvocab.RewriteContext) registryv
 }
 
 // registrationRow repoints the registry-written links in a registration index
-// or page. Restore follows the page @ids and packageContent (the .nupkg download)
-// from these documents verbatim (#5961), and a package with many versions
-// outgrows the proxy's buffered-body cap, where an over-cap body would be
-// relayed unrewritten, so the row streams.
-//
-// Widening trigger: the predicate leaves the registry's other match-host links
-// (parent, registration, catalogEntry.@id) pointing upstream. If restore is
-// seen requesting one, widen the predicate to that field alone; a 401 on such
-// a URL is the trigger firing. A request for some
-// other document (search, the vulnerability index on a routed host) takes its
-// own row. A request that escapes the rewrite reaches the upstream with no
-// credential and fails visibly; it never succeeds with one attached.
+// or page, which restore follows verbatim. It streams because a package with
+// many versions outgrows the proxy's buffered-body cap. Other match-host links
+// (parent, registration, catalogEntry.@id) stay upstream; if restore is seen
+// requesting one (a 401 there), widen the predicate to that field alone.
 var registrationRow = registryvocab.RewriteRow{
 	Name:          "nuget registration",
 	Ecosystem:     nameNuGet,
@@ -142,11 +133,9 @@ var registrationRow = registryvocab.RewriteRow{
 
 // registrationMatches accepts "<registration-dir>/<id>/index.json" and
 // "<registration-dir>/<id>/page/<lo>/<hi>.json" under base, where the
-// directory is one segment starting "registration" (Artifactory's
-// "registration-semver2", nuget.org's "registration5-gz-semver2"). The .nupkg
-// download "<dir>/Download/<id>/<version>" has four segments and so never
-// matches; it must reach the Forwarder unrewritten. An id arrives
-// percent-decoded and never contains '/'.
+// directory is one segment starting "registration". The .nupkg download
+// "<dir>/Download/<id>/<version>" has four segments and so never matches; it
+// must reach the Forwarder unrewritten.
 func registrationMatches(routeRelativePath, base string) bool {
 	rel, ok := strings.CutPrefix(routeRelativePath, registryvocab.JoinBase(base, ""))
 	if !ok || !strings.HasPrefix(rel, "/") {
@@ -179,10 +168,8 @@ func streamRegistration(dst io.Writer, src io.Reader, rc registryvocab.RewriteCo
 }
 
 // isRegistrationLinkPath reports whether the string value just read is an @id
-// or packageContent member of the root object, of an items[] element, or of an
-// items[].items[] element, and of no other object. Every step to it is an
-// object keyed "items" then an array, so a valid path has odd length: pairs of
-// (items, array index) followed by the final key.
+// or packageContent member of the root object or of an items[] element down
+// to registrationMaxItemsDepth, and of no other object.
 func isRegistrationLinkPath(path []ecosystemkit.JSONPathStep) bool {
 	n := len(path)
 	if n%2 != 1 || n > 1+2*registrationMaxItemsDepth {

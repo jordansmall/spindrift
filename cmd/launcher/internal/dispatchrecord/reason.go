@@ -62,8 +62,8 @@ const (
 
 // UnreviewedNote is why a run is not trusted (ReasonUnreviewed): its review
 // loop stopped before its land pass finished, so nothing was landed. Either a
-// status=ready came from another pass (issue #5973), or a run with no success
-// self-report stopped in implement or fix (issue #5984).
+// status=ready came from another pass, or a run with no success
+// self-report stopped in implement or fix.
 const UnreviewedNote = "the review loop stopped before its land pass finished, so the work was never reviewed and landed"
 
 // The on-disk lifecycle states a reason settles into. Plain strings, the

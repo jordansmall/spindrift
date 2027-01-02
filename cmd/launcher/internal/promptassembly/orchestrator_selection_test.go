@@ -61,7 +61,7 @@ func TestAssembleOrchestratorReviewerKeyDrop(t *testing.T) {
 			if !strings.Contains(result.ReviewPromptText, "review 2349") {
 				t.Errorf("ReviewPromptText = %q, want it rendered with the substituted ISSUE_NUMBER", result.ReviewPromptText)
 			}
-			// Issue #3445: the issue text is appended to the review prompt
+			// The issue text is appended to the review prompt
 			// whenever env.IssueText is set, whichever fragments render.
 			if !strings.Contains(result.ReviewPromptText, "Issue #2349's body") {
 				t.Errorf("ReviewPromptText missing the appended issue text section:\n%s", result.ReviewPromptText)
@@ -90,7 +90,7 @@ func TestAssembleOrchestratorReviewerKeyDrop(t *testing.T) {
 	}
 }
 
-// Issues #2698 and #3214: commit-rework-orchestrator.md and
+// Commit-rework-orchestrator.md and
 // land-pass-order-orchestrator.md are ungated rows, so they render on every
 // fresh-work prompt whichever skill, scout, or worker state the run is in. The
 // rows use the real var names; the production prose is pinned by the clause

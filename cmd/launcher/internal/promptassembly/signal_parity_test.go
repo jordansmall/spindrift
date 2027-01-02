@@ -18,7 +18,7 @@ type axisSignal struct {
 // testdata/axis-signals.json is rendered from lib/fragment-paths.nix's
 // axisSignals (nix run .#regen). backend's runtime defaults are hand-copies of
 // that file's omitted-signal defaults, so this pins Go to the Nix table's
-// signals and folders (issue #5727). lib/mkHarness.nix's own TRACKER_AXIS_*
+// signals and folders. lib/mkHarness.nix's own TRACKER_AXIS_*
 // defaults stay unpinned by this test.
 func TestAxisSignalsMatchNix(t *testing.T) {
 	raw, err := os.ReadFile("testdata/axis-signals.json")

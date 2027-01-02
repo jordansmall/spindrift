@@ -34,9 +34,8 @@ var forgejoVersionGate = launchGate{
 }
 
 // forgejoVersionApplies reports whether PR review feedback runs against the
-// forgejo code forge. With the knob off the gate makes no version call. A
-// forgejo forge not read through its Connector is refused by the Check, not
-// skipped, so the floor never fails open.
+// forgejo code forge. A forgejo forge not read through its Connector is
+// refused by the Check, not skipped, so the floor never fails open.
 func forgejoVersionApplies(c config) bool {
 	return c.PrReviewFeedback && c.CodeForge == backend.Forgejo.Name
 }

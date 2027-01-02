@@ -12,10 +12,9 @@ import (
 )
 
 // connectorCapabilities are what a forgejo Connector must advertise for either
-// axis, so none silently disappears: the session keeps the first opener's check,
-// so a forge-only forgejo Connector is refused at load. The first-party Connector
-// serves every method listed, so requiring them refuses a stale one rather than
-// degrading silently: a missing CapLabeled would degrade the finding dedup to
+// axis: the session keeps the first opener's check, so a forge-only Connector
+// is refused at load. Requiring them refuses a stale Connector rather than
+// degrading silently: a missing CapLabeled would narrow the finding dedup to
 // open issues, a missing CapPullRequest would leave a PR blocker unreadable.
 var connectorCapabilities = []string{
 	connectortracker.CapTransition, connectortracker.CapEditLabels, connectortracker.CapLabels,
@@ -39,9 +38,8 @@ func sessionSpec(s backendkit.Shared, k Knobs) connectorruntime.SessionSpec {
 	}
 }
 
-// newConnectorTracker builds the issue tracker from row's Connector alone:
-// every read and write goes through it.
-// Lifecycle policy stays core's. The runtime reloads a dead Connector, so the
+// newConnectorTracker builds the issue tracker from row's Connector alone;
+// lifecycle policy stays core's. The runtime reloads a dead Connector, so the
 // tracker may live as long as a daemon.
 func newConnectorTracker(row backendrows.Row, s backendkit.Shared, k Knobs) (forge.IssueTracker, error) {
 	row.Routes = connectortracker.Routes(row.Routes, s.RepoSlug)

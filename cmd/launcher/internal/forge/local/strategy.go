@@ -54,10 +54,8 @@ var Strategy = backendkit.Strategy{
 }
 
 // resolveAccumulationRepoDir resolves the Accumulation repo dir (ADR 0033) to
-// an absolute host path, defaulting an unset knob to .spindrift/accum.git under
-// the process cwd (issue #1726). The read-only /repo Box mount and the landing
-// forge's git subprocesses both need the same path, so every consumer goes
-// through here.
+// an absolute host path, defaulting to .spindrift/accum.git under the cwd. The
+// Box mount and the landing forge's git both need the same path.
 func resolveAccumulationRepoDir(l backendkit.Lookup) (string, error) {
 	k, err := ReadKnobs(l)
 	if err != nil {

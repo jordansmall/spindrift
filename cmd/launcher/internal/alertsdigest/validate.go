@@ -1,10 +1,6 @@
-// Package alertsdigest renders the Security digest: the dependency or code
-// alerts that need a decision, from host-validated structured fields only. The
-// Box reads the digest as prompt input, so every field it carries is checked
-// against a tight expected shape first; a record failing validation is dropped
-// for the caller to log, never rendered (ADR 0083). It takes the canonical
-// forge.SecurityAlert, which carries no advisory prose; a code alert's analysis
-// message, the one free-text field, is sanitised and capped at render.
+// Package alertsdigest renders the Security digest from host-validated
+// structured fields only: the Box reads it as prompt input, so a record
+// failing validation is dropped, never rendered (ADR 0083).
 package alertsdigest
 
 import (
@@ -93,9 +89,8 @@ func AtOrAboveFloor(severity, floor string) bool {
 }
 
 // Validate reports why a is not safe to render, or nil. Its messages never echo
-// the offending value: the value is untrusted and the message reaches a log.
-// The code alert's Message is not checked here: it is free text by nature, so
-// Render sanitises it instead.
+// the offending value, which is untrusted and reaches a log. The code alert's
+// free-text Message is sanitised by Render, not checked here.
 func Validate(a forge.SecurityAlert) error {
 	switch {
 	case a.Kind == forge.AlertKindDependency && a.Dependency != nil && a.Code == nil:
@@ -195,12 +190,8 @@ func ValidFixPR(pr *forge.AlertFixPR) error {
 }
 
 // validRepoPath keeps a path inside the repo and on one line, so it cannot
-// open a digest heading (render.go renders the code path as "- path: %s" and
-// the dependency manifest as "- manifest: %s"). It sets no character class: a
-// source path may hold brackets, spaces and non-ASCII names. Inline Markdown
-// (backticks, `#`, brackets) is accepted on purpose, as on one list-item line
-// it cannot open a heading or section. Only runes that break the line or
-// reorder how it displays are refused.
+// open a digest heading. It sets no character class: a source path may hold
+// brackets, spaces and non-ASCII names.
 func validRepoPath(field, p string) error {
 	if p == "" || p == "." || path.IsAbs(p) || path.Clean(p) != p ||
 		!utf8.ValidString(p) || len(p) > maxPathBytes {

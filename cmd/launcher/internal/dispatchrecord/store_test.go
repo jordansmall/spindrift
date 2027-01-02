@@ -1098,7 +1098,7 @@ func TestStoreMigratesV3DatabaseWithOutcomeDefaults(t *testing.T) {
 	}
 }
 
-// v7 (issue #4833) gives each segment its log's identity and backfills the
+// v7 gives each segment its log's identity and backfills the
 // orphan marker from the old claim-time inference.
 func TestStoreMigratesV6DatabaseBackfillsSegmentIdentity(t *testing.T) {
 	t.Parallel()
@@ -2100,7 +2100,7 @@ func requireCoincident(t *testing.T, s *Store, withPrior bool) {
 
 // An unstamped satellite starting in the same millisecond as a primary's claim
 // gets the primary's Record ID by coincidence; it must still join the primary
-// rather than overwrite it or join an earlier Dispatch (issue #4833).
+// rather than overwrite it or join an earlier Dispatch.
 func TestStoreCoincidentSatelliteJoinsItsCoincidentPrimary(t *testing.T) {
 	t.Parallel()
 	for _, withPrior := range []bool{false, true} {
@@ -2163,7 +2163,7 @@ func rootless(recs []Record) []Record {
 
 // A stamped, settled primary and an unstamped fix log that starts at the
 // stamp's claim millisecond mint the same Record ID; the fix log joins the
-// primary and never rewrites its row (issue #4833).
+// primary and never rewrites its row.
 func TestStoreCoincidentSatelliteLeavesStampedPrimaryRow(t *testing.T) {
 	t.Parallel()
 	id := RecordID("work", "42", stampClaim)

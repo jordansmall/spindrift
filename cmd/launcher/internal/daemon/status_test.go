@@ -289,8 +289,8 @@ func TestReadStatus_LockHeldByUsButStatusNamesOtherPid(t *testing.T) {
 	}
 }
 
-// TestReadStatus_LockFlockedButPredecessorIdentityLineNotLive pins issue
-// #3597: between a new daemon's Flock and its identity truncate the lock
+// TestReadStatus_LockFlockedButPredecessorIdentityLineNotLive pins that
+// between a new daemon's Flock and its identity truncate the lock
 // file still carries a killed predecessor's identity line, and the status
 // file is the predecessor's too, so they agree on pid and host. Only asking
 // the OS whether that pid exists can tell the file is stale.
@@ -320,7 +320,7 @@ func TestReadStatus_LockFlockedButPredecessorIdentityLineNotLive(t *testing.T) {
 }
 
 // TestReadStatus_LockFlockedRemoteHolderReadsLiveByContent pins the host
-// gate on the #3597 pid probe: a pid under a foreign hostname cannot be
+// gate on the pid probe: a pid under a foreign hostname cannot be
 // probed from here, so a lock line and status file that agree decide alone.
 func TestReadStatus_LockFlockedRemoteHolderReadsLiveByContent(t *testing.T) {
 	dir := flockedWindow(t, "other-host")
@@ -343,7 +343,7 @@ func TestReadStatus_LockFlockedRemoteHolderReadsLiveByContent(t *testing.T) {
 	}
 }
 
-// flockedWindow builds the acquire window of issue #3597: the lock is
+// flockedWindow builds the acquire window: the lock is
 // flocked but still carries a dead predecessor's identity line, and the
 // status file is that predecessor's too, both naming host. It returns the
 // checkout dir; the flock is released via t.Cleanup.
@@ -446,7 +446,7 @@ func TestReadStatus_LockHeldFalseUnderConcurrentSharedProbe(t *testing.T) {
 	}
 }
 
-// TestStatusWriter_PublishDropsOlderSeq pins issue #3623's ordering rule: a
+// TestStatusWriter_PublishDropsOlderSeq pins the ordering rule: a
 // Publish whose seq is older than the last one written leaves the newer
 // snapshot in place, even though the older one landed second.
 func TestStatusWriter_PublishDropsOlderSeq(t *testing.T) {

@@ -16,8 +16,7 @@ import (
 // artifactSnapshot is the pre-pass content hash of a round-log handoff
 // artifact, compared after the pass to tell a fresh write apart from a file
 // this pass never touched. mtime+size cannot classify a same-second same-size
-// rewrite or a byte-identical re-save (issue #2982, #2550, #2695). nil when
-// there was nothing to snapshot.
+// rewrite or a byte-identical re-save. nil when there was nothing to snapshot.
 type artifactSnapshot struct {
 	hash [sha256.Size]byte
 }
@@ -66,10 +65,9 @@ func recordArtifactPath(path string, target *string, preStat *artifactSnapshot) 
 }
 
 // roundLog owns the append-fresh-round-to-log and budget-tripwire behavior
-// shared by the orchestrator's three per-round artifacts, dispositions,
-// decisions, and findings (issue #2982). Zero meanCeiling and totalCeiling
-// disable the budget tripwire, as the findings instance does: reviewer text was
-// never budget-tripwired.
+// shared by the orchestrator's three per-round artifacts: dispositions,
+// decisions, and findings. Zero meanCeiling and totalCeiling disable the
+// budget tripwire, as the findings instance does.
 type roundLog struct {
 	// phase names this log in ops and error messages: "dispositions",
 	// "decisions", or "findings".
@@ -80,9 +78,7 @@ type roundLog struct {
 }
 
 // checkBudget reports content's mean and total estimated tokens, one entry per
-// non-empty line, and whether either ceiling is exceeded. Both ceilings <= 0
-// disable the tripwire and return exceeded=false; empty content never exceeds
-// either budget.
+// non-empty line, and whether either ceiling is exceeded.
 func (rl roundLog) checkBudget(content string) (mean float64, total int, exceeded bool) {
 	if rl.meanCeiling <= 0 && rl.totalCeiling <= 0 {
 		return 0, 0, false
@@ -124,8 +120,7 @@ func (rl roundLog) appendFresh(logPath *string, roundNum int, header, content st
 }
 
 // appendRound creates *logPath via rl.tempPattern on first use, then appends
-// header and content. It is split out of appendFresh so that function's error
-// handling stays one flat block whichever step failed.
+// header and content.
 func (rl roundLog) appendRound(logPath *string, header, content string) error {
 	if *logPath == "" {
 		f, err := os.CreateTemp("", rl.tempPattern)
@@ -176,12 +171,10 @@ func (rl roundLog) readAndAppendFresh(sourcePath string, statePath *string, logP
 }
 
 // nonBlockingFindingsUnion returns every non-blank line of each "## Non-blocking"
-// section in a findings log (bullets, prose and continuation lines alike),
-// grouped under its "## Round N" header. The land pass triages this union
-// (seedblock.go), so a finding an earlier round raised and the approving round
-// dropped still counts. "- none" bullets are skipped and a round left with no
-// lines is omitted. Headerless text (a lone review message) yields its lines
-// ungrouped.
+// section in a findings log, grouped under its "## Round N" header. The land
+// pass triages this union, so a finding an earlier round raised and the
+// approving round dropped still counts. Headerless text (a lone review
+// message) yields its lines ungrouped.
 func nonBlockingFindingsUnion(log string) string {
 	var groups []string
 	var header string

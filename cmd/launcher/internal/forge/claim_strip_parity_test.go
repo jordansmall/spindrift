@@ -13,20 +13,10 @@ import (
 	"spindrift.dev/launcher/internal/forge/forgetest"
 )
 
-// Six workflow files (agent-dispatch.yml and agent-recover.yml under both
-// .github and .forgejo, agent-research.yml under both) hand-list the labels a
-// claim removes, and only a human keeps them in sync with
-// TransitionRemoveLabels (#2507). The check is a subset, not set equality:
-// agent-trigger and agent-research-trigger are Actions trigger labels with no
-// forge.DispatchState equivalent, so Go never emits them. The launcher's claim
-// must strip no label the CI claim would leave behind.
-//
-// Go's claim also strips both recover hand-off labels (#8545): agent-recover,
-// the queue-mode label, and agent-recover-trigger, which only fires the Actions
-// recover workflows. A GitHub claim runs through agent-setup, which strips
-// both itself ahead of the workflow's claim-remove-labels, so a GitHub case's
-// effective set is that union. A Forgejo claim has no such step and must name
-// both in its own list.
+// Six workflow files hand-list the labels a claim removes, kept in sync with
+// TransitionRemoveLabels only by hand. The check is a subset, since the Actions
+// trigger labels are CI-only. A GitHub claim's set includes the recover
+// hand-off labels agent-setup strips ahead of the workflow.
 func TestTransitionRemoveLabels_ClaimStripMatchesWorkflowFiles(t *testing.T) {
 	dispatchLabels := forge.DispatchLabels{
 		Dispatchable: "ready-for-agent",
@@ -49,12 +39,9 @@ func TestTransitionRemoveLabels_ClaimStripMatchesWorkflowFiles(t *testing.T) {
 	cases := []struct {
 		name string
 		path string
-		// The YAML key whose first match is the claim step's remove-label
-		// list. The .forgejo dispatch and recover files also remove labels
-		// later, when they release agent-in-progress on completion; the
-		// claim step comes first, so the first match lands on it. A .forgejo
-		// reorder could match the completion step, but that set fails the
-		// subset check.
+		// The YAML key whose first match is the claim step's remove-label list.
+		// The .forgejo files remove labels again on completion, but the claim
+		// step comes first.
 		key string
 		// viaSetup marks a GitHub claim, which runs through agent-setup and
 		// so also strips the labels that action names itself.

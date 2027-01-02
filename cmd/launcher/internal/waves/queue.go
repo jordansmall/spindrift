@@ -8,11 +8,11 @@ import (
 	"spindrift.dev/launcher/internal/dispatch"
 )
 
-// staleDrainMarker is the stale-drain report file under .spindrift/logs/ (#2678).
+// staleDrainMarker is the stale-drain report file under .spindrift/logs/.
 const staleDrainMarker = "stale-drain.log"
 
 // Claimer is the one-method claim seam Queue embeds, for a one-shot dispatch
-// entry point that needs nothing else from Queue (issue #2919).
+// entry point that needs nothing else from Queue.
 type Claimer interface {
 	// Claim marks num claimed immediately before dispatch, e.g. the
 	// Dispatchable-to-InProgress transition. A failed claim (a stale listing
@@ -20,23 +20,19 @@ type Claimer interface {
 	Claim(num string) error
 }
 
-// Queue is the wave engine's work-supply seam (issue #2937, spec #2919): where
-// dispatchable work comes from, how it is claimed, how many candidates remain
-// queued, and where a finished stale-drain report goes. NewHeadlessQueue is the
-// real implementation.
+// Queue is the wave engine's work-supply seam: where dispatchable work comes
+// from, how it is claimed, how many candidates remain queued, and where a
+// finished stale-drain report goes.
 type Queue interface {
 	Claimer
 
-	// Discover returns the current dispatchable Batch. RunContinuous calls it
-	// at startup and before every slot refill, retrying a rate-limit error up
-	// to Config.Policy.Max. It is never called just to report heldBack;
-	// Pending covers that.
+	// Discover returns the current dispatchable Batch. It is never called just
+	// to report heldBack; Pending covers that.
 	Discover() (Batch, error)
 
 	// Pending reports how many candidates remain queued, without claiming or
-	// discovery side effects. claimed is the caller's record of this run's
-	// claims (issue #3035); do not retain it past the call. err is non-nil
-	// only when the count could not be determined, never with a partial value.
+	// discovery side effects. Do not retain claimed past the call. err is
+	// never returned with a partial value.
 	Pending(claimed map[string]bool) (int, error)
 
 	// ReportStaleDrain delivers a finished stale-drain report to the Queue's
@@ -44,16 +40,14 @@ type Queue interface {
 	ReportStaleDrain(report StaleDrainReport)
 
 	// EnsureLogDirExists idempotently makes the Queue's on-disk log directory,
-	// so RunContinuous need not derive it from a threaded pwd (issue #3036).
+	// so RunContinuous need not derive it from a threaded pwd.
 	// An implementation with no log directory makes this a no-op.
 	EnsureLogDirExists() error
 }
 
 // NewHeadlessQueue adapts discover, claimer, and pending into a Queue for
-// headless RunContinuous callers; pwd locates the stale-drain log file. Claim
-// makes the real Dispatchable to InProgress transition (issue #2938). pending
-// must be a quiet, unlogged listing that takes Pending's claimed set, so a
-// stale listing cannot inflate it (#2939).
+// headless RunContinuous callers. pending must be a quiet listing that takes
+// Pending's claimed set, so a stale listing cannot inflate it.
 func NewHeadlessQueue(discover func() (Batch, error), claimer Claimer, pending func(map[string]bool) (int, error), pwd string) Queue {
 	return headlessQueue{discover: discover, claimer: claimer, pending: pending, pwd: pwd}
 }
@@ -73,7 +67,7 @@ func (q headlessQueue) Pending(claimed map[string]bool) (int, error) { return q.
 
 // ReportStaleDrain prints report to stdout and appends its HostLog line to
 // q.pwd's stale-drain.log, reporting a file error to stderr rather than
-// failing (#2678).
+// failing.
 func (q headlessQueue) ReportStaleDrain(report StaleDrainReport) {
 	fmt.Print(report.Stdout())
 	logPath := filepath.Join(dispatch.HostLogDirFor(q.pwd), staleDrainMarker)
@@ -89,7 +83,7 @@ func (q headlessQueue) ReportStaleDrain(report StaleDrainReport) {
 }
 
 // EnsureLogDirExists creates q.pwd's .spindrift/logs directory, the same path
-// ReportStaleDrain's stale-drain.log lives under, idempotently (issue #3036).
+// ReportStaleDrain's stale-drain.log lives under, idempotently.
 func (q headlessQueue) EnsureLogDirExists() error {
 	return os.MkdirAll(dispatch.HostLogDirFor(q.pwd), 0o755)
 }

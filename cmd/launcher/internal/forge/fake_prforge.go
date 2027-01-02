@@ -393,9 +393,8 @@ func (pf *PRForgeFake) nextCheck(url string) (RollupState, error) {
 }
 
 // SetHeadCommitSHAs scripts the SHAs successive HeadCommitSHA calls return for
-// url. Once the queue is exhausted, including when nothing was ever scripted,
-// each call returns a distinct value, so only a test that repeats a SHA models
-// a fix pass that left the head unchanged.
+// url. Once the queue is exhausted each call returns a distinct value, so only
+// a test that repeats a SHA models a fix pass that left the head unchanged.
 func (pf *PRForgeFake) SetHeadCommitSHAs(url string, shas []string) {
 	pf.mu.Lock()
 	defer pf.mu.Unlock()
@@ -519,9 +518,8 @@ func (pf *PRForgeFake) MarkDraft(prURL string) error {
 }
 
 // SetNeverStarted scripts the failing checks a RerunFake reports as cancelled
-// before any step ran for url, replacing any earlier names; no names clears
-// it. It lives here, not on RerunFake, so a plain Fake can carry the state
-// while still lacking the CIRerunner capability that would act on it.
+// before any step ran for url. It lives here, not on RerunFake, so a plain Fake
+// can carry the state while lacking the CIRerunner capability.
 func (pf *PRForgeFake) SetNeverStarted(url string, names ...string) {
 	pf.mu.Lock()
 	defer pf.mu.Unlock()

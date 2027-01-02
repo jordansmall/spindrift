@@ -17,7 +17,7 @@ type Reaper interface {
 
 // Trigger is what called Reclaim. It picks the wording of the Box log line
 // and the issue comment, so neither names a trigger that never
-// happened (issue #3559).
+// happened.
 type Trigger int
 
 const (
@@ -62,14 +62,10 @@ func (t Trigger) wording() wording {
 	}
 }
 
-// Reclaim ends num's live Dispatch (ADR 0024, issues #649 and #3519), worded
-// for trigger: it marks reg so an in-flight settle abandons at its next
-// checkpoint, reaps any running Box via reaper, resolves a dangling branch/PR
-// note, transitions the issue back to Dispatchable (never Failed, since
-// nothing failed), and comments. Every step is best-effort and logs to
-// stderr; only the reap's error is returned. Pass a nil interface for an
-// absent reaper or cf, never a typed nil boxed into one, or the nil guards
-// will not see it. branchPrefix is BRANCH_PREFIX.
+// Reclaim ends num's live Dispatch (ADR 0024): it marks reg, reaps any
+// running Box, and moves the issue back to Dispatchable. Every step is
+// best-effort; only the reap's error is returned. An absent reaper or cf must
+// be a nil interface, not a typed nil.
 func Reclaim(tracker forge.IssueTracker, cf forge.CodeForge, branchPrefix string, reaper Reaper, reg *Registry, num string, trigger Trigger) error {
 	reg.Mark(num)
 
@@ -94,11 +90,9 @@ func Reclaim(tracker forge.IssueTracker, cf forge.CodeForge, branchPrefix string
 		}
 	}
 
-	// The issue's current label depends on which phase Reclaim caught:
-	// InProgress for a running Box, a CI watch, or anywhere on the landing path,
-	// since selfHeal holds the swap to Complete until landing settles (issue
-	// #757, settle/ready.go); Complete if Reclaim lands just after settling.
-	// TransitionState has no compare-and-swap, so both calls run regardless.
+	// Reclaim may catch the issue InProgress (settle holds the swap to Complete
+	// until landing settles) or just after, at Complete. TransitionState has no
+	// compare-and-swap, so both calls run regardless.
 	if err := tracker.TransitionState(num, forge.InProgress, forge.Dispatchable); err != nil {
 		forge.CommentRefusal(tracker, num, err)
 		fmt.Fprintf(os.Stderr, "    ?? #%s: terminate: transition to Dispatchable: %v\n", num, err)

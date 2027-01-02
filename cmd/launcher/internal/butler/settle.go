@@ -26,24 +26,20 @@ import (
 // whether a finding's own title already reads as one.
 var conventionalSubjectRE = regexp.MustCompile(`^[a-z]+(?:\([^)]*\))?!?: \S`)
 
-// conventionalBangRE matches the breaking-change "!" in an already-
-// conventional subject so patchCommitSubject can drop just the "!" (issue
-// #4074): a Box-authored "feat!: ..." squash subject would otherwise drive an
-// unintended release-please major bump.
+// conventionalBangRE matches the breaking-change "!" in a conventional subject
+// so patchCommitSubject can drop it: a Box-authored "feat!: ..." squash
+// subject would otherwise drive an unintended release-please major bump.
 var conventionalBangRE = regexp.MustCompile(`^([a-z]+(?:\([^)]*\))?)!(: )`)
 
-// settled is what one settleRun.settle call reports back to Sweep: whether
-// the done commit actually landed, and, only when it did, the counts Sweep's
-// Outcome carries. Sweep never re-reads the Ledger to learn this: a lost race
-// on the done commit and a crashed Box both leave nothing new to read back.
+// settled is what one settleRun.settle call reports back to Sweep: whether the
+// done commit landed and, when it did, the counts Sweep's Outcome carries.
 type settled struct {
 	done                              bool
 	filed, promoted, dropped, patched int
 }
 
 // settleRun is one Chore run's settle step: file each finding the Box
-// reported, then write the Chore's done Ledger commit carrying the advanced
-// lastSwept/cursor, the filed URLs, and the run's usage. No tracker label
+// reported, then write the Chore's done Ledger commit. No tracker label
 // transition: the butler carries no tracker issue of its own.
 type settleRun struct {
 	it     forge.IssueTracker
@@ -51,17 +47,16 @@ type settleRun struct {
 	chore  string
 	// claim is the Ledger tip Claim produced at the start of this run:
 	// ledger.Finish's compare-and-swap parent, unless settle first reserves
-	// promotion slots (issue #3926), in which case the reservation commit
-	// takes over as parent.
+	// slots, in which case the reservation commit takes over as parent.
 	claim ledger.Tip
 	// scope's Head/NextCursor become the done commit's lastSwept/cursor on
 	// success.
 	scope chore.Scope
 	now   func() time.Time
-	// room is computed once per Sweep and handed down, never re-walked here
-	// (issue #3994); room.Findings 0 means no cap.
+	// room is computed once per Sweep and handed down, never re-walked here;
+	// room.Findings 0 means no cap.
 	room chore.Room
-	// policy's zero value never promotes anything (issue #3880).
+	// policy's zero value never promotes anything.
 	policy promotion
 
 	out      io.Writer
@@ -74,7 +69,7 @@ type settleRun struct {
 
 	kindLabels kindLabels
 
-	// patch backs the patch rung (ADR 0057, issue #4074); patch.forge's
+	// patch backs the patch rung (ADR 0057); patch.forge's
 	// presence gates it (Runner.run).
 	patch patchRung
 
@@ -86,10 +81,9 @@ type settleRun struct {
 	kind *dispatchkind.Descriptor
 }
 
-// patchRung is what the patch rung needs (ADR 0057, issue #4074): tree
-// commits a candidate's diff on the fresh base head, forge pushes it and
-// opens the draft PR, and gate is the work merge gate each landed PR is
-// handed to after the Chore's Done commit lands (issue #4076).
+// patchRung is what the patch rung needs (ADR 0057): tree commits a
+// candidate's diff on the fresh base head, forge pushes it and opens the draft
+// PR, and gate takes each landed PR after the Chore's Done commit lands.
 type patchRung struct {
 	tree  Tree
 	forge PatchForge
@@ -105,17 +99,14 @@ type kindLabels struct {
 }
 
 // patchLanding pairs one landed patch's finding issue number with its PR
-// URL -- the two things settle's post-Finish gate calls need (issue #4076).
+// URL -- the two things settle's post-Finish gate calls need.
 type patchLanding struct {
 	issueNum, prURL string
 }
 
-// settle files result's findings, if any, then writes the Chore's done
-// Ledger commit. A crashed run -- no outcome line, or a non-ready status --
-// files nothing and writes no Ledger commit, so the claim stands and
-// lastSwept/cursor stay put for the next run (ADR 0056). Rejected signal
-// lines are warned about before either crash guard, so a crashed run's
-// dropped lines are never silently lost (issue #3990).
+// settle files result's findings, then writes the Chore's done Ledger commit.
+// A crashed run files nothing and writes no commit, so the claim stands for
+// the next run (ADR 0056); its rejected signal lines are still warned about.
 func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settled {
 	num := s.key().String()
 	settle.RecordSettleWarnings(d, num, "", result)
@@ -164,13 +155,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 		// checks patchEnabled itself.
 		patchesLeft := s.room.Patches
 
-		// Reserve the slots this run intends to spend before filing anything
-		// (issues #3926, #4111): if the done commit never lands, the
-		// reservation still counts against DayTotals, so a lost Finish can
-		// never let a Chore promote or patch past the day's budget. A patch
-		// candidate that is also promotion-eligible holds a promotion slot
-		// too (its fallback needs one), so a lost Finish over-counts
-		// promotions, never under-counts either budget.
+		// Reserve the slots before filing anything: the reservation counts
+		// against DayTotals even if the done commit never lands, so a lost
+		// Finish over-counts the day's budget, never under-counts it.
 		eligible, patchCount := 0, 0
 		for _, f := range kept {
 			// Patch room zero: a patch candidate whose landing later fails
@@ -215,7 +202,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 				if err != nil {
 					// A stale/rebased diff: file exactly as if it had no
 					// Patch at all, re-deciding with patch room zeroed so
-					// decide can only promote or skip from here (issue #4074).
+					// decide can only promote or skip from here.
 					fmt.Fprintf(s.out, "    #%s  status=patch-apply-failed  !! %v\n", num, err)
 					dec = s.policy.decide(f, promoteOnlyRoom(remaining))
 				} else {
@@ -304,11 +291,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 		fmt.Fprintf(s.out, "    #%s  status=filed-unusable-url  note=%d finding(s) were filed but the tracker returned an unusable URL; not refiled\n", num, filing.Unusable)
 	}
 
-	// Every finding failing to file leaves the claim standing like a crash:
-	// the findings are re-found next run, and the non-zero exit feeds the
-	// daemon breaker instead of spending a Box per sweep forever. Not when a
-	// finding was filed with an unusable URL: it exists on the tracker, so
-	// re-finding and refiling it next run is what must not happen.
+	// Every finding failing to file leaves the claim standing like a crash,
+	// and the non-zero exit feeds the daemon breaker. Not when one was filed
+	// with an unusable URL: it is on the tracker and must not be refiled.
 	if filedCount == 0 && filing.Failed > 0 {
 		s.fail(d, num, fmt.Sprintf("all %d finding(s) failed to file -- see the logged issue-intent filing errors; a missing provenance label is one cause (spindrift doctor --butler)", filing.Failed))
 		return settled{}
@@ -336,10 +321,9 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	if _, err := ledger.Finish(s.ledger, s.chore, finishParent, state, s.now()); err != nil {
 		fmt.Fprintf(s.out, "    #%s  status=ledger-finish-failed  !! %v\n", num, err)
 		s.settled(d, dispatchrecord.ReasonLedgerFinishFailed, fmt.Sprintf("ledger finish failed: %v", err))
-		// Still gate the already-open draft PRs, or they orphan (issue
-		// #4118). #4076's ordering has nothing left to protect: a lost CAS
-		// means a rival owns the Chore, and any other error leaves this claim
-		// standing until stale-claim takeover anyway.
+		// Still gate the already-open draft PRs, or they orphan. Gating after a
+		// lost Finish is safe: a lost CAS means a rival owns the Chore, and any
+		// other error leaves this claim standing until stale-claim takeover.
 		s.adoptLandings(landings)
 		return settled{}
 	}
@@ -358,7 +342,7 @@ func (s *settleRun) settle(d dispatch.Dispatcher, result dispatch.Result) settle
 	fmt.Fprintf(s.out, "    #%s  status=%s  note=%s\n", num, o.Status, note)
 
 	// Gate the patches only after the Done commit landed: a crash while
-	// polling CI must never leave the Chore's claim standing (issue #4076).
+	// polling CI must never leave the Chore's claim standing.
 	s.adoptLandings(landings)
 
 	return settled{done: true, filed: filedCount, promoted: len(promoted), dropped: dropped, patched: len(patched)}
@@ -371,13 +355,10 @@ func (s *settleRun) adoptLandings(landings []patchLanding) {
 	}
 }
 
-// landPatch pushes pc's committed branch to head and opens a draft PR for
-// it, returning the PR's URL. Called only from OnFiled, after the finding
-// issue itself has actually filed (issueNum), so the PR body can close it. A
-// CreateDraftPR error is ambiguous -- a timeout or 5xx can arrive after the
-// server already created the PR (issue #4112) -- so an open PR found for head
-// afterwards counts as landed, and only a confirmed-absent one gets the
-// pushed branch deleted before the error falls back to promote.
+// landPatch pushes pc's branch to head and opens a draft PR for it. A
+// CreateDraftPR error is ambiguous (the server may have created the PR), so an
+// open PR found for head counts as landed and only a confirmed-absent one gets
+// the pushed branch deleted.
 func (s *settleRun) landPatch(chorenum string, pc PatchCommit, subject, head string, f settle.Finding, findingURL, issueNum string) (string, error) {
 	if err := s.patch.forge.PushBranch(pc.Dir, pc.Ref, head, s.patch.base); err != nil {
 		return "", err
@@ -402,19 +383,16 @@ func (s *settleRun) landPatch(chorenum string, pc PatchCommit, subject, head str
 	}
 	// Residual race: if the timed-out create lands on the server only after
 	// this lookup said "not found", the delete below closes it and the
-	// finding still gets promoted -- the same outcome as before #4112.
+	// finding still gets promoted.
 	if delErr := s.patch.forge.DeleteBranch(head, s.patch.base); delErr != nil {
 		fmt.Fprintf(s.out, "    #%s  status=patch-branch-cleanup-failed  !! %v\n", chorenum, delErr)
 	}
 	return "", createErr
 }
 
-// fallBackToPromote is landPatch's failure path (issue #4074): a finding
-// already filed with the patch label is judged as decidePromote would judge
-// it with no Patch, labelled through s.patch.forge's IssueLabeler since the
-// issue already exists (butlerPatchForge refuses to turn the rung on without
-// one). Reports whether it promoted; the caller spends the shared promotion
-// state on true. A failed AddLabels is logged, never fatal.
+// fallBackToPromote is landPatch's failure path: a finding already filed with
+// the patch label is judged as decidePromote would judge it with no Patch, and
+// labelled through s.patch.forge since the issue already exists.
 func (s *settleRun) fallBackToPromote(chorenum, issueNum string, f settle.Finding, remaining int) bool {
 	fb := s.policy.decide(f, promoteOnlyRoom(remaining))
 	if fb.kind != promote {
@@ -442,16 +420,14 @@ func (s *settleRun) logPromoteSkip(num string, dec decision) {
 }
 
 // promoteOnlyRoom zeroes the patch half of a chore.Room so a finding that has
-// left the patch path is never offered patch room a second time (issue #4074).
+// left the patch path is never offered patch room a second time.
 func promoteOnlyRoom(promotions int) chore.Room {
 	return chore.Room{Promotions: promotions}
 }
 
-// patchIssueNumber returns ref's ID for forge.AgentBranchName and
-// IssueLabeler.AddLabels. It errors when the ID is not a positive decimal
-// number: the local tracker's PostIssue returns no ID, and a Jira-style key
-// is no number, and neither may become a branch name or a Closes reference
-// (issue #4074).
+// patchIssueNumber returns ref's ID, or an error when it is not a positive
+// decimal number: the local tracker returns no ID and a Jira-style key is no
+// number, and neither may become a branch name or a Closes reference.
 func patchIssueNumber(ref forge.IssueRef) (string, error) {
 	if n, err := strconv.Atoi(ref.ID); err != nil || n <= 0 {
 		return "", fmt.Errorf("filed issue %q has no positive issue number", ref.URL)
@@ -461,7 +437,7 @@ func patchIssueNumber(ref forge.IssueRef) (string, error) {
 
 // patchSubjectMaxLen is the /commit skill's own subject ceiling, applied
 // here too since patchCommitSubject's result also becomes the draft PR/
-// squash title (issue #4074).
+// squash title.
 const patchSubjectMaxLen = 72
 
 // unusableFiledRef stands in for the URL of a finding the tracker filed but
@@ -469,10 +445,9 @@ const patchSubjectMaxLen = 72
 // which is untrusted; the ledger counts list entries.
 const unusableFiledRef = "(filed; the tracker returned an unusable URL)"
 
-// patchCommitSubject derives a Conventional Commits subject for a patch's
-// commit and draft PR title from the finding's own title, prefixing it when
-// it does not already read as one. A breaking-change "!" is always stripped:
-// the butler never decides a finding is breaking (issue #4074).
+// patchCommitSubject derives a Conventional Commits subject from the finding's
+// title, prefixing it when it does not already read as one. A breaking-change
+// "!" is always stripped: the butler never decides a finding is breaking.
 func patchCommitSubject(title string) string {
 	subject := oneLine(title)
 	if !conventionalSubjectRE.MatchString(subject) {
@@ -517,11 +492,9 @@ func (s *settleRun) fail(d dispatch.Dispatcher, num, note string) {
 	fmt.Fprintf(s.out, "    #%s  status=failed  note=%s\n", num, note)
 }
 
-// stopped settles a run a stop signal ended: it releases the claim without
-// moving lastSwept or the cursor. The release writes no Done, so it restarts
-// neither the claim timeout nor the Chore's interval; the stopped run still
-// counts toward the day's sweep budget. A lost race means another run already
-// took the claim over, which needs no release.
+// stopped releases the claim of a run a stop signal ended. The release writes
+// no Done, so it restarts neither the claim timeout nor the Chore's interval.
+// A lost race means another run already took the claim over.
 func (s *settleRun) stopped(d dispatch.Dispatcher) error {
 	const note = "stopped by signal"
 	_, err := ledger.Release(s.ledger, s.chore, s.claim, s.now())
@@ -564,10 +537,8 @@ func citeDrop(cites []string, anchors map[string]bool) string {
 }
 
 // vetFindings keeps each finding in raw that cites only anchors and that
-// refuse, when non-nil, does not reject, and returns a Drop for each other
-// one, printing it under num. A payload that filing would reject
-// (settle.ParseIssueIntent) passes through for filing to skip, so its
-// unvetted fields never reach a Drop. A refuse error aborts the vetting.
+// refuse does not reject, and returns a Drop for each other one. A payload
+// filing would reject passes through, so its unvetted fields never reach a Drop.
 func vetFindings(out io.Writer, num, choreName string, raw []string, anchors map[string]bool, refuse func(signalwire.IssueIntent) (string, error)) ([]string, []ledger.Drop, error) {
 	var kept []string
 	var drops []ledger.Drop

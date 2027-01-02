@@ -139,9 +139,7 @@ func TestDoctorRuntimeOnlyReport_CgroupDelegationFailsOnlyWhenRequired(t *testin
 }
 
 // failRealRow installs the real bwrap rows with only the named row's Probe
-// failing and every other row's passing, so the host's pasta, overlay and
-// cgroups never decide the result and Required stays what the launch gate
-// computes for the config.
+// failing, so the host's pasta, overlay and cgroups never decide the result.
 func failRealRow(t *testing.T, name string) {
 	t.Helper()
 	real, err := runner.Lookup(runner.KindBwrap)

@@ -8,12 +8,9 @@ import (
 	"syscall"
 )
 
-// superviseChild runs argv as the only child of this process, forwards
-// termination signals to it, and reaps every orphan the kernel reparents here.
-// In the podman Box box is PID 1, which adopts orphans; reaping them from the
-// same process that runs os/exec children would race those Waits for their
-// exit statuses, so the real work runs in a child and this process only reaps.
-// It returns the child's exit code, 128+signal when the child was killed.
+// superviseChild runs argv as this process's only child, forwards termination
+// signals to it and reaps every orphan PID 1 adopts. The work runs in a child
+// because reaping beside os/exec children would race their Waits.
 func superviseChild(path string, argv []string, stderr io.Writer) (int, error) {
 	sigs := make(chan os.Signal, 8)
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT, syscall.SIGHUP, syscall.SIGQUIT)
@@ -60,10 +57,9 @@ func superviseChild(path string, argv []string, stderr io.Writer) (int, error) {
 	}
 }
 
-// runAsInit is main's PID 1 path: re-run this binary under superviseChild. Any
-// other pid reports false untouched. A failure to start the child also reports
-// false so the caller runs in-process; a broken reaper must never cost the
-// run. pid and exe are parameters so tests can drive the real path.
+// runAsInit is main's PID 1 path: re-run this binary under superviseChild. A
+// child that fails to start reports false so the caller runs in-process: a
+// broken reaper must never cost the run.
 func runAsInit(pid int, exe func() (string, error), args []string, stderr io.Writer) (int, bool) {
 	if pid != 1 {
 		return 0, false

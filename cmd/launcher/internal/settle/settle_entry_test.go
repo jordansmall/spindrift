@@ -137,10 +137,9 @@ func TestSettle_PostsUsageComment_Ready(t *testing.T) {
 	}
 }
 
-// A ParseErr result with no adoptable PR runs the same no-PR demotion as the
-// no-outcome-found path (issue #1898): a box that mangled its outcome line
-// and never opened a PR produced nothing landable, so it demotes to
-// agent-failed rather than silently no-opping.
+// A ParseErr result with no adoptable PR demotes like the no-outcome-found
+// path: a Box that mangled its outcome line and never opened a PR produced
+// nothing landable, so it goes agent-failed.
 func TestSettle_MalformedOutcome_NoPRDemotesToFailed(t *testing.T) {
 	fc := forge.NewFake(testDispatchLabels)
 	fc.SetIssue(forge.Issue{Number: "9", Labels: []string{"agent-in-progress"}})
@@ -185,10 +184,9 @@ func TestSettle_GitForge_MergedStatusSkipsVerify(t *testing.T) {
 	}
 }
 
-// A box exiting with no outcome line reports status=blocked and takes no
+// A Box exiting with no outcome line reports status=blocked and takes no
 // action even when the discovered PR is non-draft: a no-outcome run is never
-// adopted off draft-ness (issue #1654). Adoption happens only through the
-// explicit agent-recover.yml entry point, recover.
+// adopted off draft-ness, only through recover.
 func TestSettle_NoOutcome_NonDraftPRBlocked(t *testing.T) {
 	fc := forge.NewFake()
 	fc.SetIssue(forge.Issue{Number: "3", Labels: []string{"agent-in-progress"}})
@@ -330,10 +328,8 @@ func TestSettle_RecordLanding_NoOpWhenTrackerDoesNotImplementIt(t *testing.T) {
 const hostLandedIssue = "42"
 
 // hostLandedPassFixture builds a read-only Settle whose ready hand-off opens a
-// host-side draft PR, the host-derived landing recordLanding persists (issue
-// #5189), over a local-shaped tracker that implements both LandingRecorder and
-// LandingPassRecorder. It returns the Settle and the run's Result carrying
-// passes.
+// host-side draft PR over a local-shaped tracker that implements both
+// LandingRecorder and LandingPassRecorder.
 func hostLandedPassFixture(t *testing.T, fc *forge.Fake, passes []passmanifest.Entry) (*Settle, dispatch.Result) {
 	t.Helper()
 	return hostLandedPassFixtureOver(t, fc, fc.AsLocalShaped(), passes)
@@ -387,10 +383,8 @@ func implementThenLandPasses() []passmanifest.Entry {
 }
 
 // The optional LandingPassRecorder gets the last Passes entry whose
-// OutcomeFound is true (issue #2983): the pass whose own log the settled
-// outcome was parsed from, not merely the last pass that ran. It is written
-// alongside the host-derived landing, never off the Box's outcome line (issue
-// #5189).
+// OutcomeFound is true, not merely the last pass that ran, written alongside
+// the host-derived landing and never off the Box's outcome line.
 func TestSettle_RecordsLandingPass_PicksLastOutcomeFoundEntry(t *testing.T) {
 	fc := settleHostLanded(t, implementThenLandPasses())
 
@@ -401,9 +395,8 @@ func TestSettle_RecordsLandingPass_PicksLastOutcomeFoundEntry(t *testing.T) {
 }
 
 // With no manifest entry marked OutcomeFound, recordLandingPass falls back
-// to the last entry overall, not any earlier one (issue #2983), e.g. when
-// the settled outcome came from the synthetic-backstop tier rather than a
-// genuine in-pass marker.
+// to the last entry overall, e.g. when the settled outcome came from the
+// synthetic-backstop tier.
 func TestSettle_RecordsLandingPass_FallsBackToLastEntryWhenNoneHasOutcomeFound(t *testing.T) {
 	fc := settleHostLanded(t, []passmanifest.Entry{
 		{Pass: 1, Kind: "legacy", OutcomeFound: false},
@@ -417,10 +410,8 @@ func TestSettle_RecordsLandingPass_FallsBackToLastEntryWhenNoneHasOutcomeFound(t
 	}
 }
 
-// recordLandingPass forwards an empty Kind on the picked entry unchanged
-// rather than substituting or swallowing it (issue #2983): an entry with
-// Kind == "", e.g. from an older manifest.json, is local.render's job to
-// degrade gracefully, not settle's to paper over.
+// recordLandingPass forwards an empty Kind on the picked entry unchanged:
+// degrading it gracefully is local.render's job, not settle's.
 func TestSettle_RecordsLandingPass_PassesThroughEmptyKind(t *testing.T) {
 	fc := settleHostLanded(t, []passmanifest.Entry{
 		{Pass: 1, Kind: "legacy", OutcomeFound: false},
@@ -588,10 +579,9 @@ func TestSettle_RecordLandingPass_NoOpWhenTrackerDoesNotImplementIt(t *testing.T
 	}
 }
 
-// A SPINDRIFT_ISSUE_INTENT line that carried the token but failed nonce
-// verification reaches settle only through Result.IssueIntentsRejected
-// (issue #2976), and must produce a warning naming the channel and the
-// count, instead of the old silent drop that left no trace at all.
+// A SPINDRIFT_ISSUE_INTENT line that failed nonce verification reaches settle
+// only through Result.IssueIntentsRejected, and must produce a warning naming
+// the channel and the count.
 func TestSettle_NonceRejectedIssueIntent_LogsWarning(t *testing.T) {
 	const issNum = "2976"
 	const prURL = "https://github.com/owner/repo/pull/2976"
@@ -618,11 +608,9 @@ func TestSettle_NonceRejectedIssueIntent_LogsWarning(t *testing.T) {
 	}
 }
 
-// gate.go's RecordSettleWarnings warns for a rejected comment line only when a
-// verifying match was also found on that channel. dispatch.outcomeResult's
-// own comment-scan warning in retry.go already covers CommentFound=false,
-// where every line on the channel was rejected, so gate.go stays silent
-// there rather than warning twice.
+// RecordSettleWarnings warns for a rejected comment line only when a verifying
+// match was also found on that channel: dispatch's own comment-scan warning
+// already covers CommentFound=false, so settle stays silent there.
 func TestSettle_NonceRejectedComment_FoundSuppressesDuplicate(t *testing.T) {
 	const issNum = "2976"
 	const prURL = "https://github.com/owner/repo/pull/2976"
@@ -668,10 +656,9 @@ func TestSettle_NonceRejectedComment_FoundSuppressesDuplicate(t *testing.T) {
 	})
 }
 
-// RecordSettleWarnings must report the actual rejection cause — nonce mismatch,
-// malformed payload, or both — rather than always saying nonce-mismatched
-// (issue #3670). Table-driven so each cause's exact wording, sourced from
-// outcome.Rejections.Cause(), stays pinned.
+// RecordSettleWarnings reports the actual rejection cause (nonce mismatch,
+// malformed payload, or both), with the wording outcome.Rejections.Cause()
+// supplies.
 func TestSettle_RecordSettleWarnings_CausePinned(t *testing.T) {
 	const issNum = "3670"
 	const prURL = "https://github.com/owner/repo/pull/3670"
@@ -719,10 +706,9 @@ type fakeErr string
 
 func (e fakeErr) Error() string { return string(e) }
 
-// Every kind's settle hands the sidecar writer one batch (issue #3744): the
-// scan warnings outcomeResult collected, then the rejection warnings settle
-// itself derives -- the same text stderr gets, minus its "    ?? #<n>: "
-// prefix.
+// Every kind's settle hands the sidecar writer one batch: the scan warnings
+// outcomeResult collected, then the rejection warnings settle derives, the
+// same text stderr gets minus its "    ?? #<n>: " prefix.
 func TestSettle_RecordsScanThenRejectionWarnings(t *testing.T) {
 	const issNum = "3744"
 	fc := forge.NewFake(testDispatchLabels)

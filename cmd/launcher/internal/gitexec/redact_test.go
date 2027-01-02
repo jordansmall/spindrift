@@ -6,10 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-// CODE_FORGE_REMOTE_URL commonly carries embedded credentials
-// (https://oauth2:<token>@host/repo.git) for hosts without a credential helper,
-// and git's own error text echoes that URL verbatim on auth and network
-// failures, so the redaction has to run before those errors reach a public
+// A remote URL can carry embedded credentials, and git's error text echoes it
+// verbatim, so the redaction has to run before those errors reach a public
 // issue comment.
 func TestRedactURLCredentials_StripsUserinfo(t *testing.T) {
 	cases := []struct {

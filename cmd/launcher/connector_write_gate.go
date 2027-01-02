@@ -23,10 +23,8 @@ type githubSide struct {
 	hint   string
 }
 
-// githubSides lists the sides of the Connector that carry github writes
-// under c: the issue tracker (issue writes) and the code forge (PR writes; a
-// Connector serves those, and the github forge package serves only
-// CODE_FORGE=github). Empty means the gate does not apply.
+// githubSides lists the sides of the Connector that carry github writes under
+// c: the issue tracker and the code forge. Empty means the gate does not apply.
 func githubSides(c config) []githubSide {
 	var sides []githubSide
 	if c.IssueTracker == backend.GitHub.Name {
@@ -85,13 +83,10 @@ func warnConnectorWriteUndetermined(w io.Writer, c config, env, reason string) {
 	fmt.Fprintf(w, "WARNING: the github Connector's write capability on %s could not be determined (%s); it needs %s.\n", env, reason, connectorWritePermissions(c))
 }
 
-// checkConnectorWriteGate refuses a launch whose github Connector
-// credential cannot write: a read-only token would fail the Connector's writes
-// only after the claim. A credential whose capability cannot be read (a
-// fine-grained PAT, an installation token, an unsupported hook) warns rather
-// than refuses. An unset env passes silently: the Required backend-credential
-// row refuses it first. It reads the credential from the row's source in the
-// Connector runtime, so a refresh file or command the launch chose is seen.
+// checkConnectorWriteGate refuses a launch whose github Connector credential
+// cannot write, which would otherwise fail only after the claim. An unreadable
+// capability warns rather than refuses, and an unset credential passes: the
+// Required backend-credential row refuses it first.
 func checkConnectorWriteGate(c config, w io.Writer) error {
 	row, ok := c.connectors.Row(backend.GitHub.Name)
 	if !ok {

@@ -40,7 +40,7 @@ func TestQuickstartCheckConfig_MapsFields(t *testing.T) {
 		IssueTracker: a.tracker.name,
 		CodeForge:    "github",
 		Drivers:      a.drivers,
-		// Quickstart tolerates a skipped Driver credential (issue #8300).
+		// Quickstart tolerates a skipped Driver credential.
 		DriverCredentialsPending: true,
 	}
 	if !reflect.DeepEqual(c, want) {
@@ -110,10 +110,8 @@ func TestQuickstartLauncherRows_NoRuntimeRow(t *testing.T) {
 	}
 }
 
-// This test mirrors cmd/launcher's own TestRunDoctor_WiresDoctorReportChecksIntoOutput
-// (issue #2725). The answer set leaves the git user name blank so the
-// transcript must report the launcherchecks "git-user-name" row, proving the
-// doctor.Run call site is not handed nil.
+// The answer set leaves the git user name blank, so the transcript must report
+// the launcherchecks "git-user-name" row, proving doctor.Run is not handed nil.
 func TestRunQuickstart_WiresLauncherChecksIntoDoctorOutput(t *testing.T) {
 	requireConnector(t)
 	dir := t.TempDir()
@@ -136,21 +134,18 @@ func TestRunQuickstart_WiresLauncherChecksIntoDoctorOutput(t *testing.T) {
 	if !strings.Contains(out.String(), "MISSING: git-user-name") {
 		t.Errorf("want transcript to report the launcherchecks git-user-name row, got:\n%s", out.String())
 	}
-	// doctor.Config.Runtime always reports one runtime line, and its exact
-	// wording depends on whether "podman" is on this test host's PATH, so
-	// this counts occurrences: an unstripped row set would report a second
-	// line through extraChecks.
+	// The runtime line's wording depends on whether "podman" is on this
+	// host's PATH, so this counts occurrences: an unstripped row set would
+	// report a second line through extraChecks.
 	const runtimeSubstr = `runtime "podman"`
 	if n := strings.Count(out.String(), runtimeSubstr); n != 1 {
 		t.Errorf("want %q to appear exactly once in the transcript (proves the runtime row stays stripped), appeared %d times:\n%s", runtimeSubstr, n, out.String())
 	}
 }
 
-// The wizard's doctor step must reach the backend-credential verdict
-// `spindrift doctor` reaches against the wizard's harness.env (#3325): each
-// chosen backend's token is filed under the env var harness.env writes it as,
-// so a scaffold missing a chosen backend's token reports that variable, and a
-// pairing whose rows name none needs no token.
+// The wizard's doctor step must reach `spindrift doctor`'s backend-credential
+// verdict: a scaffold missing a chosen backend's token reports the env var
+// harness.env writes it as, and a pairing that names none needs no token.
 func TestQuickstartCheckConfig_CredentialsMirrorHarnessEnv(t *testing.T) {
 	for _, tc := range []struct {
 		issueTracker string
@@ -248,7 +243,7 @@ func TestQuickstartCheckDeps_GithubValidatorPassesWizardAnswers(t *testing.T) {
 	}
 }
 
-// A blank slug is reported by repo-slug alone, not twice (issue #5759).
+// A blank slug is reported by repo-slug alone, not twice.
 func TestQuickstartCheckDeps_BlankSlugFailsOnlyRepoSlugRow(t *testing.T) {
 	for _, tc := range []struct {
 		name string

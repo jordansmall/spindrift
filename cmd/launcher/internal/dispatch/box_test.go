@@ -29,7 +29,7 @@ import (
 // dispatch does not destroy the failed first attempt's log output: the
 // prior attempt's content survives on disk, the current log holds only the
 // latest attempt, and classification of the second attempt is not confused
-// by a transient marker left over from the first (issue #561).
+// by a transient marker left over from the first.
 func TestRunOnce_PreservesPriorAttemptLogOnRetry(t *testing.T) {
 	fr := runner.NewFake()
 	calls := 0
@@ -144,7 +144,7 @@ func TestRunOnce_RotatesPreExistingLogFromDuplicateLaunch(t *testing.T) {
 // Run() is not charged for an earlier run's spend left at the same log
 // paths, the way a re-dispatch of the same issue in a persistent pwd
 // produces. CumulativeUsage counts only this attempt, though the prior
-// content still survives on disk under a different name (issues #561, #2575).
+// content still survives on disk under a different name.
 func TestRun_QuarantinesPriorRunLogsBeforeFirstAttempt(t *testing.T) {
 	fr := runner.NewFake()
 
@@ -213,7 +213,7 @@ func TestRun_QuarantinesPriorRunLogsBeforeFirstAttempt(t *testing.T) {
 // TestRun_QuarantineFailureDoesNotSettleOnStaleLog verifies that when
 // quarantinePriorRunLogs fails, Run() does not fall through to
 // settledOutcome and parse the prior run's leftover content at logPath as
-// this run's own verdict (issue #2575). This fixture's permission problem
+// this run's own verdict. This fixture's permission problem
 // never clears, so every retry fails the same way and no box is dispatched.
 func TestRun_QuarantineFailureDoesNotSettleOnStaleLog(t *testing.T) {
 	fr := runner.NewFake()
@@ -228,7 +228,7 @@ func TestRun_QuarantineFailureDoesNotSettleOnStaleLog(t *testing.T) {
 	// Pre-create the claim lock file so Run's ClaimIssue only needs to open
 	// an EXISTING file (needs no write permission on the directory) rather
 	// than create a new one, leaving the read-only chmod below free to
-	// isolate quarantine's own rename failure (issue #3885).
+	// isolate quarantine's own rename failure.
 	if err := os.WriteFile(issueClaimPath(d.pwd, d.number), nil, 0o644); err != nil {
 		t.Fatalf("pre-create claim lock file: %v", err)
 	}
@@ -260,7 +260,7 @@ func TestRun_QuarantineFailureDoesNotSettleOnStaleLog(t *testing.T) {
 // quarantine failure is a local filesystem hiccup, not a terminal give-up:
 // it retries with the same linear backoff any other transient failure uses,
 // Policy.Max attempts each sleeping through the injected Clock, rather than
-// failing the whole dispatch on the first failure (issue #2575).
+// failing the whole dispatch on the first failure.
 func TestRun_QuarantineFailureRetriesWithBackoffBeforeGivingUp(t *testing.T) {
 	fr := runner.NewFake()
 	var sleeps []time.Duration
@@ -301,7 +301,7 @@ func TestRun_QuarantineFailureRetriesWithBackoffBeforeGivingUp(t *testing.T) {
 // TestRun_RotateFailurePermanentErrnoFailsWithoutReclassifyingStaleLog: a
 // stale-log rotation failure on a retry is a pre-dispatch failure (issue
 // #5444), so attempt 1's transient-looking content at logPath must not be
-// classified again. ELOOP is permanent (issue #5451): the run fails at once
+// classified again. ELOOP is permanent: the run fails at once
 // with the rotate error on Result.Err.
 func TestRun_RotateFailurePermanentErrnoFailsWithoutReclassifyingStaleLog(t *testing.T) {
 	var d *Dispatch
@@ -347,7 +347,7 @@ func TestRun_RotateFailurePermanentErrnoFailsWithoutReclassifyingStaleLog(t *tes
 
 // TestQuarantinePriorRunLogs_BoundedOnNonNotExistStatError verifies the
 // free-suffix probe returns a real error instead of looping forever when
-// os.Stat(dest) fails with something other than "not found" (issue #2575).
+// os.Stat(dest) fails with something other than "not found".
 // A self-referential symlink at the first candidate makes os.Stat fail with
 // ELOOP, which os.IsNotExist never reports as true.
 func TestQuarantinePriorRunLogs_BoundedOnNonNotExistStatError(t *testing.T) {
@@ -441,7 +441,7 @@ func TestQuarantinePriorRunLogs_NoOpWhenAlreadyRunning(t *testing.T) {
 // limitation rather than correct behaviour: IsRunning cannot tell "no run in
 // progress" apart from "a run for this issue is mid hold-sleep with no
 // container up", so a colliding Run() renames the still-live run's logs aside.
-// runOnce has the same blind spot (issue #562); closing it needs a real lock.
+// runOnce has the same blind spot; closing it needs a real lock.
 func TestQuarantinePriorRunLogs_HoldSleepBlindSpot(t *testing.T) {
 	fr := runner.NewFake()
 	fr.IsRunningRet = false
@@ -485,7 +485,7 @@ func TestQuarantinePriorRunLogs_HoldSleepBlindSpot(t *testing.T) {
 }
 
 // TestEnsureRunLineage_QuarantinesWhenMarkerAbsent pins the recover/adopt
-// entry point's quarantine (issue #2575): a Dispatch built the way the recovery
+// entry point's quarantine: a Dispatch built the way the recovery
 // Taker builds one never Runs, so without EnsureRunLineage it
 // would inherit an unmarked leftover's spend.
 func TestEnsureRunLineage_QuarantinesWhenMarkerAbsent(t *testing.T) {
@@ -565,7 +565,7 @@ func TestEnsureRunLineage_TrustsExistingLogsWhenMarkerPresent(t *testing.T) {
 // when the runner reports the box's container/sandbox name is already
 // running, runOnce returns without ever rotating or creating the log file:
 // the live run's per-issue log must stay exactly as it was found, and
-// runner.Run must never be called (issue #562).
+// runner.Run must never be called.
 func TestRunOnce_SkipsAlreadyRunningContainerWithoutTouchingLog(t *testing.T) {
 	fr := runner.NewFake()
 	fr.IsRunningRet = true
@@ -602,7 +602,7 @@ func TestRunOnce_SkipsAlreadyRunningContainerWithoutTouchingLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read log dir: %v", err)
 	}
-	// The seeded log plus Run's own claim lock file (issue #3885) -- taken
+	// The seeded log plus Run's own claim lock file -- taken
 	// unconditionally before this IsRunning guard is ever reached -- and
 	// nothing else: no rotated .N sibling from the skipped attempt.
 	if len(entries) != 2 {
@@ -648,7 +648,7 @@ func TestRotateStaleLog_UsesFirstAvailableSuffix(t *testing.T) {
 
 // TestRotateStaleLog_BoundedOnNonNotExistStatError verifies rotateStaleLog
 // returns an error instead of spinning when os.Stat(logPath.N) fails with
-// something other than "not found" (issue #5444). A basename one byte under
+// something other than "not found". A basename one byte under
 // NAME_MAX lets os.Stat(logPath) succeed while every logPath.N gets
 // ENAMETOOLONG.
 func TestRotateStaleLog_BoundedOnNonNotExistStatError(t *testing.T) {
@@ -685,7 +685,7 @@ func TestRotateStaleLog_NoOpWhenMissing(t *testing.T) {
 // TestResetOutboxDir_CreatesOtherWritableDirectory verifies the outbox dir is
 // mode 0o777 so the Box's uid-1000 agent user can write a seam bundle
 // regardless of how rootless podman/docker remaps host-to-container
-// ownership (issue #1723).
+// ownership.
 func TestResetOutboxDir_CreatesOtherWritableDirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "outbox")
 
@@ -705,7 +705,7 @@ func TestResetOutboxDir_CreatesOtherWritableDirectory(t *testing.T) {
 // TestRunOnce_RegistryProxyUpstreamURLSet_MountsListeningSocket verifies that
 // a non-empty Config.RegistryProxyRoutes (ADR 0044, issue #2849) starts a
 // per-Box proxy and hands the Box a listening unix socket that forwards to
-// the configured upstream, and that the TCP-fallback env keys (issue #3111)
+// the configured upstream, and that the TCP-fallback env keys
 // stay absent from box.Env on this socket-capable branch.
 func TestRunOnce_RegistryProxyUpstreamURLSet_MountsListeningSocket(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -763,7 +763,7 @@ func TestRunOnce_RegistryProxyUpstreamURLSet_MountsListeningSocket(t *testing.T)
 
 // TestRunOnce_RegistryProxyUnixTransport_SocketsHasProxyEntry verifies that
 // under a unix transport verdict, box.Sockets carries exactly one proxy
-// entry (issue #3723): the mount layer reads Sockets, not RegistryProxy, so
+// entry: the mount layer reads Sockets, not RegistryProxy, so
 // the socket must appear there or it never reaches the Box.
 func TestRunOnce_RegistryProxyUnixTransport_SocketsHasProxyEntry(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -822,7 +822,7 @@ func TestRunOnce_RegistryProxyUnixTransport_SocketsHasProxyEntry(t *testing.T) {
 
 // TestRunOnce_RegistryProxyTCPTransport_SocketsEmpty verifies that under a
 // TCP transport verdict the Box dials the proxy directly, so box.Sockets
-// stays empty rather than carrying a meaningless mount entry (issue #3723).
+// stays empty rather than carrying a meaningless mount entry.
 func TestRunOnce_RegistryProxyTCPTransport_SocketsEmpty(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("hello from upstream")) //nolint:errcheck
@@ -854,7 +854,7 @@ func TestRunOnce_RegistryProxyTCPTransport_SocketsEmpty(t *testing.T) {
 
 // TestRunOnce_NoRegistryProxyRoutes_SocketsEmpty verifies that with no
 // RegistryProxyRoutes configured, box.Sockets stays empty: the feature is
-// off entirely, so nothing mints a socket to list (issue #3723).
+// off entirely, so nothing mints a socket to list.
 func TestRunOnce_NoRegistryProxyRoutes_SocketsEmpty(t *testing.T) {
 	fr := runner.NewFake()
 	var sockets []runner.SocketMount
@@ -878,7 +878,7 @@ func TestRunOnce_NoRegistryProxyRoutes_SocketsEmpty(t *testing.T) {
 // setLongTMPDir points $TMPDIR at a base long enough to overflow AF_UNIX's
 // sun_path limit on any platform spindrift targets (104 darwin / 108 linux,
 // see cmd/launcher/internal/registryproxy) once a generated temp dir name
-// and "proxy.sock" are appended (issue #3077).
+// and "proxy.sock" are appended.
 func setLongTMPDir(t *testing.T) {
 	t.Helper()
 	longBase := filepath.Join(t.TempDir(), strings.Repeat("x", 200))
@@ -1012,7 +1012,7 @@ func TestRunOnce_RegistryProxyCredentialSet_AttachesAuthorizationHeader(t *testi
 // TestRunOnce_RegistryProxyUpstreamURLUnset_NoSocketNoProxy verifies that an
 // empty Config.RegistryProxyRoutes leaves the Box's RegistryProxy.Endpoint
 // zero and starts no proxy, pinned by a seam call count rather than by
-// diffing os.TempDir() globs, and that the transport probe (issue #3111)
+// diffing os.TempDir() globs, and that the transport probe
 // never runs: it costs a live exec, so it must be skipped, not discarded.
 func TestRunOnce_RegistryProxyUpstreamURLUnset_NoSocketNoProxy(t *testing.T) {
 	// The seam serves the Signal socket's directory too, so count only the
@@ -1053,7 +1053,7 @@ func TestRunOnce_RegistryProxyUpstreamURLUnset_NoSocketNoProxy(t *testing.T) {
 }
 
 // TestRunOnce_RegistryProxyTransportErrors_AbortsDispatch verifies that when
-// the runner's transport probe itself fails (issue #3111), runOnce aborts
+// the runner's transport probe itself fails, runOnce aborts
 // the dispatch with a wrapped error instead of falling through to some
 // default transport: the Box must never run with a transport nobody
 // confirmed works.
@@ -1090,7 +1090,7 @@ func TestRunOnce_RegistryProxyTransportErrors_AbortsDispatch(t *testing.T) {
 }
 
 // TestRunOnce_RegistryProxyTransportTCPVerdictUnderDenyingNetworkMode_Fails
-// pins the registry-proxy TCP arm's backstop (issue #3781): a TCP verdict that
+// pins the registry-proxy TCP arm's backstop: a TCP verdict that
 // reaches runOnce under a host-loopback-denying NETWORK_MODE (e.g. a replayed
 // cached verdict, #3775) must be refused rather than silently served over a
 // route the operator's mode blocks.
@@ -1136,8 +1136,8 @@ func TestRunOnce_RegistryProxyTransportTCPVerdictUnderDenyingNetworkMode_Fails(t
 }
 
 // TestRunOnce_RegistryProxyTransportSocketIncapable_MountsTCPLocation verifies
-// that when the runner cannot carry a connectable unix socket into the Box
-// (issue #3111), runOnce falls back to TCP. Host and port reach the guest
+// that when the runner cannot carry a connectable unix socket into the Box,
+// runOnce falls back to TCP. Host and port reach the guest
 // through REGISTRY_PROXY_MANIFEST (ADR 0045), so REGISTRY_PROXY_TCP_HOST and
 // _PORT stay absent from box.Env while the secret is forwarded on its own.
 func TestRunOnce_RegistryProxyTransportSocketIncapable_MountsTCPLocation(t *testing.T) {
@@ -1222,7 +1222,7 @@ func TestRunOnce_RegistryProxyTransportSocketIncapable_MountsTCPLocation(t *test
 }
 
 // TestRunOnce_RegistryProxyTransportSocketIncapable_SecretDiffersPerRun
-// verifies the minted TCP secret (issue #3111) is genuinely per-run, not a
+// verifies the minted TCP secret is genuinely per-run, not a
 // fixed or reused value.
 func TestRunOnce_RegistryProxyTransportSocketIncapable_SecretDiffersPerRun(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1264,7 +1264,7 @@ func TestRunOnce_RegistryProxyTransportSocketIncapable_SecretDiffersPerRun(t *te
 // TestRunOnce_RegistryProxyManifest_UnixEndpoint verifies runOnce mints
 // REGISTRY_PROXY_MANIFEST (ADR 0045) on the unix branch: its Endpoint names
 // the fixed in-box mount target, not the host-side mount-source path a
-// Box-side reader could never dial (issue #3141), and its Routes carry each
+// Box-side reader could never dial, and its Routes carry each
 // route's own Prefix from registryproxy.AssignPrefixes.
 func TestRunOnce_RegistryProxyManifest_UnixEndpoint(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1388,7 +1388,7 @@ func TestRegistryProxySocketDir_ReturnsUsableDir(t *testing.T) {
 }
 
 // TestRegistryProxySocketDir_LongTMPDIR_FallsBackToTmp verifies the reported
-// bug (issue #3077): a $TMPDIR long enough that the os.TempDir() candidate
+// bug: a $TMPDIR long enough that the os.TempDir() candidate
 // would overflow AF_UNIX's sun_path limit once the proxy dir and proxy.sock
 // are appended, the case nix develop's nix-shell.XXXXXX/ prefix under macOS's
 // per-user $TMPDIR triggers, is rescued by falling back to /tmp.
@@ -1438,7 +1438,7 @@ func TestRegistryProxySocketDir_NonexistentTMPDIR_ReturnsError(t *testing.T) {
 // TestRegistryProxySocketDir_RemoveOverlongDirFails_ReturnsError verifies
 // that when the over-long primary dir's cleanup fails, registryProxySocketDir
 // wraps and surfaces that removal error instead of falling through to the
-// /tmp fallback (issue #3103). Only an EACCES/EROFS/EBUSY-class error fails
+// /tmp fallback. Only an EACCES/EROFS/EBUSY-class error fails
 // os.RemoveAll on a fresh dir, so the branch needs an injected seam.
 func TestRegistryProxySocketDir_RemoveOverlongDirFails_ReturnsError(t *testing.T) {
 	setLongTMPDir(t)
@@ -1462,8 +1462,8 @@ func TestRegistryProxySocketDir_RemoveOverlongDirFails_ReturnsError(t *testing.T
 }
 
 // TestRegistryProxySocketDir_TmpFallbackMkdirFails_ReturnsError verifies
-// that the fallback mkSocketDir("/tmp") leg's own error reaches the caller
-// (issue #3103). Both mkSocketDir calls share its one socketDirMkdirTemp
+// that the fallback mkSocketDir("/tmp") leg's own error reaches the caller.
+// Both mkSocketDir calls share its one socketDirMkdirTemp
 // error branch, so exercising only the primary leg let that branch read as
 // covered while this fallback leg's error never actually ran.
 func TestRegistryProxySocketDir_TmpFallbackMkdirFails_ReturnsError(t *testing.T) {
@@ -1491,7 +1491,7 @@ func TestRegistryProxySocketDir_TmpFallbackMkdirFails_ReturnsError(t *testing.T)
 }
 
 // TestRun_IssueTextForErrorFailsDispatch verifies that a Config.IssueTextFor
-// error fails Run instead of being warned and dropped (issue #3445): every
+// error fails Run instead of being warned and dropped: every
 // *-prompt.md tells the Box its body is in the injected ISSUE_TEXT section,
 // so a Box launched without it has no recourse.
 func TestRun_IssueTextForErrorFailsDispatch(t *testing.T) {

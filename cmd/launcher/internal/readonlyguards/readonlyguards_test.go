@@ -68,10 +68,9 @@ func TestInstall_GitHookRow(t *testing.T) {
 	}
 }
 
-// Issue #2509 Finding 1: the guard must land in both the decoy repo (RepoDir,
-// catching a plain `git push` to origin, whose pushurl is repointed there) and
-// $WORK_DIR (ExtraRepoDirs, catching a push to an explicit URL or another
-// remote). Losing the second install regresses the fix in #2463.
+// The guard must land in both the decoy repo (RepoDir, catching a plain `git
+// push` to origin, whose pushurl is repointed there) and $WORK_DIR
+// (ExtraRepoDirs, catching a push to an explicit URL or another remote).
 func TestInstall_GitHookRow_ExtraRepoDirs(t *testing.T) {
 	rows := []promptassembly.ForbiddenMarkerRow{
 		{

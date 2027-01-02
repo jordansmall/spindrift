@@ -1,4 +1,4 @@
-// Package toolchain is the Box's toolchain decision (issue #4297): which
+// Package toolchain is the Box's toolchain decision: which
 // ecosystem the Target declares, whether its flake offers a devShell the
 // Driver runs inside, and the prefetch hook's command.
 package toolchain
@@ -68,11 +68,10 @@ func RunNix(stdout io.Writer) Nix {
 	}
 }
 
-// Decide classifies workDir against rows and probes its flake.nix for .#name with
-// `nix develop .#<name> --command true`, bounded by timeout: a number with an
-// optional s, m, h or d suffix (seconds when bare; 0 is unbounded). The hint
-// (see Hint) and the probing line go to w before nix runs, since the probe can
-// take minutes; the outcome is Decision.Line.
+// Decide classifies workDir against rows and probes its flake.nix with
+// `nix develop .#<name> --command true`, bounded by timeout (seconds when
+// bare; 0 is unbounded). The hint and the probing line go to w before nix
+// runs, since the probe can take minutes.
 func Decide(ctx context.Context, w io.Writer, workDir string, rows []ecosystem.Strategy, name, timeout, prefetch string, nix Nix) Decision {
 	if name == "" {
 		name = "default"
@@ -151,7 +150,7 @@ func (d Decision) Hint(prefetch string) string {
 }
 
 // PrefetchCmd is the command running the prefetch hook in workDir, nil when
-// hook is empty. The hook runs in a child bash (issue #3943) so a cd, exit or
+// hook is empty. The hook runs in a child bash so a cd, exit or
 // set inside it cannot leak. Inside a devShell, harnessPath (the PATH at
 // probe time) is prepended because nix develop rewrites PATH.
 func (d Decision) PrefetchCmd(hook, workDir, harnessPath string) *exec.Cmd {

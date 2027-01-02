@@ -32,7 +32,7 @@ const (
 )
 
 // NewSecret mints a fresh per-run secret gating the signal socket's TCP
-// fallback. It must never share a value with the per-run nonce (issue #1937)
+// fallback. It must never share a value with the per-run nonce
 // or the registry proxy's TCP secret: each has a different security role.
 func NewSecret() (string, error) {
 	b := make([]byte, 16)
@@ -63,7 +63,7 @@ func (l *Listener) ListenAndServe(socketPath string) error {
 	}
 
 	// Checked up front: net.Listen would fail on a too-long path with a bare
-	// EINVAL naming neither the cap nor the length (issue #3077).
+	// EINVAL naming neither the cap nor the length.
 	if unixsocket.TooLong(socketPath) {
 		return fmt.Errorf("signalsocket: socket path is %d bytes, at or over the %d-byte AF_UNIX sun_path limit on %s: %s", len(socketPath), unixsocket.Cap(), runtime.GOOS, socketPath)
 	}
@@ -82,8 +82,7 @@ func (l *Listener) ListenAndServe(socketPath string) error {
 
 // ListenAndServeTCP serves Handler on addr in the background. The launcher
 // binds every interface because a Box on a docker bridge reaches the host at
-// the bridge IP, not loopback. A TCP port has no file permissions, so an
-// ungated Handler fails closed. Addr reports an ephemeral port.
+// the bridge IP, not loopback, so an ungated Handler fails closed.
 func (l *Listener) ListenAndServeTCP(addr string) error {
 	if l.Handler == nil || !l.Handler.gated {
 		return errors.New("signalsocket: refusing to listen on TCP with an ungated handler")

@@ -576,8 +576,8 @@ func TestDecodeRefusesABaseHostWithNoBaseEnvNamingTheBackend(t *testing.T) {
 	}
 }
 
-// The shadow and primary fields are gone from the row; a stale document that
-// still carries one is refused rather than silently changing routing.
+// A document carrying the retired shadow or primary field is refused rather
+// than silently changing routing.
 func TestDecodeRefusesTheRetiredShadowAndPrimaryFields(t *testing.T) {
 	t.Parallel()
 	for _, field := range []string{`"shadow":true`, `"shadowEvery":20`, `"primary":true`} {

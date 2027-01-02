@@ -14,11 +14,10 @@ import (
 const name = "gradle"
 
 // Strategy binds entirely through HomeConfig.Render: Gradle auto-loads the
-// rendered init-script rather than reading an env var, so it needs neither
-// EnvExports nor BindingEnvVar. Discovery reads the literal maven { url }
-// repositories of every settings and build script (root and subprojects);
-// those scripts are never rewritten in-tree, so the init script still
-// redirects only to a path declared in the routes file.
+// rendered init-script rather than reading an env var. Discovery reads the
+// literal maven { url } repositories of every settings and build script;
+// those are never rewritten in-tree, so the init script still redirects only
+// to a path declared in the routes file.
 var Strategy = ecosystem.Strategy{
 	Name:             name,
 	Runtime:          runtimetrust.JVM,
@@ -48,12 +47,8 @@ var Strategy = ecosystem.Strategy{
 // initScript renders the Gradle init-script dropped into
 // $GRADLE_USER_HOME/init.d/. A JVM-wide proxy property cannot replace it:
 // Gradle resolves against whatever repositories{} its own scripts declare.
-// The path comes from the path key of routes[0]'s [routes.ecosystems.gradle]
-// block (ADR 0045, ADR 0048, #3259, #3404); with none declared, this renders
-// an inert script, even when discovery derived a path from the build scripts:
-// derivation scopes the proxy's enforced paths, it does not redirect the
-// build. Config Binding takes bug fixes only (ADR 0079), so the script never
-// reads derived paths.
+// With no path declared for routes[0] it renders an inert script, even when
+// discovery derived one: Config Binding takes bug fixes only (ADR 0079).
 func initScript(port int, prefix string, routes []registrymanifest.Route) (string, bool) {
 	if path := ecosystemkit.DeclaredPath(routes, name); path != "" {
 		return gradleRedirectScript(fmt.Sprintf("http://127.0.0.1:%d/%s%s/", port, prefix, path)), true
@@ -67,12 +62,9 @@ func initScript(port int, prefix string, routes []registrymanifest.Route) (strin
 
 // gradleRedirectScript points every intercepted repository at mavenURL,
 // verified against Gradle 8.14.4 (this repo's tests have no JDK). Both
-// !spindrift*Managed guards in the script are load-bearing: dropping the
-// first empties pluginManagement.repositories on Gradle 6.0+; dropping the
-// second makes builds using FAIL_ON_PROJECT_REPOS fail.
-//
-// The script text still says "GradleInitScript" (the pre-move name) in a
-// comment: the corpus goldens pin it byte-for-byte.
+// !spindrift*Managed guards are load-bearing: dropping the first empties
+// pluginManagement.repositories on Gradle 6.0+; dropping the second fails
+// FAIL_ON_PROJECT_REPOS builds. The corpus goldens pin the text byte-for-byte.
 func gradleRedirectScript(mavenURL string) string {
 	return fmt.Sprintf(`def spindriftMavenUrl = %q
 def spindriftSettingsManaged = false

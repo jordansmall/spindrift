@@ -1,7 +1,6 @@
 // Package connectorsetuptest wraps connectorsetup.New for a test binary, which
-// has no runner family to start a Connector sandbox on.
-//
-// Test binaries only, for the reason connectorsandboxtest is.
+// has no runner family to start a Connector sandbox on. Test binaries only, for
+// the reason connectorsandboxtest is.
 package connectorsetuptest
 
 import (

@@ -42,10 +42,8 @@ func TestBwrapArgs_NoOffArgvKeysOnArgv(t *testing.T) {
 	}
 }
 
-// Issue #3470: ISSUE_TEXT absent from box.Env, or present as an empty string,
-// must emit no "--setenv ISSUE_TEXT" pair. buildArgs emits --setenv for a key
-// only when !IsOffArgvKey(k), and ISSUE_TEXT is always in OffArgvKeys, so this
-// holds for any value, unlike the OCI runner's bare "-e KEY" rendering.
+// ISSUE_TEXT is always an OffArgvKeys key, so no value of it, absent and empty
+// included, renders a --setenv pair.
 func TestBwrapArgs_IssueTextAbsentOrEmpty(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/fake/agent",
@@ -104,10 +102,8 @@ func TestBwrapArgs_DieWithParent(t *testing.T) {
 	}
 }
 
-// The operator-override skills mount lands at the fixed /operator-skills
-// staging path (issue #2489); the box program (cmd/launcher/box) merges it into
-// the Driver's real skills dir at startup, so bwrap.go never binds onto that
-// dir directly.
+// The operator skills mount lands at the fixed /operator-skills staging path,
+// never on the Driver's real skills dir; the box program merges it at startup.
 func TestBwrapArgs_SkillsDirMounted(t *testing.T) {
 	dir := t.TempDir()
 	a := &bwrapAdapter{
@@ -195,11 +191,8 @@ func TestBwrapArgs_MultipleSockets_TwoBindPairs(t *testing.T) {
 	}
 }
 
-// Issue #2843: the staged /home/agent subtree must land at a fixed top-level
-// path, not under /agent, because /agent is already bound read-only by then
-// and bwrap cannot create a mountpoint inside a read-only bind. The real
-// /home/agent stays a fresh writable tmpfs that the box program
-// (cmd/launcher/box) copies this staged content into at startup.
+// The staged /home/agent subtree must land at a top-level path: bwrap cannot
+// create a mountpoint inside the read-only /agent bind.
 func TestBwrapArgs_HomeAgentStagingMounted(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/fake/agent",
@@ -241,10 +234,8 @@ func TestBwrapArgs_ClosureGenerationOverridesAgentFiles(t *testing.T) {
 	}
 }
 
-// Issue #2681: a non-nil ClosureGeneration with an empty
-// AgentFiles must fall back to the baked agentFiles. Binding a bare "/agent"
-// and "/home/agent" would pull the host's own directories into the sandbox
-// instead of a store closure.
+// An empty AgentFiles must fall back to the baked one: a bare "/agent" would
+// pull the host's own directories into the sandbox.
 func TestBwrapArgs_ClosureGenerationEmptyAgentFilesFallsBackToBaked(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/baked/agent-files",
@@ -328,10 +319,8 @@ func stubResolvConfPresent() func() {
 	return func() { statResolvConf = prev }
 }
 
-// networkMode="none" stays helper-free: --unshare-net, no resolv.conf bind,
-// and no pasta either, so the sandbox has no egress at all and build-time
-// no-network probes can use it. Every other isolating mode since issue #2666
-// gets pasta.
+// networkMode="none" stays helper-free: no pasta and no resolv.conf bind, so
+// build-time no-network probes can use it.
 func TestBwrapArgs_NetworkModeNoneUnsharesNet(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/fake/agent",
@@ -404,11 +393,9 @@ func assertBareBwrapExecTarget(t *testing.T, a *bwrapAdapter, etcDir string, box
 	}
 }
 
-// Issue #2666: pasta is the outer process that configures the
-// fresh netns, so buildArgs must inherit it rather than unshare a second empty
-// one on top. TestExecTarget_NetworkModeOpenWrapsWithPasta asserts the pasta
-// composition; the synthesized resolv.conf bind pointing at pasta's
-// --dns-forward address is a buildArgs decision, so it is asserted here.
+// pasta configures the fresh netns, so buildArgs must inherit it rather than
+// unshare a second, empty one. The resolv.conf bind is a buildArgs decision, so
+// it is asserted here.
 func TestBwrapArgs_NetworkModeOpenOmitsBwrapSideUnshareNet(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/fake/agent",
@@ -430,11 +417,9 @@ func TestBwrapArgs_NetworkModeOpenOmitsBwrapSideUnshareNet(t *testing.T) {
 	}
 }
 
-// Characterization test (issues #2562, #2666):
-// nix eval and main.go's checkNetworkModeRuntimeGate keep "no-host-loopback"
-// from reaching the adapter in production, but one constructed directly now
-// isolates with pasta-wrapped egress instead of falling open to the shared
-// host netns. This is defense in depth, not a new supported mode.
+// Characterization test: the launch gates keep "no-host-loopback" from reaching
+// the adapter, but one constructed directly isolates rather than falling open
+// to the shared host netns.
 func TestBwrapArgs_NetworkModeNoHostLoopbackDefaultsToIsolate(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/fake/agent",
@@ -455,10 +440,8 @@ func TestBwrapArgs_NetworkModeNoHostLoopbackDefaultsToIsolate(t *testing.T) {
 	}
 }
 
-// Issue #2666's "by default a Box has its own network namespace and working
-// egress" criterion: the Go zero value for networkMode, which is what most
-// callers of New/Config leave it at, isolates and pasta-wraps the same as
-// an explicit "open".
+// The zero value for networkMode, which most callers leave it at, isolates and
+// pasta-wraps the same as an explicit "open".
 func TestBwrapArgs_NetworkModeUnsetDefaultsToIsolate(t *testing.T) {
 	a := &bwrapAdapter{
 		network:       testNet(""),
@@ -479,8 +462,8 @@ func TestBwrapArgs_NetworkModeUnsetDefaultsToIsolate(t *testing.T) {
 	}
 }
 
-// The documented opt-out (issue #2666): "host" restores the pre-#2666 shared
-// host netns, so no --unshare-net, no pasta, and the /etc/resolv.conf bind is
+// The documented opt-out (issue #2666): "host" shares the host netns, so no
+// --unshare-net, no pasta, and the /etc/resolv.conf bind is
 // back because there is no isolated netns to supply DNS.
 func TestBwrapArgs_NetworkModeHostSharesHostNetns(t *testing.T) {
 	restore := stubResolvConfPresent()
@@ -505,11 +488,8 @@ func TestBwrapArgs_NetworkModeHostSharesHostNetns(t *testing.T) {
 	}
 }
 
-// Issue #2666: the raw BwrapUnshareNet knob now renders through the pasta path
-// like the default, instead of the old bare --unshare-net with no helper that
-// left the sandbox without DNS or egress. buildArgs omits --unshare-net and
-// pasta here for the same composition-order reason as the other isolating
-// modes.
+// A bare --unshare-net with no helper leaves the sandbox without DNS or egress,
+// so the raw BwrapUnshareNet knob renders through the pasta path too.
 func TestBwrapArgs_UnshareNetKnobOmitsBwrapSideUnshareNet(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:    "/fake/agent",
@@ -616,10 +596,6 @@ func TestExecTarget_NetworkModeNoneReturnsBareBwrap(t *testing.T) {
 	}
 	assertBareBwrapExecTarget(t, a, "/tmp/fake-etc", runner.Box{Env: map[string]string{}})
 }
-
-// Issue #2489 removed TestBwrapArgs_SkillsMountTarget_FromDriverDeclaration:
-// the skills mount always lands at the fixed /operator-skills path (see
-// operatorSkillsDir in the runner package's mount.go), so no driver-declared target remains.
 
 // Issue #3471: a zero-value mountParams must never render an /issues bind. The
 // discriminating pins live in the runner package's mount_test.go
@@ -826,10 +802,8 @@ func TestBwrapArgs_ClosureGenerationOverridesNixVarSnapshotDir(t *testing.T) {
 	}
 }
 
-// Issue #2681: a non-nil ClosureGeneration with an empty
-// Generation must fall back to the baked nixVarSnapshotDir. Overlaying the
-// bare nixVarSnapshotRoot would pick the container of every generation dir,
-// which holds no db.sqlite of its own.
+// An empty Generation must fall back to the baked dir: the bare snapshot root
+// holds no db.sqlite of its own.
 func TestBwrapArgs_ClosureGenerationEmptyGenerationFallsBackToBaked(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:         "/fake/agent",
@@ -853,10 +827,8 @@ func TestBwrapArgs_ClosureGenerationEmptyGenerationFallsBackToBaked(t *testing.T
 	}
 }
 
-// Issue #2681: a Generation of ".." would resolve one level
-// above nixVarSnapshotRoot through a raw filepath.Join, so it is rejected the
-// same way ClosureGeneration rejects an unsafe imageTag-derived label and
-// falls back to the baked nixVarSnapshotDir.
+// A Generation of ".." would resolve above nixVarSnapshotRoot, so it is
+// rejected and falls back to the baked dir.
 func TestBwrapArgs_ClosureGenerationUnsafeGenerationFallsBackToBaked(t *testing.T) {
 	a := &bwrapAdapter{
 		agentFiles:         "/fake/agent",

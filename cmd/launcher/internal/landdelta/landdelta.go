@@ -1,8 +1,7 @@
 // Package landdelta computes what a land pass changed relative to the tree a
-// reviewer APPROVEd (issue #3244). A land pass may rebase the branch, which
-// rewrites every commit SHA, so a direct diff from the anchor would fold in
-// base movement; Compute compares each side's own patch against its own base
-// instead. The package is git-only and pure: no os.Getenv, no logging.
+// reviewer APPROVEd. A land pass may rebase the branch, so a direct diff from
+// the anchor would fold in base movement; Compute compares each side's own
+// patch against its own base instead. The package is git-only and pure.
 package landdelta
 
 import (
@@ -14,24 +13,20 @@ import (
 	"strings"
 )
 
-// Delta is what a land pass changed relative to the reviewed tree (issue
-// #3244). Known is false when Compute could not determine the delta, in which
-// case Reason names why and the counts are zero. An unknown delta is never an
-// error; it degrades the way a missing ReviewedCommitAnchor does.
+// Delta is what a land pass changed relative to the reviewed tree. Known is
+// false when Compute could not determine the delta, in which case Reason names
+// why and the counts are zero; an unknown delta is never an error.
 type Delta struct {
 	Known      bool `json:"known"`
 	Files      int  `json:"files,omitempty"`
 	Insertions int  `json:"insertions,omitempty"`
 	Deletions  int  `json:"deletions,omitempty"`
-	// Paths is sorted lexicographically for determinism (issue #3246).
+	// Paths is sorted lexicographically for determinism.
 	// len(Paths) == Files when Known is true; nil when Known is false.
 	Paths []string `json:"paths,omitempty"`
 	// Ranges holds the pre-image hunk ranges for a subset of Paths; nil when
-	// Known is false. A path is absent when its hunks are indeterminable: a
-	// binary file; a mode-only change (no -U0 hunk); on a rebased branch, a
-	// path the moved base also touched; a rename (numstat's "d/{old => new}"
-	// key never matches a diff header); or a path git quotes (core.quotePath,
-	// e.g. non-ASCII; a control character such as TAB is quoted regardless).
+	// Known is false. A path whose hunks are indeterminable is absent: binary,
+	// mode-only, renamed, quoted by git, or also touched by a moved base.
 	Ranges map[string][]Range `json:"ranges,omitempty"`
 	// Reason names why Known is false. Empty when Known is true.
 	Reason string `json:"reason,omitempty"`
@@ -44,10 +39,9 @@ type Delta struct {
 type Range struct {
 	Start int `json:"start"`
 	Count int `json:"count"`
-	// PostCount is the hunk's post-image line count (from `+M,N`), recorded
-	// so a consumer can bound a hunk that adds more lines than it replaces
-	// (issue #3532). Zero means unknown or a pure deletion; a consumer then
-	// falls back to Count.
+	// PostCount is the hunk's post-image line count, recorded so a consumer
+	// can bound a hunk that adds more lines than it replaces. Zero means
+	// unknown or a pure deletion; a consumer then falls back to Count.
 	PostCount int `json:"post_count,omitempty"`
 }
 
@@ -61,7 +55,7 @@ func (r Range) End() int { return r.Start + max(r.Count, 1) - 1 }
 // touched.
 func (r Range) ReachEnd() int { return r.Start + max(r.Count, r.PostCount, 1) - 1 }
 
-// Summary renders Delta as the one-line, PR-visible report (issue #3244). The
+// Summary renders Delta as the one-line, PR-visible report. The
 // zero case is stated so a reader never wonders whether the line is missing.
 func (d Delta) Summary() string {
 	if !d.Known {
@@ -81,10 +75,8 @@ var anchorRe = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 const rangesFailedReason = "git diff for the reviewed-anchor line ranges failed"
 
 // Compute determines the tree delta between anchor (HEAD when the reviewer
-// APPROVEd) and dir's current HEAD, rebase-invariantly (issue #3244).
-// baseBranch is the base branch name, possibly empty; Compute resolves it
-// through a fallback ladder so a caller can forward the raw environment value.
-// Every failure returns Delta{Known: false, Reason: ...} rather than an error.
+// APPROVEd) and dir's current HEAD, rebase-invariantly. baseBranch may be
+// empty. Every failure returns Delta{Known: false, Reason: ...}, not an error.
 func Compute(dir, anchor, baseBranch string) Delta {
 	if !anchorRe.MatchString(anchor) {
 		return unknown("no reviewed-commit anchor")
@@ -130,11 +122,9 @@ func Compute(dir, anchor, baseBranch string) Delta {
 	}
 	files, ins, del, paths := diffNumstatMaps(parseNumstat(reviewedOut), parseNumstat(landedOut))
 
-	// anchor..HEAD composes the land pass's own edits with the base
-	// movement oldBase->newBase. A path the base also touched has hunks of
-	// mixed provenance in that diff that cannot be separated in anchor
-	// coordinates, so it is dropped from ranges (never from paths/counts
-	// above, which are already rebase-invariant by construction).
+	// anchor..HEAD composes the land pass's own edits with the base movement.
+	// A path the base also touched has hunks of mixed provenance that cannot
+	// be separated in anchor coordinates, so it is dropped from ranges.
 	baseMovedOut, err := runGit(dir, "diff", "--numstat", oldBase, newBase)
 	if err != nil {
 		return unknown("git diff between the old and new base failed")
@@ -197,7 +187,7 @@ type numstatEntry struct {
 
 // sumNumstat sums every path's counts from `git diff --numstat from to`. A
 // binary path's "-" counts as 0 but the path still counts as a file. paths is
-// sorted lexicographically for determinism (issue #3246).
+// sorted lexicographically for determinism.
 func sumNumstat(dir, from, to string) (files, ins, del int, paths []string, err error) {
 	out, err := runGit(dir, "diff", "--numstat", from, to)
 	if err != nil {
@@ -253,9 +243,8 @@ func parseNumstatField(field string) int {
 }
 
 // diffNumstatMaps compares each branch's own patch, both relative to their
-// own base, so base movement cancels out. files counts every path whose (ins,
-// del) pair differs, a path on one side only included; ins and del sum
-// abs(landed - reviewed) over those paths. touched is sorted (issue #3246).
+// own base, so base movement cancels out. ins and del sum
+// abs(landed - reviewed) over the paths whose counts differ.
 func diffNumstatMaps(reviewed, landed map[string]numstatEntry) (files, ins, del int, touched []string) {
 	paths := make(map[string]struct{}, len(reviewed)+len(landed))
 	for p := range reviewed {
@@ -280,7 +269,7 @@ func diffNumstatMaps(reviewed, landed map[string]numstatEntry) (files, ins, del 
 }
 
 // excludePaths returns the paths from paths that are not keys of moved, in
-// paths' own order, which diffNumstatMaps already sorted (issue #3246).
+// paths' own order, which diffNumstatMaps already sorted.
 func excludePaths(paths []string, moved map[string]numstatEntry) []string {
 	var kept []string
 	for _, p := range paths {
@@ -299,28 +288,22 @@ func abs(n int) int {
 	return n
 }
 
-// hunkHeaderRe matches a unified-diff hunk header, anchored to column zero so
-// a `+`-prefixed content line starting with "@@" can never match. git omits
-// ",Count" when it is 1. The new side (groups 3 and 4) is optional, so a
-// malformed or absent post side yields PostCount 0 rather than dropping the
-// hunk.
+// hunkHeaderRe matches a unified-diff hunk header at column zero, so a
+// `+`-prefixed content line starting with "@@" can never match. The new side
+// is optional, so a malformed one yields PostCount 0 instead of a lost hunk.
 var hunkHeaderRe = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(?:(\d+)(?:,(\d+))?)?`)
 
 // oldPathHeaderRe matches a `--- a/<path>` line, the pre-image path, and
-// newPathHeaderRe the `+++ b/<path>` post-image one. Hunk content takes
-// those shapes too, so parsePreImageRanges consults them only before a
-// file's first hunk. The capture stops at a TAB: git ends the header of a
-// path containing a space with one (a real-TAB name is C-quoted and never
-// matches).
+// newPathHeaderRe the `+++ b/<path>` post-image one. The capture stops at a
+// TAB: git ends the header of a path containing a space with one (a real-TAB
+// name is C-quoted and never matches).
 var oldPathHeaderRe = regexp.MustCompile(`^--- a/([^\t]+)`)
 var newPathHeaderRe = regexp.MustCompile(`^\+\+\+ b/([^\t]+)`)
 
 // parsePreImageRanges parses `git diff -U0` output into per-path pre-image
-// ranges. A path header is trusted only before the file's first hunk, and
-// only a column-zero `diff --git ` line reopens that window: hunk content
-// takes the same `--- a/`/`+++ b/` shape, so a land pass's added line could
-// otherwise spoof one. A deleted file's `+++ /dev/null` falls back to the
-// pre-image path.
+// ranges. A path header is trusted only before the file's first hunk, reopened
+// only by a column-zero `diff --git ` line: hunk content takes the same shape,
+// so a land pass's added line could otherwise spoof one.
 func parsePreImageRanges(out string) map[string][]Range {
 	var ranges map[string][]Range
 	var oldPath, path string
@@ -381,20 +364,16 @@ func parsePreImageRanges(out string) map[string][]Range {
 	return ranges
 }
 
-// preImageRanges returns the pre-image line ranges of paths, read from the
-// anchor..HEAD diff, or nil when none survive so omitempty keeps `ranges` out
-// of a zero delta's JSON. It filters to paths in Go rather than passing them
-// to git as a pathspec: a path containing a glob metacharacter could
-// otherwise be silently dropped or over-matched.
+// preImageRanges returns the pre-image line ranges of paths from the
+// anchor..HEAD diff, nil when none survive. It filters in Go, not by pathspec:
+// a path holding a glob metacharacter could be dropped or over-matched.
 func preImageRanges(dir, anchor string, paths []string) (map[string][]Range, error) {
 	if len(paths) == 0 {
 		return nil, nil
 	}
 	// Pin the rendering parsePreImageRanges reads, so no ambient repo config
-	// silently empties every path's ranges (issue #3503): diff.noprefix,
-	// diff.srcPrefix/dstPrefix, color.ui=always, and diff.external (or
-	// GIT_EXTERNAL_DIFF) each break it. diff.mnemonicPrefix cannot fire on a
-	// commit-to-commit diff but is pinned in case what gets diffed changes.
+	// (diff.noprefix, diff.srcPrefix/dstPrefix, color.ui, diff.external)
+	// silently empties every path's ranges.
 	out, err := runGit(dir,
 		"-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false",
 		"-c", "diff.srcPrefix=a/", "-c", "diff.dstPrefix=b/",

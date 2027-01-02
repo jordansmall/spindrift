@@ -51,11 +51,9 @@ func seamResult(text string) string {
 	return string(b) + "\n"
 }
 
-// seamGitQuietConfig turns off auto-gc and auto-maintenance: git can fork them
-// detached after a commit, fetch or rebase, and one still writing .git/objects
-// fails t.TempDir()'s RemoveAll with "directory not empty". The test's own git
-// takes it as -c flags (seamGitArgs); the box and Driver children read it from
-// the per-run $HOME/.gitconfig (seamQuietHome).
+// seamGitQuietConfig turns off auto-gc and auto-maintenance: git forks them
+// detached, and one still writing .git/objects fails t.TempDir()'s RemoveAll.
+// The test's git takes it as -c flags, the box's children from $HOME/.gitconfig.
 var seamGitQuietConfig = []struct{ key, value string }{
 	{"gc.auto", "0"},
 	{"maintenance.auto", "false"},
@@ -92,9 +90,7 @@ func seamGit(t *testing.T, dir string, args ...string) {
 }
 
 // seamRepo returns the work dir box will clone into, which does not exist yet,
-// and seeds the origin behind it: a bare repo with HEAD on main at one base
-// commit. runBoxSeam routes the clone URL to that origin; box cuts the agent
-// branch itself.
+// and seeds the bare origin behind it with one base commit on main.
 func seamRepo(t *testing.T) string {
 	t.Helper()
 	return seamRepoAt(t, filepath.Join(t.TempDir(), "work"))
@@ -213,7 +209,7 @@ func seamBoxArgs(t *testing.T, workDir, outboxDir, skillsDir string) []string {
 		"--driver-bash-timeout-ms=", "--driver-bash-timeout-env=",
 		"--dev-shell-name=", "--dev-shell-probe-timeout=",
 		// A nonexistent temp path: the backstop reads no verdict, and an
-		// ambient /tmp/run-state.json cannot leak in (issue #4413).
+		// ambient /tmp/run-state.json cannot leak in.
 		"--run-state-file=" + filepath.Join(t.TempDir(), "run-state.json"),
 	}
 }
@@ -706,11 +702,9 @@ func TestBoxSeamPRIntentNudgeExhausted(t *testing.T) {
 	}
 }
 
-// entrypointExports is what the shim's env preamble exports before it execs
-// box; the golden's env delta is these plus BRANCH, PWD and the Bash-timeout
-// vars box sets. Hardcoded, so the golden only proves box adds and removes
-// nothing; nix/checks/drivers/claude.nix and tests/entrypoint-shim.bats pin
-// the real exports.
+// entrypointExports is hardcoded, so the golden only proves box adds and
+// removes nothing; nix/checks/drivers/claude.nix and
+// tests/entrypoint-shim.bats pin the shim's real exports.
 func entrypointExports() map[string]string {
 	return map[string]string{"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 }
@@ -746,10 +740,8 @@ var argvPlaceholders = map[string]string{
 }
 
 // normaliseDriverInvocation renders an orchestrator snapshot in the golden
-// format first captured from the bash path (6ad56073). baseEnv is the env box
-// would have been launched with had entrypoint.sh exported nothing. The prompt
-// section matches the handoff's PromptFile modulo trailing newlines; the env
-// delta skips SHLVL, _ and OLDPWD, which vary by shell, not invocation.
+// format. baseEnv is box's env had entrypoint.sh exported nothing; the env
+// delta skips SHLVL, _ and OLDPWD, which vary by shell.
 func normaliseDriverInvocation(t *testing.T, s seamtest.Snapshot, baseEnv map[string]string, outbox, tmpRoot string) string {
 	t.Helper()
 	var b strings.Builder
@@ -842,15 +834,9 @@ func readonlyWorkEnv(extra map[string]string) map[string]string {
 	return env
 }
 
-// TestBoxSeamDriverInvocationGolden pins the first Driver invocation box makes
-// to goldens first captured from the bash path (6ad56073), byte for byte.
-//
-// Regenerate with, from cmd/launcher:
-//
-//	UPDATE_GOLDENS=1 go test -tags integration ./box -run TestBoxSeamDriverInvocationGolden
-//
-// Regenerating only records box's own output: never regenerate to clear a
-// mismatch, which is exactly the drift these goldens exist to catch.
+// TestBoxSeamDriverInvocationGolden pins box's first Driver invocation byte for
+// byte. UPDATE_GOLDENS=1 only records box's own output: never regenerate to
+// clear a mismatch, which is the drift these goldens exist to catch.
 func TestBoxSeamDriverInvocationGolden(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1006,20 +992,16 @@ const seamRegistryUpstream = "cargo.mycorp.example"
 // Box env (the cell runs with CleanEnv).
 const seamUnsetNpmrcVar = "SEAM_REGISTRY_TOKEN"
 
-// seamForwarderListener holds the Forwarder port for the life of the test
-// binary: the port is fixed, so per-test listeners would collide under
-// t.Parallel. It never accepts; the gate's probe only needs the handshake the
-// kernel backlog completes. A port already held elsewhere would let the test
-// pass on someone else's listener, so a bind failure is an error.
+// seamForwarderListener holds the fixed Forwarder port for the life of the test
+// binary: per-test listeners would collide under t.Parallel. A bind failure is
+// an error, or the test could pass on someone else's listener.
 var seamForwarderListener = sync.OnceValues(func() (net.Listener, error) {
 	return net.Listen("tcp", "127.0.0.1:"+seamForwarderPort)
 })
 
 // seamRegistryRoute arms a Registry route for a box run over workDir and
-// returns the env that carries it. The gate wants the proxy's unix socket to
-// exist and the Forwarder port to answer; a listener on that port makes the
-// probe succeed, so no socat is spawned. The repo's committed cargo and npm
-// configs name the upstream host, which is what the bindings rewrite.
+// returns its env. A listener on the Forwarder port makes the gate's probe
+// succeed, so no socat is spawned.
 func seamRegistryRoute(t *testing.T, workDir string) map[string]string {
 	t.Helper()
 	// Not under t.TempDir: its long path overruns the 108-byte unix socket
@@ -1359,10 +1341,9 @@ func TestBoxSeamHandoffCarriesTheFlagSettings(t *testing.T) {
 	})
 }
 
-// seamConflictRepo is a work dir whose origin holds a prior run's agent branch
-// and an origin/main that advanced past it, both adding the same file
-// differently. With the host's open PR on the branch, box adopts it and
-// its pre-work `git rebase origin/main` stops on the conflict.
+// seamConflictRepo is a work dir whose origin holds a prior agent branch and an
+// origin/main that advanced past it, both adding the same file differently, so
+// box's pre-work rebase stops on the conflict once it adopts the branch.
 func seamConflictRepo(t *testing.T) string {
 	t.Helper()
 	dir := seamRepo(t)
@@ -1408,9 +1389,7 @@ func seamResolveRebase(dir string) string {
 }
 
 // wantConflictPass checks the first orchestrator invocation was the sessionless
-// conflict-resolve pass and returns its snapshot: the handoff, prompt, session
-// and log files named, an empty session, the rendered conflict prompt, and a
-// Driver run that was handed no session flag.
+// conflict-resolve pass and returns its snapshot.
 func (r seamRun) wantConflictPass(t *testing.T) seamtest.Snapshot {
 	t.Helper()
 	if len(r.orchRec) == 0 || len(r.driverRec) == 0 {
@@ -1429,10 +1408,8 @@ func (r seamRun) wantConflictPass(t *testing.T) seamtest.Snapshot {
 	if snap.Session != "" {
 		t.Errorf("conflict pass session file = %q; want it empty (sessionless)", snap.Session)
 	}
-	// Substituted by hand rather than rendered through
-	// conflictresolve.RenderPrompt, so a rendering regression cannot cancel
-	// itself out. The fixture bakes no skills, so the preamble/caveman slots
-	// are empty.
+	// Substituted by hand rather than through conflictresolve.RenderPrompt,
+	// so a rendering regression cannot cancel itself out.
 	tmpl, err := os.ReadFile(filepath.Join(repopath.PromptsDir(), "conflict-resolve-prompt.md"))
 	if err != nil {
 		t.Fatalf("read conflict-resolve prompt template: %v", err)
@@ -1586,10 +1563,9 @@ func (f homeAgentFixture) layoutArgs(sessionCacheRel, agentFilesRel string, extr
 	}
 }
 
-// assertHomeMatchesFixture walks the fixture's home/agent tree and requires
-// every entry in home with the same type and owner-writable, and regular
-// files' bytes equal unless rewritten names the file (relative path), whose
-// bytes are the caller's to check. skip names relative paths left alone.
+// assertHomeMatchesFixture requires every entry of the fixture's home/agent
+// tree in home, owner-writable and byte-equal. rewritten names files whose
+// bytes the caller checks; skip names paths left alone.
 func assertHomeMatchesFixture(t *testing.T, fixtureHome, home string, rewritten, skip map[string]bool) {
 	t.Helper()
 	err := filepath.WalkDir(fixtureHome, func(p string, d os.DirEntry, err error) error {
@@ -1819,10 +1795,9 @@ func TestBoxSeamDevshellPair(t *testing.T) {
 	}
 }
 
-// TestBoxSeamLockfileScanWarnsAtSettle pins issue #3199's settle scan: a
-// tracked lockfile still naming the Forwarder URL warns whether the Driver
-// pass exited clean or not, and a clean repo stays quiet. The scan only needs
-// the manifest to parse, so the endpoint need not exist.
+// TestBoxSeamLockfileScanWarnsAtSettle: a tracked lockfile still naming the
+// Forwarder URL warns whether or not the Driver pass exited clean. The scan
+// only needs the manifest to parse, so the endpoint need not exist.
 func TestBoxSeamLockfileScanWarnsAtSettle(t *testing.T) {
 	t.Parallel()
 	const warning = "==> WARNING: cargo lockfile Cargo.lock still names the registry proxy Forwarder URL 127.0.0.1:" +
@@ -2102,10 +2077,8 @@ func seamBundleHeads(t *testing.T, work, outbox string) map[string]string {
 	return heads
 }
 
-// Branch recovery through the real box binary against a real origin and the
-// host's BOX_HOST_OPEN_PR answer: the prior branch is adopted, left alone or
-// ignored, and the result is read off the unmoved origin ref or the relayed
-// bundle.
+// Branch recovery through the real box binary against a real origin: the
+// result is read off the unmoved origin ref or the relayed bundle.
 func TestBoxSeamBranchRecovery(t *testing.T) {
 	t.Parallel()
 	forgejo := map[string]string{
@@ -2257,10 +2230,9 @@ func TestBoxSeamBranchRecoveryUnsetHostAnswerAborts(t *testing.T) {
 // launcher-forwarded or not.
 var seamForgeTokenVars = []string{"GH_TOKEN", "GITEA_TOKEN", "FORGEJO_TOKEN", "BOX_GH_TOKEN", "BOX_FORGEJO_TOKEN"}
 
-// seamTokenlessCase is a credential-free Box on the github forge, read-only as
-// every such Box is (it relays a bundle, never pushes): no token in its env, so
-// only the host's BOX_HOST_OPEN_PR can answer the open-PR question. hostOpenPR
-// is that variable's value, "" leaving it unset.
+// seamTokenlessCase is a read-only github Box with no token in its env, so
+// only the host's BOX_HOST_OPEN_PR (hostOpenPR, "" for unset) can answer the
+// open-PR question.
 func seamTokenlessCase(t *testing.T, repo, hostOpenPR string, runs []seamtest.DriverRun) seamCase {
 	t.Helper()
 	env := map[string]string{branchrecovery.HostOpenPREnv: hostOpenPR}
@@ -2283,11 +2255,9 @@ func seamWantNoForgeToken(t *testing.T, envDump string) {
 	}
 }
 
-// A read-only Box holds no forge token, so branch recovery takes the open-PR
-// answer from the host's BOX_HOST_OPEN_PR, and origin never moves: open adopts
-// the prior branch and relays it rebased as a bundle, none resets it to main
-// with nothing to relay, and a failed host lookup aborts rather than reading
-// as "no PR".
+// A read-only Box takes the open-PR answer from the host and origin never
+// moves: open adopts the prior branch and relays it rebased, none resets to
+// main, and a failed lookup aborts rather than reading as "no PR".
 func TestBoxSeamBranchRecoveryTokenlessAnswersFromTheHost(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2444,7 +2414,7 @@ func TestBoxSeamSettleBundleOut(t *testing.T) {
 		{
 			// The remote is unreachable and the Box holds no credential: the
 			// clone can only have come from the mirror, and the branch leaves
-			// as a bundle, never a push (#6898).
+			// as a bundle, never a push.
 			name: "read-only git with commits and no credential", wantBundle: true, noPush: true,
 			env: map[string]string{
 				"CODE_FORGE": "git", "GH_TOKEN": "",
@@ -2591,14 +2561,9 @@ func TestBoxSeamLocalForgeClonesTheMount(t *testing.T) {
 	}
 }
 
-// Under read-only the launcher mounts a host-seeded mirror and, by default
-// (issue #6900), forwards no forge token: the Box env has no token key (absent,
-// not blank), the clone's origin is the mount, and the branch still leaves as a
-// bundle. This harness uses the log carrier; dispatch's
-// TestRunOnce_ReadOnlyBoxStillAnswersIssueVerbs covers the socket read verbs.
-// The cases hand-build the tokenless env; dispatch's
-// TestBuildBoxEnvDropsEveryForgeToken and the launcher's
-// TestSeamSmokeReadOnlyBoxCarriesNoForgeToken prove the launcher-side strip.
+// Under read-only the Box env has no forge token key (absent, not blank), the
+// clone's origin is the mirror mount, and the branch still leaves as a bundle.
+// dispatch's TestBuildBoxEnvDropsEveryForgeToken proves the launcher-side strip.
 func TestBoxSeamReadOnlyBoxRunsWithNoForgeCredential(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

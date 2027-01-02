@@ -7,7 +7,7 @@ import (
 // This test pins fix-prompt.md's warm-fix obligations: the no-re-scout rule,
 // the smallest-change rule, and the two override bullets that replace COMMIT's
 // multi-commit guidance and the REVIEW/OPEN A PULL REQUEST steps, each pinned
-// so a rationale cut cannot take a rule with it (issue #3225).
+// so a rationale cut cannot take a rule with it.
 func TestFixPromptWarmFixContract(t *testing.T) {
 	assertPromptClauses(t, "fix-prompt.md", []promptClause{
 		{

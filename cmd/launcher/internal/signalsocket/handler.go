@@ -73,9 +73,8 @@ type Handler struct {
 }
 
 // routes dispatches on the kind kindForPath derived, not an http.ServeMux: a
-// ServeMux answers a path it cleans (doubled slash, dot segment) with its own
-// 307 before any route arm can set a decision. This keeps "kind is the route"
-// exact-match-or-nothing.
+// ServeMux answers a path it cleans with its own 307 before any route arm can
+// set a decision.
 func (h *handler) routes(w http.ResponseWriter, r *http.Request) {
 	rec := recordFrom(r)
 	if rec.usage {
@@ -103,9 +102,8 @@ func (h *handler) routes(w http.ResponseWriter, r *http.Request) {
 }
 
 // NewHandler returns the signal socket's ungated Handler (ADR 0052), mirroring
-// one spindrift_op event per request to logw (issue #3724); a nil logw
-// discards the mirror, and a nil issues or search makes its route reject. Only
-// the unix transport uses it: the socket file's permissions are its gate.
+// one spindrift_op event per request to logw. Only the unix transport uses
+// it: the socket file's permissions are its gate.
 func NewHandler(b *Buffer, logw io.Writer, issues IssueReader, search IssueSearcher) *Handler {
 	h := &handler{buf: b, logw: logw, issues: issues, search: search}
 	return &Handler{Handler: h.mirror(http.HandlerFunc(h.routes))}
@@ -113,8 +111,7 @@ func NewHandler(b *Buffer, logw io.Writer, issues IssueReader, search IssueSearc
 
 // NewGatedHandler returns a Handler for the every-interface TCP fallback:
 // every request must present secret via signalwire.SecretHeader. An empty
-// secret would match an absent header, so it fails closed. The gate sits
-// inside the mirror, so a rejected request still emits its event.
+// secret would match an absent header, so it fails closed.
 func NewGatedHandler(b *Buffer, logw io.Writer, secret string, issues IssueReader, search IssueSearcher) (*Handler, error) {
 	if secret == "" {
 		return nil, errors.New("signalsocket: refusing to gate a handler with an empty secret")
@@ -247,10 +244,8 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.buf.Status())
 }
 
-// usageReport answers the diagnostics-only usage route (ADR 0052): a
-// client-side usage failure (unknown flag, missing required flag) that never
-// reached a real route. It never touches the buffer and never changes the
-// run's outcome.
+// usageReport answers the diagnostics-only usage route (ADR 0052). It never
+// touches the buffer and never changes the run's outcome.
 func usageReport(w http.ResponseWriter, r *http.Request) {
 	rec := recordFrom(r)
 	if r.Method != http.MethodPost {

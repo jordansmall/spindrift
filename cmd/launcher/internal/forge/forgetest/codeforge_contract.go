@@ -79,9 +79,8 @@ const probeUnreachableCase = "ProbeUnreachableIsRepoNotFound"
 
 // ConnectorForgeKnownFailures is the KnownFailure answer for every harness over
 // a connectorforge-composed Code Forge; embed it. Each fails
-// ProbeUnreachableIsRepoNotFound until connectorforge's probeRepo
-// (connectorforge/probe.go) wraps forge.ErrRepoNotFound, as connectortracker's
-// probeLayer does.
+// ProbeUnreachableIsRepoNotFound until connectorforge's probeRepo wraps
+// forge.ErrRepoNotFound, as connectortracker's probeLayer does.
 type ConnectorForgeKnownFailures struct{}
 
 func (ConnectorForgeKnownFailures) KnownFailure(name string) string {
@@ -122,11 +121,9 @@ func RunCodeForgeContract(t *testing.T, h CodeForgeHarness) {
 	t.Run("LandingContainment", func(t *testing.T) { testLandingContainment(t, h) })
 }
 
-// testLandingContainment pins the collapsed LandingContained and LandingRepair
-// contract (issue #1809, issue #2151): after MarkLanded, LandingContained
-// agrees for both the resolved IntegrationRef and the raw BranchRef shape, and
-// IntegrationTip resolves the same landing. The test skips a harness that does
-// not implement LandingHarness.
+// testLandingContainment pins LandingContained and LandingRepair: after
+// MarkLanded, LandingContained agrees for both the resolved IntegrationRef and
+// the raw BranchRef shape, and IntegrationTip resolves the same landing.
 func testLandingContainment(t *testing.T, h CodeForgeHarness) {
 	lh, ok := h.(LandingHarness)
 	if !ok {
@@ -235,7 +232,7 @@ func testProbe(t *testing.T, h CodeForgeHarness) {
 }
 
 // testProbeUnreachableIsRepoNotFound pins the error's identity because doctor
-// maps forge.ErrRepoNotFound to its slug hint (doctor/doctor.go).
+// maps forge.ErrRepoNotFound to its slug hint (internal/doctor).
 func testProbeUnreachableIsRepoNotFound(t *testing.T, h CodeForgeHarness) {
 	_, err := h.Unreachable().Probe()
 	if checkKnownFailure(t, h, probeUnreachableCase, errors.Is(err, forge.ErrRepoNotFound)) {
@@ -244,10 +241,8 @@ func testProbeUnreachableIsRepoNotFound(t *testing.T, h CodeForgeHarness) {
 }
 
 // testPushOnlyMergeModeMapping pins the push-only half of the MERGE_MODE
-// mapping that lives at the CodeForge seam (CONTEXT.md): auto has no meaning
-// without a PRForge to enqueue against, and Merge and Rebase take the raw agent
-// branch. Whether manual calls Merge at all belongs to the settle package, and
-// github and forgejo's auto mapping to the PRForge contract (issue #1546).
+// mapping at the CodeForge seam (CONTEXT.md): auto has no meaning without a
+// PRForge to enqueue against, and Merge and Rebase take the raw agent branch.
 func testPushOnlyMergeModeMapping(t *testing.T, h CodeForgeHarness) {
 	if _, ok := h.(PushOnly); !ok {
 		return

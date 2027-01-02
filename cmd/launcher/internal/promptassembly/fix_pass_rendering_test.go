@@ -83,7 +83,7 @@ func TestAssembleFixPassRouting(t *testing.T) {
 }
 
 // The gh CI commands do not exist against a Forgejo remote, so the fix pass's
-// CI-read step forks on the forge (issue #1963): the forge axis row reads the
+// CI-read step forks on the forge: the forge axis row reads the
 // active forge's own folder.
 func TestAssembleFixPassCIReadFollowsTheForge(t *testing.T) {
 	reg, env0 := syntheticRegistry(t,
@@ -141,7 +141,7 @@ func TestAssembleRendersIssuePlaceholders(t *testing.T) {
 }
 
 // RUN_NONCE reaches the prompt only where a log-carried PR-intent line
-// needs it (issues #1937, #5131): the log carrier substitutes it; the socket
+// needs it: the log carrier substitutes it; the socket
 // carrier, which has no nonce-bearing line, never mentions it.
 func TestAssembleRunNonceRendersOnlyOnReadOnlyLogCarrier(t *testing.T) {
 	const nonce = "deadbeefcafe1234"
@@ -184,7 +184,7 @@ func TestAssembleRunNonceRendersOnlyOnReadOnlyLogCarrier(t *testing.T) {
 }
 
 // A warm fix pass gets the baked-skill steps through the shared-block
-// injection (issue #455) rather than its own copy: CAVEMAN_STEP inside the
+// injection rather than its own copy: CAVEMAN_STEP inside the
 // COMMS block and the commit anchor inside the CHECK/COMMIT block (issue
 // #487) must substitute at render time, and render nothing when unbaked.
 func TestAssembleFixPassInjectedBlocksCarryBakedSkillSteps(t *testing.T) {

@@ -81,7 +81,7 @@ func TestReporter_Results_PrintsFindingAndRemedyForFailure(t *testing.T) {
 	}
 }
 
-// The quiet/verbose split (issue #3777): a quiet Reporter drops ok: and
+// The quiet/verbose split: a quiet Reporter drops ok: and
 // advisory: rows, keeps MISSING: rows and their remedy, and Passthrough
 // always writes regardless.
 

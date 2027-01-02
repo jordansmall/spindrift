@@ -41,8 +41,8 @@ type Strategy struct {
 	Heartbeat HeartbeatTracking
 	// DefaultTopLevelRole is the heartbeat's role for top-level messages when
 	// RenderOptions.TopLevelRole is empty. Empty means the heartbeat attributes
-	// no role and ignores the caller's too (a CLI with no role attribution, issue
-	// #2092); the transcript always takes the caller's role.
+	// no role and ignores the caller's too (a CLI with no role attribution);
+	// the transcript always takes the caller's role.
 	DefaultTopLevelRole string
 	// Result selects how ResultText reads the final message.
 	Result ResultReader

@@ -12,11 +12,9 @@ import (
 // callers match on the constant rather than the bare string literal.
 const BranchProtectionCheckName = "branch-protection"
 
-// BranchProtectionCheck builds the "branch-protection" Check row (issue #2570).
-// Only mergePolicy "manual" is Advisory; every other value, including an
-// unrecognized or empty one, is Required, because immediate and auto merging
-// have no human gate and a typo'd MERGE_MODE more likely means "not configured
-// as manual" than a deliberate relaxation.
+// BranchProtectionCheck builds the "branch-protection" Check row. Only
+// mergePolicy "manual" is Advisory: every other value, a typo included, is
+// Required, because immediate and auto merging have no human gate.
 func BranchProtectionCheck(caps forge.Capabilities, mergePolicy, baseBranch string) Check {
 	tier := Required
 	if mergePolicy == "manual" {
@@ -34,7 +32,7 @@ func BranchProtectionCheck(caps forge.Capabilities, mergePolicy, baseBranch stri
 		Probe: func() (any, error) {
 			bp := caps.BranchProtectionForge
 			// A forge with no branch-protection API (push-only git,
-			// CODE_FORGE=local) resolves this handle nil (issue #2946).
+			// CODE_FORGE=local) resolves this handle nil.
 			if bp == nil {
 				successMsg = "not applicable (code forge has no branch-protection API)"
 				return nil, nil

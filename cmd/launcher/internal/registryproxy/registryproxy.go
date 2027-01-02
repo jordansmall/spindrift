@@ -1,9 +1,7 @@
-// Package registryproxy is a GET/HEAD-only reverse proxy over a unix domain
-// socket, forwarding to one of a table of upstream routes selected by the
-// first path segment (New) or by the TLS server name (NewIntercept), and
-// optionally attaching a launcher-resolved credential
-// (ADR 0044, ADR 0045, issue #3142). httputil.ReverseProxy is single-hop, so
-// a 3xx is relayed rather than followed: no credential crosses a redirect.
+// Package registryproxy is a GET/HEAD-only reverse proxy forwarding to one of
+// a table of upstream routes and optionally attaching a launcher-resolved
+// credential (ADR 0044, ADR 0045). A 3xx is relayed, not followed, so no
+// credential crosses a redirect.
 package registryproxy
 
 import (
@@ -36,10 +34,9 @@ import (
 	"spindrift.dev/launcher/internal/unixsocket"
 )
 
-// Route is one resolved entry in the proxy's route table. Credential is
-// already resolved to its final value, never a reference such as a file path
-// or an env var name: the caller builds a Route from a TOML routes file (ADR
-// 0045), and this package never resolves a credential or parses that file.
+// Route is one resolved entry in the proxy's route table. Credential is the
+// final value, never a reference such as a file path or an env var name: this
+// package never resolves a credential or parses a routes file.
 type Route struct {
 	// MatchHost is the host[:port] this route was declared against (ADR
 	// 0045). New never reads it for routing; NewIntercept selects by its host
@@ -55,65 +52,55 @@ type Route struct {
 	// Credential is the resolved value to attach; empty means this route is
 	// an unauthenticated pass-through regardless of AuthScheme.
 	Credential string
-	// Prefix is the first URL path segment a Forwarder-facing request names
-	// to select this route under New. NewIntercept selects by MatchHost but
-	// still requires a Prefix: it keys the route's failure logging and
-	// learned paths. AssignPrefixes derives it at route-synthesis time, and
-	// it is never re-derived mid-run (ADR 0045).
+	// Prefix is the first URL path segment a Forwarder-facing request names to
+	// select this route under New. NewIntercept selects by MatchHost but still
+	// requires it, to key failure logging and learned paths. AssignPrefixes
+	// derives it once; it is never re-derived mid-run (ADR 0045).
 	Prefix string
-	// Ecosystems is the route's [routes.ecosystems.<name>] declaration block
-	// (issue #3403), carried metadata for the manifest and for
-	// registrypathset.ApplyToRoute. This package never reads it: routing is
-	// by Prefix or MatchHost.
+	// Ecosystems is the route's [routes.ecosystems.<name>] declaration block,
+	// carried for the manifest and registrypathset.ApplyToRoute; routing never
+	// reads it.
 	Ecosystems registryvocab.RouteEcosystems
 	// UpstreamOrigin is the operator-declared origin from the routes file
-	// (ADR 0047, issue #3261). Carried metadata here: forwarding reads
+	// (ADR 0047). Carried metadata here: forwarding reads
 	// Upstream, which the launcher's resolveHostRootedUpstreams fills in from
 	// this origin, or from the Target repo's committed config when the route
 	// declares none.
 	UpstreamOrigin string
-	// EnforcedPaths is checked against every request on this route,
-	// unconditionally (ADR 0047, issue #3261). The caller supplies entries
-	// already normalized (leading "/", no trailing "/", "/" meaning the whole
-	// host); this package never re-derives or re-normalizes them. An empty
-	// set refuses every request rather than falling back to a default.
+	// EnforcedPaths is checked against every request on this route (ADR 0047).
+	// The caller supplies entries already normalized (leading "/", no trailing
+	// "/", "/" meaning the whole host). An empty set refuses every request rather
+	// than falling back to a default.
 	EnforcedPaths []string
-	// Allow is carried metadata (issue #3258): routes-file path patterns the
+	// Allow is carried metadata: routes-file path patterns the
 	// registrypathset.ApplyToRoute already folded into EnforcedPaths before
 	// this Route was built, so enforcement here reads EnforcedPaths alone.
 	Allow []string
 	// DeclaredPathSet mirrors registryroutes.Route.DeclaredPathSet for
 	// registrypathset.ApplyToRoute; this package never reads it.
 	DeclaredPathSet bool `json:"-"`
-	// EnforcedSubtrees is EnforcedPaths tagged with the ecosystem that
-	// declared each subtree (issue #3259). New groups them into
-	// routeState.basesByEcosystem so a RewriteRow matches only its own
-	// ecosystem's paths (issue #3400). Allow-derived paths never appear here,
-	// so an operator's allow entry cannot widen what a rewrite row matches.
+	// EnforcedSubtrees is EnforcedPaths tagged with the ecosystem that declared
+	// each subtree, so a RewriteRow matches only its own ecosystem's paths.
+	// Allow-derived paths never appear here, so an operator's allow entry cannot
+	// widen what a rewrite row matches.
 	EnforcedSubtrees []registryvocab.Subtree
-	// PinnedEcosystems lists the ecosystem of each subtree an Ecosystem
-	// Strategy derives on a Declared-path route's pinned host, in subtree order
-	// and so possibly repeating one. The pin changes which paths the proxy
-	// admits, not which toolchain connects, so those toolchains stay bound to
-	// the host though EnforcedSubtrees is empty. The launcher's runtime gate
-	// and doctor's registry-route-runtime row read this, through
-	// routeEcosystemRuntimes, which de-duplicates it. New never reads it, and it
-	// must not feed basesByEcosystem or the manifest.
+	// PinnedEcosystems lists the ecosystem of each subtree an Ecosystem Strategy
+	// derives on a Declared-path route's pinned host. The pin narrows paths, not
+	// which toolchains connect, so the runtime gate and doctor read this. It must
+	// not feed basesByEcosystem or the manifest.
 	PinnedEcosystems []string `json:"-"`
 }
 
 // inlineAuthSchemes are the HTTP auth schemes a credential may name inline,
-// each with its delimiting space (issue #3124). cargo sends a credentials.toml
-// token verbatim as the Authorization value, so a registry bakes the scheme
-// into the token (Artifactory emits `token = "Bearer <jwt>"`); prefixing a
-// second "Bearer " produced "Bearer Bearer <jwt>" and a 401.
+// each with its delimiting space. cargo sends a credentials.toml token
+// verbatim, so a registry bakes the scheme into the token (Artifactory emits
+// `token = "Bearer <jwt>"`), and a second "Bearer " prefix would draw a 401.
 var inlineAuthSchemes = []string{"Bearer ", "Basic ", "token "}
 
 // authorizationHeaderValue renders credential into an Authorization header
 // value: verbatim when it already names one of inlineAuthSchemes, otherwise
-// prefixed with "Bearer ". Only a genuine prefix followed by a non-empty
-// remainder counts, and the scheme word matches case-insensitively, since RFC
-// 7235 auth schemes are case-insensitive however a registry spells them.
+// prefixed with "Bearer ". The scheme word matches case-insensitively (RFC
+// 7235) and must be followed by a non-empty remainder.
 func authorizationHeaderValue(credential string) string {
 	for _, scheme := range inlineAuthSchemes {
 		if len(credential) > len(scheme) && strings.EqualFold(credential[:len(scheme)], scheme) {
@@ -133,10 +120,8 @@ type routeState struct {
 	headerName    string // "" when the route has no credential to attach
 	headerValue   string
 	enforcedPaths []string
-	// basesByEcosystem is Route.EnforcedSubtrees regrouped by Ecosystem tag,
-	// preserving each ecosystem's subtree order, so a RewriteRow matches a
-	// request's path against only its own ecosystem's bases (see
-	// findResponseRewriteRow).
+	// basesByEcosystem is Route.EnforcedSubtrees regrouped by Ecosystem tag, in
+	// subtree order, so a RewriteRow matches only its own ecosystem's bases.
 	basesByEcosystem map[string][]string
 }
 
@@ -147,27 +132,22 @@ type selectedRoute struct {
 	rs      routeState
 	path    string // "", together with rawPath == "", means "no remainder: forward the upstream URL verbatim"
 	rawPath string
-	// forwarder is the scheme+host the inbound request was addressed to, the
-	// address a rewritten dl must name so a later crate download routes back
-	// through this proxy. ServeHTTP sets it once a route is selected. nil
-	// when r.Host was empty (an HTTP/1.0 client
-	// sent no Host header), and modifyResponse then skips rewriting.
+	// forwarder is the scheme+host the inbound request was addressed to, which a
+	// rewritten URL must name so a later download routes back through this
+	// proxy. It is nil when the client sent no Host header.
 	forwarder *url.URL
 }
 
 // selectRoute picks the routeState whose Prefix equals the first segment of
-// escapedPath (an inbound r.URL.EscapedPath()) and returns the remainder after
-// it. A path and rawPath both "" mean escapedPath was exactly "/<prefix>", so
-// the caller forwards the upstream URL verbatim. ok is false when nothing
-// matches, and the caller must refuse before any upstream is dialed.
+// escapedPath (an inbound r.URL.EscapedPath()) and returns the remainder. When
+// nothing matches, the caller must refuse before any upstream is dialed.
 func selectRoute(states []routeState, escapedPath string) (selectedRoute, bool) {
 	if !strings.HasPrefix(escapedPath, "/") {
 		return selectedRoute{}, false
 	}
 	// Split the escaped path, never *url.URL's decoded Path: net/http has
 	// already turned a percent-escaped slash there (npm's %2f in a scoped
-	// package name) into a literal '/', which would move where the prefix
-	// segment ends. "%2F" stays three literal characters in the escaped form.
+	// package name) into '/', which would move where the prefix segment ends.
 	rest := escapedPath[1:]
 	segment, remainder := rest, ""
 	if i := strings.IndexByte(rest, '/'); i >= 0 {
@@ -188,12 +168,9 @@ func selectRoute(states []routeState, escapedPath string) (selectedRoute, bool) 
 	return selectedRoute{}, false
 }
 
-// routeAt selects s for a request path remainder that starts with "/".
-// ParseRequestURI, not Parse: Parse reads a leading "//" as an authority, so
-// "//evil.example/x" (a remainder after "/<prefix>", or a whole intercepted
-// path) would be misread as naming that host rather than the literal path it
-// is. A remainder it cannot parse is
-// treated as no route matching.
+// routeAt selects s for a request path remainder that starts with "/". It uses
+// ParseRequestURI because Parse reads a leading "//" as an authority, so
+// "//evil.example/x" would name that host rather than a literal path.
 func routeAt(s routeState, remainder string) (selectedRoute, bool) {
 	u, err := url.ParseRequestURI(remainder)
 	if err != nil {
@@ -228,11 +205,10 @@ func selectByServerName(states []routeState, r *http.Request) (selectedRoute, bo
 	return selectedRoute{}, false
 }
 
-// authHeader renders scheme and credential into the header name and value the
-// Rewrite hook sets on the outbound request: "" or "bearer" and "basic" both
-// attach Authorization, and "header:<Name>" attaches credential verbatim to
-// that header instead (the JFrog X-JFrog-Art-Api pattern). An empty credential
-// attaches no header at all, whatever the scheme.
+// authHeader renders scheme and credential into the header the Rewrite hook
+// sets on the outbound request: Authorization for "", "bearer" and "basic", or
+// the named header, verbatim, for "header:<Name>". An empty credential
+// attaches no header at all.
 func authHeader(scheme, credential string) (headerName, headerValue string, err error) {
 	if credential == "" {
 		return "", "", nil
@@ -259,9 +235,8 @@ func authHeader(scheme, credential string) (headerName, headerValue string, err 
 
 // basicHeaderValue renders credential as an HTTP Basic Authorization value:
 // verbatim when it already names "Basic ", otherwise base64-encoded per RFC
-// 7617, which needs the "user:password" separator. A credential without one
-// would encode to a header upstream rejects with a 401, so it errors instead;
-// the message never carries the credential itself.
+// 7617. A credential without the "user:password" separator is an error whose
+// message never carries the credential.
 func basicHeaderValue(credential string) (string, error) {
 	const prefix = "Basic "
 	if len(credential) > len(prefix) && strings.EqualFold(credential[:len(prefix)], prefix) {
@@ -273,8 +248,7 @@ func basicHeaderValue(credential string) (string, error) {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(credential)), nil
 }
 
-// AssignPrefixes sets Prefix on each element of routes in place, mutating the
-// caller's backing array even if it ignores the return value. A Prefix is
+// AssignPrefixes sets Prefix on each element of routes in place: the route's
 // registryvocab.HostKey(MatchHost) with every character outside [a-z0-9]
 // mapped to '-', plus a "-N" suffix when that collides with an earlier route.
 func AssignPrefixes(routes []Route) []Route {
@@ -320,24 +294,17 @@ func isValidPrefix(prefix string) bool {
 }
 
 // New builds an http.Handler that forwards GET and HEAD to one of routes and
-// rejects every other method with 405. Each route's Prefix must be non-empty,
-// unique, and only [a-z0-9-] (see AssignPrefixes). The caller must eventually
-// Close() the returned handler, directly or via Proxy.Close, or its final
-// suppressed-failure summaries are dropped (issue #3125).
+// rejects every other method with 405. Each route needs a Prefix from
+// AssignPrefixes. The caller must eventually Close the handler, or its final
+// suppressed-failure summaries are dropped.
 func New(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, error) {
 	return newHandler(routes, rewriteRows, false, selectByPrefix, "registry proxy: no route for this path")
 }
 
 // NewIntercept builds the handler for the TLS entry point (Intercept Binding,
-// ADR 0079): it selects the route by the TLS server name, matched
-// case-insensitively against the host part of each route's MatchHost (any port
-// ignored), and forwards the request's whole path. Everything else is New's
-// policy, including its Prefix requirement (see AssignPrefixes), except that a
-// response a rewriteRows row matches is observed, not rewritten: the row runs
-// so the same-host subtrees it names are learned (ADR 0047), but the body is
-// relayed unchanged, because the client already addressed the real host and
-// there is no Forwarder address to repoint it at. Two routes sharing a host
-// are ambiguous and rejected.
+// ADR 0079): it selects the route by TLS server name and forwards the whole
+// path, under New's policy otherwise. A rewriteRows match only observes
+// (ADR 0047), since the client already addressed the real host.
 func NewIntercept(routes []Route, rewriteRows []registryvocab.RewriteRow) (http.Handler, error) {
 	seen := make(map[string]bool, len(routes))
 	for _, route := range routes {
@@ -429,16 +396,14 @@ func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, observe 
 	}
 
 	rp := &httputil.ReverseProxy{
-		// Rewrite, not the legacy Director: Director runs before ReverseProxy
-		// strips hop-by-hop headers, so a client naming "Authorization" in its
-		// own Connection header would have the just-set credential stripped
-		// right back out. Rewrite runs after that stripping.
+		// Rewrite, not Director: Director runs before ReverseProxy strips
+		// hop-by-hop headers, so a client naming "Authorization" in its own
+		// Connection header would have the just-set credential stripped back out.
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			// Deleted first, ahead of any early return, whatever the
-			// credential scheme: the inbound client's own Authorization must
-			// never reach upstream, an unauthenticated pass-through included
-			// (issue #3256 AC 3, ADR 0047), nor the TCP listener's inbound
-			// gate secret, since upstream may be a third party (issue #4806).
+			// Deleted first, ahead of any early return: the inbound client's own
+			// Authorization must never reach upstream, an unauthenticated
+			// pass-through included (ADR 0047), nor the TCP listener's gate secret,
+			// since upstream may be a third party.
 			pr.Out.Header.Del("Authorization")
 			pr.Out.Header.Del(registrymanifest.TCPSecretHeader)
 			// routeLogHandler.ServeHTTP selected the route before calling in,
@@ -460,10 +425,9 @@ func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, observe 
 			pr.SetURL(sel.rs.upstreamURL)
 			pr.SetXForwarded()
 			// ReverseProxy.ServeHTTP's cleanQueryParams silently empties a
-			// semicolon-separated or malformed-escape query before Rewrite,
-			// and SetURL just reset RawQuery from that mangled value, so
-			// recompute from the untouched inbound raw query and the route's
-			// own.
+			// semicolon-separated or malformed-escape query before Rewrite, and
+			// SetURL just reset RawQuery from that mangled value, so recompute from
+			// the untouched inbound raw query and the route's own.
 			inboundQuery := pr.In.URL.RawQuery
 			if sel.rs.upstreamQuery == "" || inboundQuery == "" {
 				pr.Out.URL.RawQuery = sel.rs.upstreamQuery + inboundQuery
@@ -473,11 +437,10 @@ func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, observe 
 			if sel.rs.headerValue != "" {
 				pr.Out.Header.Set(sel.rs.headerName, sel.rs.headerValue)
 			}
-			// http.Transport only auto-decompresses gzip it asked for itself;
-			// a client-supplied Accept-Encoding (cargo sends one) leaves the
-			// bytes encoded and modifyResponse's json.Decode fails silently
-			// (issue #3175). Forced only for a shape this proxy rewrites, so
-			// every other response is still relayed byte-identical.
+			// http.Transport only auto-decompresses gzip it asked for itself; a
+			// client-supplied Accept-Encoding (cargo sends one) leaves the bytes
+			// encoded and the rewrite fails silently. Forced only for a shape this
+			// proxy rewrites, so every other response relays byte-identical.
 			if row, _ := findResponseRewriteRow(pr.In.Method, sel.path, sel.rs, rewriteRows); row != nil {
 				pr.Out.Header.Set("Accept-Encoding", "identity")
 			}
@@ -508,11 +471,8 @@ func newHandler(routes []Route, rewriteRows []registryvocab.RewriteRow, observe 
 }
 
 // maxRewriteBodyBytes caps how much of a response body modifyResponse buffers
-// to run a buffered registryvocab.RewriteRow (Rewrite) against. A cargo
-// config.json is a few hundred bytes; a body over the cap is relayed untouched
-// rather than rewritten or truncated, so a hostile upstream cannot make this
-// proxy hold something enormous in memory. A streaming row (RewriteStream)
-// never buffers the body, so it needs no cap.
+// for a buffered registryvocab.RewriteRow. A body over the cap is relayed
+// untouched, so a hostile upstream cannot make the proxy hold it in memory.
 const maxRewriteBodyBytes = 1 << 20 // 1 MiB
 
 // foreignHostSkipLogFormat is the one summary line for a response's declined
@@ -560,13 +520,9 @@ func (sel selectedRoute) requestPath() string {
 }
 
 // modifyResponse rewrites a response body when a caller-supplied row matches
-// the response's method and route-relative path. Under Intercept Binding the
-// row only observes: it teaches the proxy from the body and relays it
-// unchanged. A matching row's Rewrite (or
-// RewriteStream) runs unconditionally, so every row must name a body-bearing
-// method: a row naming HEAD would have its return spliced onto an empty HEAD
-// body. None does, so a HEAD response relays by the unrewritable-GET path
-// (issue #2854).
+// the response's method and route-relative path. A matching row runs
+// unconditionally, so every row must name a body-bearing method: a HEAD row's
+// output would be spliced onto an empty body.
 func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 	sel, ok := resp.Request.Context().Value(selectedRouteContextKey{}).(selectedRoute)
 	if !ok || sel.forwarder == nil {
@@ -631,10 +587,9 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 				tally.logSummary(row, sel, h.observe)
 			}
 		default:
-			// The shape matched a row but the body held nothing rewritable:
-			// not JSON, no matching field, or still-compressed bytes (issue
-			// #3175). Names the row and path only, never the body or the
-			// credential.
+			// The shape matched a row but the body held nothing rewritable: not
+			// JSON, no matching field, or still-compressed bytes. The line names
+			// the row and path only, never the body or the credential.
 			log.Printf(nothingRewritableLogFormat, row.Name, sel.requestPath())
 		}
 		// Byte-identical restore: every header, Content-Length included, is
@@ -665,8 +620,7 @@ func (h *routeLogHandler) modifyResponse(resp *http.Response) error {
 func (h *routeLogHandler) noteEdit(tally *rewriteTally, sel selectedRoute, edit registryvocab.RewriteEdit) {
 	// An empty To declines this one value (a packument tarball naming a CDN,
 	// say) alongside others the row did rewrite. Never learned from, or its
-	// unset LearnedPath would normalize to "/" and admit the whole host
-	// (issue #3401).
+	// unset LearnedPath would normalize to "/" and admit the whole host.
 	if edit.To == "" {
 		tally.declinedValue(edit.From)
 		return
@@ -676,12 +630,9 @@ func (h *routeLogHandler) noteEdit(tally *rewriteTally, sel selectedRoute, edit 
 }
 
 // streamRewrite replaces resp.Body with the row's RewriteStream output, piped
-// as the upstream body is read, so a document too large to buffer is still
-// rewritten (issue #5003). A rewrite changes the length, so the response goes
-// chunked; an observing stream edits nothing and keeps the upstream's length.
-// ReverseProxy sends headers before the body is consumed, so a malformed body
-// cannot fall back to passthrough once bytes are out: the rewriter relays the
-// rest verbatim and the abandonment is logged as the stream ends.
+// as the upstream body is read. Headers are sent before the body, so a
+// malformed body cannot fall back to passthrough: the rewriter relays the rest
+// verbatim and the abandonment is logged.
 func (h *routeLogHandler) streamRewrite(resp *http.Response, row *registryvocab.RewriteRow, sel selectedRoute, rc registryvocab.RewriteContext) {
 	upstream := resp.Body
 	pr, pw := io.Pipe()
@@ -724,9 +675,8 @@ func (h *routeLogHandler) streamRewrite(resp *http.Response, row *registryvocab.
 		return upstream.Close()
 	})}
 	// Content-Length goes even when nothing is edited: the edit count is not
-	// known until the stream ends, after headers are sent. The body of a no-op
-	// is still byte-identical, just chunked. An observing stream never changes
-	// the length, so it keeps the upstream's.
+	// known until the stream ends, after headers are sent. An observing stream
+	// never changes the length, so it keeps the upstream's.
 	if h.observe {
 		return
 	}
@@ -754,9 +704,8 @@ func (b *bodyWithClose) Close() error { return b.closer.Close() }
 type selectedRouteContextKey struct{}
 
 // routeLogHandler wraps the reverse proxy with the per-route enforcement check
-// and with upstream-failure logging that tracks state across requests (issue
-// #3087). That state is per route (issue #3176): one route's failures must not
-// flush or un-suppress another route's still-suppressing ones.
+// and with upstream-failure logging whose state is per route: one route's
+// failures must not flush or un-suppress another's.
 type routeLogHandler struct {
 	rp          *httputil.ReverseProxy
 	states      []routeState
@@ -770,16 +719,13 @@ type routeLogHandler struct {
 	learnedPaths  map[string][]string           // route Prefix to subtrees learned from that route's rewrite edits (ADR 0047)
 }
 
-// routeFailureState is one route's upstream-failure suppression state, for an
-// error status and a transport failure alike. There is no ever-succeeded gate
-// on it: a route alternating 200s and 4xx/5xx (an npm client probing package
-// names, most missing) would otherwise re-log in full on every failure after a
-// success, which is the flood suppression exists to prevent.
+// routeFailureState is one route's upstream-failure suppression state. It has
+// no ever-succeeded gate: a route alternating 200s and 4xx/5xx (an npm client
+// probing package names) would otherwise re-log in full after every success.
 type routeFailureState struct {
 	firstFailureLogged bool
 	// The first, fully-logged failure's key, so a repeat of it never lands in
-	// suppressedFailures (issue #3176). Meaningful only once
-	// firstFailureLogged is set; that flag, not the zero key, marks one as
+	// suppressedFailures. firstFailureLogged, not the zero key, marks one as
 	// recorded.
 	firstFailureKey    failureKey
 	suppressedFailures map[failureKey]struct{}
@@ -795,10 +741,9 @@ type failureKey struct {
 }
 
 // learnRewriteBase records an edit's LearnedPath as a subtree learned for
-// prefix's route (ADR 0047), deduping so a repeat fetch of the same shape
-// never grows the set unbounded. The path is caller-supplied, so the empty
-// spelling of registryvocab.RewriteEdit's "/" sentinel is normalized here
-// rather than trusted.
+// prefix's route (ADR 0047), deduping so repeat fetches never grow the set.
+// The empty spelling of RewriteEdit's "/" sentinel is normalized here rather
+// than trusted.
 func (h *routeLogHandler) learnRewriteBase(prefix, path string) {
 	if path == "" {
 		path = "/"
@@ -846,7 +791,7 @@ func (h *routeLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Checked against upstreamPath: the enforced set is relative to the
-	// upstream host's root (issue #3142). The static set goes first, unlocked;
+	// upstream host's root. The static set goes first, unlocked;
 	// h.mu is taken for the learned set (ADR 0047) only on a miss.
 	if !registryvocab.PathSet(sel.rs.enforcedPaths).Admits(upstreamPath) && !h.learnedAdmits(sel.rs.prefix, upstreamPath) {
 		http.Error(w, fmt.Sprintf(
@@ -856,10 +801,9 @@ func (h *routeLogHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The Forwarder address is the address the client actually used to reach
-	// this proxy, never anything derived from the route, whose Upstream names
-	// the real registry. Left nil when r.Host is empty (an HTTP/1.0 client
-	// sent no Host header), and modifyResponse then skips rewriting.
+	// The Forwarder address is the one the client actually reached this proxy
+	// at, never anything derived from the route, whose Upstream names the real
+	// registry.
 	if r.Host != "" {
 		scheme := "http"
 		if r.TLS != nil {
@@ -891,15 +835,13 @@ func (h *routeLogHandler) logUpstreamStatus(resp *http.Response) {
 }
 
 // logUpstreamTransportError is the ReverseProxy ErrorHandler hook: no response
-// arrived, or modifyResponse failed reading one. r is the outbound clone,
-// which carries the inbound request's context, so the selectedRoute ServeHTTP
-// stashed is still readable. err comes from RoundTrip or modifyResponse,
-// neither of which echoes request headers, so no credential appears via %v.
+// arrived, or modifyResponse failed reading one. err comes from RoundTrip or
+// modifyResponse, neither of which echoes request headers, so no credential
+// appears via %v.
 func (h *routeLogHandler) logUpstreamTransportError(r *http.Request, err error) {
 	// This proxy sets no per-request deadline, so context.Canceled means the
-	// Box client hung up, not that anything upstream failed. Dropping it keeps
-	// the route's single full-detail failure slot free for a genuine failure,
-	// which a client abort would otherwise demote to a suppressed count.
+	// Box client hung up. Dropping it keeps the route's single full-detail
+	// failure slot free for a genuine failure.
 	if errors.Is(err, context.Canceled) {
 		return
 	}
@@ -932,9 +874,8 @@ func failureLogFields(r *http.Request) (prefix, method, path string, ok bool) {
 }
 
 // noteFailureLocked is the first-log-then-suppress dedup: the first distinct
-// key for prefix's route is logged in full via logLine, a later distinct key
-// accumulates into the suppressed set, and a repeat of the first is dropped.
-// h.mu must be held.
+// key for prefix's route is logged in full, a later distinct key joins the
+// suppressed set, and a repeat of the first is dropped. h.mu must be held.
 func (h *routeLogHandler) noteFailureLocked(prefix string, key failureKey, logLine func()) {
 	fs := h.failureStates[prefix]
 	if fs == nil {
@@ -953,9 +894,8 @@ func (h *routeLogHandler) noteFailureLocked(prefix string, key failureKey, logLi
 	}
 }
 
-// logSuppressedFailuresLocked flushes fs's suppressed-failure keys, naming
-// prefix in the log line. h.mu must be held. The flush is best-effort at
-// teardown: a SIGTERM or SIGKILL of the launcher before Proxy.Close's defer
+// logSuppressedFailuresLocked flushes fs's suppressed-failure keys. h.mu must
+// be held. The flush is best-effort: a launcher killed before Proxy.Close
 // runs loses whatever had not flushed.
 func (h *routeLogHandler) logSuppressedFailuresLocked(prefix string, fs *routeFailureState) {
 	if n := len(fs.suppressedFailures); n > 0 {
@@ -997,23 +937,19 @@ const (
 	// generous.
 	readTimeout = 30 * time.Second
 
-	// idleTimeout bounds a keep-alive connection waiting for its next
-	// request. Set explicitly: a zero IdleTimeout would silently fall back
-	// to readTimeout. 90s matches net/http's DefaultTransport.IdleConnTimeout,
-	// the keep-alive window a Go-style client already expects.
+	// idleTimeout bounds a keep-alive connection waiting for its next request.
+	// Set explicitly: a zero IdleTimeout would silently fall back to
+	// readTimeout. 90s matches net/http's DefaultTransport.IdleConnTimeout.
 	idleTimeout = 90 * time.Second
 
-	// maxConns caps concurrent connections. It is a file-descriptor guard,
-	// not a rate limit, sized well above the parallel fetches a package
-	// manager opens per host. An undersized cap does not fail loudly:
-	// over-cap connections wait in the kernel backlog and look like a hang.
+	// maxConns caps concurrent connections as a file-descriptor guard, not a
+	// rate limit. An undersized cap does not fail loudly: over-cap connections
+	// wait in the kernel backlog and look like a hang.
 	maxConns = 64
 )
 
-// Proxy serves an http.Handler over a unix domain socket, over a
-// TLS-terminating one via ListenAndServeTLS, or, via ListenAndServeTCP, a
-// secret-gated TCP port bound on every interface, plain HTTP or, via
-// ListenAndServeTCPTLS, TLS behind a secret preamble.
+// Proxy serves an http.Handler over a unix domain socket or a secret-gated
+// TCP port, each in plain HTTP or with TLS terminated on it.
 type Proxy struct {
 	// Handler is the http.Handler to serve, typically built with New, or with
 	// NewIntercept for ListenAndServeTLS.
@@ -1031,9 +967,8 @@ func (p *Proxy) ListenAndServe(socketPath string) error {
 }
 
 // ListenAndServeTLS is ListenAndServe with TLS terminated on the socket, each
-// handshake's certificate coming from getCertificate (the Box CA's
-// GetCertificate). Only HTTP/1.1 is offered: HTTP/2 on this leg is out of
-// scope.
+// handshake's certificate coming from getCertificate (the Box CA's). Only
+// HTTP/1.1 is offered.
 func (p *Proxy) ListenAndServeTLS(socketPath string, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) error {
 	return p.listenAndServeUnix(socketPath, &tls.Config{GetCertificate: getCertificate, MinVersion: tls.VersionTLS12})
 }
@@ -1052,7 +987,7 @@ func (p *Proxy) listenAndServeUnix(socketPath string, tlsConfig *tls.Config) err
 func listenUnix(socketPath string) (net.Listener, error) {
 	// Checked before touching the filesystem: net.Listen would fail on a
 	// too-long path anyway, but with a bare EINVAL naming neither the
-	// platform cap nor the path length (issue #3077).
+	// platform cap nor the path length.
 	if unixsocket.TooLong(socketPath) {
 		return nil, fmt.Errorf("registryproxy: socket path is %d bytes, at or over the %d-byte AF_UNIX sun_path limit on %s: %s", len(socketPath), unixsocket.Cap(), runtime.GOOS, socketPath)
 	}
@@ -1069,12 +1004,9 @@ func listenUnix(socketPath string) (net.Listener, error) {
 }
 
 // ListenAndServeTCP serves Handler on addr in the background; Addr reports an
-// ephemeral port. Nothing here narrows addr: the launcher binds every
-// interface ("0.0.0.0:0") because a Box on a docker bridge reaches the host at
-// the bridge IP, not loopback. A TCP port has no filesystem permissions, so
-// every request must present secret via registrymanifest.TCPSecretHeader
-// (which New's Rewrite strips); an empty secret would match an absent header,
-// so it fails closed.
+// ephemeral port. The launcher binds every interface because a Box on a docker
+// bridge reaches the host at the bridge IP, so every request must present
+// secret via registrymanifest.TCPSecretHeader. An empty secret fails closed.
 func (p *Proxy) ListenAndServeTCP(addr, secret string) error {
 	if secret == "" {
 		return errors.New("registryproxy: refusing to listen on TCP with an empty secret")
@@ -1086,11 +1018,9 @@ func (p *Proxy) ListenAndServeTCP(addr, secret string) error {
 	}
 
 	gated := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// subtle.ConstantTimeCompare, not ==: this header is the sole gate on
-		// a port anything that can route to the host can reach, so a
-		// short-circuiting == would leak secret a byte at a time. The early
-		// return on differing lengths leaks only len(secret), which is not a
-		// comparable oracle.
+		// subtle.ConstantTimeCompare, not ==: this header is the sole gate on a
+		// port anything that can route to the host can reach, so a
+		// short-circuiting == would leak secret a byte at a time.
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get(registrymanifest.TCPSecretHeader)), []byte(secret)) != 1 {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
@@ -1104,11 +1034,9 @@ func (p *Proxy) ListenAndServeTCP(addr, secret string) error {
 }
 
 // ListenAndServeTCPTLS is ListenAndServeTLS over TCP, bound like
-// ListenAndServeTCP. A TCP port has no filesystem permissions and the TLS
-// bytes carry no header to gate on, so each connection must first send secret
-// as a raw preamble of exactly len(secret) bytes; anything else closes it
-// before the handshake, so no certificate is ever minted for an
-// unauthenticated peer. An empty secret fails closed.
+// ListenAndServeTCP. TLS bytes carry no header to gate on, so each connection
+// must first send secret as a raw preamble; anything else closes it before the
+// handshake, so no certificate is minted for an unauthenticated peer.
 func (p *Proxy) ListenAndServeTCPTLS(addr, secret string, getCertificate func(*tls.ClientHelloInfo) (*tls.Certificate, error)) error {
 	if secret == "" {
 		return errors.New("registryproxy: refusing to listen on TCP with an empty secret")
@@ -1155,8 +1083,7 @@ type preambleConn struct {
 
 	// mu guards readDeadline, the caller's most recent read deadline. The
 	// http.Server arms the handshake deadline before the first Read, and the
-	// preamble read's own deadline would otherwise replace it, leaving a
-	// stalled handshake unbounded.
+	// preamble read's own deadline would otherwise replace it.
 	mu           sync.Mutex
 	readDeadline time.Time
 }
@@ -1210,12 +1137,9 @@ func (c *preambleConn) verifyPreamble() error {
 	return c.Conn.SetReadDeadline(caller)
 }
 
-// serve runs h on sock in the background, behind the connection cap and the
-// server timeouts every transport shares. A non-nil tlsConfig terminates TLS
-// on the capped listener, so a handshake holds a slot and the http.Server sees
-// *tls.Conn (r.TLS, handshake deadline). A non-empty preamble secret gates each
-// connection beneath the TLS layer, so a pending preamble also holds a slot.
-// Addr keeps reading the raw sock so an ephemeral port is still discoverable.
+// serve runs h on sock in the background, behind the connection cap and server
+// timeouts every transport shares. TLS and the preamble gate sit above the
+// capped listener, so a pending handshake or preamble holds a slot.
 func (p *Proxy) serve(sock net.Listener, h http.Handler, tlsConfig *tls.Config, preamble string) {
 	p.listener = sock
 	p.server = &http.Server{
@@ -1269,10 +1193,9 @@ func (p *Proxy) Close() error {
 }
 
 // ManifestRoutes projects a resolved route table into the ADR-0045 manifest's
-// Route shape. It carries Prefix verbatim: AssignPrefixes already ran over the
-// table. An Upstream that fails to parse keeps its route with an empty
-// UpstreamHost. EnforcedPaths clones EnforcedSubtrees so it cannot alias
-// route's array (issue #3259); Ecosystems aliases, a map-of-maps clone being shallow.
+// Route shape, carrying Prefix verbatim. An Upstream that fails to parse keeps
+// its route with an empty UpstreamHost. EnforcedPaths is cloned so it cannot
+// alias route's array; Ecosystems aliases.
 func ManifestRoutes(routes []Route) []registrymanifest.Route {
 	out := make([]registrymanifest.Route, len(routes))
 	for i, route := range routes {

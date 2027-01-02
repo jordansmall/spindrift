@@ -19,11 +19,9 @@ import (
 	"spindrift.dev/launcher/internal/inputdoc"
 )
 
-// The full configErr/runErr to exit-code mapping for `spindrift doctor`
-// (issue #2569): configErr always wins with 2, as do runErrs wrapping
-// errLaunchGateConfigInvalid (issue #2942);
-// 0 for a clean run, 3 for doctor.ErrConnectivity, 4 for
-// doctor.ErrRequiredLabelsMissing, 1 for anything else.
+// The full configErr/runErr to exit-code mapping for `spindrift doctor`:
+// configErr always wins with 2, as do runErrs wrapping
+// errLaunchGateConfigInvalid.
 func TestDoctorExitCodeFor(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -36,11 +34,9 @@ func TestDoctorExitCodeFor(t *testing.T) {
 		{"ErrConnectivity", nil, fmt.Errorf("%w: boom", doctor.ErrConnectivity), 3},
 		{"ErrRequiredLabelsMissing", nil, fmt.Errorf("%w: boom", doctor.ErrRequiredLabelsMissing), 4},
 		{"errLaunchGateConfigInvalid runErr", nil, fmt.Errorf("%w: boom", errLaunchGateConfigInvalid), 2},
-		// Exit 1 is deliberately unreachable from a real doctorReport call
-		// after #2569 and #2942: doctor.Run's probes and the read-only
-		// capability and network-mode gates classify every real
-		// runErr, leaving exit 1 for a programming error. This
-		// pure-translator row is the only coverage it can get.
+		// Exit 1 is unreachable from a real doctorReport call: the probes and
+		// gates classify every real runErr, leaving exit 1 for a programming
+		// error. This pure-translator row is the only coverage it can get.
 		{"other error", nil, errors.New("boom"), 1},
 		{"configErr and runErr both set", errors.New("bad config"), fmt.Errorf("%w: boom", doctor.ErrConnectivity), 2},
 	}
@@ -53,10 +49,9 @@ func TestDoctorExitCodeFor(t *testing.T) {
 	}
 }
 
-// Issue #2569's configErr class through the real validateConfig(c) path, not
-// a hand-injected error: a config missing MERGE_MODE exits 2 and explains why
-// on stderr, but runDoctor still runs and writes its full ok/MISSING report
-// to stdout.
+// The configErr class through the real validateConfig(c) path: a config
+// missing MERGE_MODE exits 2 and explains why on stderr, but runDoctor still
+// writes its full report to stdout.
 func TestDoctorReport_ConfigErr_ExitsTwoAndStillRunsDoctor(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -112,10 +107,9 @@ func TestDoctorReport_ConfigInvalid_NamesEveryBrokenKnob(t *testing.T) {
 	}
 }
 
-// Pins a regression: gating cmdDoctor on the full validate(c), which includes
-// the runtime prerequisite as Required, turned an advisory-only "runtime not
-// ready" finding into an exit-2 failure. A config
-// whose only problem is an unresolvable RUNTIME value must still exit 0.
+// cmdDoctor must not gate on the full validate(c), whose runtime prerequisite
+// is Required: a config whose only problem is an unresolvable RUNTIME value is
+// advisory and must still exit 0.
 func TestDoctorReport_RuntimeNotReady_StaysAdvisory(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -178,10 +172,9 @@ func TestDoctorReport_ErrRequiredLabelsMissing_ExitsFour(t *testing.T) {
 	}
 }
 
-// configErr's exit-code precedence over runErr (issue #2569) through a
-// scenario where both are genuinely non-nil at once, proving the precedence is
-// reachable end to end and not just true of the doctorExitCodeFor table test,
-// and that neither explanation is dropped from stderr.
+// configErr's exit-code precedence over runErr with both genuinely non-nil at
+// once, proving it is reachable end to end and that neither explanation is
+// dropped from stderr.
 func TestDoctorReport_ConfigAndRunBothBroken_ConfigErrWinsExitCodeButBothReport(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeErr = forge.ErrAuthFailure
@@ -283,13 +276,10 @@ func TestDoctorReport_Butler_TrackerCannotFileExitsConfigInvalid(t *testing.T) {
 	}
 }
 
-// Issue #3920: doctor --butler folds resolveButlerSettings's whole chain
-// (butlerPreflight, BUTLER_EVERY, BUTLER_CLAIM_TIMEOUT, DAEMON_AWAKE_WINDOW)
-// into configErr, so each guard must reach exit 2 through doctorReport. The
-// "healthy" row proves the baseline clears every guard, so each failing row
-// fails for its own reason. The DRIVER=opencode row drives config.driver
-// through resolveAgentPresenceSignals and must still clear the Filer guard
-// (issue #5330), so re-gating the Filer on the Driver shows up here.
+// doctor --butler folds resolveButlerSettings's whole chain into configErr, so
+// each guard must reach exit 2 through doctorReport. The "healthy" row proves
+// each failing row fails for its own reason, and the DRIVER=opencode row that
+// the Filer guard is not gated on the Driver.
 func TestDoctorReport_Butler_MisconfigExitsConfigInvalid(t *testing.T) {
 	newHealthyConfig := func(t *testing.T) config {
 		t.Helper()
@@ -433,11 +423,9 @@ func TestDoctorReport_Butler_MisconfigExitsConfigInvalid(t *testing.T) {
 	}
 }
 
-// Issue #2942 AC4: runDoctor's call site reads the package-level gateRegistry
-// var it is handed rather than some other fixed set, which
-// launchgates_test.go's TestWalkGateRegistry_StopsAtFirstFailure cannot prove.
-// The test swaps that var for a substitute and drives it through runDoctor
-// itself, not a direct walkGateRegistry call.
+// runDoctor's call site reads the package-level gateRegistry var rather than
+// some other fixed set, which launchgates_test.go cannot prove. The test swaps
+// that var and drives it through runDoctor itself.
 func TestDoctorGateRegistryReport_FailingGate_ErrorPropagatesAndPriorGatesReport(t *testing.T) {
 	wantErr := errors.New("second gate failed")
 	original := gateRegistry
@@ -473,11 +461,9 @@ func TestDoctorGateRegistryReport_FailingGate_ErrorPropagatesAndPriorGatesReport
 	}
 }
 
-// Pins runDoctor's call site to collectAll=true, walkSplitGateRegistry's
-// trailing argument (issue #2942): with two non-Network gates broken at once,
-// doctor must enumerate both MISSING lines rather than stopping at the first,
-// matching docs/reference.md's exit-2 rule that a configuration problem names
-// every simultaneously-broken required knob.
+// Pins runDoctor's call site to collectAll=true: with two non-Network gates
+// broken at once, doctor must print both MISSING lines rather than stop at the
+// first, per docs/reference.md's exit-2 rule.
 func TestDoctorGateRegistryReport_CollectAll_ReportsEveryFailingNonNetworkGate(t *testing.T) {
 	firstErr := errors.New("first gate failed")
 	secondErr := errors.New("second gate failed")
@@ -509,11 +495,10 @@ func TestDoctorGateRegistryReport_CollectAll_ReportsEveryFailingNonNetworkGate(t
 	}
 }
 
-// Regression test for the gap issue #2942 closes: doctor used to report only
-// the connector write gate, so a relay-incapable CODE_FORGE with read-only access (a
-// forge with no bundle-relay implementation) passed doctor clean even though it fails
-// the same gate at dispatch. checkReadOnlyCapabilityGate wraps
-// errLaunchGateConfigInvalid, so the exit is 2, not the internal-error 1.
+// doctor walks every launch gate, not only the connector write gate, so a
+// relay-incapable CODE_FORGE with read-only access fails here as it would at
+// dispatch. checkReadOnlyCapabilityGate wraps errLaunchGateConfigInvalid, so
+// the exit is 2, not the internal-error 1.
 func TestDoctorReport_ReadOnlyCapabilityGate_GitCodeForge_ExitsTwoAndNamesBundleRelay(t *testing.T) {
 	withRelayIncapableGit(t)
 	f := forge.NewFake()
@@ -538,11 +523,9 @@ func TestDoctorReport_ReadOnlyCapabilityGate_GitCodeForge_ExitsTwoAndNamesBundle
 	}
 }
 
-// The exit-2 half of issue #2886: a Consumer whose driver credentials are
-// unset sees the driver-credentials row's own Remedy on stderr, not just its
-// error text. stdout is not the proof here, since doctorReport prints
-// configErr alone to stderr and an operator reading only that must still be
-// told how to fix it.
+// A Consumer whose driver credentials are unset sees the driver-credentials
+// row's own Remedy on stderr, not just its error text: doctorReport prints
+// configErr alone there.
 func TestDoctorReport_ConfigErr_CarriesFailingRowRemedy(t *testing.T) {
 	f := forge.NewFake()
 	f.ProbeRepo = "owner/repo"
@@ -565,10 +548,9 @@ func TestDoctorReport_ConfigErr_CarriesFailingRowRemedy(t *testing.T) {
 }
 
 // requiredLabels names only what the selected kinds and the work kind's own
-// relay need: the butler patch label waits on a nonzero daily cap and a
-// tracker/forge pair that can land patches, and the review-finding label on a
-// read-only work Box with a provisioned Filer. A tracker with no label
-// registry (local, jira) never gets an extra Required label (issue #4400).
+// relay need: the butler patch label waits on a nonzero daily cap and a pair
+// that can land patches, the review-finding label on a provisioned Filer. A
+// tracker with no label registry never gets an extra Required label.
 func TestRequiredLabels(t *testing.T) {
 	setKnob(t, "FILER_MODEL", "test-model")
 	cf := forge.NewFake()
@@ -768,7 +750,7 @@ func TestDoctorUnbuildableReport_UnregisteredErrorStandsInForCleanValidation(t *
 }
 
 // An unregistered ISSUE_TRACKER or CODE_FORGE cannot build adapters, but doctor
-// still reports it as a config finding (exit 2, issue #2569) alongside every
+// still reports it as a config finding (exit 2) alongside every
 // other broken knob rather than as the bare unclassified exit 1.
 func TestCmdDoctor_UnregisteredBackend_ExitsTwoWithFullConfigReport(t *testing.T) {
 	for _, tc := range []struct{ env, value string }{
@@ -843,10 +825,9 @@ func (r *countingAlertReader) SecurityAlerts(kind string) ([]forge.SecurityAlert
 	return r.SecurityAlertReader.SecurityAlerts(kind)
 }
 
-// Each enabled Security source is probed once through the forge's alert reader
-// and gets a row that never moves the exit code: the Daemon's preflight halts
-// on a blocking row, and one source's refusal must not stop the Daemon (the
-// sweep refuses the source itself). The host's own words name no forge product.
+// Each enabled Security source is probed once and gets a row that never moves
+// the exit code: one source's refusal must not stop the Daemon. The host's own
+// words name no forge product.
 func TestDoctorReport_SecuritySourceRow(t *testing.T) {
 	const connectorMsg = `grant the "Dependabot alerts" permission; code scanning is off for GitHub`
 	for _, tc := range []struct {

@@ -1,9 +1,8 @@
 // Package contract holds the executable runner.Runner contracts (ADR 0069
-// decision 5): the lifecycle suite (issue #5680) the OCI adapter, the bwrap
-// adapter and runner.Fake each run from their own package, and the rendering
-// table (issue #5681) each adapter runs with its own argv decoder, so drift
-// between them fails CI. It is a sibling of runnertest because it imports
-// runner, which runnertest must not (runner's own tests import runnertest).
+// decision 5): the lifecycle suite the OCI adapter, the bwrap adapter and
+// runner.Fake each run, and the rendering table each adapter runs with its own
+// argv decoder. It is a sibling of runnertest because it imports runner, which
+// runnertest must not.
 package contract
 
 import (

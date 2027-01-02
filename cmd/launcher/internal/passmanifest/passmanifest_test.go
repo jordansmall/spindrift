@@ -16,7 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// Issue #2983: a path that never existed (no outbox mounted, or a
+// A path that never existed (no outbox mounted, or a
 // non-orchestrator box) degrades to (nil, nil), like an empty manifest.
 func TestReadMissingFileReturnsNilNil(t *testing.T) {
 	dir := t.TempDir()
@@ -67,7 +67,7 @@ func TestWriteThenReadRoundTrips(t *testing.T) {
 	}
 }
 
-// Pins snake_case on-disk keys for a land entry's LandDelta (issue #3244):
+// Pins snake_case on-disk keys for a land entry's LandDelta:
 // landdelta.Delta once serialized as bare Go field names ("Known"). The
 // three cases are the three shapes Delta takes on a land entry.
 func TestWriteLandEntryUsesSnakeCaseDeltaKeys(t *testing.T) {
@@ -168,7 +168,7 @@ func TestReadOversizedFileReturnsError(t *testing.T) {
 	}
 }
 
-// A Box can mkfifo the manifest path (issue #2983), and a read-only open of a
+// A Box can mkfifo the manifest path, and a read-only open of a
 // writerless FIFO blocks forever. The 2s deadline keeps a regression from
 // hanging the whole test binary.
 func TestReadFIFODoesNotHang(t *testing.T) {
@@ -201,7 +201,7 @@ func TestReadFIFODoesNotHang(t *testing.T) {
 	}
 }
 
-// Pins the TOCTOU fix (issue #2983): with Lstat-then-Open, a Box renaming a
+// Pins the TOCTOU fix: with Lstat-then-Open, a Box renaming a
 // FIFO over the regular file in between blocks Open forever. The swap
 // goroutine and the repeated Read loop exist to hit that window.
 func TestReadConcurrentFIFOSwapDoesNotHang(t *testing.T) {
@@ -274,7 +274,7 @@ func TestReadConcurrentFIFOSwapDoesNotHang(t *testing.T) {
 	}
 }
 
-// Pins the torn-read fix (issue #2983): a Write that truncates path in place
+// Pins the torn-read fix: a Write that truncates path in place
 // lets a concurrent Read parse a partial file. A JSON error here is the bug.
 func TestWriteIsAtomicUnderConcurrentRead(t *testing.T) {
 	dir := t.TempDir()
@@ -343,7 +343,7 @@ func TestReadSymlinkReturnsError(t *testing.T) {
 	}
 }
 
-// StoppedBeforeLand keys only on where the loop stopped (issue #5984): a
+// StoppedBeforeLand keys only on where the loop stopped: a
 // crashed land pass already cleared review, so it is not stopped before land.
 func TestStoppedBeforeLand(t *testing.T) {
 	e := func(kind string, found bool) Entry { return Entry{Kind: kind, OutcomeFound: found} }
@@ -373,7 +373,7 @@ func TestStoppedBeforeLand(t *testing.T) {
 	}
 }
 
-// UnreviewedReady keys on the last review-loop work pass (issue #5973): only
+// UnreviewedReady keys on the last review-loop work pass: only
 // a land pass's own outcome, or a legacy resume after it, makes ready reviewed.
 func TestUnreviewedReady(t *testing.T) {
 	e := func(kind string, found bool) Entry { return Entry{Kind: kind, OutcomeFound: found} }

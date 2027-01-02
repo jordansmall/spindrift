@@ -47,12 +47,10 @@ func signalSocketTransportCheck(c config) doctor.Check {
 				return "unix socket", nil
 			case endpoint.IsTCP():
 				if c.runnerNetworkMode().DeniesHostLoopback() {
-					// internal/dispatch/signal_socket.go's gate fails closed
-					// on this too: a TCP-only transport under a mode that
-					// blocks loopback leaves the socket carrier no path. A live
-					// probe errors before its TCP sub-probe under
-					// no-host-loopback and the probe cache refuses to replay
-					// that (#3775), so this is a backstop.
+					// A TCP-only transport under a mode that blocks loopback
+					// leaves the socket carrier no path. Only a backstop: a
+					// live probe errors earlier under no-host-loopback and the
+					// probe cache refuses to replay that.
 					return nil, fmt.Errorf("BOX_SIGNAL_CARRIER=socket has no usable transport under NETWORK_MODE=%s -- this runtime can only reach the Signal socket over its TCP fallback, which this mode blocks: %w", c.NetworkMode, doctor.ErrDegraded)
 				}
 				return "tcp", nil

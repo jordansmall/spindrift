@@ -19,9 +19,8 @@ type noAudit struct{}
 func (noAudit) AuditRefusal(string, error) error { return nil }
 
 // TestAdaptersTreatWireCommentsAlike feeds one wire comment through the
-// tracker's Comments and the forge's PRReview, each over its real constructor,
-// and requires the same outcome: the types agreeing (TestCommentPathsAgree)
-// does not stop an adapter from mapping or checking comments by hand again.
+// tracker's Comments and the forge's PRReview and requires the same outcome:
+// agreeing types do not stop an adapter from mapping comments by hand.
 func TestAdaptersTreatWireCommentsAlike(t *testing.T) {
 	t.Parallel()
 	const prURL = "https://github.com/o/r/pull/7"

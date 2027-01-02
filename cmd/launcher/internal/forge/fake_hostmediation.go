@@ -6,12 +6,9 @@ import (
 	"path"
 )
 
-// HostMediationFake holds every field the optional BundleRelay, DraftPRCreator,
-// HostPostedIssueFiler, LandingRef, LandingRepair, and LandingContainmentQuery
-// interfaces read or write. Its backing methods stay unexported so a bare *Fake
-// used as a CodeForge or IssueTracker cannot satisfy those gated interfaces by
-// accident; only the wrappers AsLocal, AsGithub, AsIssueFiler, and
-// AsLocalIssueFiler return reach them, through promotion.
+// HostMediationFake holds the state behind the optional host-mediation
+// interfaces. Its backing methods stay unexported so a bare *Fake cannot
+// satisfy those gated interfaces by accident; only the As* wrappers reach them.
 type HostMediationFake struct {
 	*core
 
@@ -30,16 +27,13 @@ type HostMediationFake struct {
 	CreateDraftPRURL string
 	CreateDraftPRErr error
 	// CreateDraftPRErrs, if non-empty, scripts the first len(CreateDraftPRErrs)
-	// CreateDraftPR calls one error each (nil succeeds); later calls fall back
-	// to CreateDraftPRErr. It lets a test fail a create N times then succeed.
-	// A nil entry succeeds at once with CreateDraftPRURL, bypassing
+	// CreateDraftPR calls one error each; later calls fall back to
+	// CreateDraftPRErr. A nil entry succeeds at once, bypassing
 	// CreateDraftPRAdoptHead, so the two knobs do not compose.
 	CreateDraftPRErrs []error
 	// CreateDraftPRAdoptHead, if non-empty, is the head a CreateDraftPR call
-	// adopts rather than failing (issue #2407 slice 3), returning
-	// CreateDraftPRAdoptedURL with no error. Checked before
-	// CreateDraftPRErr, because the real adapters only adopt a branch's
-	// existing open PR after the create call itself fails with a 409.
+	// adopts, returning CreateDraftPRAdoptedURL with no error. It is checked
+	// before CreateDraftPRErr, as the real adapters adopt only after a 409.
 	CreateDraftPRAdoptHead  string
 	CreateDraftPRAdoptedURL string
 	CreateDraftPRCalls      []CreateDraftPRCall
@@ -60,10 +54,9 @@ type HostMediationFake struct {
 	// here, checked before the blanket PostIssueErr, so one intent among
 	// several can fail while its siblings succeed (issue #3875).
 	PostIssueErrForTitle map[string]error
-	// PostIssueURLForTitle overrides PostIssueURL for the PostIssue call
-	// whose title is a key here, checked after the error fields: a sweep
-	// filing several findings needs each its own URL to tell which one a
-	// Ledger's Patched/Promoted entry names (issue #4074).
+	// PostIssueURLForTitle overrides PostIssueURL for the PostIssue call whose
+	// title is a key here, checked after the error fields, so a sweep filing
+	// several findings can tell them apart.
 	PostIssueURLForTitle map[string]string
 	LandingRefValue      string
 	LandingRefErr        error
@@ -204,9 +197,8 @@ func (hm *HostMediationFake) SetLandingContained(landing, parent string, contain
 	hm.landingContainedResults[landingParentKey{landing, parent}] = landingContainedResult{contained: contained, err: err}
 }
 
-// landingContained backs the optional LandingContainmentQuery interface (ADR
-// 0029, ADR 0033, issue #1809, issue #2129, issue #2151). An unscripted pair
-// defaults to contained=false, nil, the same posture as a malformed or
+// landingContained backs the optional LandingContainmentQuery interface. An
+// unscripted pair defaults to contained=false, nil, as for a malformed or
 // not-yet-merged landing in production.
 func (hm *HostMediationFake) landingContained(landing Landing, scope SeedScope) (bool, error) {
 	var out bool
@@ -252,10 +244,9 @@ func (hm *HostMediationFake) integrationTip(parent string) (string, error) {
 	return out, err
 }
 
-// postIssue backs the optional HostPostedIssueFiler interface (issue #2018).
-// refuse, when set, runs under core.mu, the lock HostMediationFake and
-// IssueTrackerFake share and missingLabels requires, after the call is
-// recorded; its error is the backend refusing the filing.
+// postIssue backs the optional HostPostedIssueFiler interface. refuse, when
+// set, runs under core.mu after the call is recorded; its error is the backend
+// refusing the filing.
 func (hm *HostMediationFake) postIssue(title, body string, labels []string, refuse func() error) (IssueRef, error) {
 	var out string
 	err := hm.call(http.MethodPost, pathFileIssue, &out, func() (any, error) {

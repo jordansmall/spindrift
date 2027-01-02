@@ -181,11 +181,9 @@ func TestClose_DropsInFlightConn(t *testing.T) {
 }
 
 // TestClose_ReleasesSocketImmediately pins that Close frees the raw listener
-// even when it wins the race against the serve goroutine: there
-// http.Server.Close has not yet tracked the listener and would leave it
-// accepting. The unix subtest is the deterministic guard; tcp only catches a
-// regression when Close happens to win that race, so it is best-effort.
-// Sibling of signalsocket's TestListener_CloseReleasesSocketImmediately.
+// even when it wins the race against the serve goroutine, before
+// http.Server.Close tracks the listener. The unix subtest is the deterministic
+// guard; tcp only catches a regression when Close happens to win that race.
 func TestClose_ReleasesSocketImmediately(t *testing.T) {
 	t.Run("unix", func(t *testing.T) {
 		// Not t.TempDir(): its path can overflow AF_UNIX sun_path on macOS.

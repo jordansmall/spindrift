@@ -78,10 +78,8 @@ func TestSignalSocketTransportCheck_TCPUnderNoHostLoopbackWrapsErrDegraded(t *te
 }
 
 // NETWORK_MODE=none tears down loopback outright, so the row must degrade
-// regardless of what the probe would have answered -- a unix verdict here
-// would otherwise contradict the signal-carrier-network-mode gate that
-// already refuses this pairing at launch (checkSignalCarrierNetworkModeGate,
-// signalcarrier_gate.go).
+// whatever the probe would have answered: a unix verdict would contradict
+// checkSignalCarrierNetworkModeGate, which refuses this pairing at launch.
 func TestSignalSocketTransportCheck_NetworkModeNoneWithUnixEndpointWrapsErrDegraded(t *testing.T) {
 	fake := runner.NewFake()
 	fake.RegistryProxyTransportEndpoint = registrymanifest.NewUnixEndpoint("")

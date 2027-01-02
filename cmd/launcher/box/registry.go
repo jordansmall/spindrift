@@ -103,15 +103,10 @@ func realRegistryDeps() registryDeps {
 	}
 }
 
-// bindRegistry points cargo/npm/pnpm/yarn/Go at the in-Box Forwarder, and for a
-// cloned repo applies the in-tree bindings. It runs before anything that could
-// first build with them, the prefetch hook included. Under Config Binding a
-// failed step warns and the run carries on without it, so the error is always
-// nil; under Intercept Binding a Forwarder that never becomes ready is returned
-// as an error, since the Box has no other path to the registry, and so is a
-// leftover Config Binding that cannot be reverted. The returned
-// func reverts the in-tree bindings and the lockfile filter, reporting whether
-// it succeeded; call it on every exit, and before the settle lockfile scan.
+// bindRegistry points the package managers at the in-Box Forwarder. Under
+// Config Binding a failed step only warns; Intercept Binding has no other path
+// to the registry, so its failures are errors. Call revert on every exit and
+// before the settle lockfile scan.
 func (r *boxRun) bindRegistry() (revert func() bool, err error) {
 	reg, w := r.d.Registry, r.d.Stdout
 	gate := reg.Gate(w)
@@ -152,18 +147,15 @@ func (r *boxRun) bindRegistry() (revert func() bool, err error) {
 	}
 	if !step(func(p bindregistry.PublishFunc) bool { return reg.ApplyInTree(w, r.in.WorkDir, gate, p) },
 		"==> WARNING: in-tree registry binding apply failed — skipping in-tree registry binding") {
-		// No partial apply may stay on disk (issues #2932, #3027).
+		// No partial apply may stay on disk.
 		revert()
 	}
 	return revert, nil
 }
 
-// bindIntercept is Intercept Binding's side: package manager config stays as
-// committed, so nothing is rewritten or filtered and only the Runtime trust
-// table points TLS clients at the per-Box bundle. A Config Binding an earlier
-// run left in the tree is reverted first, since it would point fetches at a
-// Config Forwarder nothing listens on. A trust variable that cannot be set is
-// fatal for the same reason a Forwarder that is never ready is.
+// bindIntercept leaves package manager config as committed: only the Runtime
+// trust table points TLS clients at the per-Box bundle. A leftover Config
+// Binding is reverted first: nothing listens on the Forwarder it names.
 func (r *boxRun) bindIntercept(gate bindregistry.Gate, step func(func(bindregistry.PublishFunc) bool, string) bool, revert func() bool) error {
 	reg, w := r.d.Registry, r.d.Stdout
 	if !r.env.SelfContained && !revert() {

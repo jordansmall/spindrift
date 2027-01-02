@@ -56,11 +56,9 @@ type demandIssueKind struct {
 	InProgress demandInProgress `json:"in_progress"`
 }
 
-// demandUnit is one enabled Ledger-keyed unit's entry (a Security source; a
-// Butler Chore later): whether it is due now, else NextDue, the instant it may
-// next be due, in the encoding a run's next_due record carries. NextDue is
+// demandUnit is one enabled Ledger-keyed unit's entry: due now, else NextDue,
 // omitted when no instant lifts it. Unreadable marks a source whose alerts
-// could not be read, never due; Reason is why, set only then.
+// could not be read, never due; Reason is why.
 type demandUnit struct {
 	Name       string `json:"name"`
 	Due        bool   `json:"due"`
@@ -171,10 +169,9 @@ func writeDemandFailure(err error, stdout, stderr io.Writer) int {
 	return writeDemand(demandRecord{V: demandRecordVersion, Error: &de}, code, stdout, stderr)
 }
 
-// readDemand is how many issues rc's kind would take now, with the work kind's
-// held classification: continuous dispatch's own pending query, so demand and
-// dispatch cannot disagree on what is ready. It prints nothing. Research
-// ignores blockers (IgnoreBlockers), so it holds nothing and pays no route read.
+// readDemand is how many issues rc's kind would take now, through continuous
+// dispatch's own pending query, so demand and dispatch cannot disagree on what
+// is ready.
 func readDemand(rc readContext) (waves.DemandCount, error) {
 	issues, _, err := queryOpenIssues(rc.config, rc.issueTracker)
 	if err != nil {
@@ -223,10 +220,8 @@ func workDemand(rc readContext) (demandWork, error) {
 	return w, nil
 }
 
-// recoverReady is how many issues queue-mode recover would take now, read-only:
-// the Take plans of the recovery module, with the stranded in-progress issues
-// planned only under includeStranded. A forge without PRs is 0: queue-mode
-// recover refuses it outright.
+// recoverReady is how many issues queue-mode recover would take now, read-only.
+// A forge without PRs is 0: queue-mode recover refuses it outright.
 func recoverReady(work readContext, pwd string, includeStranded bool) (int, error) {
 	c, caps := work.config, work.capabilities
 	if caps.PRForge == nil {
@@ -263,11 +258,9 @@ func inProgressGroups(rc readContext, pwd string) (demandInProgress, error) {
 	return demandInProgress(g), err
 }
 
-// withRunMemo returns rc with its tracker and code forge reading through m. The
-// capabilities are resolved a second time, from the memoized pair, so a read
-// through one (the PR forge) shares the memo. That is sound because the
-// original descriptors are carried over: it rebinds the same capabilities
-// rather than re-deriving them from a new handshake.
+// withRunMemo returns rc reading through m. The capabilities are re-resolved
+// from the memoized pair so a read through one shares the memo; the original
+// descriptors carry over, so this rebinds rather than re-derives them.
 func (rc readContext) withRunMemo(m *forge.RunMemo) readContext {
 	rc.issueTracker, rc.codeForge, rc.capabilities = memoView(m, rc.config, rc.issueTracker, rc.codeForge, rc.capabilities)
 	return rc
@@ -287,13 +280,10 @@ func selectionView(c config, it forge.IssueTracker, cf forge.CodeForge, caps for
 	return memoView(forge.NewRunMemo(), c, it, cf, caps)
 }
 
-// demandReport answers from the already-built per-kind contexts (pwd holds the
-// recover count's locks, bundles and logs) and the Security section's read,
-// prints the record, and returns the exit code. The first failing read fails
-// the record.
-// A load site may swallow a Connector sandbox start failure and answer from
-// its fallback, so sandboxFailure is consulted after the reads and, when set,
-// fails the record as internal rather than letting a success record stand.
+// demandReport answers from the per-kind contexts and the Security read and
+// prints the record. A load site may swallow a Connector sandbox start failure
+// and answer from its fallback, so a set sandboxFailure fails the record as
+// internal.
 func demandReport(work, research readContext, pwd string, includeStranded bool, security func() ([]demandUnit, error), sandboxFailure func() error, stdout, stderr io.Writer) int {
 	// One memo per run: every step shares the in-progress lists and the object
 	// reads (issues, routes, blockers, PRs) the others already made.
@@ -344,10 +334,9 @@ func newDemandContext(connectors *connectorruntime.Runtime, kind *dispatchkind.D
 	return rc, nil
 }
 
-// loadSecuritySection reads SECURITY_SOURCES and returns the Security section's
-// read. With no source enabled it builds no context and no Ledger, so an
-// operator without Security gains no failure path. Configuration problems are
-// found here, before any read.
+// loadSecuritySection returns the Security section's read. With no source
+// enabled it builds no context and no Ledger, so an operator without Security
+// gains no failure path.
 func loadSecuritySection(connectors *connectorruntime.Runtime, kind *dispatchkind.Descriptor, cache *connectorhost.AnswerCache) (func() ([]demandUnit, error), error) {
 	sources, err := loadSecuritySources(applyDispatchKind(loadConfig(connectors), kind))
 	if err != nil {
@@ -392,13 +381,10 @@ func securityDemandPolicy(cfg config, sources []chore.Chore) (butler.Policy, err
 	}, nil
 }
 
-// securityDemand is each enabled source's due verdict, in policy order, judged
-// as a `security` run would and without claiming, running a Box or writing the
-// Ledger. Only a Ledger read fails the section: a source whose alerts cannot
-// be read is an unreadable entry, so it never fails the record. A source the
-// cache holds as not due past now is answered from it, and when every source
-// is, the Ledger is never fetched: newPass reads the day totals, so a partial
-// hit still fetches.
+// securityDemand is each enabled source's due verdict, judged as a `security`
+// run would but claiming and writing nothing. Only a Ledger read fails the
+// section. The Ledger is fetched unless the cache answers every source:
+// newPass reads the day totals.
 func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strategy, cache *connectorhost.AnswerCache, now func() time.Time) ([]demandUnit, error) {
 	units := make([]demandUnit, len(policy.Chores))
 	keys := make([]string, len(policy.Chores))
@@ -447,14 +433,10 @@ func securityDemand(rc readContext, policy butler.Policy, row backendkit.Strateg
 	return units, nil
 }
 
-// securityAnswerKey names one source's not-due answer. It digests the source's
-// configuration, the enabled source list (budget room is shared across it, so
-// dropping a sibling changes the verdict) and the target it is read for
-// (repository, backends, kind, forge web URL and every non-credential row
-// knob), so an edited Every, grace or budget, another repository or another
-// Ledger location misses instead of replaying a stale instant. Every backend's
-// token knob is left out, used or not: a credential decides whether the read
-// succeeds, not what it says. Nothing here opens a Connector session.
+// securityAnswerKey names one source's not-due answer by digesting everything
+// the verdict depends on, so an edit misses instead of replaying a stale
+// instant. Token knobs are left out: a credential decides whether the read
+// succeeds, not what it says.
 func securityAnswerKey(cfg config, policy butler.Policy, row backendkit.Strategy, c chore.Chore) string {
 	key := struct {
 		Chore        chore.Chore
@@ -493,10 +475,8 @@ func securityAnswerKey(cfg config, policy butler.Policy, row backendkit.Strategy
 }
 
 // cmdDemand is the `demand` verb: one JSON record on stdout of how many issues
-// each kind would take now, with no Record store, runner, or claim held past
-// the recover count's lock probes. The research family's labels are fixed
-// names, not operator knobs, so an unconfigured research kind is simply a count
-// of zero, never an error.
+// each kind would take now. The research family's labels are fixed names, so
+// an unconfigured research kind is a count of zero, never an error.
 func cmdDemand(connectors *connectorruntime.Runtime, workKind, researchKind, securityKind *dispatchkind.Descriptor, args []string, stdout, stderr io.Writer) int {
 	rest, includeStranded, err := extractBareFlag(args, "include-stranded")
 	var answerCache bool

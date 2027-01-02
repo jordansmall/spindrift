@@ -141,7 +141,6 @@ func TestNetworkRefusalNamesAnOversizedKeyBounded(t *testing.T) {
 	}
 }
 
-// An unconstrained route sends any body; its audit line still hashes it.
 func TestNetworkAuditsTheBodyHashOfAnUnconstrainedRoute(t *testing.T) {
 	for _, body := range []string{`{"anything":1}`, ``} {
 		b := newBackend(t, func(http.ResponseWriter, *http.Request) {})

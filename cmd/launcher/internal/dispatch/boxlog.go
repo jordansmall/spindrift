@@ -5,13 +5,10 @@ import (
 	"sync"
 )
 
-// boxLog is the line-atomic shared sink for the Box's raw output log, written
-// concurrently by the driver's stream-json copy and the Signal socket
-// handler's spindrift_op mirror. A bare mutex is not enough: a pipe chunk can
-// end mid-line, so a mirror line could splice into a stream-json line, and if
-// that line carries SPINDRIFT_OUTCOME a clean Box exit settles as a
-// no-outcome run. So the mirror waits for a line boundary (ADR 0052, issue
-// #3725).
+// boxLog is the line-atomic shared sink for the Box's raw output log. A bare
+// mutex is not enough: a pipe chunk can end mid-line, and a mirror line
+// spliced into a SPINDRIFT_OUTCOME line would settle a clean exit as
+// no-outcome, so the mirror waits for a line end (ADR 0052).
 type boxLog struct {
 	mu sync.Mutex
 	w  io.Writer

@@ -13,7 +13,7 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// triKindConfig is dualKindConfig's three-kind sibling (issue #3878): the
+// triKindConfig is dualKindConfig's three-kind sibling: the
 // work, research and butler kinds share one pool, in the order
 // dispatchkind.All declares them (recover, its fourth, is left out).
 func triKindConfig(slots, reservation int) Config {
@@ -132,7 +132,7 @@ func TestPoolRunningButlerChildIsNeverPreempted(t *testing.T) {
 }
 
 // TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots extends
-// TestPoolRunningButlerChildIsNeverPreempted to two slots (issue #3878): the
+// TestPoolRunningButlerChildIsNeverPreempted to two slots: the
 // awake-window rule is pool-wide, so slot 0's butler child must survive a
 // *sibling* running the regained kind to completion.
 func TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots(t *testing.T) {
@@ -211,8 +211,8 @@ func TestPoolRunningButlerChildIsNeverPreemptedAcrossSlots(t *testing.T) {
 }
 
 // TestPoolButlerBackoffGrowsIndependently is
-// TestPoolPerKindBackoffGrowsIndependently for the idle-priority butler
-// (issue #3878): its streak doubles and a dispatch reset never perturbs it.
+// TestPoolPerKindBackoffGrowsIndependently for the idle-priority butler:
+// its streak doubles and a dispatch reset never perturbs it.
 func TestPoolButlerBackoffGrowsIndependently(t *testing.T) {
 	clk := &testClock{}
 	clk.setNow(time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))

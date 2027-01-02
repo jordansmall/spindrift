@@ -118,21 +118,18 @@ type UnmatchedHost struct {
 	StoresSearched []string
 }
 
-// Report summarizes a Discover run: which declared hosts matched a store,
-// which did not, and which config files declare no usable registry (carried
-// through from Extract's Note, including its Skipped distinction). A note
-// wholly covered by a known public host is left out: its public line says it.
+// Report summarizes a Discover run. A note wholly covered by a known public
+// host is left out: its public line says it.
 type Report struct {
 	Matched    []MatchedHost
 	Unmatched  []UnmatchedHost
 	NoRegistry []ecosystem.Note
 }
 
-// Discover extracts registry declarations from repoDir over the given Strategies
-// and proposes a route per unique host, searching stores in order for a
-// matching credential. Each Strategy's CredentialStores bound which stores are
-// queried for its declarations; a store outside a declaration's Strategy is named
-// in StoresSearched but never queried.
+// Discover extracts registry declarations from repoDir and proposes a route per
+// unique host, searching stores in order for a matching credential. A store
+// outside a declaration's Strategy's CredentialStores is named in
+// StoresSearched but never queried.
 func Discover(repoDir string, rows []ecosystem.Strategy, stores []Store, lookup Lookup, probe Probe) ([]Route, Report, error) {
 	storesByEcosystem := ecosystem.CredentialStores(rows)
 	declared, notes, err := Extract(repoDir, rows)
@@ -229,10 +226,9 @@ func Discover(repoDir string, rows []ecosystem.Strategy, stores []Store, lookup 
 	return routes, report, nil
 }
 
-// uncoveredNotes drops the notes whose every public default got a Public route:
-// the public line already tells the operator about them. A Skipped note stays,
-// since it also carries registry URLs that were unusable, and so does a note
-// with Unreadable entries, which no public route speaks for.
+// uncoveredNotes drops the notes whose every public default got a Public route,
+// which the public line already reports. A note with Skipped or Unreadable
+// entries stays: no public route speaks for those.
 func uncoveredNotes(notes []ecosystem.Note, covered map[string]bool) []ecosystem.Note {
 	var kept []ecosystem.Note
 	for _, n := range notes {
@@ -248,12 +244,9 @@ func uncoveredNotes(notes []ecosystem.Note, covered map[string]bool) []ecosystem
 }
 
 // siblingAllow joins each profile sibling for a declaration's ecosystem onto
-// its registry path. "/" is dropped: routes files refuse a whole-host allow. A
-// declaration contributes nothing when its URL does not parse, its subtree is
-// "/" (path.Join clamps ".." at the root, so a sibling would land outside any
-// declared subtree), or
-// its path is not canonical or carries "?" or "#" (the join would fail the
-// routes file's allow validation or escape the subtree).
+// its registry path, dropping "/" since routes files refuse a whole-host allow.
+// A "/" subtree contributes nothing: path.Join clamps ".." there, so a sibling
+// would land outside any declared subtree.
 func siblingAllow(decls []ecosystem.Declaration, profile ProfileAdvice) []string {
 	var allow []string
 	for _, d := range decls {
@@ -275,11 +268,8 @@ func siblingAllow(decls []ecosystem.Declaration, profile ProfileAdvice) []string
 }
 
 // disambiguateEnvPlaceholders resolves envPlaceholder collisions among the
-// unmatched routes: envPlaceholder folds "-" and "." alike to "_", so without
-// this a value set for one host silently reaches another. It runs to a
-// fixpoint, since a suffixed name can collide with another's base name, and
-// suffixes every member of a colliding bucket, so the result depends only on
-// the set of hosts, not order.
+// unmatched routes: "-" and "." both fold to "_", so a value set for one host
+// could silently reach another. Every member of a colliding bucket is suffixed.
 func disambiguateEnvPlaceholders(routes []Route) error {
 	var envIdxs []int
 	for i, r := range routes {

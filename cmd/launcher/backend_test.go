@@ -183,11 +183,9 @@ func TestJiraNewIssueTrackerMalformedStatusMapping(t *testing.T) {
 }
 
 // The backendkit registry and internal/backend's ByName are two paths over the
-// same generated descriptors, so a Strategy reaching one but not the other
-// splits them silently rather than failing a build (issue #3062). Descriptor
-// holds only strings and bools, so comparing whole values also catches a
-// Strategy that carries a stale copy instead of embedding the generated
-// package variable.
+// same generated descriptors, so a Strategy reaching only one splits them
+// silently. Comparing whole Descriptor values also catches a Strategy that
+// carries a stale copy instead of embedding the generated package variable.
 func TestStrategiesCoverRegistry(t *testing.T) {
 	for _, d := range backend.Registry {
 		s, ok := backendkit.ByName(d.Name)

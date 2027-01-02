@@ -18,7 +18,7 @@ import (
 const testPrefix = "agent/issue-"
 
 // capsFor resolves forge.Capabilities the same way production's newReadContext
-// does (issue #2946), so no test has to hand-list which optional interfaces its
+// does, so no test has to hand-list which optional interfaces its
 // particular *forge.Fake shape implements.
 func capsFor(it forge.IssueTracker, cf forge.CodeForge) forge.Capabilities {
 	return forge.ResolveCapabilities(cf, it, backend.Descriptor{}, backend.Descriptor{})
@@ -856,7 +856,7 @@ func TestRun_NeverMergesOrPushes(t *testing.T) {
 }
 
 // A bare branch landing (a legacy record, or local's agent-branch placeholder)
-// can name a branch with no PR (issue #5001). One such unresolvable landing must
+// can name a branch with no PR. One such unresolvable landing must
 // degrade to a loud line, not abort the sweep before later issues close or
 // orphans reset.
 func TestRun_BranchLandingWithNoPRDoesNotAbortSweep(t *testing.T) {
@@ -960,7 +960,7 @@ func TestRun_BranchLandingResolvesWithoutLandingRecorder(t *testing.T) {
 }
 
 // A re-dispatch that halted ambiguous opens no new PR, so the bare branch
-// still resolves to a prior attempt's closed-unmerged PR (issue #5006). That
+// still resolves to a prior attempt's closed-unmerged PR. That
 // stale PR must neither be recorded as this attempt's landing nor flag the
 // issue abandoned.
 func TestRun_BranchLandingWithClosedPRIsUnverifiableAndNotRecorded(t *testing.T) {

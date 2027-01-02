@@ -21,9 +21,7 @@ const (
 	tuningChoreLit = "chore=tuning"
 )
 
-// tuningViolations returns why src, read from path, names tuning outside the
-// places allowed to: an identifier containing "tuning", an import of a package
-// called tuning, or -- under settle -- a `chore=tuning` string constant.
+// tuningViolations returns why src names tuning outside the places allowed to.
 // Parsing rather than line-matching keeps strings and comments (env names, the
 // "agent-tuning-finding" label, historical migration SQL) out of scope.
 func tuningViolations(filePath string, src []byte) []string {

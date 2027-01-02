@@ -1,8 +1,7 @@
 // Package registryroutes parses and validates a registry proxy routes file
-// (ADR 0045): a TOML document declaring one or more Registry routes, each
-// binding a match host, an auth scheme, and a credential reference in one
-// record, so nothing the Box can reach pairs a credential meant for one host
-// with a different one.
+// (ADR 0045). Each route binds a match host, an auth scheme, and a credential
+// reference in one record, so nothing the Box can reach pairs a credential
+// meant for one host with a different one.
 package registryroutes
 
 import (
@@ -23,10 +22,8 @@ import (
 )
 
 // credentialSourceKeys are the credential inline table keys that name a
-// credential source (ADR 0045); a route's credential table, when present,
-// must name exactly one. Omitting the credential key is valid and opts the
-// route out of authentication. "registry-name" and "key" are excluded: they
-// are companion keys, not sources of their own (issue #3407).
+// credential source (ADR 0045); a credential table must name exactly one.
+// "registry-name" and "key" are companion keys, not sources.
 var credentialSourceKeys = credresolver.SourceKeys()
 
 func isCredentialSourceKey(key string) bool {
@@ -44,33 +41,27 @@ type Route struct {
 	AuthScheme string
 	// UpstreamOrigin is the operator-declared scheme://host[:port] this route
 	// forwards to, overriding the origin the Target repo's committed config
-	// implies (ADR 0047, issue #3261). It covers what that config cannot
-	// supply: a non-default scheme or port, and a host serving only ecosystems
-	// with nothing committed to scan. "" when omitted, and never has a path.
+	// implies (ADR 0047): a non-default scheme or port, or a host serving only
+	// ecosystems with nothing committed to scan. It never has a path.
 	UpstreamOrigin string
 	Credential     credresolver.Config
 	// Ecosystems holds every per-ecosystem [routes.ecosystems.<name>]
-	// declaration (issue #3403), keyed by Strategy name; downstream hops read
+	// declaration, keyed by Strategy name; downstream hops read
 	// them from here, not dedicated fields. Nil, never empty, when none.
 	Ecosystems registryvocab.RouteEcosystems
-	// Allow extends a derived route's enforced path-set (ADR 0047, issue #3258)
-	// for a path the Target repo's manifests don't expose, such as an
-	// Artifactory sibling download endpoint. For a Declared-path route
-	// (DeclaredPathSet) it is the whole path-set.
+	// Allow extends a derived route's enforced path-set (ADR 0047) for a path
+	// the Target repo's manifests don't expose, such as an Artifactory sibling
+	// download endpoint. For a Declared-path route it is the whole path-set.
 	Allow []string
 	// DeclaredPathSet marks a Declared-path route (ADR 0079): its Allow prefixes
-	// are the whole path-set: for an ecosystem with no Strategy, or pinning a
-	// Strategy-derived host, whose derived set it then replaces. Parse accepts
-	// it only under Intercept Binding. The marker rides on registryproxy.Route
-	// for registrypathset.ApplyToRoute; routing never reads it. json:"-" keeps
-	// it out of corpus goldens.
+	// are the whole path-set, replacing any Strategy-derived set for the host.
+	// Parse accepts it only under Intercept Binding; routing never reads it.
 	DeclaredPathSet bool `json:"-"`
 }
 
-// rawFile is the strict TOML decode target for a routes file. A route's
-// credential decodes as map[string]any, not a struct: the source and
-// unknown-key checks name the offending route and key, which
-// DisallowUnknownFields alone cannot, and "exec"'s value is a TOML array.
+// rawFile is the strict TOML decode target for a routes file. A credential
+// decodes as map[string]any, not a struct, so the source and unknown-key
+// checks can name the offending route and key.
 type rawFile struct {
 	// Binding is a pointer so an explicit `binding = ""` is rejected rather than
 	// read as absent.
@@ -86,7 +77,7 @@ type rawRoute struct {
 	Allow          []string       `toml:"allow"`
 	// PathSet is "derived" (absent) or "declared"; see Route.DeclaredPathSet.
 	PathSet registryvocab.RoutePathSet `toml:"path-set"`
-	// Ecosystems decodes [routes.ecosystems.<name>] (issue #3403). Each block
+	// Ecosystems decodes [routes.ecosystems.<name>]. Each block
 	// stays a bare map so the key checks can name the offending route, name and
 	// key, and a Strategy-specific key like cargo's "registries" decodes at all.
 	Ecosystems map[string]map[string]any `toml:"ecosystems"`
@@ -109,10 +100,8 @@ func Parse(data []byte, rows []ecosystem.Strategy) ([]Route, error) {
 }
 
 // ParseFile decodes, validates, and normalizes a routes file (ADR 0045) from
-// data, resolving per-ecosystem names against the given Strategies. An absent
-// top-level binding is registryvocab.BindingConfig.
-// Every returned error names the offending route (by its match-host, or "route
-// N" when match-host itself is the problem) and field.
+// data, resolving per-ecosystem names against the given Strategies. Every
+// returned error names the offending route and field.
 func ParseFile(data []byte, rows []ecosystem.Strategy) (File, error) {
 	dec := toml.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -232,8 +221,7 @@ func parseDeclaredPathSet(label string, rr rawRoute, binding registryvocab.Bindi
 
 // buildRouteEcosystems builds rr's Ecosystems block, validating each declared
 // block against the matching Strategy. Unknown names are sorted so the one
-// reported is deterministic. The result is nil, not empty, when rr declares
-// nothing per-ecosystem.
+// reported is deterministic. Declaring nothing yields nil, not empty.
 func buildRouteEcosystems(label string, rr rawRoute, rows []ecosystem.Strategy) (registryvocab.RouteEcosystems, error) {
 	blocks := make(registryvocab.RouteEcosystems)
 
@@ -269,9 +257,8 @@ func buildRouteEcosystems(label string, rr rawRoute, rows []ecosystem.Strategy) 
 }
 
 // buildRouteDeclarationBlock validates one ecosystem's declaration block
-// (issue #3403) against row: "path" via validateDeclaredPath, every other key
-// via row's RouteDeclaration hook (a nil hook rejects them all). Keys are
-// sorted so a block with two problems always reports the same one first.
+// against row: "path" via validateDeclaredPath, every other key via row's
+// RouteDeclaration hook. Keys are sorted so the first error is deterministic.
 func buildRouteDeclarationBlock(label string, row ecosystem.Strategy, raw map[string]any) (registryvocab.RouteDeclaration, error) {
 	keys := make([]string, 0, len(raw))
 	for key := range raw {
@@ -308,9 +295,7 @@ func buildRouteDeclarationBlock(label string, row ecosystem.Strategy, raw map[st
 
 // parseCredential validates a route's credential inline table and maps it onto
 // credresolver.Config: exactly one of credentialSourceKeys must be present, and
-// each companion key is valid only alongside its own source. upstreamURL and
-// matchHost are carried through whichever source the route names, since netrc
-// keys its host match on the first, and exec and npmrc both need the second.
+// each companion key is valid only alongside its own source.
 func parseCredential(label, matchHost string, m map[string]any, upstreamURL string) (credresolver.Config, error) {
 	// go-toml distinguishes an omitted credential key (nil) from an empty
 	// credential = {}: the first is ADR 0045's unauthenticated pass-through,
@@ -408,9 +393,8 @@ func parseCredential(label, matchHost string, m map[string]any, upstreamURL stri
 }
 
 // parseExecArgv validates the "exec" credential value: a non-empty TOML array
-// of strings whose argv[0] is itself non-empty. An empty argv[0] would reach
-// exec.Command as an empty program name and fail with an OS error that never
-// names the offending route.
+// of strings. An empty argv[0] would fail in exec.Command with an OS error
+// that never names the offending route.
 func parseExecArgv(label string, v any) ([]string, error) {
 	arr, ok := v.([]any)
 	if !ok {
@@ -434,10 +418,8 @@ func parseExecArgv(label string, v any) ([]string, error) {
 }
 
 // ValidateUpstreamOrigin reports an error unless raw is an absolute http(s)
-// URL with no userinfo, path, query, or fragment (ADR 0047, issue #3261): a
-// host-rooted route has no way to join a base path. A single trailing "/" is
-// tolerated and stripped by the caller. Exported so cmd/launcher's per-route
-// doctor row reuses this instead of drifting from what Parse accepts.
+// URL with no userinfo, path, query, or fragment (ADR 0047): a host-rooted
+// route has no way to join a base path. The caller strips a trailing "/".
 func ValidateUpstreamOrigin(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -449,9 +431,8 @@ func ValidateUpstreamOrigin(raw string) error {
 		return fmt.Errorf("upstream-origin is malformed: %w", err)
 	}
 	// Userinfo runs first and the next error omits raw: a value like
-	// "user:s3cr3t@host" (opaque, scheme-less) or "http://u:p@:8080" (no
-	// hostname) can carry a credential past the later checks, and no error
-	// may echo one back.
+	// "user:s3cr3t@host" or "http://u:p@:8080" can carry a credential past the
+	// later checks, and no error may echo one back.
 	if u.User != nil {
 		return errors.New("upstream-origin must not contain userinfo")
 	}
@@ -467,10 +448,9 @@ func ValidateUpstreamOrigin(raw string) error {
 }
 
 // UpstreamOriginFor renders an upstream URL as the upstream-origin a route
-// should declare, or "" when none is needed: plain https on the default port
-// is what a host-rooted route derives from match-host (ADR 0047, issue #3261).
-// It rebuilds from u.Host, so an embedded credential is stripped rather than
-// echoed. Exported for registrydiscover.Render.
+// should declare, or "" for plain https on the default port, which a
+// host-rooted route derives from match-host (ADR 0047). It rebuilds from
+// u.Host, so an embedded credential is stripped rather than echoed.
 func UpstreamOriginFor(upstreamURL string) string {
 	u, err := url.Parse(upstreamURL)
 	// A scheme-less "user:s3cr3t@host" parses into an opaque body with an empty
@@ -526,15 +506,9 @@ func urlDelimiterError(label, field, value string) error {
 }
 
 // validateDeclaredPath validates the path key of one [routes.ecosystems.<name>]
-// block. "$", "`" and "\" are banned because the path can land in a Groovy
-// double-quoted literal ("$" interpolates) or a shell-sourced export line.
-// Non-printable runes are banned because %q writes an astral one as
-// \UXXXXXXXX, which Groovy rejects; with every rune printable and "\" banned,
-// %q emits no escape Groovy rejects. "," and "|" are banned for every
-// ecosystem because GOPROXY splits on them, adding a fallback past the
-// Forwarder; no registry path needs either, and the RouteDeclaration hook
-// never sees this key to ban them for go alone.
-// Stripping every trailing "/" keeps "//" from passing the bare-root check.
+// block. "$", "`", "\" and non-printable runes are banned because the path can
+// land in a Groovy literal or a shell-sourced export line; "," and "|" because
+// GOPROXY splits on them, adding a fallback past the Forwarder.
 func validateDeclaredPath(label, field, value string) (string, error) {
 	if registryvocab.HasURLDelimiter(value) {
 		return "", urlDelimiterError(label, field, value)
@@ -588,10 +562,9 @@ func routeLabel(matchHost string, index int) string {
 	return fmt.Sprintf("route %d", index+1)
 }
 
-// ProxyRoute carries r's routes-file fields into the registryproxy.Route
-// production and the ecosystemtest kit both build from. The caller resolves
-// Credential, registrypathset.ApplyToRoute fills Upstream and the enforced
-// paths, and registryproxy.AssignPrefixes sets Prefix.
+// ProxyRoute carries r's routes-file fields into a registryproxy.Route. The
+// caller resolves Credential, registrypathset.ApplyToRoute fills Upstream and
+// the enforced paths, and registryproxy.AssignPrefixes sets Prefix.
 func (r Route) ProxyRoute() registryproxy.Route {
 	return registryproxy.Route{
 		MatchHost:       r.MatchHost,

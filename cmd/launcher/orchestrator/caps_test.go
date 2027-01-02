@@ -5,13 +5,11 @@ import (
 	"testing"
 )
 
-// TestValidateCaps guards the incoherent-cap-pair detection (issue #2460):
-// passmachine checks maxSlices ahead of maxReviewRounds, so a maxSlices
-// value too small to ever let reviewRounds reach maxReviewRounds silently
-// shadows the review-round cap as the stop reason. caps.go derives the
-// threshold by simulating the passmachine loop; this test pins its 2N+3
-// (review pass) and N+2 (legacy) boundaries, and the clamp that keeps the
-// threshold below MaxInt (issue #6107).
+// TestValidateCaps guards the incoherent-cap-pair detection: passmachine
+// checks maxSlices ahead of maxReviewRounds, so a maxSlices too small silently
+// shadows the review-round cap as the stop reason. It pins the simulated
+// threshold's 2N+3 (review pass) and N+2 (legacy) boundaries, and the clamp
+// that keeps it below MaxInt.
 func TestValidateCaps(t *testing.T) {
 	tests := []struct {
 		name              string
@@ -48,7 +46,7 @@ func TestValidateCaps(t *testing.T) {
 }
 
 // TestValidateCapsAcceptsShippedDefaults pins the --max-review-rounds and
-// --max-slices defaults assemble-prompt ships (issue #2460): a fresh run with
+// --max-slices defaults assemble-prompt ships: a fresh run with
 // no flags overridden must not fail validateCaps at startup. It reads
 // defaultMaxReviewRounds and defaultMaxSlices from caps.go rather than
 // hardcoding copies, so the constants cannot drift out of sync with the test.

@@ -56,11 +56,9 @@ func statsStampedLog(key string, claim time.Time, start hostop.DispatchStart, ha
 }
 
 // statsSubagentLines is a main-loop spawn of a subagent role and one subagent
-// call, so the pass carries a main and a subagent usage row. As in a real
-// claude log, the main row's input and cache tokens equal the result's and the
-// subagent's come on top. The claude driver drops the subagent's
-// `output_tokens: 99` (the goldens show worker output 0). A pass opts in by
-// suffixing its models with "@<role>"; the models stay those of the result.
+// call. As in a real claude log, the subagent's input and cache tokens come on
+// top of the result's, and the claude driver drops its `output_tokens: 99`.
+// A pass opts in by suffixing its models with "@<role>".
 func statsSubagentLines(pass int, role string) string {
 	id := fmt.Sprintf("toolu_%d", pass)
 	return fmt.Sprintf(`{"type":"assistant","message":{"id":"msg_main_%d","content":[{"type":"tool_use","id":%q,"name":"Task","input":{"subagent_type":%q}}],"usage":{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":30,"cache_creation_input_tokens":40}}}`+"\n"+

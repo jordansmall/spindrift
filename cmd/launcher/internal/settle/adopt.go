@@ -10,11 +10,8 @@ import (
 )
 
 // settleAdopted runs the merge gate on an already-discovered open PR for num,
-// draft or not (issue #2408): the tail of Recover's open-PR arm and SettlePatch
-// (ADR 0057), never Settle's no-outcome path, which reports status=blocked
-// (issue #1654). The head SHA may not be this process's, so the gate waits
-// for evidence the rollup registered (issue #1652), bounded by
-// registrationWindowPolls (#2475).
+// draft or not. The head SHA may not be this process's, so the gate waits for
+// evidence the rollup registered.
 func (s *Settle) settleAdopted(d dispatch.Dispatcher, num, prURL string) (st Settlement) {
 	defer func() { st = s.flushSettled(d, num) }()
 	// Host-discovered, so it names the record even if the gate never gets a
@@ -38,10 +35,8 @@ func (s *Settle) settleAdopted(d dispatch.Dispatcher, num, prURL string) (st Set
 }
 
 // SettlePatch is the butler patch gate's entry (ADR 0057). It reports under
-// owner, the dispatching Chore's key, since the daemon parses a butler child's
-// records as chore-keyed (issue #4966). The owner is latched per num and
-// cleared by settleAdopted's deferred flushSettled, so a num must not be gated
-// twice concurrently; adoptLandings gates each finding issue once, in turn.
+// owner, the dispatching Chore's key, latched per num until settleAdopted's
+// flush, so a num must not be gated twice concurrently.
 func (s *Settle) SettlePatch(owner dispatchkey.Key, num, prURL string) Settlement {
 	s.settledMu.Lock()
 	if s.reportKey == nil {

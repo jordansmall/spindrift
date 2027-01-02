@@ -359,7 +359,7 @@ func TestEveryRegisteredStrategyNamesATrustedRuntime(t *testing.T) {
 }
 
 // InTreeRewrite is generic, but only nuget needs an edit host substitution
-// cannot express (issue #5963); a second setter must be a deliberate change
+// cannot express; a second setter must be a deliberate change
 // here, not a silent one.
 func TestOnlyNuGetSetsInTreeRewrite(t *testing.T) {
 	t.Parallel()
@@ -370,7 +370,7 @@ func TestOnlyNuGetSetsInTreeRewrite(t *testing.T) {
 	}
 }
 
-// NestedConfigs is generic, but only nuget (issue #7682) and gradle (a build
+// NestedConfigs is generic, but only nuget and gradle (a build
 // script per subproject) read their config in a subdirectory; every other
 // ecosystem stays root-only, and the axis has no meaning without
 // DiscoveryConfigPaths.

@@ -12,7 +12,7 @@ import (
 )
 
 // The launcher*Checks adapters in this file wrap internal/launcherchecks,
-// which owns the Required-tier rows shared with Quickstart (issue #2725): both
+// which owns the Required-tier rows shared with Quickstart: both
 // are package main binaries and Go forbids a main-to-main import, so the
 // shared rows cannot live in either.
 
@@ -40,25 +40,20 @@ func launcherCrossKnobChecks(c config) []doctor.Check {
 	return launcherchecks.CrossKnobChecks(launcherCheckConfig(c), launcherCrossKnobDeps(c))
 }
 
-// doctorExtraChecks returns the config-knob rows plus the cross-knob rows,
-// leaving out the runner family's LaunchWithConfig prerequisites (the
-// "runtime" row), which doctor.Run reports via Config.RuntimeProbe.
-// validateConfig also classifies exit 2 from this set, so runner launch-gate
-// prerequisites must stay out: a bwrap host missing pasta is an installation
-// fault, not a configuration one (issue #2671).
+// doctorExtraChecks returns the config-knob and cross-knob rows. validateConfig
+// classifies exit 2 from this set, so the runner's launch-gate prerequisites
+// stay out: a bwrap host missing pasta is an installation fault.
 func doctorExtraChecks(c config) []doctor.Check {
 	return append(launcherConfigKnobChecks(c), launcherCrossKnobChecks(c)...)
 }
 
 // registryProxyRoutesCheckName keeps the row's Name field and its SuccessMsg
-// closure from drifting apart on a rename (issue #2853).
+// closure from drifting apart on a rename.
 const registryProxyRoutesCheckName = "registry-proxy-routes"
 
-// registryProxyRoutesCheck builds the registry-proxy-routes row. It stays in
-// cmd/launcher because it reads main-only state, loadRegistryRoutesFile, that
-// Quickstart has no equivalent of. Pass peekCredentials false where
-// doctorCheckSets already emits a per-route credential row, so an exec
-// credential's prompt cannot fire twice (#3144).
+// registryProxyRoutesCheck builds the registry-proxy-routes row. Pass
+// peekCredentials false where doctorCheckSets already emits a per-route
+// credential row, so an exec credential's prompt cannot fire twice.
 func registryProxyRoutesCheck(c config, peekCredentials bool) doctor.Check {
 	return doctor.Check{
 		Name:   registryProxyRoutesCheckName,

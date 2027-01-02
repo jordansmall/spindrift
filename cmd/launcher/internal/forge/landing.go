@@ -9,7 +9,7 @@ import (
 type LandingKind int
 
 const (
-	// LandingPRURL is a github PR URL, the landing grammar CODE_FORGE=github records.
+	// LandingPRURL is a PR URL, a PR-capable Code Forge's landing grammar.
 	LandingPRURL LandingKind = iota
 	// LandingBranchRef is a raw, pre-merge branch name: CODE_FORGE=local's record
 	// before its post-merge upgrade to LandingIntegrationRef, and CODE_FORGE=git's
@@ -20,10 +20,9 @@ const (
 	LandingIntegrationRef
 )
 
-// Landing is the typed form of the landing reference stored as a plain string in
-// issue frontmatter, the outcome line, and every remote-tracker interface (ADR
-// 0029, issue #1809). ParseLanding is the only constructor, so consumers match
-// on Kind rather than re-deriving the three grammars from the raw string.
+// Landing is the typed form of the landing reference stored as a plain string
+// (ADR 0029). ParseLanding is the only constructor, so consumers match on Kind
+// rather than re-deriving the three grammars.
 type Landing struct {
 	Kind LandingKind
 	URL  string
@@ -32,11 +31,9 @@ type Landing struct {
 	SHA    string
 }
 
-// ParseLanding parses a stored landing string into its typed Landing value. An
-// http:// or https:// string is a LandingPRURL, a "<branch>@<sha>" ref is a
-// LandingIntegrationRef, and any other non-empty string is a LandingBranchRef.
-// Only the empty string is rejected: recordLanding's callers already guard
-// against writing one, so reaching it is a caller bug.
+// ParseLanding parses a stored landing string: an http(s) URL is a
+// LandingPRURL, a "<branch>@<sha>" ref a LandingIntegrationRef, and any other
+// non-empty string a LandingBranchRef. The empty string is a caller bug.
 func ParseLanding(s string) (Landing, error) {
 	if s == "" {
 		return Landing{}, errors.New("forge: empty landing")

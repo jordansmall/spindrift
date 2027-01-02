@@ -135,14 +135,11 @@ func assertFamilyPrefix(t *testing.T, family string, passes []namedPromptText, e
 	t.Fatalf("%s family: computed common prefix (%d bytes) does not equal the assembled %s prompt (%d bytes), though every pass individually leads with it -- the family shares MORE than the assembled prompt, which should be impossible by construction; investigate before trusting this guard", family, len(got), family, len(expected))
 }
 
-// The end-to-end guard issue #3445 asks for: every implement/fix/land pass must
-// lead with the byte-identical assembled base prompt and every
-// review/delta-review pass with the assembled review prompt, so a fragment or
-// seeder edit that reintroduces a prepend fails here instead of only degrading
-// prompt-cache hit rate. seed_prefix_invariant_test.go covers seeders alone.
-//
-// It renders the real templates tree, not a frozen fixture, so a fragment edit
-// that breaks the prefix fails here instead of hiding behind a stale copy.
+// TestPassKindsLeadWithFamilyPrefix is the end-to-end guard that every
+// implement/fix/land pass leads with the byte-identical assembled base prompt
+// and every review/delta-review pass with the assembled review prompt, so a
+// reintroduced prepend fails here instead of only degrading prompt-cache hit
+// rate. It renders the real templates tree, not a fixture that could go stale.
 func TestPassKindsLeadWithFamilyPrefix(t *testing.T) {
 	dir := repopath.PromptsDir()
 	if _, err := os.Stat(dir); err != nil {

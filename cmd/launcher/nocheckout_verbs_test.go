@@ -21,9 +21,8 @@ import (
 const nocheckoutPR = "https://github.com/owner/repo/pull/9"
 
 // useFakeForge makes the shipped github, forgejo and git rows build one shared
-// Fake in place of their Connector-backed adapters, keeping every other part of
-// each row (descriptor, validation, seeding) as shipped. seed fills the Fake
-// the first time a row builds it, once the run's dispatch labels are known.
+// Fake in place of their Connector-backed adapters, keeping the rest of each
+// row as shipped. seed fills the Fake once the dispatch labels are known.
 func useFakeForge(t *testing.T, seed func(*forge.Fake, forge.DispatchLabels)) (built func() *forge.Fake) {
 	t.Helper()
 	var once sync.Once
@@ -73,10 +72,9 @@ func recordingGit(t *testing.T) (log string) {
 	return log
 }
 
-// gitNamingDir returns the recorded git invocations that read dir as a repo:
-// run with dir as the effective cwd (-C wins over the real one), or pointed
-// at it with --git-dir or --work-tree. The checkout probe itself is the one
-// that may, and `init` makes a repo elsewhere rather than reading cwd.
+// gitNamingDir returns the recorded git invocations that read dir as a repo,
+// by cwd, -C, --git-dir or --work-tree. The checkout probe itself may, and
+// `init` makes a repo elsewhere rather than reading cwd.
 func gitNamingDir(t *testing.T, log, dir string) []string {
 	t.Helper()
 	data, err := os.ReadFile(log)

@@ -25,10 +25,10 @@ var testDispatchLabels = forge.DispatchLabels{
 }
 
 // testInProgressLabel is the in-progress label LabelClaimer's constructor
-// takes (issue #2938); no waves test varies it.
+// takes; no waves test varies it.
 const testInProgressLabel = "agent-in-progress"
 
-// capsFor resolves capabilities the same way production does (issue #2946),
+// capsFor resolves capabilities the same way production does,
 // so a blocker or readiness test does not have to hand-list which optional
 // interfaces its particular *forge.Fake shape implements.
 func capsFor(it forge.IssueTracker, cf forge.CodeForge) forge.Capabilities {
@@ -50,7 +50,7 @@ func baseConfig() Config {
 }
 
 // dispatchLabels builds the DispatchLabels a fake forge adapter needs; the
-// dispatchable label comes from the caller (issue #2938).
+// dispatchable label comes from the caller.
 func dispatchLabels(cfg Config, label string) forge.DispatchLabels {
 	return forge.DispatchLabels{
 		Dispatchable: label,
@@ -100,9 +100,9 @@ func tempLogDir(tb testing.TB) string {
 // boxErr is the error a fake runner returns for a non-zero box exit.
 var boxErr = errors.New("exit 1")
 
-// fakePending is the stale-drain tests' Queue.Pending closure (#2939),
+// fakePending is the stale-drain tests' Queue.Pending closure,
 // mirroring main.go's: re-list, then filter through CountReady, never a raw
-// len(issues) (issue #2777). edges and failed may be nil, and claimed passes
+// len(issues). edges and failed may be nil, and claimed passes
 // through because fc.ListIssues filters by label.
 func fakePending(fc *forge.Fake, c Config, edges map[string][]string, failed map[string]bool) func(map[string]bool) (int, error) {
 	return func(claimed map[string]bool) (int, error) {
@@ -120,7 +120,7 @@ func fakePending(fc *forge.Fake, c Config, edges map[string][]string, failed map
 
 // testFactory wires a dispatch.Factory to dir and r. RunContinuous takes a
 // concrete *dispatch.Factory, so any test that launches a Box needs this;
-// tests where nothing dispatches pass nil for f and s (issue #2940).
+// tests where nothing dispatches pass nil for f and s.
 func testFactory(t *testing.T, dir string, r runner.Runner) *dispatch.Factory {
 	t.Helper()
 	return testFactoryWith(t, dir, r, nil, dispatch.RealClock())

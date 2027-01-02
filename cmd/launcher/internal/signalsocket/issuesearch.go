@@ -25,10 +25,9 @@ type IssueSearcher interface {
 	SearchIssues(text string, state forge.IssueState, label string, limit int) (signalwire.IssueSearchReply, *signalwire.Reject)
 }
 
-// searchLabelsFor builds the set the label filter may name from kinds: each
-// kind's finding provenance label plus the research reject verdict label,
-// which is all a dedup search needs. A Box can never aim the search at a
-// dispatch or triage label.
+// searchLabelsFor builds the set the label filter may name: each kind's
+// finding provenance label plus the research reject verdict label. A Box can
+// never aim the search at a dispatch or triage label.
 func searchLabelsFor(kinds []*dispatchkind.Descriptor) []string {
 	labels := []string{forge.ResearchVerdictLabels().Label(forge.Reject)}
 	for _, d := range kinds {

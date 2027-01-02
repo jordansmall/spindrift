@@ -18,12 +18,9 @@ const CloneTimeout = 5 * time.Minute
 // grandchild still holds.
 const boundedWaitDelay = time.Second
 
-// RunBounded runs the command build returns and returns its combined output.
-// The command is bounded by timeout and runs in its own process group, killed
-// whole on overrun so a transport child (ssh) cannot outlive it. An overrun
-// returns an error wrapping context.DeadlineExceeded; any other failure is the
-// exec error unchanged. The group is not the caller's, so a terminal Ctrl-C no
-// longer reaches the command.
+// RunBounded runs the command build returns, bounded by timeout, in its own
+// process group, killed whole on overrun so a transport child (ssh) cannot
+// outlive it. An overrun's error wraps context.DeadlineExceeded.
 func RunBounded(timeout time.Duration, build func(ctx context.Context) *exec.Cmd) ([]byte, error) {
 	return runBounded(context.Background(), timeout, build, (*exec.Cmd).CombinedOutput)
 }

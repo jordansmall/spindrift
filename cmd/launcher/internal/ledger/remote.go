@@ -11,18 +11,14 @@ import (
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
-// Remote implements Backend against a hosted forge's Ledger refs. It keeps a
-// host-side scratch bare repo as a mirror (a Local, used only through the
-// Backend interface), fetched from the remote once in NewRemote: Read and
-// History serve from the mirror, and Append pushes each commit under a
-// lease, so a mirror gone stale since the fetch just loses the race.
+// Remote implements Backend against a hosted forge's Ledger refs. Read and
+// History serve from a scratch mirror fetched once in NewRemote; Append pushes
+// under a lease, so a mirror gone stale just loses the race.
 type Remote struct {
 	// repo is the scratch bare repo's filesystem path.
 	repo string
-	// url is the remote to fetch from and push to: a temp bare repo path in
-	// tests, https://<GH_HOST or github.com>/<slug>.git or the Forgejo clone
-	// URL in production. Callers pass it credential-free (cred authenticates);
-	// errors still redact it as defence in depth.
+	// url is the remote to fetch from and push to. Callers pass it
+	// credential-free; errors still redact it as defence in depth.
 	url string
 	// cred authenticates every command that talks to url, as an env-only
 	// credential helper: the secret is in no argv, URL, or persisted config.
@@ -101,9 +97,8 @@ func (r Remote) gitRemote(op, ref string) (gitexec.Remote, error) {
 }
 
 // sync fetches every Ledger ref from url into the scratch repo, pruning any
-// gone on the remote; a ref never pushed stays absent, which Local's Read
-// already treats as a zero Tip. Called only from NewRemote and from Append
-// after a lost race or failed push, never routinely.
+// gone on the remote. Called only from NewRemote and from Append after a lost
+// race or failed push, never routinely.
 func (r Remote) sync() error {
 	gr, err := r.gitRemote("fetch", "")
 	if err != nil {
@@ -130,14 +125,9 @@ func (r Remote) lsRemote(ref string) (string, error) {
 	return gr.RefID("check "+ref, ref)
 }
 
-// Append builds the state commit on the mirror and, if that wins, pushes it
-// under a --force-with-lease keyed on old, so the compare-and-swap that counts
-// happens on the remote. After a lost race or failed push it re-syncs the
-// mirror so a later Read sees where the remote stands; the "one refs fetch
-// per run" (issue #3995) thus holds only for a race-free run. If that re-sync
-// fails, the phantom commit mirror.Append wrote stays in the mirror until the
-// next Append loses its lease and repairs it. A push that times out returns at
-// once, with neither re-query nor re-sync, as an error that is not ErrLostRace.
+// Append builds the state commit on the mirror and pushes it under a
+// --force-with-lease keyed on old, so the compare-and-swap that counts happens
+// on the remote. After a lost race or failed push it re-syncs the mirror.
 func (r Remote) Append(chore, old string, s State, at time.Time) (string, error) {
 	newCommit, err := r.mirror.Append(chore, old, s, at)
 	if err != nil {
@@ -161,9 +151,7 @@ func (r Remote) Append(chore, old string, s State, at time.Time) (string, error)
 		}
 		// The remote can hold newCommit despite a push error (the connection
 		// dropped after the server applied it): that is our win. The lease lost
-		// only if the ref moved off old (absent counts as "") to something
-		// else; any other failure, including a failed re-query, is a real
-		// error.
+		// only if the ref moved off old to something else.
 		cur, lsErr := r.lsRemote(ref)
 		if lsErr == nil && cur == newCommit {
 			return newCommit, nil

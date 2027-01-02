@@ -46,8 +46,6 @@ func ReadProbeResponse(header http.Header) ProbeResult {
 // probeAuthScheme reads only the leading scheme token, answering "" for an
 // absent or unmodelled scheme so callers can tell no usable challenge from a
 // real bearer one.
-// Realm and scope go unused: an operator reviews the proposed scheme and
-// normalizeAuthScheme re-validates it.
 func probeAuthScheme(wwwAuthenticate string) string {
 	scheme, _, _ := strings.Cut(strings.TrimSpace(wwwAuthenticate), " ")
 	switch strings.ToLower(scheme) {

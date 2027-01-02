@@ -33,7 +33,7 @@ const (
 func TestCorpus(t *testing.T) {
 	t.Parallel()
 	// The Connector's conformance check owns this replay and requires its PASS
-	// line; in core's go test it only adds CPU (issue #6799).
+	// line; in core's go test it only adds CPU.
 	if os.Getenv(connectorHostedEnv) == "" {
 		t.Skipf("%s unset: the Driver is not Connector-hosted, or connector-<name>-conformance runs this corpus", connectorHostedEnv)
 	}

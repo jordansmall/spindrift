@@ -49,9 +49,8 @@ var (
 )
 
 // parseFlakeChecks splits a forge.RenderFailureDetail rendering into one
-// flakeCheck per entry. A block that does not open with a header line is a log
-// line that was exactly "---", so it rejoins the previous entry; the trailing
-// omit notice names no check and is skipped.
+// flakeCheck per entry. A block with no header line is a log line that was
+// exactly "---", so it rejoins the previous entry.
 func parseFlakeChecks(detail string) []flakeCheck {
 	parts := strings.Split(detail+"\n", "\n---\n")
 	var out []flakeCheck
@@ -198,10 +197,8 @@ func clipBytes(s string, n int) string {
 }
 
 // fileFlakeFindings records that the failing checks in detail went green on a
-// CI re-run at head with no commit between: one finding per check and test, a
-// comment on the tracked one when it is already known. A tracker write only —
-// the work issue and the PR keep their lifecycle — and best-effort, so a
-// failure to file never fails the landing.
+// CI re-run at head with no commit between. It is a best-effort tracker write:
+// a failure to file never fails the landing.
 func (s prLander) fileFlakeFindings(num, pr, head, detail string) {
 	checks := parseFlakeChecks(detail)
 	if len(checks) == 0 {

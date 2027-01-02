@@ -397,7 +397,7 @@ func TestConnectorRoutesWidened_FromNixRenderedBaseline(t *testing.T) {
 	}
 }
 
-// The github Connector's log read (issue #6893) is the one Route that opts in
+// The github Connector's log read is the one Route that opts in
 // to a redirect, so a Consumer whose baseline predates it sees exactly that
 // route as added, flagged as following one.
 func TestConnectorRoutesChecks_RedirectingLogRouteShowsAsWidening(t *testing.T) {
@@ -414,10 +414,9 @@ func TestConnectorRoutesChecks_RedirectingLogRouteShowsAsWidening(t *testing.T) 
 	}
 }
 
-// The github Connector's forge write half (issue #6882) widens a Consumer
-// whose baseline holds only the four read routes: each new Route (the REST
-// writes exact, the reads and the branch delete subtree roots) shows as added,
-// and the accepted reads do not. The declared set is a hand copy of
+// The github Connector's forge write half widens a Consumer whose baseline
+// holds only the four read routes: each new Route shows as added, and the
+// accepted reads do not. The declared set is a hand copy of
 // connectors/github/routes.nix, which a Go test cannot import.
 func TestConnectorRoutesChecks_GithubForgeWritesShowAsWidening(t *testing.T) {
 	route := func(method, path string) connectorhost.Route {
@@ -459,13 +458,8 @@ func TestConnectorRoutesChecks_GithubForgeWritesShowAsWidening(t *testing.T) {
 	}
 }
 
-// The github Connector's tracker write primitives (issue #6881) add Routes
-// over a Consumer whose baseline holds the forge write half: GET and POST under
-// /labels list and create the repository's labels. Comment and label add each
-// have their own exact Route under /issues/*, since the exact POST /issues
-// admits only issue filing; label removal rides the existing POST /graphql
-// root and adds nothing. The declared set is a hand-picked subset of
-// connectors/github/routes.nix, which a Go test cannot import.
+// The github Connector's tracker write primitives add Routes over a Consumer
+// whose baseline holds only the forge write half.
 func TestConnectorRoutesChecks_GithubTrackerWritesShowAsWidening(t *testing.T) {
 	route := func(method, path string) connectorhost.Route {
 		return connectorhost.Route{Method: method, Host: "api.github.com", Path: path}

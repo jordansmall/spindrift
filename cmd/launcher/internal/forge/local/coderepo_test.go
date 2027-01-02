@@ -71,10 +71,9 @@ func TestSeedAccumulationRepo_CreatesBareRepoWhenAbsent(t *testing.T) {
 	}
 }
 
-// baseBranch here ("trunk") is deliberately atypical, so the test fails if
-// SeedAccumulationRepo inherits git's own init.defaultBranch rather than
-// setting HEAD itself. A wrong HEAD leaves a later `git clone` of the
-// Accumulation repo checking out nothing (issue #1697's mount ticket).
+// baseBranch ("trunk") is deliberately atypical, so the test fails if
+// SeedAccumulationRepo inherits git's init.defaultBranch rather than setting
+// HEAD itself; a wrong HEAD leaves a later clone checking out nothing.
 func TestSeedAccumulationRepo_SetsHEADToBaseBranch(t *testing.T) {
 	checkout := newCheckoutFixture(t, "trunk")
 	repoPath := filepath.Join(t.TempDir(), "repo.git")

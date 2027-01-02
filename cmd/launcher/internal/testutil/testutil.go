@@ -70,10 +70,8 @@ func NewCloneWithOrigin(t *testing.T, baseBranch string) string {
 }
 
 // InstallPipeReporter installs a report.Reporter over a fresh os.Pipe as the
-// process-wide default, as FromEnv does in production, and returns a function
-// that reads back every report.Record written so far. t.Cleanup restores the
-// previous default and closes both pipe ends whether or not the reader runs,
-// so the write end never leaks.
+// process-wide default and returns a function that reads back every
+// report.Record written so far.
 func InstallPipeReporter(t *testing.T) func() []report.Record {
 	t.Helper()
 	r, w, err := os.Pipe()

@@ -14,10 +14,8 @@ import (
 )
 
 // errAbandoned marks a settle that stopped because another actor now owns the
-// issue: a Reclaim (ADR 0024, issue #649), which already did the transition,
-// comment and log line, or the issue's own live Box, which made a fix-pass or
-// conflict-resolve Box skip (issue #3655). The caller must post, print and
-// commit nothing further.
+// issue: a Reclaim (ADR 0024) or the issue's own live Box. The caller must
+// post, print and commit nothing further.
 var errAbandoned = errors.New("settle: abandoned (terminated, or a live run owns the issue)")
 
 // selfHeal lands num through the Lander New chose.
@@ -25,20 +23,17 @@ func (s *Settle) selfHeal(d dispatch.Dispatcher, num, pr string, passes []passma
 	return s.lander.land(d, num, pr, false, passes)
 }
 
-// selfHealAdopted is selfHeal's counterpart for a landing discovered
-// independently of this process's own push (settleAdopted's resume path); the
-// PR Lander's registration-evidence requirement (see selfHealGate) applies
-// only there.
+// selfHealAdopted is selfHeal for a landing discovered independently of this
+// process's own push; only there does the PR Lander require registration
+// evidence (see selfHealGate).
 func (s *Settle) selfHealAdopted(d dispatch.Dispatcher, num, pr string) (landingResult, string, error) {
 	return s.lander.land(d, num, pr, true, nil)
 }
 
-// completeLanding is the single Complete-commit gate for the gateGreen arm and
-// the push-only Lander. The Registry mark is sticky, so re-checking here
-// catches a mark that landed during the forge calls before it (MarkReady and
-// applying the merge mode): Reclaim already moved num to Dispatchable, and a
-// Complete commit on top would leave agent-complete that Reconcile's
-// InProgress-only sweep never clears (issue #3523).
+// completeLanding is the single Complete-commit gate. It re-checks the sticky
+// Registry mark, which may have landed during the forge calls before it: a
+// Complete commit on a reclaimed num would leave agent-complete that
+// Reconcile's InProgress-only sweep never clears.
 func (s *Settle) completeLanding(num string, landed landingResult, reason string) (landingResult, error) {
 	if s.terminated(num) {
 		return landingFailed, errAbandoned
@@ -65,7 +60,6 @@ func mergedLanding(reason string) landingResult {
 // marker facts; a var so tests can swap in synthetic rows.
 var catalogRows = chore.Rows
 
-// wearsFindingLabel reports whether labels include row's finding label.
 func wearsFindingLabel(row chore.Row, labels []string) bool {
 	return row.FindingLabel != "" && containsLabel(labels, row.FindingLabel)
 }
@@ -75,11 +69,9 @@ func wearsFindingLabel(row chore.Row, labels []string) bool {
 type rebaseBudget struct{ attempts, pushRetries int }
 
 // rebaseOnConflict is the Code Forge half of a conflict response, shared by
-// both Landers so neither needs s.pr: spend one of budget's rebase attempts
-// on ref (returning conflictErr once spent), retrying a transient push
-// failure. A rebase that itself conflicts runs resolve when non-nil and
-// reports resolved. A clean rebase leaves the caller to wait out whatever the
-// force-push reset.
+// both Landers: spend one of budget's rebase attempts on ref, returning
+// conflictErr once spent. A rebase that itself conflicts runs resolve; a
+// clean one leaves the caller to wait out whatever the force-push reset.
 func (s *Settle) rebaseOnConflict(num, ref string, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, resolve func() error) (resolved bool, err error) {
 	if budget.attempts >= s.cfg.MaxRebaseAttempts {
 		return false, conflictErr
@@ -109,9 +101,8 @@ func (s *Settle) rebaseOnConflict(num, ref string, cf forge.CodeForge, conflictE
 }
 
 // rebaseRetryingPush rebases ref through cf, retrying a transient push failure
-// with spent retries already used, and returns the retries used after. An
-// errAbandoned result still wraps forge.ErrTransientPushFailure, so callers
-// test errAbandoned first.
+// from spent retries, and returns the retries used. An errAbandoned result
+// still wraps forge.ErrTransientPushFailure, so callers test errAbandoned first.
 func (s *Settle) rebaseRetryingPush(num, ref string, cf forge.CodeForge, spent int) (spentAfter int, err error) {
 	pushes := s.newRetryLoop(num)
 	pushes.maxRetries = s.cfg.MaxRebaseAttempts
@@ -125,10 +116,8 @@ func (s *Settle) rebaseRetryingPush(num, ref string, cf forge.CodeForge, spent i
 }
 
 // mergeLoop merges ref through cf, the Code Forge half of an immediate merge
-// shared by the PR and push-only Landers. onConflict answers each
-// forge.ErrMergeConflict: nil retries the merge, an error ends the loop with
-// it. cf is num's own parent-keyed instance when Config.CodeForgeForIssue is
-// set (CODE_FORGE=local, issue #1734), otherwise New's cf unchanged.
+// shared by both Landers. onConflict answers each forge.ErrMergeConflict: nil
+// retries the merge, an error ends the loop with it.
 func (s *Settle) mergeLoop(num, ref string, cf forge.CodeForge, onConflict func(conflictErr error) error) error {
 	checksBlockedAttempts := 0
 	transients := s.newRetryLoop(num) // one loop: the transient budget spans every Merge below
@@ -169,9 +158,8 @@ func (s *Settle) transientBackoff() retry.LinearBackoff {
 }
 
 // relayBoxBundle relays num's outbox bundle in via the Code Forge's optional
-// forge.BundleRelay hook (issue #1919), for callers whose Box may have bundled
-// instead of pushing. ref is the branch it relays, empty (and a no-op) when the
-// Code Forge is not a BundleRelay.
+// forge.BundleRelay hook, for callers whose Box may have bundled instead of
+// pushing. ref is empty, and the call a no-op, without that hook.
 func (s *Settle) relayBoxBundle(num string) (ref string, err error) {
 	cf := s.cfForNum(num)
 	br := forge.ResolveCodeForge(cf).BundleRelay

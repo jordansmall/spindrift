@@ -15,10 +15,8 @@ func writeTestFile(t *testing.T, path, contents string) {
 
 func runGitCmd(t *testing.T, dir string, args ...string) string {
 	t.Helper()
-	// Git forks a detached `git gc --auto` / `git maintenance run --auto` once
-	// a commit crosses the loose-object threshold, and it can still be
-	// repacking when t.TempDir()'s RemoveAll runs, failing the test with
-	// "directory not empty" on .git/objects.
+	// Git forks a detached auto-gc once a commit crosses the loose-object
+	// threshold, and it can still be repacking when t.TempDir()'s RemoveAll runs.
 	cmd := exec.Command("git", append([]string{"-C", dir, "-c", "gc.auto=0", "-c", "maintenance.auto=false"}, args...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

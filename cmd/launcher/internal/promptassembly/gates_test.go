@@ -9,7 +9,7 @@ import (
 // DRIVER_SKILLS_DIR/<name>/SKILL.md, so Gates only branches on the resolved
 // bool. AUTO_FORMAT_BAKED, AUTO_LINT_BAKED, and CODE_COMMENTS_BAKED (#3505
 // inlined the policy body) gate no fragment row and exist for family
-// completeness; CHECK_HYGIENE_BAKED still gates one (issue #3220).
+// completeness; CHECK_HYGIENE_BAKED still gates one.
 func TestGatesSkillsBaking(t *testing.T) {
 	cases := []struct {
 		name string
@@ -132,7 +132,7 @@ func TestGatesSkillsBaking(t *testing.T) {
 }
 
 // FILER_ENABLED and WORKER_PROVISIONED are passthroughs of nix-precomputed Env
-// fields rather than derived in-box (issue #2533), so each case sets those
+// fields rather than derived in-box, so each case sets those
 // fields explicitly instead of relying on Gates to re-derive them.
 func TestGatesRosterPassthrough(t *testing.T) {
 	cases := []struct {
@@ -186,7 +186,7 @@ func TestGatesHaveNoOrchestratorSwitch(t *testing.T) {
 }
 
 // SCOUT_PROVISIONED is a plain passthrough of the nix-resolved
-// Env.ScoutProvisioned roster fact (issue #3157), the same shape as
+// Env.ScoutProvisioned roster fact, the same shape as
 // FILER_ENABLED and WORKER_PROVISIONED above.
 func TestGatesScoutProvisioned(t *testing.T) {
 	cases := []struct {
@@ -207,7 +207,7 @@ func TestGatesScoutProvisioned(t *testing.T) {
 	}
 }
 
-// SCOUT_ABSENT is the exact complement of SCOUT_PROVISIONED (issue #3157). The
+// SCOUT_ABSENT is the exact complement of SCOUT_PROVISIONED. The
 // `# SCOUT` section's body concatenates both arms' vars, so exactly one gate
 // must be on or the section renders both arms or neither.
 func TestGatesScoutAbsent(t *testing.T) {
@@ -233,7 +233,7 @@ func TestGatesScoutAbsent(t *testing.T) {
 	}
 }
 
-// TDD_UNBAKED is the exact complement of TDD_BAKED (issue #3219). The IMPLEMENT
+// TDD_UNBAKED is the exact complement of TDD_BAKED. The IMPLEMENT
 // section's test-first body concatenates both arms' vars, so exactly one of the
 // anchor line and the inline red/green/refactor fallback ever renders.
 func TestGatesTDDUnbaked(t *testing.T) {
@@ -259,7 +259,7 @@ func TestGatesTDDUnbaked(t *testing.T) {
 	}
 }
 
-// COMMIT_UNBAKED is the exact complement of COMMIT_BAKED (issue #3222). The
+// COMMIT_UNBAKED is the exact complement of COMMIT_BAKED. The
 // COMMIT section's format-rules body concatenates both arms' vars, so exactly
 // one of the anchor line and the inline Conventional Commits rules renders.
 func TestGatesCommitUnbaked(t *testing.T) {
@@ -313,7 +313,7 @@ func TestGatesCodeReviewUnbaked(t *testing.T) {
 }
 
 // COORDINATOR_SCOUT_BRIEF is a conjunction of WorkerProvisioned and
-// ScoutProvisioned (issue #3157), so all four combinations are covered to pin
+// ScoutProvisioned, so all four combinations are covered to pin
 // that it is an AND rather than an OR or either field alone. It shares
 // WORKER_SCOUT_BRIEF's work-only restriction: a research dispatch never writes
 // a brief, so it gates false even with both fields on.
@@ -342,7 +342,7 @@ func TestGatesCoordinatorScoutBrief(t *testing.T) {
 	}
 }
 
-// WORKER_SCOUT_BRIEF is work-only (issue #3157): ScoutProvisioned holds on a
+// WORKER_SCOUT_BRIEF is work-only: ScoutProvisioned holds on a
 // research dispatch too, but research-prompt.md never delegates a scout or
 // writes a brief, so the gate also excludes advise-only kinds.
 func TestGatesWorkerScoutBrief(t *testing.T) {
@@ -387,8 +387,8 @@ func TestGatesBoxAccessCarrierPair(t *testing.T) {
 }
 
 // A git Code Forge has no PR, so a git Box must not be told to run `gh pr view`
-// or report landing=<pr-url> on the IF BLOCKED path (issue #5233); a no-PR forge
-// gets the no-PR step (issue #6281). OutboxRelayCapable stands in for "this
+// or report landing=<pr-url> on the IF BLOCKED path; a no-PR forge
+// gets the no-PR step. OutboxRelayCapable stands in for "this
 // forge has PRs".
 func TestGatesIfBlockedPRForkOnForgeHavingPRs(t *testing.T) {
 	cases := []struct {
@@ -476,7 +476,7 @@ func TestGatesChoreInput(t *testing.T) {
 
 // A host-mediated remote (a read-only clone source, ADR 0033) lands the branch
 // host-side, so the push gates flip to the host-mediated arm, while the unset
-// relay bit puts its PR step on the no-PR arm (issues #5251, #6281). The COMMIT
+// relay bit puts its PR step on the no-PR arm. The COMMIT
 // push-row gates (HOST_MEDIATED_PUSH, OUTBOX_PUSH_READ_ONLY) are pinned here
 // too, so are the PR-step gates.
 func TestGatesHostMediatedLanding(t *testing.T) {
@@ -523,7 +523,7 @@ var pushGates = []string{"HOST_MEDIATED_PUSH", "OUTBOX_PUSH_READ_ONLY"}
 // Exactly one fragment of each push/triage family renders per env: the
 // template slots are bare placeholder runs, so the gates alone enforce
 // exclusivity. lib/fragment-pairs.nix checks only inverseOf declaration
-// shape, so only a Go test proves exactly-one-on (issue #6303). The gate set
+// shape, so only a Go test proves exactly-one-on. The gate set
 // is listed here, not read from the registry, so the test pins Gates() alone.
 func TestGatesPushRowsPartition(t *testing.T) {
 	for _, mediated := range []bool{false, true} {
@@ -540,12 +540,10 @@ func TestGatesPushRowsPartition(t *testing.T) {
 	}
 }
 
-// Every IF BLOCKED slot renders exactly one fragment per reachable env (issue
-// #6281): a Box on a no-PR host-mediated forge gets host-mediated triage/push
-// and a no-PR step/landing, never the outbox text. Slot gate sets are copied
-// by hand, not read from the registry, so the test pins Gates() alone and a
-// new slot gate must be added here too; the PR slot's gates are the
-// log/socket carrier pair.
+// Every IF BLOCKED slot renders exactly one fragment per reachable env: a Box
+// on a no-PR host-mediated forge gets host-mediated triage/push and a no-PR
+// step/landing, never the outbox text. Slot gate sets are copied by hand, not
+// read from the registry, so a new slot gate must be added here too.
 func TestGatesIfBlockedSlotsPartition(t *testing.T) {
 	slots := map[string][]string{
 		"triage":  pushGates,
@@ -594,7 +592,7 @@ func TestGatesIfBlockedSlotsPartition(t *testing.T) {
 	}
 }
 
-// FILER_ABSENT is the exact complement of FILER_ENABLED (issue #5300). The
+// FILER_ABSENT is the exact complement of FILER_ENABLED. The
 // land pass and review loop name the FILE ISSUES step through twin
 // sub-fragments, so exactly one gate must be on or the prose names a step the
 // prompt has no section for, or drops the name where the section exists.

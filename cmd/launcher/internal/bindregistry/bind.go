@@ -19,7 +19,7 @@ import (
 // #3141). Tests must stub it: the Nix go-test sandbox has no socat.
 type LookPathFunc func(file string) (string, error)
 
-// TCPSpawnFunc starts the TCP Forwarder (issue #3111) on 127.0.0.1:listenPort
+// TCPSpawnFunc starts the TCP Forwarder on 127.0.0.1:listenPort
 // relaying to upstreamHost:upstreamPort and returns its pid. Injected because
 // the real one re-execs a binary detached.
 type TCPSpawnFunc func(upstreamHost string, upstreamPort int, secret string, listenPort int) (int, error)
@@ -37,22 +37,19 @@ type GateDeps struct {
 	PollInterval  time.Duration
 }
 
-// PublishFunc receives the env exports a bind mode computed: BindHomes calls it
-// before any home config is written, ApplyInTree after every write succeeded.
-// It returns false, having printed why, to fail the mode. A nil PublishFunc is
-// skipped.
+// PublishFunc receives the env exports a bind mode computed and returns false,
+// having printed why, to fail the mode. A nil PublishFunc is skipped.
 type PublishFunc func([]ecosystem.EnvExport) bool
 
-// gateOutcome classifies how ResolveGate settled (#3141).
+// gateOutcome classifies how ResolveGate settled.
 type gateOutcome int
 
 const (
 	// gateAbsent is an unset REGISTRY_PROXY_MANIFEST: the proxy is off and
-	// every gated mode stays silent (issue #3082).
+	// every gated mode stays silent.
 	gateAbsent gateOutcome = iota
 	// gateUnusable is a manifest that cannot yield a live Forwarder. Every
-	// gated mode warns, then skips its rewrite entirely, never a partial one
-	// (#3112).
+	// gated mode warns, then skips its rewrite entirely, never a partial one.
 	gateUnusable
 	// gateReady is a confirmed-listening Forwarder at gate.port.
 	gateReady
@@ -134,8 +131,8 @@ func resolveGate(deps GateDeps) Gate {
 			}
 		}
 	case manifest.Endpoint.IsTCP():
-		// The launcher decided the unix socket cannot cross into this Box
-		// (issue #3111). The spawner re-execs a binary, so no PATH check: a missing
+		// The launcher decided the unix socket cannot cross into this Box.
+		// The spawner re-execs a binary, so no PATH check: a missing
 		// binary surfaces as an EnsureForwarderReady failure. The launcher always
 		// mints REGISTRY_PROXY_TCP_SECRET with a TCP endpoint.
 		secret := os.Getenv("REGISTRY_PROXY_TCP_SECRET")
@@ -171,10 +168,8 @@ func resolveGate(deps GateDeps) Gate {
 }
 
 // resolveHomeConfigPath resolves row's HomeConfig to an on-disk path and creates
-// its parent directory, shared by BindHomes and applyRepoAwareHomeConfigs so
-// the two writes cannot drift (issue #3201). It returns false, having printed
-// why, when both the home var and $HOME are unset: the path would otherwise
-// land under the cwd, or at "/.gradle", which MkdirAll creates as root.
+// its parent directory. It fails when both the home var and $HOME are unset: the
+// path would land under the cwd, or at "/.gradle", which MkdirAll creates as root.
 func resolveHomeConfigPath(stdout io.Writer, row ecosystem.Strategy, getenv func(string) string) (string, bool) {
 	hc := row.HomeConfig
 	home := getenv(hc.HomeEnvVar)
@@ -206,13 +201,9 @@ func ReadyGateAt(manifest registrymanifest.Manifest, port int) Gate {
 	return Gate{outcome: gateReady, manifest: manifest, port: port}
 }
 
-// BindHomes is bindings mode: it computes each Strategy's env exports from
-// gate.port, hands them to publish, then writes each HomeConfig Strategy's home
-// config. publish runs first, but box discards the exports when a later write
-// fails; publish is not called when the gate is closed or the manifest has no
-// route prefix. It returns false on a failed publish or write. Everything downstream
-// of a ready gate is transport-blind (issue #3141). getenv lets a replay supply
-// its own environment.
+// BindHomes is bindings mode: it hands each Strategy's env exports to publish,
+// then writes each HomeConfig Strategy's home config. box discards the exports
+// when a later write fails. getenv lets a replay supply its own environment.
 func BindHomes(stdout io.Writer, rows []ecosystem.Strategy, gate Gate, publish PublishFunc, getenv func(string) string) bool {
 	switch gate.outcome {
 	case gateAbsent:
@@ -224,9 +215,8 @@ func BindHomes(stdout io.Writer, rows []ecosystem.Strategy, gate Gate, publish P
 	port := gate.port
 
 	// A GOPROXY value, a cargo config.toml and a gradle init script can each
-	// name only ONE upstream, so all bind to the first route's prefix (issue
-	// #3142). A no-prefix manifest leaves a spawned Forwarder idle and the env
-	// file empty, both harmless.
+	// name only one upstream, so all bind to the first route's prefix. A
+	// no-prefix manifest leaves a spawned Forwarder idle, which is harmless.
 	prefix, ok := firstRoutePrefix(stdout, gate.manifest, rows)
 	if !ok {
 		return true
@@ -263,10 +253,9 @@ func BindHomes(stdout io.Writer, rows []ecosystem.Strategy, gate Gate, publish P
 	}
 
 	// Printed only after every write succeeded, or a later failed write would
-	// leave a claimed binding on a run the caller treats as "nothing applied"
-	// (issue #2931). The announce line reads the computed export rather than
-	// re-deriving the URL, which a host-rooted route makes wrong or absent
-	// (issue #3260).
+	// leave a claimed binding on a run the caller treats as "nothing applied".
+	// The announce line reads the computed export rather than
+	// re-deriving the URL, which a host-rooted route makes wrong or absent.
 	for _, w := range warnings {
 		fmt.Fprintln(stdout, w)
 	}
@@ -300,7 +289,7 @@ func applyEachRow(rows []ecosystem.Strategy, fn func(ecosystem.Strategy) error) 
 }
 
 // hostRewriteCollision names one upstream host that two or more manifest routes
-// claim (issue #3142): ApplyInTreeBinding matches candidates by bare host text, so
+// claim: ApplyInTreeBinding matches candidates by bare host text, so
 // it cannot tell which colliding route's prefix a matched line belongs to.
 type hostRewriteCollision struct {
 	Host     string
@@ -308,10 +297,9 @@ type hostRewriteCollision struct {
 }
 
 // buildIntreeHostRewrites projects every manifest route carrying both an
-// upstream host and a prefix into a HostRewrite (issue #3142). When two routes
-// share an upstream host (one Artifactory host fronting npm and cargo prefixes),
-// every rewrite for that host is dropped, since keeping either rewrites the
-// other wrongly.
+// upstream host and a prefix into a HostRewrite. A host two routes share (one
+// Artifactory host fronting npm and cargo) is dropped: either rewrite would
+// repoint the other's URLs.
 func buildIntreeHostRewrites(routes []registrymanifest.Route, port int) ([]HostRewrite, []hostRewriteCollision) {
 	// Keys fold case to match ApplyInTreeBinding's own duplicate guard (issue
 	// #3706); the collision report uses each group's first-seen spelling.
@@ -350,7 +338,7 @@ func buildIntreeHostRewrites(routes []registrymanifest.Route, port int) ([]HostR
 }
 
 // rewriteHostNames renders every rewrite's UpstreamHost, deduped and
-// comma-joined, for the ApplyNoopContent warning (issue #3142).
+// comma-joined, for the ApplyNoopContent warning.
 func rewriteHostNames(rewrites []HostRewrite) string {
 	seen := make(map[string]bool, len(rewrites))
 	var hosts []string
@@ -383,10 +371,8 @@ func dropCollidedRoutes(routes []registrymanifest.Route, collisions []hostRewrit
 	return filtered
 }
 
-// InTreeRoutes is in-tree apply mode's route handling: the host rewrites
-// ApplyInTreeBinding takes, the routes left once every colliding upstream host
-// is dropped (which the repo-aware home configs render against), and one
-// warning per collision, worded as applyInTree prints it after "==> WARNING: ".
+// InTreeRoutes returns in-tree apply mode's host rewrites, the routes left once
+// every colliding upstream host is dropped, and one warning per collision.
 func InTreeRoutes(routes []registrymanifest.Route, port int) (rewrites []HostRewrite, kept []registrymanifest.Route, collisionWarnings []string) {
 	rewrites, collisions := buildIntreeHostRewrites(routes, port)
 	for _, c := range collisions {
@@ -395,15 +381,9 @@ func InTreeRoutes(routes []registrymanifest.Route, port int) (rewrites []HostRew
 	return rewrites, dropCollidedRoutes(routes, collisions), collisionWarnings
 }
 
-// ApplyInTree is in-tree apply mode (issue #2932) followed by the repo-aware home
-// configs (issue #3201): it rewrites every tracked in-tree registry config the
-// manifest names, then, if that succeeded, re-renders each repo-aware home
-// config, adds the inert placeholders for the unset env vars a tracked config
-// makes its client need (issue #7964), and hands all their env exports to
-// publish in one call once every write succeeded (publish is not called when
-// the gate is closed or there are no exports). It returns false on any
-// failure.
-// RevertInTreeBindings reverts it without the manifest or a Forwarder.
+// ApplyInTree is in-tree apply mode: it rewrites every tracked in-tree registry
+// config the manifest names, then re-renders each repo-aware home config. All
+// env exports reach publish in one call, only after every write succeeded.
 func ApplyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate, publish PublishFunc) bool {
 	if !applyInTree(stdout, workDir, rows, gate) {
 		return false
@@ -426,11 +406,10 @@ func publishExports(exports []ecosystem.EnvExport, publish PublishFunc) bool {
 	return len(exports) == 0 || publish == nil || publish(exports)
 }
 
-// PlaceholderExports is the inert placeholders for the unset env vars a
-// tracked config makes its client need (issue #7964), without any in-tree
-// rewrite: Intercept Binding leaves config alone but still needs them. The
-// placeholder is inert only while the proxy strips the client's Authorization
-// header, so it exports under a ready gate only.
+// PlaceholderExports is the inert placeholders for the unset env vars a tracked
+// config makes its client need, which Intercept Binding needs without any
+// in-tree rewrite. A placeholder is inert only while the proxy strips the
+// client's Authorization header, so it exports under a ready gate only.
 func PlaceholderExports(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
 	if gate.outcome != gateReady {
 		return nil, true
@@ -439,7 +418,7 @@ func PlaceholderExports(stdout io.Writer, workDir string, rows []ecosystem.Strat
 }
 
 // applyInTree loops over every InTreeBindings(rows) Strategy; cargo binds
-// through applyRepoAwareHomeConfigs instead (issue #3201).
+// through applyRepoAwareHomeConfigs instead.
 func applyInTree(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) bool {
 	switch gate.outcome {
 	case gateAbsent:
@@ -538,9 +517,8 @@ func ecosystemFallbackNames(rows []ecosystem.Strategy) string {
 }
 
 // firstRoutePrefix returns the manifest's first route prefix. A missing route
-// or empty prefix warns that rows fall back to the public registry and returns
-// false rather than bind them to a URL that 404s; the caller must not warn
-// again.
+// or empty prefix warns here and returns false rather than bind rows to a URL
+// that 404s; the caller must not warn again.
 func firstRoutePrefix(stdout io.Writer, m registrymanifest.Manifest, rows []ecosystem.Strategy) (string, bool) {
 	if len(m.Routes) == 0 || m.Routes[0].Prefix == "" {
 		fmt.Fprintln(stdout, "==> WARNING: registry proxy manifest carries no route prefix — "+ecosystemFallbackNames(rows)+" will fall back to the public registry")
@@ -549,11 +527,10 @@ func firstRoutePrefix(stdout io.Writer, m registrymanifest.Manifest, rows []ecos
 	return m.Routes[0].Prefix, true
 }
 
-// bindingSummaryProse renders the success summary's "<name> bound to it via <where>"
-// clauses in Strategies order. A Strategy is named only when exports carries
-// its BindingEnvVar or homeConfigPaths its path: a host-rooted route can render
-// no export (issues #3259, #3260) and an inert render no home config (issue
-// #6338), and naming either would advertise a binding the child lacks.
+// bindingSummaryProse names a Strategy only when exports carries its
+// BindingEnvVar or homeConfigPaths its path: a host-rooted route can render no
+// export and an inert render no home config, and naming either would advertise
+// a binding the child lacks.
 func bindingSummaryProse(rows []ecosystem.Strategy, exports []ecosystem.EnvExport, homeConfigPaths map[string]string) string {
 	var fragments []string
 	for _, row := range rows {
@@ -586,12 +563,10 @@ func repoAwareHomeConfigRows(rows []ecosystem.Strategy) []ecosystem.Strategy {
 	return out
 }
 
-// applyRepoAwareHomeConfigs is the post-clone half of in-tree apply mode
-// (issue #3201): a RepoAwareHomeConfig Strategy (cargo) re-renders its whole
-// home config against the repo's own un-rewritten in-tree config, which
-// bindings mode cannot read pre-clone. Collided routes are dropped silently;
-// applyInTree already warned. It returns the env exports for ApplyInTree to
-// publish, since box keeps only the last publish call's exports.
+// applyRepoAwareHomeConfigs re-renders each RepoAwareHomeConfig Strategy's home
+// config against the repo's own un-rewritten in-tree config, which bindings
+// mode cannot read pre-clone. It returns the exports rather than publishing
+// them, because box keeps only the last publish call's exports.
 func applyRepoAwareHomeConfigs(stdout io.Writer, workDir string, rows []ecosystem.Strategy, gate Gate) ([]ecosystem.EnvExport, bool) {
 	switch gate.outcome {
 	case gateAbsent:

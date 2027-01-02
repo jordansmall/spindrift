@@ -1,21 +1,18 @@
 package main
 
-// choiceKnobRow is one entry in the ordered choice-knob registry (issue #2924).
+// choiceKnobRow is one entry in the ordered choice-knob registry.
 type choiceKnobRow struct {
 	Env   string
 	Value func(c config) string
 	// AfterCrossKnobChecks marks the one row (BOX_FORGE_AND_ISSUE_ACCESS) that
 	// validate() must check after its cross-knob checks rather than before.
-	// splitChoiceKnobRegistry derives the split from this field rather than a
-	// hardcoded index, so reordering choiceKnobRegistry cannot silently break it.
 	AfterCrossKnobChecks bool
 }
 
-// choiceKnobRegistry is the ordered set of choice knobs whose resolved values
-// validateChoice checks against inputdoc.SchemaFlags' declared choices: the
-// binary's only enumeration of them, so validate() and validateConfig() cannot
-// drift. The daemon, a separate package main, re-checks the one knob here that
-// rides its environment into a child (validateSignalCarrier, daemon/main.go).
+// choiceKnobRegistry is the binary's only enumeration of the choice knobs
+// validateChoice checks, so validate() and validateConfig() cannot drift. The
+// daemon re-checks the one knob that rides its environment into a child
+// (validateSignalCarrier, daemon/main.go).
 var choiceKnobRegistry = []choiceKnobRow{
 	{Env: "MERGE_MODE", Value: func(c config) string { return c.MergeMode }},
 	{Env: "MERGE_METHOD", Value: func(c config) string { return c.MergeMethod }},
@@ -43,10 +40,9 @@ func splitChoiceKnobRegistry(registry []choiceKnobRow) (before, after []choiceKn
 	return before, after
 }
 
-// walkChoiceKnobRegistry runs each row in order through validateChoice. When
-// collectAll is false it returns on the first failure, matching validate()'s
-// fail-fast precedence. When it is true it walks every row, so validateConfig
-// can errors.Join every knob that is invalid at once.
+// walkChoiceKnobRegistry runs each row through validateChoice, stopping at the
+// first failure unless collectAll: validate() fails fast, validateConfig joins
+// every invalid knob.
 func walkChoiceKnobRegistry(c config, rows []choiceKnobRow, collectAll bool) []error {
 	var errs []error
 	for _, r := range rows {

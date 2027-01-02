@@ -25,10 +25,9 @@ const (
 	eventsFileCap = 32 << 20
 )
 
-// EventsFile is the durable copy of the Daemon's event stream, kept beside
-// the status file in the checkout's git dir. It rolls to a ".1" sibling at
-// the cap, replacing any earlier one, so exactly one earlier generation
-// survives.
+// EventsFile is the durable copy of the Daemon's event stream, beside the
+// status file in the checkout's git dir. It rolls to a ".1" sibling at the
+// cap, so exactly one earlier generation survives.
 type EventsFile struct {
 	path string
 	max  int64 // eventsFileCap; tests lower it
@@ -45,11 +44,10 @@ func (f *EventsFile) open() (*os.File, error) {
 	return os.OpenFile(f.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 }
 
-// append writes one whole line, opening the file per line so it can vanish
-// or be rotated by hand under a long-running daemon. Rotation happens before
-// the write that would overflow the cap, so a line never splits across
-// generations; an oversized line into an empty file is written as is rather
-// than rotating forever.
+// append writes one whole line, opening the file per line so it can vanish or
+// be rotated by hand under a long-running daemon. Rotation precedes the write
+// that would overflow the cap, so a line never splits across generations; an
+// oversized line into an empty file is written as is.
 func (f *EventsFile) append(line []byte) error {
 	file, err := f.open()
 	if err != nil {
@@ -79,19 +77,14 @@ func (f *EventsFile) append(line []byte) error {
 }
 
 // rotateBetweenOpensHook runs between ReadEvents' two opens, so a test can
-// deterministically rotate the files in the window the open order guards
-// (issue #4853). No-op in production.
+// deterministically rotate the files in the window the open order guards.
+// No-op in production.
 var rotateBetweenOpensHook = func() {}
 
-// ReadEvents returns the events in gitDirPath's Events file, oldest first: the
-// rotated generation, then the live file. A missing file is not an error, and
-// a line that fails to decode (a torn write, a corrupt key) is skipped.
-//
-// It opens the live file before `.1`: a rotation between the two opens renames
-// the file already held, so `.1` then aliases it and is dropped, rather than the
-// rotated generation going unread. Two rotations between the opens (~64 MB in
-// microseconds) would still misorder or miss a generation, a gap the Dashboard
-// shares.
+// ReadEvents returns the events in gitDirPath's Events file, oldest first; a
+// missing file is not an error and an undecodable line is skipped. The live
+// file is opened before `.1`, so a rotation between the opens makes `.1` alias
+// the held file and be dropped rather than a generation going unread.
 func ReadEvents(gitDirPath string) ([]Event, error) {
 	livePath := filepath.Join(gitDirPath, eventsFileName)
 	live, err := openIfExists(livePath)

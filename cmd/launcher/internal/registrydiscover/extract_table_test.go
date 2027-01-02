@@ -10,7 +10,7 @@ import (
 )
 
 // TestExtract_ReadsEveryPathFromRows verifies Extract reads each config file
-// from the Strategy's InTreeConfigPath, not a hardcoded path (issue #3184). A
+// from the Strategy's InTreeConfigPath, not a hardcoded path. A
 // directory planted at the path fails the read with the path named, so no
 // config format is needed; two Strategies rule out one shared constant.
 func TestExtract_ReadsEveryPathFromRows(t *testing.T) {

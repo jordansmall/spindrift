@@ -22,12 +22,9 @@ type ScannedCommit string
 type Tree interface {
 	Head(branch string) (string, error)
 	TrackedFiles(commit string) ([]string, error)
-	// CommitPatch first refuses diff unless git's own reading of it matches
-	// signalwire.ParseUnifiedDiff(diff), so the parser the gates decided on
-	// is never the only thing between an untrusted diff and a commit. It then
-	// checks that diff applies cleanly to scanned and to branch's current
-	// tip, in that order, and commits it on top of the tip under the launcher
-	// identity (issue #4074).
+	// CommitPatch refuses diff unless git's own reading of it matches
+	// signalwire.ParseUnifiedDiff(diff), then applies it to scanned and to
+	// branch's current tip, in that order, and commits it on the tip.
 	CommitPatch(branch string, scanned ScannedCommit, diff, message string) (PatchCommit, error)
 }
 
@@ -38,19 +35,13 @@ type PatchCommit struct {
 	Ref string
 }
 
-// patchRef is dispatchkind.DefaultLedger's staging ref. CommitPatch reads its
-// ref from the GitTree's Kind; this var survives only for the tests that pin
-// the default Ledger's ref.
+// patchRef is dispatchkind.DefaultLedger's staging ref, for the tests that pin
+// it; CommitPatch reads its ref from the GitTree's Kind.
 var patchRef = dispatchkind.DefaultLedger.PatchRef
 
-// GitTree is Tree's production implementation over an existing local repo
-// (bare or not). It has no branch field: the branch comes from Sweep's
-// r.policy.Branch, so it is never passed twice (issue #3990). URL, when set
-// (FetchTree sets it), lets CommitPatch re-fetch branch's tip fresh rather
-// than trust however stale Repo's local ref is; an empty URL reads the local
-// ref as-is. Name/Email are the launcher identity
-// CommitPatch commits under; production wiring sets them, not FetchTree,
-// since a scan-only Tree never needs one.
+// GitTree is Tree's production implementation over an existing local repo.
+// URL, when set, lets CommitPatch re-fetch branch's tip instead of trusting
+// Repo's local ref; Name and Email are the identity CommitPatch commits under.
 type GitTree struct {
 	Repo string
 	// Kind is the Dispatch kind whose row names the patch staging ref; nil
@@ -91,12 +82,9 @@ func (g GitTree) TrackedFiles(commit string) ([]string, error) {
 	return files, nil
 }
 
-// FetchTree shallow-fetches branch's current tip from url into the
-// already-initialized bare repo at scratch, once at construction, and returns
-// a Tree over it -- the scan checkout a hosted Ledger shares with its Ledger
-// backend (issue #3995). cred (zero for none) authenticates every fetch; url's
-// credentials never reach an error string. The returned GitTree carries url and
-// cred, so a later CommitPatch re-fetches.
+// FetchTree shallow-fetches branch's tip from url into the initialized bare
+// repo at scratch and returns a Tree over it. url's credentials never reach an
+// error string. The GitTree carries url and cred, so CommitPatch re-fetches.
 func FetchTree(scratch, url, branch string, cred gitexec.Credential) (GitTree, error) {
 	return FetchTreeFrom(scratch, url, branch, gitexec.StaticCredential(cred))
 }
@@ -115,7 +103,7 @@ var fetchTimeout = gitexec.CloneTimeout
 
 // fetchBranchTip shallow-fetches branch's current tip from url into repo,
 // force-updating repo's local refs/heads/<branch>, so "the current base head"
-// always means "just fetched" (issue #4074).
+// always means "just fetched".
 func fetchBranchTip(src gitexec.CredentialSource, repo, url, branch string) error {
 	cred, err := src.Get()
 	if err != nil {
@@ -126,9 +114,8 @@ func fetchBranchTip(src gitexec.CredentialSource, repo, url, branch string) erro
 }
 
 // CommitPatch implements Tree. The dry-run apply against scanned (ADR 0057)
-// catches a diff that never matched what the Box reviewed, even when it
-// happens to apply to the tip; the real apply against the re-fetched tip
-// fails a stale/rebased diff.
+// catches a diff that never matched what the Box reviewed; the real apply
+// against the re-fetched tip fails a stale/rebased diff.
 func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message string) (PatchCommit, error) {
 	if g.Name == "" || g.Email == "" {
 		return PatchCommit{}, fmt.Errorf("butler: CommitPatch: no launcher identity configured for %s", g.Repo)
@@ -207,11 +194,9 @@ func (g GitTree) CommitPatch(branch string, scanned ScannedCommit, diff, message
 	return PatchCommit{Dir: g.Repo, Ref: ref}, nil
 }
 
-// verifyDiffMatchesGit refuses diff unless git's own reading of it (`git
-// apply --numstat --summary`) matches entries exactly: same paths, order and
-// +/- counts, and no create/delete/rename/copy/mode summary line. The gates
-// decide on our parser's entries; this keeps a parser gap from letting git
-// apply something they never saw.
+// verifyDiffMatchesGit refuses diff unless `git apply --numstat --summary`
+// matches entries exactly. The gates decide on our parser's entries; this
+// keeps a parser gap from letting git apply something they never saw.
 func verifyDiffMatchesGit(repo, diff string, entries []signalwire.DiffFile) error {
 	want := make([]string, len(entries))
 	for i, f := range entries {

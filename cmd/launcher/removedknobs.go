@@ -15,11 +15,10 @@ import (
 // can tell whether its caller's checks already cover removed choices.
 const removedKnobsCheckName = "removed-knobs"
 
-// removedKnobsCheck fails when any removed knob or removed choice is still
-// set, in the environment (set-but-empty counts, for a knob) or a loaded input
-// document's settings.
-// It reads both directly rather than through resolvedKnob: the knob is no
-// longer in the schema, and a silent default would hide the stale setting.
+// removedKnobsCheck fails when a removed knob or removed choice is still set
+// in the environment or a loaded input document's settings. It reads both
+// directly rather than through resolvedKnob, whose silent default would hide
+// the stale setting.
 func removedKnobsCheck() doctor.Check {
 	return doctor.Check{
 		Name:   removedKnobsCheckName,

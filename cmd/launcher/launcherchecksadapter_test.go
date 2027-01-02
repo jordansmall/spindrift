@@ -10,10 +10,8 @@ import (
 )
 
 // TestLauncherCheckDeps_BackendBindsValidatorToConfig proves the Backend
-// closure binds a row's own validateTracker to the caller's config rather
-// than dropping it or binding a different config: a forgejo row with no
-// FORGEJO_BASE_URL/FORGEJO_TOKEN set must fail with forgejo's own validation
-// error through the adapted zero-arg closure.
+// closure binds a row's own validateTracker to the caller's config: a forgejo
+// row with no FORGEJO_BASE_URL/FORGEJO_TOKEN must fail with forgejo's error.
 func TestLauncherCheckDeps_BackendBindsValidatorToConfig(t *testing.T) {
 	c := minimalValidConfig()
 	c.IssueTracker = "forgejo"
@@ -41,11 +39,8 @@ func TestLauncherCheckDeps_BackendBindsValidatorToConfig(t *testing.T) {
 }
 
 // TestLauncherCheckDeps_BackendNilValidatorsStayNil proves a Strategy with
-// nil ValidateTracker/ValidateCodeForge (github has no code-forge validator,
-// local no tracker validator) adapts to a Backend with a nil func. A non-nil
-// no-op wrapper would turn crossKnobCheck's "no extra validation" arm into a
-// no-op that always succeeds, breaking any test that asserts a row has no
-// validator.
+// nil ValidateTracker/ValidateCodeForge adapts to a Backend with a nil func. A
+// non-nil no-op wrapper would hide that a row has no validator.
 func TestLauncherCheckDeps_BackendNilValidatorsStayNil(t *testing.T) {
 	c := minimalValidConfig()
 	deps := launcherCheckDeps(c)
@@ -66,9 +61,8 @@ func TestLauncherCheckDeps_BackendNilValidatorsStayNil(t *testing.T) {
 }
 
 // TestLauncherCrossKnobDeps_ExtraCrossKnobIsRegistryProxyRoutesRow pins
-// ExtraCrossKnob to the registry-proxy-routes row cmd/launcher owns.
-// TestLauncherCrossKnobChecks_ReturnsThreeRows relies on that row for its
-// three-row order but never ties it to this adapter field.
+// ExtraCrossKnob to the registry-proxy-routes row, which
+// TestLauncherCrossKnobChecks_ReturnsThreeRows never ties to this field.
 func TestLauncherCrossKnobDeps_ExtraCrossKnobIsRegistryProxyRoutesRow(t *testing.T) {
 	c := minimalValidConfig()
 	deps := launcherCrossKnobDeps(c)

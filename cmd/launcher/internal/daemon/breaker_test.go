@@ -105,14 +105,11 @@ func TestBreakerAgedOutFailuresDoNotCount(t *testing.T) {
 	}
 }
 
-// TestBreakerDefaults_TripReachableAtOneSlot pins the reachability the
-// breaker exists for at the smallest supported pool: at MAX_PARALLEL=1 a
-// systemic fault's failures are one slot's own retries, spaced
-// DAEMON_FAILURE_BACKOFF apart, so DAEMON_BREAKER_THRESHOLD of them must
-// still fit inside DAEMON_BREAKER_WINDOW. Values that push that span past
-// the window leave a 1-slot daemon burning its only slot until morning with
-// no breaker_trip ever emitted. The shipped defaults come from
-// lib/env-schema.nix, via shippedKnobDefaults (shippeddefaults_gen_test.go).
+// TestBreakerDefaults_TripReachableAtOneSlot pins that the shipped defaults
+// (shippedKnobDefaults, from lib/env-schema.nix) let the breaker trip at
+// MAX_PARALLEL=1: a systemic fault's failures are then one slot's own
+// retries, spaced DAEMON_FAILURE_BACKOFF apart, so DAEMON_BREAKER_THRESHOLD
+// of them must still fit inside DAEMON_BREAKER_WINDOW.
 func TestBreakerDefaults_TripReachableAtOneSlot(t *testing.T) {
 	threshold, err := strconv.Atoi(shippedKnobDefaults["DAEMON_BREAKER_THRESHOLD"])
 	if err != nil {

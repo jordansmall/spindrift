@@ -42,7 +42,7 @@ func mirroredOps(t *testing.T, log string) []hostop.SpindriftOp {
 }
 
 // testSocketDir falls back to a dir under /tmp when t.TempDir() would
-// overflow AF_UNIX's sun_path cap (issue #3077), as a nix build sandbox's
+// overflow AF_UNIX's sun_path cap, as a nix build sandbox's
 // deep working directory can.
 func testSocketDir(t *testing.T) string {
 	t.Helper()
@@ -333,9 +333,8 @@ func TestListener_AddrNilBeforeListen_CloseSafe(t *testing.T) {
 }
 
 // TestListener_CloseReleasesSocketImmediately pins that Close frees the
-// listener even when it beats the serve goroutine, before http.Server tracks
-// it (issue #4209). Only the tcp subtest is a strong proof: closing a
-// UnixListener unlinks its file, so the unix dial is refused either way.
+// listener even when it beats the serve goroutine. Only the tcp subtest is a
+// strong proof: closing a UnixListener unlinks its file either way.
 func TestListener_CloseReleasesSocketImmediately(t *testing.T) {
 	t.Run("unix", func(t *testing.T) {
 		l, _, _ := newTestListener(t)

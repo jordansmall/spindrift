@@ -7,18 +7,16 @@ import (
 )
 
 // NeverLandedSkip is the skipped reason SurfaceIntegrationBranch reports when
-// parent's Integration branch does not exist yet in the Accumulation repo.
-// Callers tell this permanent, expected reason apart from the transient
-// checked-out and diverged ones by comparing against it (issue #1739).
+// parent's Integration branch does not exist yet. Callers compare against it
+// to tell this permanent reason from the transient ones.
 func NeverLandedSkip(parent SanitizedParent) string {
 	return "no seam of " + parent.String() + " has landed yet"
 }
 
-// SurfaceIntegrationBranch fetches parent's Integration branch from the Accumulation
-// repo at repoPath into pwd as branch branchName (ADR 0033, issue #1730), without
-// switching pwd's branch or touching origin. branchName is independent of parent
-// (issue #1811). A never-landed parent and the two ways this could clobber the
-// operator's work report through skipped, so a missing surface never blocks reconcile.
+// SurfaceIntegrationBranch fetches parent's Integration branch from the
+// Accumulation repo at repoPath into pwd as branchName (ADR 0033), without
+// switching pwd's branch or touching origin. Anything that would clobber the
+// operator's work reports through skipped, so it never blocks reconcile.
 func SurfaceIntegrationBranch(repoPath, pwd string, parent SanitizedParent, branchName string) (surfaced bool, skipped string, err error) {
 	integrationBranch := IntegrationBranch(parent)
 	if exists := exec.Command("git", "-C", repoPath, "rev-parse", "--verify", "--quiet", "refs/heads/"+integrationBranch).Run() == nil; !exists {
@@ -41,10 +39,8 @@ func SurfaceIntegrationBranch(repoPath, pwd string, parent SanitizedParent, bran
 	refspec := "refs/heads/" + integrationBranch + ":refs/heads/" + branchName
 	if out, err := exec.Command("git", "-C", pwd, "fetch", repoPath, refspec).CombinedOutput(); err != nil {
 		// A non-fast-forward rejection means the operator's branch has commits of
-		// its own: a skip. Anything else (a corrupt repoPath, or the Integration
-		// branch vanishing in the TOCTOU window after the check above) is a real
-		// failure. git reports the rejection only in that text, which is stable
-		// across versions unlike the exit code.
+		// its own: a skip. Anything else is a real failure. git reports the
+		// rejection only in that text, which is stable across versions.
 		if strings.Contains(string(out), "non-fast-forward") {
 			return false, "local branch " + branchName + " has diverged from " + integrationBranch, nil
 		}

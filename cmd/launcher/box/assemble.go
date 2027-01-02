@@ -12,9 +12,7 @@ import (
 )
 
 // assemblyInputs are the prompt-assembly facts entrypoint.sh holds as
-// shell-local variables, which box cannot read from its environment without
-// entrypoint.sh exporting them into the Driver's env too. Everything else
-// assembly needs box reads off the environment it inherits.
+// shell-local variables: exporting them would put them in the Driver's env too.
 type assemblyInputs struct {
 	promptassembly.AssemblyFlags
 	SkillsDir string
@@ -22,10 +20,9 @@ type assemblyInputs struct {
 	Drivers *driver.Set
 }
 
-// assemblePrompt produces the prompt, agents JSON, review prompt and handoff
-// document into a fresh directory that outlives the call, since the
-// orchestrator and driver-exec read the files the handoff names after it
-// returns. It returns the handoff file's path; validate warnings go to w.
+// assemblePrompt writes the prompt, agents JSON, review prompt and handoff into
+// a fresh directory that outlives the call: the orchestrator and driver-exec
+// read those files after it returns.
 func assemblePrompt(in assemblyInputs, env promptassembly.Env, w io.Writer) (string, error) {
 	reg, err := promptassembly.LoadRegistryFile(in.RegistryFile)
 	if err != nil {
@@ -57,7 +54,7 @@ func assemblePrompt(in assemblyInputs, env promptassembly.Env, w io.Writer) (str
 	return out.Handoff, nil
 }
 
-// emitPromptHashes writes the prompt_hashes op (issue #4786) onto the Pass log.
+// emitPromptHashes writes the prompt_hashes op onto the Pass log.
 // An older host forwards no Record ID, so there is nothing to key the op to.
 // Hashing is telemetry: a failure warns and never fails the Box.
 func emitPromptHashes(env promptassembly.Env, reg promptassembly.Registry, w io.Writer) {

@@ -24,12 +24,9 @@ const (
 )
 
 // A drain's selection reads through the batch's view yet picks the same issues.
-// Blocker #10 holds back candidates 1, 2 and 6; candidate #5 is also the
-// blocker of 4 and 6. Only 3 and 5 are unblocked. The selection reads the
-// distinct objects it needs once each: #10 (blocker), #5 (blocker, and its own
-// touch-set) and #3 (touch-set) is 3 issue reads, against the live pair's 7
-// (10 three times, 5 twice, then touches of 3 and 5). Dispatch's own reads go
-// to the live pair either way, so the totals differ by exactly 4.
+// The view reads each distinct object once (#10, #5, #3) against the live
+// pair's 7 reads; Dispatch's own reads go to the live pair either way, so the
+// totals differ by exactly 4.
 func TestDispatch_SelectionViewReadsEachObjectOnce(t *testing.T) {
 	run := func(withView bool) (dispatched []string, issueReads int) {
 		c := baseConfig()

@@ -12,20 +12,17 @@ import (
 	"spindrift.dev/launcher/internal/testutil/repopath"
 )
 
-// relayFragments is every fragment teaching the SPINDRIFT_ISSUE_INTENT
-// log carrier's JSON keys; a new one that teaches a key belongs here too.
-// Hand-listed, not globbed: other fragments name SPINDRIFT_ISSUE_INTENT
-// without teaching any key.
+// relayFragments is every fragment teaching the SPINDRIFT_ISSUE_INTENT log
+// carrier's JSON keys. Hand-listed, not globbed: other fragments name the
+// token without teaching any key.
 var relayFragments = []string{
 	filepath.Join(repopath.PromptsDir(), "fragments", "filer-file-relay.md"),
 	filepath.Join(repopath.PromptsDir(), "fragments", "filer-label-relay-butler.md"),
 	filepath.Join(repopath.PromptsDir(), "fragments", "filer-label-relay-butler-records.md"),
 }
 
-// extraTaughtAllowed is prose-taught keys that legitimately aren't on
-// IssueIntent's json tags: settle's own issueIntent (internal/settle) wraps
-// the wire shape with "labels", the Box's own label request, never part of
-// the wire struct itself.
+// extraTaughtAllowed is prose-taught keys that are not IssueIntent json tags:
+// "labels" is settle's own wrapper field, never part of the wire struct.
 var extraTaughtAllowed = map[string]bool{"labels": true}
 
 // relayKeyPattern matches a key taught in prose: a quoted bare word followed
@@ -34,7 +31,7 @@ var extraTaughtAllowed = map[string]bool{"labels": true}
 var relayKeyPattern = regexp.MustCompile("\"([A-Za-z]+)\"(?:\\s*:|`)")
 
 // TestRelayKeysMatchIssueIntentTags pins the log carrier's prose-taught keys
-// to IssueIntent's json tags, both ways (issue #3992).
+// to IssueIntent's json tags, both ways.
 func TestRelayKeysMatchIssueIntentTags(t *testing.T) {
 	taught := map[string]bool{}
 	for _, path := range relayFragments {

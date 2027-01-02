@@ -11,9 +11,8 @@ import (
 )
 
 // Check is core's body for one named result check: it refuses, or repairs in
-// place, the result (a pointer, as passed to Call) a method answered for
-// params. The bodies stay hand-written because they encode policy; only their
-// registration is tied to the protocol's method table.
+// place, the result a method answered for params. The bodies are hand-written
+// because they encode policy; only their registration follows the method table.
 type Check func(params, result any) error
 
 // Checks is one axis's registry of check bodies, keyed by the
@@ -21,9 +20,7 @@ type Check func(params, result any) error
 type Checks map[string]Check
 
 // ErrCoreBug marks a check that cannot run for a reason in core, not in the
-// Connector's answer: a method the table lacks, a check the registry lacks, or
-// a body registered under the wrong name. A caller must not recover from it as
-// from a failed call.
+// Connector's answer. A caller must not recover from it as from a failed call.
 var ErrCoreBug = errors.New("core bug")
 
 // Typed is a Check over concrete types. A params or result of another type is
@@ -45,9 +42,7 @@ func Typed[P, R any](f func(p P, r *R) error) Check {
 var Decode Check = func(_, _ any) error { return nil }
 
 // Checked is call followed, on success, by the result check the method table
-// names for the method. A failed call returns its error with no check run. A
-// method the table lacks, or whose check checks does not register, fails
-// closed; Unregistered keeps the second from reaching a run.
+// names for the method. A method the table or checks lack fails closed.
 func Checked(call Call, checks Checks) Call {
 	return func(ctx context.Context, method string, params, result any) error {
 		if err := call(ctx, method, params, result); err != nil {
@@ -65,10 +60,8 @@ func Checked(call Call, checks Checks) Call {
 	}
 }
 
-// Unregistered is nil when checks and axis's methods agree, else an error
-// naming each method whose result check checks lacks and each registered check
-// no method of axis names. Each axis's test runs it on that axis's registry,
-// so drift fails a test, not a run.
+// Unregistered is nil when checks and axis's methods agree, else an error naming
+// each mismatch. Each axis's test runs it, so drift fails a test, not a run.
 func Unregistered(axis connectorprotocol.Axis, checks Checks) error {
 	var problems []string
 	used := map[string]bool{}

@@ -9,12 +9,9 @@ import (
 )
 
 // decodedLogs memoizes the Pass logs a Dispatch decodes on the host, so the
-// readers that follow one attempt (classify, then each usage read) share one
-// decode instead of each re-reading the log through the Driver's decoder.
-//
-// An entry is keyed by file identity, not path: a retry rotates log X to X.1
-// and writes a new X (#561), so the same path names different files over a
-// run. A rename keeps the inode, so X.1 still hits the entry decoded as X.
+// readers that follow one attempt share one decode. An entry is keyed by file
+// identity, not path: a retry rotates log X to X.1 and writes a new X, and a
+// rename keeps the inode, so X.1 still hits the entry decoded as X.
 type decodedLogs struct {
 	mu      sync.Mutex
 	entries []decodedEntry

@@ -13,11 +13,9 @@ import (
 // resolve the repository, which is not a failed probe.
 var ErrNoProbe = errors.New("connector does not declare forge.probe")
 
-// Probe asks c for the repository t names, as the Code Forge's Probe does, and
-// returns its canonical owner/name. An auth failure matches forge.ErrAuthFailure
-// and a rate limit forge.ErrRateLimit; any other error is the Connector's own,
-// its class readable through connectorhost.ErrorClass. It returns ErrNoProbe
-// when c does not declare "forge.probe".
+// Probe asks c for the repository t names and returns its canonical owner/name,
+// mapping auth and rate-limit failures to core's sentinels. It returns
+// ErrNoProbe when c does not declare "forge.probe".
 func Probe(c *connectorhost.Connector, t Target) (string, error) {
 	if !slices.Contains(c.Capabilities, capProbe) {
 		return "", ErrNoProbe

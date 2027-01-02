@@ -98,10 +98,9 @@ func writeLocalIssueBody(t *testing.T, dir, num, title, parent, state, body stri
 	writeLocalIssueBodyAt(t, dir, num, title, parent, state, body, time.Now())
 }
 
-// writeLocalIssueBodyAt takes an explicit created: timestamp for tests that
-// need a deterministic created-ascending order. Successive time.Now() calls
-// tie at RFC3339 second granularity, and AllIssues then falls back to
-// sort.SliceStable's directory-order tiebreak.
+// writeLocalIssueBodyAt takes an explicit created: timestamp: successive
+// time.Now() calls tie at RFC3339 second granularity, which leaves the order
+// to directory order.
 func writeLocalIssueBodyAt(t *testing.T, dir, num, title, parent, state, body string, created time.Time) {
 	t.Helper()
 	var b strings.Builder
@@ -118,10 +117,9 @@ func writeLocalIssueBodyAt(t *testing.T, dir, num, title, parent, state, body st
 	writeFile(t, filepath.Join(dir, num+".md"), b.String())
 }
 
-// bundleFixtureCommit stands in for the Agent's "commit on the agent branch"
-// contract under CODE_FORGE=local (issue #1808). It bundles through the real
-// producer, bundleout.Run, rather than a hand-written `git bundle create`, so
-// RelayBundle sees exactly what a real Box's code-out leaves behind.
+// bundleFixtureCommit stands in for the Agent's commit on the agent branch. It
+// bundles through the real producer, bundleout.Run, so RelayBundle sees
+// exactly what a real Box's code-out leaves behind.
 func bundleFixtureCommit(t *testing.T, accumDir, base, branch, num, outboxDir string) string {
 	t.Helper()
 	work := t.TempDir()
@@ -158,7 +156,7 @@ func TestResolveParent_IssueLookupError_FallsBackToOwnSlug(t *testing.T) {
 	}
 }
 
-// Wire resolves each issue's parent exactly once (issue #1810), so the forge
+// Wire resolves each issue's parent exactly once, so the forge
 // constructor, base-branch resolver, and surface grouping sharing one *Wired
 // reuse that resolution instead of each re-deriving it.
 func TestWired_ResolveParent_MemoizesPerIssue(t *testing.T) {
@@ -178,9 +176,8 @@ func TestWired_ResolveParent_MemoizesPerIssue(t *testing.T) {
 }
 
 // SeedScopeOf pairs the sanitized parent with the rendered Integration branch
-// label in one forge.SeedScope that both the selective dispatch path and the
-// waves blocker gate consume (issue #2150), so the two cannot disagree about
-// which blocker landing gates a dependent.
+// label in one forge.SeedScope, so dispatch and the waves blocker gate cannot
+// disagree about which landing gates a dependent.
 func TestSeedScopeOf_PairsSanitizedParentWithIntegrationLabel(t *testing.T) {
 	fc := forge.NewFake()
 	fc.SetIssue(forge.Issue{Number: "11", Parent: "Render Pipeline"})
@@ -192,7 +189,7 @@ func TestSeedScopeOf_PairsSanitizedParentWithIntegrationLabel(t *testing.T) {
 
 // Every forge but local lacks forge.LandingContainmentQuery, so
 // waves.Config.SeedScopeOf stays nil, the seed-branch containment check
-// (#2130) never fires, and a blocker is judged solely by its PR/issue state.
+// never fires, and a blocker is judged solely by its PR/issue state.
 func TestSeedScopeResolver_NonLocalForge_ReturnsNil(t *testing.T) {
 	fc := forge.NewFake()
 	caps := forge.ResolveCapabilities(fc, fc, backend.Descriptor{}, backend.Descriptor{})
@@ -295,7 +292,7 @@ func TestWire_ComposedLoop_HappyPath(t *testing.T) {
 	}
 
 	// With no parent: frontmatter, the sanitized title names the surfaced
-	// branch (issue #1811), not the slug ResolveParent keyed the Integration
+	// branch, not the slug ResolveParent keyed the Integration
 	// branch on.
 	const wantBranch = "seam-42"
 	var out strings.Builder
@@ -318,8 +315,7 @@ func TestWire_ComposedLoop_HappyPath(t *testing.T) {
 }
 
 // A title made entirely of characters SanitizeParent strips must not surface
-// an empty-string branch name. Surface falls back to the ticket's own slug
-// (issue #1811 AC3).
+// an empty-string branch name. Surface falls back to the ticket's own slug.
 func TestWire_ComposedLoop_EmptyTitleSanitizesToSlug(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -389,9 +385,7 @@ func TestWire_ComposedLoop_EmptyTitleSanitizesToSlug(t *testing.T) {
 }
 
 // A parent: field that sanitizes to empty must name its branch like an unset
-// parent. local.ResolveParent already folds it into its own broad ticket (ADR
-// 0033, issue #1734), so Surface's title-derived naming (issue #1811) has to
-// recognize it too rather than only testing the raw parent: string for "".
+// parent (ADR 0033), not only a raw parent: string of "".
 func TestWire_ComposedLoop_GarbageParentUsesTitleNaming(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -464,11 +458,9 @@ func TestWire_ComposedLoop_GarbageParentUsesTitleNaming(t *testing.T) {
 	}
 }
 
-// Reconcile's healing path (issue #1809): a branch merged cleanly but left
-// with a raw pre-merge landing, as if settle's post-merge LandingRef upgrade
-// never ran. The next sweep sees the branch is an ancestor of the Integration
-// branch, upgrades the landing, and closes the seam instead of leaving it
-// stuck open.
+// Reconcile's healing path: a branch merged cleanly but left with a raw
+// pre-merge landing. The next sweep sees the branch is an ancestor of the
+// Integration branch, upgrades the landing, and closes the seam.
 func TestWire_ComposedLoop_HealsStuckBranchRefLanding(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -496,10 +488,8 @@ func TestWire_ComposedLoop_HealsStuckBranchRefLanding(t *testing.T) {
 	branch := forge.AgentBranchName("agent/issue-", num)
 	bundleFixtureCommit(t, accumDir, testBaseBranch, branch, num, lw.OutboxDir(num))
 
-	// Relay and merge directly through cf, standing in for settle's
-	// mergeImmediate having already succeeded, then record only the raw branch
-	// as the landing. That sabotages exactly the post-merge upgrade step issue
-	// #1809 heals.
+	// Relay and merge directly through cf, then record only the raw branch as the
+	// landing, sabotaging exactly the post-merge upgrade step.
 	if err := cf.(forge.BundleRelay).RelayBundle(lw.OutboxDir(num), branch); err != nil {
 		t.Fatalf("RelayBundle: %v", err)
 	}
@@ -536,8 +526,7 @@ func TestWire_ComposedLoop_HealsStuckBranchRefLanding(t *testing.T) {
 
 // The Agent produced nothing, so settle's relay fails and the seam blocks as
 // agent-complete, never agent-failed (ADR 0033). Reconcile then reports it
-// stuck (issue #1809) and Surface holds the broad ticket rather than
-// surfacing it (issue #1806 AC4, issue #1811).
+// stuck and Surface holds the broad ticket.
 func TestWire_ComposedLoop_MissingBundleBlocksNotFailed(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -618,11 +607,9 @@ func TestWire_ComposedLoop_MissingBundleBlocksNotFailed(t *testing.T) {
 	}
 }
 
-// ADR 0039's local push-only recovery path (issue #2254): a Box that emitted
-// no parseable outcome line but left a success self-report and a real bundle
-// must not park agent-failed. The push-only Lander's salvage promotes it to
-// Recoverable, and only Recover, which spindrift recover drives, lands the
-// bundle.
+// ADR 0039's local push-only recovery path: a Box that emitted no parseable
+// outcome line but left a success self-report and a real bundle is promoted
+// to Recoverable, and only Recover lands the bundle.
 func TestWire_ComposedLoop_NoOutcomeBundlePresentRecoversAndLands(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -724,7 +711,7 @@ func TestWire_ComposedLoop_NoOutcomeBundlePresentRecoversAndLands(t *testing.T) 
 
 // With one sibling still open, Surface must not publish the parent's
 // Integration branch into the operator's checkout, even though that branch
-// already exists in the Accumulation repo (issue #1806 AC4).
+// already exists in the Accumulation repo.
 func TestWire_ComposedLoop_OneOpenSiblingNotSurfaced(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -905,9 +892,8 @@ func TestWire_ComposedLoop_BroadTicketIssueExcludedFromOwnSeams(t *testing.T) {
 }
 
 // A broad ticket with a real seam whose own landing goes stuck must still
-// surface: #3439's exclusion drops it from its group (the real seam defeats
-// the drop-none fallback), so verdictFor never sees it as stuck, though
-// reconcile, walking every open issue, reports it stuck (issue #3440).
+// surface: the exclusion drops it from its group, so verdictFor never sees it
+// as stuck, though reconcile reports it.
 func TestWire_ComposedLoop_StuckBroadTicketLandingSurfacesAnyway(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1002,9 +988,8 @@ func TestWire_ComposedLoop_StuckBroadTicketLandingSurfacesAnyway(t *testing.T) {
 }
 
 // Two parentless issues whose filenames sanitize to the same token collide
-// into one group the exclusion pass would otherwise empty. Surface's
-// len(kept) > 0 guard keeps both, so the group still gates on an open member
-// and surfaces only once both close (issue #3439).
+// into one group the exclusion pass would otherwise empty. The group must
+// still gate on an open member and surface only once both close.
 func TestWire_ComposedLoop_DegenerateAllMembersCollide_KeepsBothMembers(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1017,11 +1002,9 @@ func TestWire_ComposedLoop_DegenerateAllMembersCollide_KeepsBothMembers(t *testi
 
 	issuesDir := t.TempDir()
 	it := local.NewLocalTracker(issuesDir, testLabels)
-	// SanitizeParent maps any run of non-[a-z0-9] to a single dash, so these
-	// two distinct issue files land on the same key and each becomes the
-	// other's whole group. The underscore replaces the docs' illustrative
-	// space because AgentBranchName appends num unsanitized and git rejects a ref
-	// containing a space.
+	// SanitizeParent maps any run of non-[a-z0-9] to a single dash, so these two
+	// issue files land on the same key. An underscore rather than a space: git
+	// rejects a ref containing one.
 	const numA = "foo_bar"
 	const numB = "foo-bar"
 	const wantParent = "foo-bar"
@@ -1111,7 +1094,7 @@ func TestWire_ComposedLoop_DegenerateAllMembersCollide_KeepsBothMembers(t *testi
 
 // With a broad-ticket issue in the group, the held verdict must name an open
 // real seam. The broad ticket's own open state must never surface as an open
-// seam (issue #3439).
+// seam.
 func TestWire_ComposedLoop_BroadTicketIssuePresent_OpenSeamNamesSeam(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1186,9 +1169,8 @@ func TestWire_ComposedLoop_BroadTicketIssuePresent_OpenSeamNamesSeam(t *testing.
 }
 
 // A middle issue still gates its grandparent's group even though a third
-// issue names it as a parent. The exclusion is scoped to an issue whose
-// resolved key equals its own sanitized slug, never to anything some other
-// issue names as a parent (issue #3439).
+// issue names it as a parent: the exclusion covers only an issue whose
+// resolved key equals its own slug.
 func TestWire_ComposedLoop_ThreeLevelChain_MiddleIssueGatesGrandparent(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1233,10 +1215,8 @@ func TestWire_ComposedLoop_ThreeLevelChain_MiddleIssueGatesGrandparent(t *testin
 	}
 }
 
-// Two seams with distinct parents through one *Wired (issue #1810 AC4): each
-// must land and surface onto its own Integration branch rather than
-// collapsing onto a single one. TestWired_ResolveParent_MemoizesPerIssue
-// covers the resolved-exactly-once guarantee itself.
+// Two seams with distinct parents through one *Wired: each must land and
+// surface onto its own Integration branch rather than collapsing onto one.
 func TestWire_ComposedLoop_MixedParentBatch_EachOwnIntegrationBranch(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1335,11 +1315,9 @@ func TestWire_ComposedLoop_MixedParentBatch_EachOwnIntegrationBranch(t *testing.
 	}
 }
 
-// The #2130 seed-branch containment gate end to end: blocker #01 lands onto
+// The seed-branch containment gate end to end: blocker #01 lands onto
 // integration/calc-engine but stays open, and dependent #02 unblocks in that
-// same run, the window #1850 closes. The discriminator is the released-reason
-// string blockerReady prints, not ready=true: the removed no-scope fallback
-// (issue #2151) released here too, but printed a different reason.
+// same run. The discriminator is the released-reason string, not ready=true.
 func TestWire_ComposedLoop_SameParentBlockerChainLandsInOneRun(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1399,9 +1377,8 @@ func TestWire_ComposedLoop_SameParentBlockerChainLandsInOneRun(t *testing.T) {
 	}
 
 	// The blocker's issue is still open here, which rules out the IssueClosed
-	// shortcut. That alone does not distinguish the pre-#2130 fallback, so the
-	// released-reason string asserted below is what pins the release to
-	// #2130's seed-branch gate.
+	// shortcut; the released-reason string asserted below pins the release to
+	// the seed-branch gate.
 	rdy, err := waves.NewReadiness(it, []waves.Issue{{Number: dependentNum}})
 	if err != nil {
 		t.Fatalf("waves.NewReadiness: %v", err)
@@ -1513,11 +1490,9 @@ func TestWire_ComposedLoop_SameParentBlockerChainLandsInOneRun(t *testing.T) {
 	}
 }
 
-// captureStdout observes blockerReady's held-reason fmt.Printf line
-// (waves/blocker.go), which nothing else exposes. The reader goroutine starts
-// before fn so a write larger than the pipe's kernel buffer cannot deadlock
-// fn against an unread pipe. It mutates process-global os.Stdout, so callers
-// must not run under t.Parallel().
+// captureStdout observes blockerReady's held-reason fmt.Printf line, which
+// nothing else exposes. The reader starts before fn so a large write cannot
+// deadlock. It swaps os.Stdout, so callers must not run under t.Parallel().
 func captureStdout(t *testing.T, fn func()) string {
 	t.Helper()
 	orig := os.Stdout
@@ -1546,11 +1521,8 @@ func captureStdout(t *testing.T, fn func()) string {
 	return out
 }
 
-// #2131's regression test for the cross-parent leak #2130 closes: a blocker
-// landed onto an Integration branch the dependent never seeds from must hold,
-// not release. The removed no-scope fallback (issue #2151) merge-base-checked
-// the blocker's own Integration branch, so a blocker merged anywhere released
-// every waiting dependent and ready would come back true here.
+// The cross-parent leak: a blocker landed onto an Integration branch the
+// dependent never seeds from must hold, not release.
 func TestWire_ComposedLoop_CrossParentBlockerHoldsLoudly(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1675,13 +1647,9 @@ func TestWire_ComposedLoop_CrossParentBlockerHoldsLoudly(t *testing.T) {
 	}
 }
 
-// Issue #4017: a status=already-resolved outcome has no bundle and no merged
-// PR for reconcile to key off, so settle closes the local issue directly
-// (closeResolvedIssue's IssueCloser fallback). Through the real LocalTracker,
-// the issue lands Complete and closed:, ListOpenIssues drops it, and a later
-// reconcile+Surface sweep reports the parentless ticket never-landed rather
-// than stuck or surfaced: with no bundle, its Integration branch never
-// existed.
+// A status=already-resolved outcome has no bundle and no merged PR for
+// reconcile to key off, so settle closes the local issue directly, and a later
+// sweep reports the parentless ticket never-landed rather than stuck.
 func TestWire_ComposedLoop_AlreadyResolvedClosesIssue(t *testing.T) {
 	setGitIdentityEnv(t)
 	operatorDir := newOperatorCheckout(t)
@@ -1773,7 +1741,7 @@ func TestWire_ComposedLoop_AlreadyResolvedClosesIssue(t *testing.T) {
 	}
 
 	// No bundle ever landed, so parent's Integration branch never existed.
-	// Surface collapses that into the neverLanded count (issue #1739) rather
+	// Surface collapses that into the neverLanded count rather
 	// than a per-ticket "surfaced" or "held -- stuck landing" verdict.
 	var out strings.Builder
 	if err := lw.Surface(operatorDir, &out, res.Stuck, cfg.Capabilities); err != nil {

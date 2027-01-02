@@ -81,15 +81,10 @@ func routeUpstreamCheck(route registryroutes.Route) doctor.Check {
 	}
 }
 
-// registryRouteRuntimeChecks builds one report-only row per route listing each
-// derived ecosystem's runtime and whether Runtime trust has a row for it. The
-// rows are Advisory: the registry-proxy-routes row already blocks an
-// unsupported runtime under Intercept through checkBinding. A route's
-// ecosystems exist only after derivation, which may touch a checkout, so derive
-// runs lazily and once across these rows; the registry-proxy-routes row
-// derives separately. Under Config Binding an unsupported runtime is only
-// reported. A row reports degraded (doctor.ErrDegraded) when that route's
-// derivation failed.
+// registryRouteRuntimeChecks reports each route's derived ecosystem runtimes
+// against Runtime trust. The rows are Advisory: the registry-proxy-routes row
+// is what blocks under Intercept. Derivation may touch a checkout, so derive
+// runs lazily and once across these rows.
 func registryRouteRuntimeChecks(binding registryvocab.Binding, routes []registryroutes.Route, derive func() ([]registryproxy.Route, map[string]error), rows []ecosystem.Strategy) []doctor.Check {
 	var once sync.Once
 	var derived []registryproxy.Route

@@ -11,10 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/gitexec/gitexectest"
 )
 
-// The harness default rewrites the clone URL to a local path with insteadOf, so
-// core's credential helper is never consulted. These tests serve git from the
-// backend itself, at the exact clone URL, and gate it on the credential: a site
-// that scoped the helper to any other URL fails with "could not read Username".
+// The harness default rewrites the clone URL to a local path, so core's
+// credential helper is never consulted. These tests serve git from the backend
+// at the exact clone URL, gated on the credential.
 
 const cloneURLPath = "/" + connectortest.Repo + ".git/"
 
@@ -86,9 +85,8 @@ func TestRoutedMergeAndRebaseAuthenticateAtTheCloneURL(t *testing.T) {
 	gitexectest.RequireAuthOnlyUnder(t, h.GitRequests(), cloneURLPath)
 }
 
-// Git goes to the repository core derived from the Git remote declaration:
-// its push, bundle relay and mirror seed, and the credential is offered only
-// under that repository's path.
+// Git goes to the repository core derived from the Git remote declaration, and
+// the credential is offered only under that repository's path.
 // Serial: WithGitOverHTTPS -> gitexectest.ServeTLS t.Setenv GIT_SSL_CAINFO.
 func TestGitGoesToTheDerivedCloneURL(t *testing.T) {
 	h := connectorforgetest.NewHostMediation(t, connectorforgetest.WithGitOverHTTPS())
@@ -129,9 +127,8 @@ func TestGitGoesToTheDerivedCloneURL(t *testing.T) {
 	}
 }
 
-// A forge served under a subpath: git, the bundle relay and the mirror seed all
-// reach <base>/<owner>/<name>.git, the credential goes only there, and that
-// instance's PR URLs and run links are accepted.
+// A forge served under a subpath keeps git, the credential and its accepted PR
+// URLs and run links under <base>/<owner>/<name>.
 // Serial: WithGitOverHTTPS -> gitexectest.ServeTLS t.Setenv GIT_SSL_CAINFO.
 func TestASubpathForgeKeepsGitAndURLsUnderItsBase(t *testing.T) {
 	const sub = "/forgejo"

@@ -29,10 +29,8 @@ func validateUpstream(host string, port int, secret string) error {
 }
 
 // NewTCPForwarder relays every request to http://upstreamHost:upstreamPort,
-// attaching secret via registrymanifest.TCPSecretHeader (issue #3111). That
-// header authenticates the hop: a TCP port has none of the filesystem
-// permissions guarding the unix-socket transport, and socat cannot inject it.
-// GET/HEAD enforcement and the upstream credential attach stay launcher-side.
+// attaching secret via registrymanifest.TCPSecretHeader, which authenticates
+// the hop: a TCP port has none of the unix socket's filesystem permissions.
 func NewTCPForwarder(upstreamHost string, upstreamPort int, secret string) (http.Handler, error) {
 	if err := validateUpstream(upstreamHost, upstreamPort, secret); err != nil {
 		return nil, err
@@ -57,12 +55,10 @@ func NewTCPForwarder(upstreamHost string, upstreamPort int, secret string) (http
 	return rp, nil
 }
 
-// ServeRawRelay accepts connections on l and, for each, dials
-// upstreamHost:upstreamPort, writes secret as the raw preamble the launcher's
-// TLS-over-TCP listener requires, then copies bytes both ways untouched. It is
-// Intercept Binding's Forwarder over TCP: the Box-side TLS bytes must reach the
-// launcher unterminated, and socat cannot inject the preamble. It returns on
-// invalid arguments or a non-temporary l.Accept error.
+// ServeRawRelay relays each connection on l to upstreamHost:upstreamPort,
+// first writing secret as the raw preamble the launcher's TLS-over-TCP listener
+// requires: under Intercept Binding the Box-side TLS bytes must reach the
+// launcher unterminated.
 func ServeRawRelay(l net.Listener, upstreamHost string, upstreamPort int, secret string) error {
 	if err := validateUpstream(upstreamHost, upstreamPort, secret); err != nil {
 		return err
@@ -119,10 +115,9 @@ func closeWrite(c net.Conn) {
 	}
 }
 
-// SpawnHTTPForwarder starts a detached Forwarder on 127.0.0.1:port relaying
-// to upstreamHost:upstreamPort with secret attached via NewTCPForwarder. It
-// execs binary's "forward-registry-tcp" subcommand (only driver-exec has one)
-// because the image carries no standalone HTTP proxy the way it carries socat.
+// SpawnHTTPForwarder starts a detached Forwarder on 127.0.0.1:port by exec'ing
+// binary's "forward-registry-tcp" subcommand (only driver-exec has one): the
+// image carries no standalone HTTP proxy the way it carries socat.
 func SpawnHTTPForwarder(binary, upstreamHost string, upstreamPort int, secret string, port int) (int, error) {
 	return spawnTCPForwarder(binary, upstreamHost, upstreamPort, secret, port)
 }

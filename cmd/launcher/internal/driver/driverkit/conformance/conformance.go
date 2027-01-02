@@ -1,15 +1,8 @@
 // Package conformance is the kit a Driver's package calls from its own tests:
 // Run replays a corpus of recorded Pass logs against a driverkit.Strategy and
-// checks every observable output against the goldens beside each log. It never
-// takes the Driver registry or another Driver's package, so a Driver proves
-// itself over its own corpus alone (issue #5506). RunConnector runs the same
-// corpus against the Driver's compiled Connector (.wasm) form.
-//
-// A corpus directory holds one subdirectory per case: a pass.jsonl, an
-// optional render.json ({"topLevelRole": "..."}), an optional stdout.raw (the
-// CLI's unfiltered stdout; pass.jsonl stands in when absent), and the
-// *.golden.* files (rewritten under UPDATE_GOLDENS). It imports testing, so
-// only _test.go files should import it.
+// checks every observable output against the goldens beside each log, and
+// RunConnector does the same against the Driver's compiled Connector. It
+// imports testing, so only _test.go files should import it.
 package conformance
 
 import (
@@ -72,10 +65,8 @@ type modelCall struct {
 	Role  string `json:"role"`
 }
 
-// Run replays every case under corpusDir against s: one subtest per case for
-// the goldens, the chunked heartbeat replay and the stream filter, plus a
-// "credentials" subtest scanning every corpus file. A corpusDir with no case
-// fails.
+// Run replays every case under corpusDir against s, one subtest per case, plus
+// a "credentials" subtest scanning every corpus file. An empty corpusDir fails.
 func Run(t *testing.T, s driverkit.Strategy, corpusDir string) {
 	t.Helper()
 	replayCorpus(t, s, corpusDir, allChecks)
@@ -89,11 +80,9 @@ func RunStreamFilter(t *testing.T, s driverkit.Strategy, corpusDir string) {
 	replayCorpus(t, s, corpusDir, streamFilterOnly)
 }
 
-// RunPassLog replays only the Pass-log goldens over every case under
-// corpusDir, with the credential guard: what a reader of a finished log
-// consumes, without the chunked heartbeat, stream-filter or batch-decode
-// replays that dominate the cost on the wasm interpreter. A corpusDir with no
-// case fails.
+// RunPassLog replays only the Pass-log goldens and the credential guard,
+// without the chunked heartbeat, stream-filter or batch-decode replays that
+// dominate the cost on the wasm interpreter. An empty corpusDir fails.
 func RunPassLog(t *testing.T, s driverkit.Strategy, corpusDir string) {
 	t.Helper()
 	replayCorpus(t, s, corpusDir, passLogOnly)
@@ -360,10 +349,9 @@ func filterRun(
 
 // checkStream replays the case's raw stdout through the Driver's stream
 // filter. A Driver that declares a filter compares the whole-input output with
-// stream.golden.txt; one that does not must forward the input unchanged, and
-// UPDATE_GOLDENS deletes any stale stream.golden.txt (a normal run never fails
-// on one). Every chunking must reproduce the whole-input output; that
-// comparison never rewrites a golden.
+// stream.golden.txt; one that does not must forward the input unchanged. Every
+// chunking must reproduce the whole-input output; that comparison never
+// rewrites a golden.
 func checkStream(t testing.TB, r replay, dir string) {
 	t.Helper()
 	d, filtered, update := r.d, r.filtered, r.update
@@ -396,11 +384,9 @@ func checkStream(t testing.TB, r replay, dir string) {
 	}
 }
 
-// checkBatchDecode decodes the case's Pass-log lines with the Strategy's batch
-// decoder and with one fresh per-line decoder, and requires the same events for
-// every line. The lines come from the scan the Pass-log readers use. The batch
-// decoder runs once per batch size, so batches split mid-log cover state that
-// carries across calls.
+// checkBatchDecode requires the Strategy's batch decoder and a fresh per-line
+// decoder to yield the same events for every line. The batch decoder runs once
+// per batch size, so batches split mid-log cover state carried across calls.
 func checkBatchDecode(t testing.TB, s driverkit.Strategy, dir string) {
 	t.Helper()
 	if s.NewDecoder == nil {
@@ -427,10 +413,8 @@ func sameBatched(t testing.TB, got map[int][]string, want func(size, i int) stri
 	}
 }
 
-// CheckDecodeRaw requires, for every Pass-log line of every case under
-// corpusDir, that c's raw decoding answers as its JSON decoding does: the
-// per-line decoder against driver.decode, and the batch decoder at each size
-// checkBatchDecode uses against driver.decodeBatch. It fails when c does not
+// CheckDecodeRaw requires c's raw decoding to answer as its JSON decoding does
+// for every corpus line, per line and per batch. It fails when c does not
 // advertise driver.decodeRaw, so the comparison cannot pass vacuously.
 func CheckDecodeRaw(t *testing.T, c *connectorhost.Connector, corpusDir string) {
 	t.Helper()

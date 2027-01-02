@@ -15,21 +15,18 @@ import (
 	"spindrift.dev/launcher/internal/report"
 )
 
-// statusFileName is the well-known status file name within a checkout's git
-// dir, beside checkoutLockFileName. It is advisory data, not liveness truth
-// — see ReadStatus. The Dashboard mirrors it; the contract fixture
-// (dashboard/testdata/contract) pins it.
+// statusFileName is the status file's name within a checkout's git dir,
+// beside checkoutLockFileName. It is advisory data, not liveness truth (see
+// ReadStatus). The Dashboard mirrors it; the contract fixture pins it.
 const statusFileName = "spindrift-daemon.status"
 
 // statusSchema is the status file's top-level "schema". Bump it only on a
-// breaking change — a rename, a removal, or a changed meaning; adding a
-// field never bumps it (issue #4713). The Dashboard mirrors this value; bump
+// breaking change (a rename, a removal, or a changed meaning), and bump
 // dashboard/status.go with it; the contract fixture pins it.
 const statusSchema = 1
 
-// Status is the daemon's published state, written by StatusWriter and read
-// by ReadStatus (issue #3545). It is a point-in-time snapshot: a reader gets
-// whatever was last published, not a live stream.
+// Status is the daemon's published state, written by StatusWriter and read by
+// ReadStatus: a point-in-time snapshot, not a live stream.
 type Status struct {
 	Schema  int    `json:"schema"`
 	Pid     int    `json:"pid"`
@@ -38,11 +35,9 @@ type Status struct {
 	Time    string `json:"time"`    // RFC3339 UTC, this write
 	Kinds   []Kind `json:"kinds"`   // the configured kind set
 	State   State  `json:"state"`
-	// Reason is the halt reason when State is StateHalted, even if Until's
-	// walk also exhausted its horizon. Under any other state it is set only
-	// when the walk exhausted, marking NextCheck as a re-check rather than
-	// a real reopening — in practice StateAsleep or StateWorking, since an
-	// exhausted walk always yields a positive wait. Empty otherwise.
+	// Reason is the halt reason when State is StateHalted. Under any other
+	// state it is set only when Until's walk exhausted its horizon, marking
+	// NextCheck as a re-check rather than a real reopening.
 	Reason string       `json:"reason,omitempty"`
 	Slots  []SlotStatus `json:"slots"`
 	Checks []KindCheck  `json:"checks"`
@@ -53,19 +48,18 @@ type Status struct {
 	// number without the checkout's config; empty when the tracker has no
 	// web repo.
 	RepoURL string `json:"repo_url,omitempty"`
-	// SelfUpdate is the latest self-update attempt (issue #5012): nil until
+	// SelfUpdate is the latest self-update attempt: nil until
 	// a fetched tip's daemon build first differs from the running one.
 	SelfUpdate *SelfUpdate `json:"self_update,omitempty"`
 }
 
 // SelfUpdate is the prebuild of the daemon build a newer tip would load.
 type SelfUpdate struct {
-	// Phase is SelfUpdateBuilding while the prebuild runs, SelfUpdateBuilt
-	// once the build passed its smoke test (the pool is about to halt),
-	// SelfUpdateBlocked when it failed and the pool kept its running build,
-	// and, in the in-place mode, SelfUpdateWaiting while the pool holds off
-	// new children for a clean moment to hand off, then SelfUpdateRestarting.
-	// A stop while waiting drops the phase back to SelfUpdateBuilt.
+	// Phase is SelfUpdateBuilding while the prebuild runs, SelfUpdateBuilt once
+	// it passed its smoke test, SelfUpdateBlocked when it failed and the pool
+	// kept its running build, and, in the in-place mode, SelfUpdateWaiting for
+	// a clean moment to hand off, then SelfUpdateRestarting. A stop while
+	// waiting drops the phase back to SelfUpdateBuilt.
 	Phase SelfUpdatePhase `json:"phase"`
 	// Revision is the tip the build was made at; a blocked Revision is not
 	// retried until the tip moves past it.
@@ -113,7 +107,7 @@ type TrackerCheck struct {
 // SlotStatus is one pool slot's occupancy at the moment of publish.
 type SlotStatus struct {
 	Slot int `json:"slot"`
-	// Phase is the slot's own position in its iteration (issue #3623).
+	// Phase is the slot's own position in its iteration.
 	// No omitempty: idle is a real, reportable value, and eliding it would
 	// make a slot that has never run look identical to a missing field.
 	Phase Phase `json:"phase"`
@@ -124,10 +118,9 @@ type SlotStatus struct {
 	Kind     Kind     `json:"kind,omitempty"`
 	Revision string   `json:"revision,omitempty"`
 	Issues   []string `json:"issues,omitempty"`
-	// Chore names the Chore a butler slot's child last boxed (ADR 0056,
-	// issue #3923), kept apart from Issues as the slotFlight type doc
-	// explains. Only the name: a Chore's class, allow-list disposition, and promotion
-	// budget live in the Box and host-side settle config, never the pool.
+	// Chore names the Chore a butler slot's child last boxed (ADR 0056), kept
+	// apart from Issues (see slotFlight). Only the name: a Chore's class and
+	// promotion budget live in the Box and host-side settle config.
 	Chore string `json:"chore,omitempty"`
 	// Pass is the Pass label (Record.Phase) of the running child's most
 	// recent box record.
@@ -155,7 +148,7 @@ type SlotStatus struct {
 }
 
 // Phase is one slot's own position in its iteration, published per slot
-// alongside busy (issue #3623). busy is phase == PhaseRunning and nothing
+// alongside busy. busy is phase == PhaseRunning and nothing
 // more, so a reader that only knows busy is unaffected by this field.
 type Phase string
 
@@ -186,12 +179,11 @@ type KindCheck struct {
 	// now; in the walk-exhausted case (Status.Reason) that is only a re-check.
 	NextCheck string `json:"nextCheck,omitempty"`
 	// Jammed is true when this kind's last check found open issues none of
-	// which were dispatchable (exit 3), and it is still gated on that
-	// result. Without this, which kind is jammed is unrecoverable once
-	// State collapses several kinds into one word (issue #3545).
+	// which were dispatchable (exit 3) and it is still gated on that result.
+	// State alone cannot say which kind is jammed.
 	Jammed bool `json:"jammed,omitempty"`
 
-	// The fields below describe the kind's Demand probe (issue #4573, ADR
+	// The fields below describe the kind's Demand probe (ADR
 	// 0059) and are set only for a probed kind that has been probed and has not
 	// since had a child exit 0 or 4; an exit-driven kind never carries them.
 	// Ready is a *int so a real 0 survives omitempty.
@@ -199,11 +191,9 @@ type KindCheck struct {
 	// ProbedAt and NextProbe are RFC3339 UTC.
 	ProbedAt  string `json:"probed_at,omitempty"`
 	NextProbe string `json:"next_probe,omitempty"`
-	// JamUntil is set only while a jam gate is live; ReadyAtJam is the
-	// Ready count the jam froze, so a reader sees how much work the jam is
-	// holding back. A jam recorded while a claim or an empty child's exit had
-	// moved the count unconfirmed takes the next probe's count instead, and
-	// ReadyAtJam is absent until that probe lands.
+	// JamUntil is set only while a jam gate is live; ReadyAtJam is the Ready
+	// count the jam froze. A jam recorded while the count was unconfirmed takes
+	// the next probe's count, and ReadyAtJam is absent until that probe lands.
 	JamUntil   string `json:"jam_until,omitempty"`
 	ReadyAtJam *int   `json:"ready_at_jam,omitempty"`
 
@@ -217,22 +207,19 @@ type KindCheck struct {
 }
 
 // State is the daemon's published operator-facing state; the pool computes
-// which one applies (issue #3545).
+// which one applies.
 type State string
 
 const (
 	// StateWorking means at least one slot has a child running.
 	StateWorking State = "working"
-	// StateWaiting means nothing is running, every configured kind is
-	// gated, and none of them is gated by a none-dispatchable result:
-	// every queue is empty and the daemon is waiting for work. This is
+	// StateWaiting means nothing is running and every configured kind is
+	// gated, none by a none-dispatchable result: every queue is empty. This is
 	// the ordinary overnight-quiet state.
 	StateWaiting State = "waiting"
-	// StateJammed is derived from the per-kind Jammed flags (KindCheck):
-	// nothing is running, every configured kind is gated, and at least one
-	// KindCheck carries Jammed true. Looks identical to StateWaiting from
-	// outside and means the opposite; see docs/reference.md for the full
-	// rationale.
+	// StateJammed means nothing is running, every configured kind is gated,
+	// and at least one KindCheck carries Jammed. It looks identical to
+	// StateWaiting from outside and means the opposite (docs/reference.md).
 	StateJammed State = "jammed"
 	// StateAsleep means nothing is running and the Awake window is shut.
 	StateAsleep State = "asleep"
@@ -257,9 +244,8 @@ type StatusWriter struct {
 }
 
 // NewStatusWriter builds a StatusWriter for dir, capturing the process
-// identity and started instant once at construction — every later Write
-// stamps the same Pid/Host/Started, only Time moves. now is injected so
-// tests get a deterministic timestamp, matching NewEmitter's seam.
+// identity and started instant once: every later Write stamps the same
+// Pid/Host/Started. now is injected for deterministic tests.
 func NewStatusWriter(dir string, now func() time.Time) *StatusWriter {
 	host, err := os.Hostname()
 	if err != nil {
@@ -281,11 +267,10 @@ func (w *StatusWriter) Write(s Status) error {
 	return w.Publish(0, s)
 }
 
-// Publish writes s unless seq is older than the last seq written, in which
-// case it returns nil and leaves the file untouched. The caller (pool.mutate,
-// via pool.publish) must allocate seq in the critical section that took the
-// snapshot, or two snapshots could land in the opposite order to their seqs;
-// w.mu only serializes this compare-and-write.
+// Publish writes s unless seq is older than the last seq written, when it
+// returns nil and leaves the file untouched. The caller must allocate seq in
+// the critical section that took the snapshot (pool.mutate); w.mu only
+// serializes this compare-and-write.
 func (w *StatusWriter) Publish(seq uint64, s Status) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -348,11 +333,10 @@ type StatusReport struct {
 	Live   bool    `json:"live"`
 	Stale  bool    `json:"stale"`
 	Status *Status `json:"status,omitempty"`
-	// HolderPidGone is set when the lock holder's line is on this host, its
-	// pid no longer exists, and the status file matches that line. That is
-	// ordinarily the acquire window of issue #3597 (a fresh daemon that has
-	// not yet rewritten the identity line), but it is an observation, not a
-	// claim that a daemon is starting.
+	// HolderPidGone is set when the lock holder's line is on this host, its pid
+	// is gone, and the status file matches that line: ordinarily a fresh daemon
+	// that has not yet rewritten the identity line, but an observation, not a
+	// claim that one is starting.
 	HolderPidGone bool `json:"holderPidGone,omitempty"`
 }
 
@@ -378,14 +362,10 @@ func ReadStatus(dir string) (StatusReport, error) {
 	report.Stale = status != nil
 
 	// holderPid > 0: an unparseable holder line and a "{}" status file both
-	// zero their pid, and 0 == 0 would read as live. The host comparison
-	// keeps a coincidental pid match across hosts from reading a dead remote
-	// daemon's file as live; an absent host= yields "", which never equals
-	// the always non-empty Status.Host.
-	//
-	// Issue #3597: between a new daemon's Flock and its identity truncate both
-	// files are the dead predecessor's and agree, so a same-host holder pid is
-	// probed; a remote pid cannot be, so it keeps the content comparison alone.
+	// zero their pid, and 0 == 0 would read as live. The host comparison keeps
+	// a coincidental pid match on another host from reading as live. Between a
+	// new daemon's Flock and its identity truncate both files are the dead
+	// predecessor's and agree, so a same-host holder pid is also probed.
 	correlated := held && status != nil && holderPid > 0 && status.Pid == holderPid && status.Host == holderHost
 	if correlated {
 		if holderIsLocal(holderHost) && pidGone(holderPid) {
@@ -413,10 +393,9 @@ func pidGone(pid int) bool {
 	return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
 }
 
-// readStatusFile reads and parses dir's status file. A missing file is not
-// an error — nil, nil — but a present, unparseable one is: it means
-// something wrote garbage beside the lock, which a caller must surface
-// rather than silently treat as "no status".
+// readStatusFile reads and parses the status file at path. A missing file is
+// (nil, nil), but an unparseable one is an error: something wrote garbage
+// beside the lock, which a caller must surface.
 func readStatusFile(path string) (*Status, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -434,10 +413,9 @@ func readStatusFile(path string) (*Status, error) {
 }
 
 // probeCheckoutLock reports whether the checkout lock at path is held. It
-// never creates the file (O_CREATE would conjure one into a checkout no
-// daemon ran in), and takes LOCK_SH, not LOCK_EX: that still conflicts with
-// the holder's LOCK_EX, but two probes never refuse each other.
-// AcquireCheckoutLock's retry tolerates this probe's momentary LOCK_SH.
+// never creates the file (that would conjure one into a checkout no daemon ran
+// in), and takes LOCK_SH, which conflicts with the holder's LOCK_EX while two
+// probes never refuse each other.
 func probeCheckoutLock(path string) (held bool, holder string, holderPid int, holderHost string, err error) {
 	file, err := os.OpenFile(path, os.O_RDONLY, 0)
 	if err != nil {
@@ -506,10 +484,9 @@ func (s *state) working() bool {
 	return false
 }
 
-// projectStatus builds the Status a pool publishes from its state and the
-// instant now alone; it reads nothing else and writes nothing. Publish stamps
-// the envelope (Schema, Pid, Host, Started, Time); the projection leaves those
-// zero.
+// projectStatus builds the Status a pool publishes from its state and now
+// alone; it reads and writes nothing else. Publish stamps the envelope
+// (Schema, Pid, Host, Started, Time).
 func projectStatus(st *state, cfg Config, now time.Time) Status {
 	slots := make([]SlotStatus, len(st.slots))
 	for i, ss := range st.slots {
@@ -540,10 +517,9 @@ func projectStatus(st *state, cfg Config, now time.Time) Status {
 		}
 	}
 
-	// A shut Awake window gates every kind whatever its own backoff says:
-	// no slot starts a child until awaitWindow returns. Until is 0 both
-	// while the window is open and for the nil always-awake window, so
-	// this stays the zero Time in the ordinary case.
+	// A shut Awake window gates every kind whatever its own backoff says. Until
+	// is 0 while the window is open and for the nil window, so this stays the
+	// zero Time in the ordinary case.
 	var windowOpensAt time.Time
 	var windowWalkExhausted bool
 	if d, exhausted := cfg.Awake.Until(now); d > 0 {
@@ -614,14 +590,10 @@ func projectStatus(st *state, cfg Config, now time.Time) Status {
 	}
 
 	// Precedence, most urgent first: halted; working, since a child started
-	// before the window closed is genuinely still running; asleep; then
-	// jammed vs waiting once every kind is gated (only jammedNow tells them
-	// apart); checking otherwise.
-	//
-	// Asleep keys off windowOpensAt, not st.awakeShut: that flag is
-	// edge-triggered by the slot that observes the close, so a pool built
-	// outside its window and snapshotted before any slot parks would read it
-	// false beside a nextCheck already naming the reopening.
+	// before the window closed is still running; asleep; then jammed vs waiting
+	// once every kind is gated; checking otherwise. Asleep keys off
+	// windowOpensAt, not the edge-triggered st.awakeShut, which a snapshot taken
+	// before any slot parks would read false.
 	computedState := StateChecking
 	reason := ""
 	switch {

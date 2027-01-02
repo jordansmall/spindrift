@@ -15,7 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/testutil"
 )
 
-// Pending() forwards straight to the injected closure (#2939). The discover and
+// Pending() forwards straight to the injected closure. The discover and
 // claimer arguments stay nil because this test never calls Discover or Claim.
 func TestHeadlessQueue_Pending_DelegatesToClosure(t *testing.T) {
 	q := NewHeadlessQueue(nil, nil, func(map[string]bool) (int, error) { return 5, nil }, "")
@@ -40,8 +40,7 @@ func TestHeadlessQueue_Pending_PropagatesError(t *testing.T) {
 }
 
 // headlessQueue.Pending forwards its caller's claimed map to the pending
-// closure verbatim. headlessQueue keeps no claimed set of its own to merge in
-// (issue #3035).
+// closure verbatim. headlessQueue keeps no claimed set of its own to merge in.
 func TestHeadlessQueue_Pending_ForwardsCallersClaimedSet(t *testing.T) {
 	var observed map[string]bool
 	pending := func(claimed map[string]bool) (int, error) {
@@ -61,7 +60,7 @@ func TestHeadlessQueue_Pending_ForwardsCallersClaimedSet(t *testing.T) {
 }
 
 // ReportStaleDrain prints report.Stdout() to stdout and appends
-// report.HostLog() to the stale-drain.log in pwd's host log dir (#2939).
+// report.HostLog() to the stale-drain.log in pwd's host log dir.
 func TestHeadlessQueue_ReportStaleDrain_PrintsAndAppendsLog(t *testing.T) {
 	dir := tempLogDir(t)
 	q := NewHeadlessQueue(nil, nil, noopPending, dir)
@@ -112,7 +111,7 @@ func TestHeadlessQueue_ReportStaleDrain_OpenFailureLogsToStderr(t *testing.T) {
 }
 
 // EnsureLogDirExists creates dispatch.HostLogDirFor(pwd) under a fresh temp dir
-// that does not have it yet (issue #3036). Unlike tempLogDir(t), dir here is a
+// that does not have it yet. Unlike tempLogDir(t), dir here is a
 // bare t.TempDir() whose .spindrift/logs subdirectory was never pre-created.
 func TestHeadlessQueue_EnsureLogDirExists_CreatesLogDir(t *testing.T) {
 	dir := t.TempDir()
@@ -144,11 +143,9 @@ func TestHeadlessQueue_EnsureLogDirExists_Idempotent(t *testing.T) {
 	}
 }
 
-// RunContinuous does not MkdirAll dispatch.HostLogDirFor(pwd) itself (#3036).
-// It relies entirely on queue.EnsureLogDirExists, called before any Box's
-// dispatch.runOnce opens its log file (box.go's os.Create has no fallback when
-// the parent is missing). Driving a bare t.TempDir() through the real
-// EnsureLogDirExists, not tempLogDir(t), pins the Queue as the one owner.
+// RunContinuous relies on queue.EnsureLogDirExists to create the host log dir
+// before any Box opens its log file. Driving a bare t.TempDir() through the
+// real one, not tempLogDir(t), pins the Queue as the one owner.
 func TestRunContinuous_HeadlessQueue_CreatesLogDirBeforeDispatch(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"

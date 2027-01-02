@@ -867,7 +867,7 @@ func TestRebaseRebasesTheHeadBranch(t *testing.T) {
 }
 
 // A plain Rebase has no expected head to pin, so it refuses before reading the
-// PR or running any git (issue #6961).
+// PR or running any git.
 func TestPlainRebaseIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, head := range []string{"agent/issue-7", "main", "release"} {

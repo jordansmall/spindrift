@@ -74,11 +74,9 @@ func TestGuard_Classify_SameRevEmptyTipTag_RebuildsNotHostTaint(t *testing.T) {
 	}
 }
 
-// Regression test for the launcher-only-stale bug (issue #1364's research
-// comment). This Result shape is what Probe produces when the image matches
-// but the launcher does not, and two runs stuck at the same launcher-stale tip
-// must both return Rebuild. HostTainted here would report a non-converging
-// image-tag divergence, exit 5 instead of exit 4.
+// This Result shape is what Probe produces when the image matches but the
+// launcher does not: two runs stuck at the same launcher-stale tip must both
+// return Rebuild, since HostTainted would report an image-tag divergence.
 func TestGuard_Classify_LauncherOnlyStale_RebuildsNotHostTaint(t *testing.T) {
 	g := NewGuard(t.TempDir())
 	res := Result{Applicable: true, Fresh: false, ImageFresh: true, LauncherFresh: false, Rev: "revA", TipTag: ""}

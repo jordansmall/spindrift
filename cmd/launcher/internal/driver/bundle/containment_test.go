@@ -26,10 +26,9 @@ type ecosystemLiteral struct {
 
 // scanForEcosystemLiterals returns one finding per string literal in dir's
 // .go files, test files included, whose entire unquoted value is in forbidden
-// (lower-cased Strategy names), except in skipFiles (base names).
-// Equality is whole-literal, so the scan skips "cargo config.json" and prose,
-// and walking the AST skips comments. It reads dir's own files only;
-// deriveEcosystemImporters lists every package directory separately.
+// (lower-cased Strategy names), except in skipFiles (base names). Equality is
+// whole-literal, so it skips "cargo config.json" and prose, and walking the
+// AST skips comments. It reads dir's own files only.
 func scanForEcosystemLiterals(t *testing.T, dir string, forbidden map[string]bool, skipFiles ...string) []ecosystemLiteral {
 	t.Helper()
 
@@ -239,16 +238,10 @@ func packageDirs(t *testing.T, root string) []string {
 }
 
 // deriveEcosystemImporters returns the directories under moduleRoot that can
-// handle an ecosystem name: direct importers of moduleName+"/internal/ecosystem"
-// or moduleName+"/internal/registryvocab", plus registryvocab itself (the leaf
-// declaring the string fields names travel in, Subtree.Ecosystem and
-// RouteEcosystems), moduleRoot (so routing main's ecosystem access through an
-// intermediary cannot uncover it) and internal/credresolver (which must never
-// import ecosystem yet must not re-name one either).
-//
-// Direct imports only: a package passing a registrymanifest along opaquely,
-// as the runners do, never sees a name. The ecosystem tree is skipped by
-// path, since it is where the names live; containmentFindings scans it.
+// handle an ecosystem name: direct importers of the ecosystem or registryvocab
+// packages, plus registryvocab itself, moduleRoot and internal/credresolver
+// (which must never import ecosystem yet must not re-name one either). The
+// ecosystem tree is skipped by path; containmentFindings scans it.
 func deriveEcosystemImporters(t *testing.T, moduleRoot, moduleName string) []string {
 	t.Helper()
 	ecosystemImport := moduleName + "/internal/ecosystem"
@@ -289,18 +282,11 @@ func deriveEcosystemImporters(t *testing.T, moduleRoot, moduleName string) []str
 	return importers
 }
 
-// buildSyntheticEcosystemModule writes a throwaway module tree. Under
-// internal/, with the planted literals as bare string values:
-//   - ecosystem: stub importing the stub registryvocab and holding
-//     plantedReader, so only the by-path skip keeps it out of the targets;
-//   - registryvocab: stub leaf holding plantedReader;
-//   - newreader: imports the stub ecosystem, holds plantedReader;
-//   - vocabreader: imports only the stub registryvocab, holds plantedReader;
-//   - sibling: imports nothing;
-//   - credresolver: imports nothing, holds plantedCred.
-//
-// The module root holds plantedRoot and imports nothing. One tree serves the
-// fixture tests below, whose assertions do not interfere.
+// buildSyntheticEcosystemModule writes a throwaway module tree under
+// internal/: stub ecosystem and registryvocab packages, newreader and
+// vocabreader importing one each (all four holding plantedReader), a sibling
+// importing nothing, and credresolver holding plantedCred. The module root
+// holds plantedRoot.
 func buildSyntheticEcosystemModule(t *testing.T, plantedReader, plantedRoot, plantedCred string) (root, moduleName string) {
 	t.Helper()
 	root = t.TempDir()
@@ -324,12 +310,10 @@ func buildSyntheticEcosystemModule(t *testing.T, plantedReader, plantedRoot, pla
 }
 
 // TestDeriveEcosystemImporters_NewImporterPickedUpAutomatically proves a new
-// importer needs no edit here: newreader (imports the stub ecosystem) and
-// vocabreader (imports only the stub registryvocab) are both derived and
+// importer needs no edit here: newreader and vocabreader are both derived and
 // their planted literals found. Two exclusions stop it passing by
-// over-selecting: sibling imports nothing, and the stub ecosystem imports
-// registryvocab but must be skipped by path, or its own names would count as
-// findings.
+// over-selecting: sibling imports nothing, and the stub ecosystem must be
+// skipped by path, or its own names would count as findings.
 func TestDeriveEcosystemImporters_NewImporterPickedUpAutomatically(t *testing.T) {
 	t.Parallel()
 	names := registeredNames(t, 1)
@@ -470,11 +454,9 @@ func ecosystemOwners(t *testing.T, moduleRoot, moduleName, registerFile string, 
 }
 
 // containmentFindings returns every ecosystem-name literal outside the places
-// allowed to hold it. A name lives in the package that declares its Strategy
-// and in registerFile (the Bundle's ecosystems file, which wires every one);
-// anywhere else, another ecosystem's package and the core package included, it
-// is a finding. The ecosystem tree is scanned in full, so a package added
-// beneath it is covered with no edit here.
+// allowed to hold it: the package that declares its Strategy, and registerFile
+// (the Bundle's ecosystems file, which wires every one). The ecosystem tree is
+// scanned in full, so a package added beneath it is covered with no edit here.
 func containmentFindings(t *testing.T, moduleRoot, moduleName, registerFile string, names []string) []ecosystemLiteral {
 	t.Helper()
 	owners := ecosystemOwners(t, moduleRoot, moduleName, registerFile, names)
@@ -505,12 +487,10 @@ func containmentFindings(t *testing.T, moduleRoot, moduleName, registerFile stri
 }
 
 // TestEcosystemNamesStayInTheirOwnPackage enforces that an ecosystem's name
-// lives in its own Strategy's package: importers of the core package or the
-// registryvocab leaf never re-name an ecosystem as a bare literal, and within
-// internal/ecosystem each package holds only its own Strategies' names. Only
-// the Bundle's ecosystems file may name them all. internal/registryproxy
-// (barred from importing core by ADR 0047) is covered via registryvocab.
-// It lives here because only the Bundle registers every Strategy.
+// lives in its own Strategy's package; only the Bundle's ecosystems file may
+// name them all. internal/registryproxy (barred from importing core by ADR
+// 0047) is covered via registryvocab. It lives here because only the Bundle
+// registers every Strategy.
 func TestEcosystemNamesStayInTheirOwnPackage(t *testing.T) {
 	t.Parallel()
 	moduleName := readModuleName(t, filepath.Join(realModuleRoot, "go.mod"))

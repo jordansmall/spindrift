@@ -1,8 +1,6 @@
-// Package dispatchkey declares one Dispatch key sum type (issue #3988): a
-// Dispatch is keyed by exactly one of a tracker issue number or a butler
-// Chore name (ADR 0056), never both. It is a leaf because report and daemon
-// both need it: daemon must not pull dispatch's heavy graph, and report cannot
-// import dispatch, which imports report.
+// Package dispatchkey declares the Dispatch key sum type: exactly one of a
+// tracker issue number or a butler Chore name (ADR 0056). It is a leaf because
+// report and daemon both need it without importing dispatch.
 package dispatchkey
 
 import (
@@ -91,10 +89,9 @@ func (k Key) IsZero() bool { return k.issue == "" && k.chore == "" }
 // A chore's owning kind travels separately, as Kind.
 func (k Key) Fields() (issue, chore string) { return k.issue, k.chore }
 
-// Kind is the wire name of the Ledger-keyed kind owning a chore key, or ""
-// for an issue key, the zero Key, and the default Ledger kind: Parse reads ""
-// as the default, which keeps that kind's wire (a dashboard-pinned contract)
-// unchanged. Wire encoders pair it with Fields.
+// Kind is the wire name of the Ledger-keyed kind owning a chore key. It is ""
+// for the default Ledger kind too, which keeps that kind's dashboard-pinned
+// wire unchanged.
 func (k Key) Kind() string {
 	if k.kind == nil || k.kind == dispatchkind.DefaultLedger {
 		return ""
@@ -102,12 +99,9 @@ func (k Key) Kind() string {
 	return k.kind.Name
 }
 
-// Parse rebuilds the Key that Fields and Kind encoded: exactly one of issue,
-// chore must be non-empty, and kind is only valid with chore. An empty kind
-// means the default Ledger kind, so a peer or record written before Key
-// carried its kind still parses. It does structural checking only; content
-// validation (digit runs, chore name rules) stays with callers (daemon's
-// validIssue/validChore).
+// Parse rebuilds the Key that Fields and Kind encoded. An empty kind means the
+// default Ledger kind. It checks structure only; content validation stays with
+// callers.
 func Parse(issue, chore, kind string) (Key, error) {
 	return parseIn(dispatchkind.All, issue, chore, kind)
 }

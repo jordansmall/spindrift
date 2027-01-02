@@ -8,9 +8,8 @@ import (
 )
 
 // ParseHostSlug extracts the host and "owner/repo" slug from a git remote URL
-// in scp-like ssh, ssh:// or https form, less any trailing ".git". It returns
-// ("","") for anything it cannot parse, including a path that does not hold
-// exactly one "/": Forgejo and Gitea repos never have nested groups.
+// in scp-like ssh, ssh:// or https form. It returns ("","") for anything else,
+// including a path without exactly one "/".
 func ParseHostSlug(remoteURL string) (host, slug string) {
 	s := strings.TrimSpace(remoteURL)
 	s = strings.TrimSuffix(s, ".git")
@@ -73,10 +72,8 @@ func ParseHostSlug(remoteURL string) (host, slug string) {
 }
 
 // MatchBase reports whether remote names repoSlug on baseURL's host. Hostname
-// only: the web port and the git transport port are independent (#8019). A
-// baseURL subpath (https://host/gitea) must prefix the path of an http(s)
-// remote, case-sensitively, and is stripped so ParseHostSlug sees owner/repo;
-// ssh and scp remotes never carry it, so they pass through unchanged.
+// only: the web port and the git transport port are independent. A baseURL
+// subpath must prefix an http(s) remote's path; ssh remotes never carry it.
 func MatchBase(baseURL, repoSlug, remote string) bool {
 	base, err := url.Parse(baseURL)
 	if repoSlug == "" || err != nil || base.Hostname() == "" {

@@ -1,13 +1,6 @@
 // Package connectortrackertest is a scripted forgejo-shaped issue backend and a
 // loaded tracker Connector behind one forgetest.Harness, so the composed
-// Connector tracker is driven through the same seams production uses: the Route
-// table and the audit log. It takes a Connector of any name: its wasm, its
-// declared routes and any scripted answers its dialect needs.
-//
-// The backend models issue reads and, by label name, label writes (POST and
-// DELETE under /issues/{n}/labels); every other write answers 404. The tracker
-// is Connector-only: a core method the Connector does not serve fails with
-// connectorhost.ErrProtocolUnsupported.
+// Connector tracker is driven through the seams production uses.
 package connectortrackertest
 
 import (
@@ -140,10 +133,9 @@ func (b *Backend) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// editLabels serves the label writes: POST .../labels with {"labels":[names]}
-// adds, DELETE .../labels/{name} removes and answers 404 for a label the issue
-// does not carry. name is the decoded path after "labels". It reports whether
-// it handled the request.
+// editLabels serves the label writes: POST .../labels adds, DELETE
+// .../labels/{name} removes and answers 404 for a label the issue does not
+// carry. It reports whether it handled the request.
 func (b *Backend) editLabels(w http.ResponseWriter, r *http.Request, i *issue, name []string) bool {
 	switch {
 	case r.Method == http.MethodPost && len(name) == 0:
@@ -240,10 +232,8 @@ type Harness struct {
 }
 
 // New starts the backend, loads c against it and builds its tracker. The
-// returned harness implements forgetest.CommentCapable and
-// forgetest.NativeCapable (with forgetest.NativeFailureIsolatable) exactly when
-// c advertises tracker.comments and tracker.nativeDeps, and
-// forgetest.PriorityCapable always: core resolves priority from the labels.
+// harness implements forgetest.CommentCapable and forgetest.NativeCapable
+// exactly when c advertises tracker.comments and tracker.nativeDeps.
 func New(t *testing.T, c connectortest.Connector) forgetest.Harness {
 	t.Helper()
 	return NewWithLabels(t, c, Labels)

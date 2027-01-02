@@ -36,10 +36,9 @@ type dataSeg struct {
 	b   []byte
 }
 
-// guestModule assembles a module of bodies-only exported functions plus one
-// page of exported memory, preloaded with data. Each import {module, name} is
-// a () -> () function, so the exports' indexes follow them. Unlike wasmModule
-// it can place bytes in memory, so a handshake can be served.
+// guestModule assembles a module of exported functions plus one page of exported
+// memory, preloaded with data. Unlike wasmModule it can place bytes in memory,
+// so a handshake can be served.
 func guestModule(imports [][2]string, data []dataSeg, fns ...guestFn) []byte {
 	typed := make([]guestImport, len(imports))
 	for i, imp := range imports {

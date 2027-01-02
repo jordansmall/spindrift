@@ -18,10 +18,8 @@ type NixConfig struct {
 	// exits 1, as a flake without that devShell does.
 	DevShells []string `json:"devShells"`
 	// Exec, when set, makes `nix run <ref> -- <verb> ...` exec this program in
-	// place of building the app: the fake stands in for the wrapper `nix run`
-	// resolves, so a daemon's child is the real launcher. ExecArgs are the
-	// flags that wrapper bakes in, placed before the verb. `doctor`, the
-	// daemon's startup preflight, just succeeds unless ExecDoctor is set.
+	// place of building the app, so a daemon's child is the real launcher. ExecArgs
+	// go before the verb. `doctor` just succeeds unless ExecDoctor is set.
 	Exec     string   `json:"exec"`
 	ExecArgs []string `json:"exec_args"`
 	// ExecDoctor execs `doctor` like any other verb, for a test that needs

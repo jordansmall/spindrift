@@ -14,9 +14,8 @@ import (
 )
 
 // previewIssues is the testable core of the preview verb. The freshness line
-// already folds in the launcher dimension when c.flakeLauncherAttr is set
-// (issue #1364), so the launcher-currency-attr line below it only echoes
-// config and is not a second verdict.
+// already folds in the launcher dimension, so the launcher-currency-attr line
+// below it only echoes config and is not a second verdict.
 func previewIssues(c config, it forge.IssueTracker, cf forge.CodeForge, caps forge.Capabilities, w io.Writer, issueNums []string, pwd string, eval freshness.Evaluator) error {
 	art, err := c.artifact()
 	if err != nil {
@@ -130,7 +129,7 @@ func printPlan(w io.Writer, plan waves.Plan) {
 
 func preview(connectors *connectorruntime.Runtime, stdout io.Writer, issueNums []string) error {
 	// Preview never dispatches, so it carries no dispatch kind at all rather
-	// than dispatchkind.Default, matching doctor and reconcile (issue #2944).
+	// than dispatchkind.Default, matching doctor and reconcile.
 	gc, err := newGatedContext(connectors, stdout, nil, false)
 	if err != nil {
 		return err

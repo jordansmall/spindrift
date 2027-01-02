@@ -64,7 +64,7 @@ func TestPreviewIssues_PrintsMergeMode(t *testing.T) {
 }
 
 // A fully-local run has no repo slug, so the banner must not print a bare
-// "repo: " line (issue #1895).
+// "repo: " line.
 func TestPreviewIssues_FullyLocal_OmitsBareRepoLine(t *testing.T) {
 	c := baseConfig()
 	c.RepoSlug = ""
@@ -194,8 +194,7 @@ func TestPreviewIssues_NamesHeldIssueAlongsideDispatchable(t *testing.T) {
 
 // Probe does not branch on the runner family, so a store-closure and an OCI
 // image artifact reach the same not-applicable path when pwd is a checkout
-// with no origin remote. c.runtime is "podman" here but nothing in this path
-// reads it.
+// with no origin remote.
 func TestPreviewIssues_PrintsFreshnessLine(t *testing.T) {
 	c := baseConfig()
 	c.RepoSlug = "owner/repo"
@@ -252,7 +251,7 @@ func TestPreviewIssues_Bwrap_PrintsRealFreshnessLine(t *testing.T) {
 }
 
 // The launcher-currency line prints FLAKE_LAUNCHER_ATTR unconditionally from
-// config (issue #2677). It is not a freshness verdict, despite sitting next to
+// config. It is not a freshness verdict, despite sitting next to
 // the freshness line.
 func TestPreviewIssues_PrintsLauncherCurrencyLine(t *testing.T) {
 	c := baseConfig()
@@ -276,7 +275,7 @@ func TestPreviewIssues_PrintsLauncherCurrencyLine(t *testing.T) {
 }
 
 // FLAKE_LAUNCHER_ATTR is empty in the unwrapped `go run` case, so the line
-// carries a placeholder instead of ending in a bare colon (issue #2677),
+// carries a placeholder instead of ending in a bare colon,
 // matching the adjacent freshness line, which always carries a value.
 func TestPreviewIssues_PrintsLauncherCurrencyPlaceholderWhenUnset(t *testing.T) {
 	c := baseConfig()
@@ -361,7 +360,7 @@ func TestPreviewIssues_MixedBatchAnnotatesEachSource(t *testing.T) {
 	}
 }
 
-// A DepsOf call failure (#752, #1103) must read distinctly from both a
+// A DepsOf call failure must read distinctly from both a
 // zero-blocker issue and a blocked-by annotation.
 func TestPreviewIssues_DepsOfCheckFailure_AnnotatesDistinctly(t *testing.T) {
 	c := baseConfig()

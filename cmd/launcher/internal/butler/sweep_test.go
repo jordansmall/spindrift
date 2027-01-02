@@ -20,7 +20,7 @@ import (
 // fakeTree is Tree's test double: a fixed Head and TrackedFiles answer, or an
 // error for either. CommitPatch answers commitPatch/commitPatchErr and, when
 // commitPatchCalls is set, counts its own invocations -- a pointer field so
-// the count survives fakeTree's copy into the Tree interface (issue #4075).
+// the count survives fakeTree's copy into the Tree interface.
 type fakeTree struct {
 	head     string
 	headErr  error

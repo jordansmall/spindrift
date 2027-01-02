@@ -399,10 +399,8 @@ func buildTZif(transTimes []int32, transTypes []byte) []byte {
 }
 
 // exhaustingWindow builds a synthetic zone (no real IANA zone behaves this
-// way) that jumps the local clock straight from 02:59:59 to 04:00:00 every
-// day (+0 -> +1 at 03:00Z) and repeats 11:00-11:59 on the way back (+1 -> +0
-// at 11:00Z). A 03:15-03:45 window therefore never occurs, so Until must
-// walk out to untilHorizon and report exhausted rather than return a
+// way) whose daily DST skip swallows a 03:15-03:45 window, so Until must walk
+// out to untilHorizon and report exhausted rather than return a
 // plausible-looking duration. Shared with pool_test.go and status_test.go.
 func exhaustingWindow(t *testing.T) (w *Window, now time.Time) {
 	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Unix()

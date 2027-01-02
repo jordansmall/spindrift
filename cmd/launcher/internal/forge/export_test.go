@@ -9,10 +9,8 @@ import (
 )
 
 // UseRemoteSeam points every Fake at a fake Connector run by a host process
-// newCmd starts, until the test ends. newCmd is called per load, since an
-// exec.Cmd runs once and a failed call retires the Connector for a reload. It
-// swaps the package-global seam, so no test in this package may run in parallel
-// with one that calls it.
+// newCmd starts (once per load), until the test ends. It swaps the
+// package-global seam, so no test in this package may run in parallel with it.
 func UseRemoteSeam(t *testing.T, newCmd func() *exec.Cmd) {
 	t.Helper()
 	restore, err := SwapFakeLoader(func(wasm []byte, n connectorhost.Network) (*connectorhost.Connector, error) {

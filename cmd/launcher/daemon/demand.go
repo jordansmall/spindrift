@@ -35,17 +35,10 @@ type demandSources map[daemon.Kind]forge.DemandCounter
 type missingSources map[daemon.Kind]string
 
 // buildDemandSources builds each kind's Demand counter per its descriptor
-// row. A DemandTrackerProbe kind counts against ISSUE_TRACKER, resolved from
-// the same settings a child uses; an unknown tracker or missing knob leaves
-// it exit-driven, never an error. A DemandHostOutbox kind always gets its
-// outbox counter: it reads only the host filesystem, so a misconfigured
-// tracker cannot take it away. The second result says why each probed kind
-// got no source (never a secret value).
-//
-// Tracker tokens are read as plain knobs, so one supplied only through its
-// -file/-cmd flag or _CMD form leaves the kind exit-driven (a set _CMD earns a
-// tokenFormHint). A relative LOCAL_ISSUES_DIR resolves against the daemon's
-// cwd, which every child inherits (StartChild sets no cmd.Dir).
+// row. A tracker-probed kind counts against ISSUE_TRACKER as a child resolves
+// it; an unknown tracker or missing knob leaves it exit-driven, never an
+// error, and a misconfigured tracker never takes an outbox counter away. The
+// second result says why each probed kind got no source (never a secret).
 func buildDemandSources(connectors *connectorruntime.Runtime, doc *inputdoc.Document, kinds []daemon.Kind) (demandSources, missingSources) {
 	var probed []*dispatchkind.Descriptor
 	// Probed kinds and an outbox kind's trigger label share one resolution.
@@ -122,12 +115,9 @@ func resolveTrackerBase(connectors *connectorruntime.Runtime, doc *inputdoc.Docu
 			return nil, err
 		}
 	}
-	// The row-credential rule launcherchecks applies to a selected backend:
-	// without it NewIssueTracker fails with a Connector-construction error that
-	// never names the knob. In production the connector runtime already
-	// refused an unset credential for every Connector-routed row, so this is the
-	// fallback that keeps the probe's reason naming the knob. A row whose
-	// runtime source holds a token (a `_CMD` form) is set whatever the knob says.
+	// Without this check NewIssueTracker fails with a Connector-construction
+	// error that never names the knob. A row whose runtime source holds a token
+	// (a `_CMD` form) is set whatever the knob says.
 	if env := strat.TokenEnvVar; env != "" {
 		if v, _ := lookup(env); v == "" && !rowCredentialSet(connectors, strat.Name) {
 			return nil, fmt.Errorf("set %s, the credential of the %s backend%s", env, strat.Name, tokenFormHint(env, lookup))
@@ -319,9 +309,7 @@ func (o *outboxDemand) ProbeInterval() time.Duration {
 // launcherInt resolves key as a child's knobResolver.PositiveInt
 // (internal/inputdoc/resolve.go) does; keep the two in step. A positive
 // ambient value wins unless the document's value counts as a setting, which
-// strips the ambient one from the child's env; otherwise the result is the
-// document's value parsed as-is (a "0" or unparseable value is 0), else the
-// schema default.
+// strips the ambient one from the child's env.
 func launcherInt(doc *inputdoc.Document, key, ambient string) int {
 	def := inputdoc.SchemaDefault(key)
 	if doc != nil {
@@ -390,10 +378,9 @@ func warnTriggerOff(src demandSources, stderr io.Writer) {
 }
 
 // probeRoute runs each tracker-probed kind's composed ready query once, fresh,
-// when ISSUE_ROUTE is set, and logs how many issues the route matches (zero is
-// logged, not an error). A tracker that rejects the query fails startup naming
-// the route, before the pool exists, rather than starving silently on every
-// probe. Unrouted, it does nothing. A route is not a secret, so the error may
+// when ISSUE_ROUTE is set, and logs how many issues the route matches. A
+// tracker that rejects the query fails startup naming the route, rather than
+// starving silently on every probe. A route is not a secret, so the error may
 // carry its value.
 func probeRoute(demand demandSources, kinds []daemon.Kind, route string, stderr io.Writer) error {
 	route = strings.TrimSpace(route)
@@ -406,8 +393,7 @@ func probeRoute(demand demandSources, kinds []daemon.Kind, route string, stderr 
 		if !ok || counter == nil {
 			continue
 		}
-		// Exhaustive like buildDemandSources, so a new DemandSource cannot be
-		// skipped silently here.
+		// Exhaustive, so a new DemandSource cannot be skipped silently.
 		switch d.DemandSource {
 		case dispatchkind.DemandTrackerProbe:
 		case dispatchkind.DemandHostOutbox, dispatchkind.DemandChildReported:
@@ -531,7 +517,7 @@ func childValue(doc *inputdoc.Document, key, ambient string) (string, bool) {
 }
 
 // childSharedKnobs are the raw values of the knobs the daemon resolves as a
-// child does (issue #4623): the document first, then the ambient env.
+// child does: the document first, then the ambient env.
 type childSharedKnobs struct {
 	baseBranch, maxParallel, awakeWindow string
 	codeForge, boxAccess                 string

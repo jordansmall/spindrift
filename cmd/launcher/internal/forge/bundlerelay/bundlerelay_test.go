@@ -22,10 +22,9 @@ func localRemote() gitexec.Remote {
 	return gitexec.NewRemote("test", "", gitexec.Credential{}, time.Minute)
 }
 
-// localClone returns a clone closure that does a plain local `git clone bare
-// dir`, standing in for a backend's own gh/token-authenticated clone: Relay's
-// contract only requires that dir end up a working clone of the target repo,
-// not how it got there.
+// localClone returns a clone closure doing a plain local `git clone bare dir`,
+// standing in for a backend's authenticated clone: Relay only requires that
+// dir end up a working clone of the target repo.
 func localClone(bare string) func(dir string) error {
 	return func(dir string) error {
 		if _, err := exec.Command("git", "clone", "--no-single-branch", bare, dir).CombinedOutput(); err != nil {
@@ -35,10 +34,9 @@ func localClone(bare string) func(dir string) error {
 	}
 }
 
-// seedRelayBundleCommits mirrors forgetest.SeedRelayBundle but seeds branch
-// with one commit per subject, in order, so a test can prove CommitSubjects
-// preserves oldest-first order across more than one commit rather than only
-// the trivial single-commit case.
+// seedRelayBundleCommits is forgetest.SeedRelayBundle with one commit per
+// subject, in order, so a test can prove CommitSubjects keeps oldest-first
+// order across more than one commit.
 func seedRelayBundleCommits(t *testing.T, bare, base, outboxDir, branch string, subjects ...string) {
 	t.Helper()
 	work := t.TempDir()
@@ -60,11 +58,9 @@ func newBundleRelayHarness(t *testing.T) *forgetest.GitRepoFixture {
 	t.Setenv("GIT_COMMITTER_NAME", "Test Bot")
 	t.Setenv("GIT_COMMITTER_EMAIL", "bot@example.com")
 	repo := forgetest.NewGitRepoFixture(t, "main")
-	// A raw `git init --bare` leaves HEAD at whatever init.defaultBranch was
-	// (often "master") regardless of the branch NewGitRepoFixture pushed,
-	// unlike a real forge remote. Point it at "main" so a --no-single-branch
-	// clone resolves "main" as a local branch, not just origin/main, which
-	// CommitSubjects's base argument needs for `git log base..ref`.
+	// A raw `git init --bare` leaves HEAD at init.defaultBranch, unlike a real
+	// forge remote. Point it at "main" so a clone resolves "main" as a local
+	// branch, which CommitSubjects's base argument needs.
 	if out, err := exec.Command("git", "-C", repo.Bare, "symbolic-ref", "HEAD", "refs/heads/main").CombinedOutput(); err != nil {
 		t.Fatalf("set bare repo HEAD to refs/heads/main: %v: %s", err, out)
 	}
@@ -208,13 +204,10 @@ func TestPushBranch_CreatesFreshBranch(t *testing.T) {
 	}
 }
 
-// PushBranch must be create-only (issue #4104): a branch that already exists
-// on the remote must refuse, leaving the remote ref's SHA unchanged, even
-// though the fresh scratch clone's own origin/<branch> lease would otherwise
-// pass. Covers both an agent branch and "main", which a bare clone-relative
-// lease let PushBranch clobber. base is "trunk", not "main", for both
-// subtests so the "main" case still reaches the remote-side create-only
-// refusal instead of the earlier branch-is-base guard.
+// PushBranch must be create-only: a branch already on the remote is refused
+// and its SHA left unchanged, even though the scratch clone's own
+// origin/<branch> lease would pass. base is "trunk" so the "main" subtest
+// reaches the remote-side refusal, not the earlier branch-is-base guard.
 func TestPushBranch_ExistingBranchRefusesAndLeavesRemoteUnchanged(t *testing.T) {
 	for _, branch := range []string{"agent/issue-4104", "main"} {
 		t.Run(branch, func(t *testing.T) {
@@ -390,11 +383,9 @@ func TestCommitSubjects_MultipleCommitsOldestFirst(t *testing.T) {
 	}
 }
 
-// A Target's BASE_BRANCH config need not be its default branch, and a
-// --no-single-branch clone only checks out a local branch for the default one;
-// every other branch arrives as origin/<branch>. Before the fix, `git log
-// base..ref` against the bare base name failed with "unknown revision" for any
-// non-default base.
+// A Target's BASE_BRANCH need not be its default branch, and a clone checks
+// out a local branch only for the default one; every other branch arrives as
+// origin/<branch>, where a bare base name is an unknown revision.
 func TestCommitSubjects_ResolvesNonDefaultBaseBranch(t *testing.T) {
 	repo := newBundleRelayHarness(t)
 	outbox := t.TempDir()
@@ -470,11 +461,9 @@ func TestCommitSubjects_DoesNotMutateOrigin(t *testing.T) {
 }
 
 // installGitLogStderrNoiseShim puts a "git" shim ahead of the real one on PATH
-// that writes noise to stderr for any invocation carrying a `log` argument.
-// gitexec.GuardedArgs puts `-C dir` and `-c` guard pairs ahead of the
-// subcommand, so the shim scans all of argv for `log` instead of testing a fixed
-// position. It then execs the real git unchanged, so stdout still carries the
-// genuine commit subjects and every other invocation is untouched.
+// that writes noise to stderr for any invocation carrying a `log` argument,
+// then execs the real git. It scans all of argv because gitexec.GuardedArgs
+// puts `-C dir` and `-c` guard pairs ahead of the subcommand.
 func installGitLogStderrNoiseShim(t *testing.T, noise string) {
 	t.Helper()
 	realGit, err := exec.LookPath("git")

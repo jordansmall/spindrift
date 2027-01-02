@@ -25,10 +25,8 @@ import (
 	"spindrift.dev/launcher/internal/secretcmd"
 )
 
-// MODEL must match the fixture's schema default and not regress to opus-4-8
-// or an older release (issue #2240). SCOUT_MODEL, REVIEW_MODEL, FILER_MODEL and
-// WORKER_MODEL are generated into the fixture (defaultmodels_gen_test.go) and
-// must be asserted too (issue #2514).
+// MODEL must match the fixture's schema default, and so must the tier models
+// generated into the fixture (defaultmodels_gen_test.go).
 func TestSchemaFlags_DefaultModelsMatchFixture(t *testing.T) {
 	for env, want := range expectedDefaultModels {
 		t.Run(env, func(t *testing.T) {
@@ -60,8 +58,7 @@ func TestSchemaFlags_BwrapUnshareNetIsBool(t *testing.T) {
 }
 
 // The settingsPath comes from spindriftPromptDir in lib/env-schema.nix,
-// which declares flakeOption = true with nixSubPath = "promptDir" (issue
-// #2200 slice 1).
+// which declares flakeOption = true with nixSubPath = "promptDir".
 func TestSchemaFlags_PromptDirSettingsPath(t *testing.T) {
 	for _, e := range inputdoc.SchemaFlags {
 		if e.Env == "SPINDRIFT_PROMPT_DIR" {
@@ -75,8 +72,7 @@ func TestSchemaFlags_PromptDirSettingsPath(t *testing.T) {
 }
 
 // A Driver-valued knob's settingsPath is its placed path (lib/driver-map.nix
-// placedPath, ADR 0064), not the deprecated top-level agents.models.* one
-// (issue #6141).
+// placedPath, ADR 0064), not the deprecated top-level agents.models.* one.
 func TestSchemaFlags_ModelSettingsPathIsPlaced(t *testing.T) {
 	const want = "agents.drivers.<name>.models.default"
 	for _, e := range inputdoc.SchemaFlags {
@@ -90,8 +86,7 @@ func TestSchemaFlags_ModelSettingsPathIsPlaced(t *testing.T) {
 	t.Fatal("MODEL entry not found in inputdoc.SchemaFlags")
 }
 
-// Issue #2146 slice 1 converted these five knobs from strings to
-// presence-style bools.
+// These five knobs are presence-style bools, not strings.
 func TestSchemaFlags_GenericBoolsAreBool(t *testing.T) {
 	envs := []string{
 		"AUTO_FORMAT",
@@ -116,8 +111,8 @@ func TestSchemaFlags_GenericBoolsAreBool(t *testing.T) {
 	}
 }
 
-// Issue #2147 slice 1 made CONTINUOUS_DISPATCH a presence-style bool with
-// --continuous as a schema alias.
+// CONTINUOUS_DISPATCH is a presence-style bool with --continuous as a schema
+// alias.
 func TestSchemaFlags_ContinuousDispatchIsBoolAlias(t *testing.T) {
 	for _, e := range inputdoc.SchemaFlags {
 		if e.Env == "CONTINUOUS_DISPATCH" {
@@ -207,7 +202,7 @@ func TestParseFlags_FlagWinsOverDocument(t *testing.T) {
 	}
 }
 
-// An explicit empty --merge-guard-paths disables the guard (#5077): it must
+// An explicit empty --merge-guard-paths disables the guard: it must
 // resolve to "" through the real schema table, not collapse into the default.
 func TestParseFlags_MergeGuardPathsEmptyDisablesGuard(t *testing.T) {
 	useDoc(t, &inputdoc.Document{Settings: map[string]string{"MERGE_GUARD_PATHS": "foo/**"}})
@@ -264,8 +259,8 @@ func TestParseFlags_MissingValue(t *testing.T) {
 	}
 }
 
-// --verbose must survive the global flag pass to reach doctorFlagArgs
-// (issue #3777); without a passthrough entry parseFlags would reject it as
+// --verbose must survive the global flag pass to reach doctorFlagArgs;
+// without a passthrough entry parseFlags would reject it as
 // an unknown flag before the doctor verb handler ever sees it.
 func TestParseFlags_VerbosePassesThrough(t *testing.T) {
 	remaining, err := parseResolved(t, []string{"doctor", "--verbose"})
@@ -277,10 +272,9 @@ func TestParseFlags_VerbosePassesThrough(t *testing.T) {
 	}
 }
 
-// --butler must survive the global flag pass to reach doctorFlagArgs (issue
-// #3920), same as --verbose (issue #3777): without a passthrough entry
-// parseFlags would reject it as an unknown flag before the doctor verb
-// handler ever sees it.
+// --butler must survive the global flag pass to reach doctorFlagArgs, as
+// --verbose does: without a passthrough entry parseFlags would reject it as an
+// unknown flag.
 func TestParseFlags_ButlerPassesThrough(t *testing.T) {
 	remaining, err := parseResolved(t, []string{"doctor", "--butler"})
 	if err != nil {
@@ -309,7 +303,7 @@ func TestParseFlags_VerboseAndButlerPassThrough(t *testing.T) {
 	}
 }
 
-// --butler is scoped to doctor, just like --verbose (issue #3777); every
+// --butler is scoped to doctor, just like --verbose; every
 // other verb hits the ordinary unknown-flag error.
 func TestParseFlags_ButlerRejectedUnlessAfterDoctor(t *testing.T) {
 	cases := [][]string{
@@ -327,10 +321,9 @@ func TestParseFlags_ButlerRejectedUnlessAfterDoctor(t *testing.T) {
 }
 
 // parseFlags verb-scopes "--verbose" to doctor; every other verb hits the
-// unknown-flag error whether --verbose trails or leads it (no verb seen yet).
-// The bare "-v" has no "--" prefix, so parseFlags forwards it as a positional:
-// doctorFlagArgs accepts it, while other verbs reject it their own way, e.g. as
-// a bogus issue ID (issue #3777).
+// unknown-flag error whether --verbose trails or leads it. The bare "-v" has
+// no "--" prefix, so parseFlags forwards it as a positional, which only
+// doctorFlagArgs accepts.
 func TestParseFlags_VerboseRejectedUnlessAfterDoctor(t *testing.T) {
 	cases := [][]string{
 		{"dispatch", "--verbose"},
@@ -348,8 +341,7 @@ func TestParseFlags_VerboseRejectedUnlessAfterDoctor(t *testing.T) {
 }
 
 // A dispatch-only boolean ahead of the verb (e.g. --no-build) must not
-// confuse the --verbose verb guard into reading remaining[0] as the verb
-// (issue #3777).
+// confuse the --verbose verb guard into reading remaining[0] as the verb.
 func TestParseFlags_VerboseAfterLeadingDispatchFlag(t *testing.T) {
 	remaining, err := parseResolved(t, []string{"--no-build", "doctor", "--verbose"})
 	if err != nil {
@@ -360,10 +352,9 @@ func TestParseFlags_VerboseAfterLeadingDispatchFlag(t *testing.T) {
 	}
 }
 
-// doctorFlagArgs is doctor's own arg parser (issues #3777, #3920): --verbose
-// or -v requests the full report, --butler additionally validates the
-// butler config; anything else, flag or positional, is a usage error naming
-// the bad token, since doctor takes no positionals.
+// doctorFlagArgs: --verbose or -v requests the full report, --butler also
+// validates the butler config; anything else is a usage error naming the bad
+// token, since doctor takes no positionals.
 func TestDoctorFlagArgs(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -550,7 +541,7 @@ func TestPrintHelp_Concise_PointsToFullReference(t *testing.T) {
 
 // --repo-slug is required unless the run is fully local (CODE_FORGE=local
 // and ISSUE_TRACKER=local both set), so its help text must not print an
-// unconditional "(required)" (issue #1895).
+// unconditional "(required)".
 func TestPrintHelp_RepoSlugNotesLocalExemption(t *testing.T) {
 	var buf bytes.Buffer
 	printHelp(&buf)
@@ -591,7 +582,7 @@ func TestPrintHelp_ShowsDispatchSubcommand(t *testing.T) {
 
 // --continuous is a schema-backed bool alias, so parseFlags consumes it and
 // sets CONTINUOUS_DISPATCH directly instead of passing it through to the
-// verb handler for hand-rolled extraction (issues #2033 and #2147).
+// verb handler for hand-rolled extraction.
 func TestParseFlags_ContinuousAlias(t *testing.T) {
 	remaining, err := parseResolved(t, []string{"dispatch", "--continuous"})
 	if err != nil {
@@ -620,7 +611,7 @@ func TestParseFlags_ContinuousDispatchBareAlias(t *testing.T) {
 
 // The listing is pinned byte-for-byte so a change to printSubcommands, such
 // as its column-width constant, cannot silently misalign the output the way
-// a hand-picked width once did (issue #1575).
+// a hand-picked width once did.
 func TestPrintSubcommands_ExactOutput(t *testing.T) {
 	want := "Subcommands:\n" +
 		"  dispatch [--no-build] [--yes] [--continuous] [issue...]                                                                                        dispatch agents in waves; an issue list dispatches exactly those (bypasses label/barrier gates)\n" +
@@ -669,10 +660,8 @@ func TestPrintHelpFull_ContainsLabelEntry(t *testing.T) {
 }
 
 // The doc strings come from lib/env-schema.nix and must spell out the
-// fully-local exemption (issue #1895). Matching on each line's leading
-// env/flag token, not a bare substring, keeps only GH_TOKEN's own two
-// rendered lines in scope and skips docs that merely mention "GH_TOKEN" in
-// prose (issue #380).
+// fully-local exemption. Matching on each line's leading env/flag token keeps
+// only GH_TOKEN's own two lines in scope and skips docs that merely mention it.
 func TestPrintHelpFull_RepoSlugAndGhTokenNoteLocalExemption(t *testing.T) {
 	var buf bytes.Buffer
 	printHelpFull(&buf)
@@ -720,7 +709,7 @@ func TestPrintHelpFull_CoversEverySchemaFlag(t *testing.T) {
 }
 
 // A presence-style bool flag takes no following value, so it renders
-// labelled "bool" with no value placeholder (issue #2145).
+// labelled "bool" with no value placeholder.
 func TestPrintHelpFull_BoolFlagNoValuePlaceholder(t *testing.T) {
 	var buf bytes.Buffer
 	printHelpFull(&buf)
@@ -1042,7 +1031,7 @@ func TestParseFlags_CmdFlag_NonZeroExitIsError(t *testing.T) {
 }
 
 // The error names the knob, the real exit code and a tool-agnostic unlock
-// hint, never the command string, stdout or stderr (issue #1972).
+// hint, never the command string, stdout or stderr.
 func TestResolveSecretCmd_NonZeroExit_NamesExitCodeAndUnlockHint(t *testing.T) {
 	orig := secretCmdRunner
 	t.Cleanup(func() { secretCmdRunner = orig })
@@ -1112,7 +1101,7 @@ func TestResolveSecretCmd_NonZeroExit_NeverLeaksCommandOrOutput(t *testing.T) {
 }
 
 // A signal-killed command reports ExitCode() == -1, a sentinel rather than a
-// real exit code; printing it would mislead the operator (issue #1972).
+// real exit code; printing it would mislead the operator.
 func TestResolveSecretCmd_SignalKilled_OmitsFabricatedExitCode(t *testing.T) {
 	orig := secretCmdRunner
 	t.Cleanup(func() { secretCmdRunner = orig })
@@ -1154,10 +1143,10 @@ func resolveGlobalSecretCmd(t *testing.T, args []string) error {
 	return applySecretCmdFallback()
 }
 
-// --secret-cmd is a templated fallback below every per-secret form: {name}
-// substitutes secretcmd.Template, and it fires only for a secret the run requires.
-// The fixture pre-satisfies the Claude/Anthropic pair and leaves the Jira and
-// Box tokens unneeded, so only GH_TOKEN should reach secretCmdRunner.
+// --secret-cmd is a templated fallback below every per-secret form, fired only
+// for a secret the run requires. The fixture pre-satisfies the Claude pair and
+// leaves the Jira and Box tokens unneeded, so only GH_TOKEN reaches
+// secretCmdRunner.
 func TestParseFlags_GlobalSecretCmd_RunsTemplate(t *testing.T) {
 	orig := secretCmdRunner
 	t.Cleanup(func() { secretCmdRunner = orig })
@@ -1433,10 +1422,9 @@ func TestParseFlags_GlobalSecretCmd_RequirednessKeysOffTokenEnvVar(t *testing.T)
 	}
 }
 
-// CODE_FORGE and ISSUE_TRACKER may be set only through the Consumer flake's
-// settings (ADR 0020), which reach the launcher as the document rather than env
-// or flag. A fallback reading only the ambient default misses a secret the
-// run needs, JIRA_TOKEN here.
+// CODE_FORGE and ISSUE_TRACKER may be set only through the document (ADR
+// 0020). A fallback reading only the ambient default misses a secret the run
+// needs, JIRA_TOKEN here.
 func TestApplySecretCmdFallback_UsesDocumentSettings(t *testing.T) {
 	useDoc(t, &inputdoc.Document{Settings: map[string]string{"ISSUE_TRACKER": "jira"}})
 
@@ -1460,10 +1448,9 @@ func TestApplySecretCmdFallback_UsesDocumentSettings(t *testing.T) {
 }
 
 // A fully-local pairing set only through the document must not force a
-// GH_TOKEN vault lookup. Artifacts carries the FULLY_LOCAL bit nix bakes
-// alongside that Settings pairing, so the fixture models a real document:
-// secretRequiredThisRun trusts the forwarded artifact only when Settings
-// still matches the resolved pairing (ADR 0020; issue #2527).
+// GH_TOKEN vault lookup. Artifacts carries the FULLY_LOCAL bit nix bakes beside
+// that pairing: secretRequiredThisRun trusts it only when Settings still
+// matches the resolved pairing (ADR 0020).
 func TestApplySecretCmdFallback_SkipsGhTokenWhenDocumentIsFullyLocal(t *testing.T) {
 	useDoc(t, &inputdoc.Document{
 		Settings:  map[string]string{"CODE_FORGE": "local", "ISSUE_TRACKER": "local"},
@@ -1489,7 +1476,7 @@ func TestApplySecretCmdFallback_SkipsGhTokenWhenDocumentIsFullyLocal(t *testing.
 }
 
 // A pure-Forgejo run never reaches GitHub, so the global template must not
-// look up GH_TOKEN there; any pairing that still reaches GitHub must (#3325).
+// look up GH_TOKEN there; any pairing that still reaches GitHub must.
 func TestSecretRequiredThisRun_GhTokenFollowsPairing(t *testing.T) {
 	for _, tc := range []struct {
 		name, forge, tracker string
@@ -1576,8 +1563,7 @@ func TestParseFlags_GlobalSecretCmd_ExplicitClaudeCmdPreemptsAnthropicFallback(t
 // An OAuth-only vault has no anthropic-api-key item. The Claude pair is one
 // unit, so a failed ANTHROPIC_API_KEY fetch must not abort before the OAuth
 // item is tried, and a failed first half must not report when the second
-// succeeds. Under opencode the template always tries OPENCODE_AUTH_CONTENT but
-// a miss errors only when a visible tier (MODEL or a per-tier *_MODEL) is
+// succeeds. Under opencode a miss errors only when a visible tier is
 // github-copilot/.
 func TestApplySecretCmdFallback_DriverCredentials(t *testing.T) {
 	const tmpl = "rbw get spindrift-{name}"
@@ -1915,7 +1901,7 @@ func TestParseFlags_NoCmdOrFile_LeavesDirectEnv(t *testing.T) {
 }
 
 // Both seams are package vars, so all four combinations run here without a
-// real TTY (issue #2559).
+// real TTY.
 func TestIsInteractiveTTY_Composition(t *testing.T) {
 	origStdin, origStderr := isStdinTTY, isStderrTTY
 	t.Cleanup(func() { isStdinTTY, isStderrTTY = origStdin, origStderr })
@@ -1936,10 +1922,9 @@ func TestIsInteractiveTTY_Composition(t *testing.T) {
 	}
 }
 
-// /dev/null is a character device, so the old os.ModeCharDevice check
-// wrongly treated it as an interactive TTY (issue #2559). This runs the real
-// call isStdinTTY and isStderrTTY wrap against a real non-tty descriptor;
-// faking those package vars would prove nothing about the regression.
+// /dev/null is a character device, so an os.ModeCharDevice check would treat
+// it as a TTY. This runs the real call isStdinTTY and isStderrTTY wrap against
+// a real non-tty descriptor; faking those vars would prove nothing.
 func TestTermIsTerminal_DevNull_NotATTY(t *testing.T) {
 	f, err := os.Open(os.DevNull)
 	if err != nil {
@@ -1965,7 +1950,7 @@ func TestSecretCmdRunner_Default_RunsRealCommand(t *testing.T) {
 
 // When the launcher's own stdin and stderr are TTYs the secret command
 // inherits them as raw file descriptors, so a vault tool's prompt and stdin
-// read both work while stdout is still captured as the secret (issue #1971).
+// read both work while stdout is still captured as the secret.
 func TestSecretCmdRunner_Interactive_PassesStdinAndStderr(t *testing.T) {
 	origInteractive := isInteractiveTTY
 	isInteractiveTTY = func() bool { return true }
@@ -2014,7 +1999,7 @@ func TestSecretCmdRunner_Interactive_PassesStdinAndStderr(t *testing.T) {
 
 // Without a TTY, a command that reads stdin gets an immediate EOF instead of
 // blocking the run, and its stderr never reaches the launcher's own stderr.
-// Behaviour must stay as it was before the TTY gate existed (issue #1971).
+// Behaviour must stay as it was before the TTY gate existed.
 func TestSecretCmdRunner_NonInteractive_NoStdinAttached_NoHang(t *testing.T) {
 	origInteractive := isInteractiveTTY
 	isInteractiveTTY = func() bool { return false }
@@ -2158,7 +2143,7 @@ func TestParseIssuePositionals_NoBoolsJustID(t *testing.T) {
 }
 
 // Pins `spindrift recover --yes 42`, where "--yes" was once mistaken for the
-// issue ID (issue #3054).
+// issue ID.
 func TestParseIssuePositionals_BoolBeforeID(t *testing.T) {
 	parsed := parseIssuePositionals([]string{"--yes", "42"})
 	if !parsed.yes {
@@ -2179,10 +2164,9 @@ func TestParseIssuePositionals_IDBeforeBool(t *testing.T) {
 	}
 }
 
-// Non-numeric positionals pass through unfiltered; parseIssuePositionals's
-// doc comment in flags.go says why (issue #3054). A flag-shaped positional,
-// such as a slug ID surviving a "--" separator, must also survive verbatim
-// (issue #3055), since every issue-taking verb uses remaining unfiltered.
+// Non-numeric positionals pass through unfiltered, and so must a flag-shaped
+// one such as a slug ID surviving a "--" separator: every issue-taking verb
+// uses remaining as is.
 func TestParseIssuePositionals_NonNumericPassedThrough(t *testing.T) {
 	parsed := parseIssuePositionals([]string{"--no-build", "foo", "--yes", "42", "bar", "--odd-slug"})
 	if !parsed.noBuild || !parsed.yes || parsed.selfContained {
@@ -2268,7 +2252,6 @@ func TestPrintHelpFull_RendersEveryCliFlagRow(t *testing.T) {
 	}
 }
 
-// Issue #2520 slice 2 added the generic choice-knob guard.
 func TestValidateChoice(t *testing.T) {
 	t.Run("valid value is a no-op", func(t *testing.T) {
 		if err := validateChoice("MERGE_MODE", "auto"); err != nil {
@@ -2353,8 +2336,8 @@ func TestSplitVerb(t *testing.T) {
 }
 
 // butler --chore must survive the global flag pass with its value so
-// parseButlerArgs sees it (issue #3795); without a cliFlags entry parseFlags
-// rejected it as an unknown flag.
+// parseUnitArgs sees it; without a cliFlags entry parseFlags rejects it as an
+// unknown flag.
 func TestParseFlags_ButlerChorePassesThroughWithValue(t *testing.T) {
 	remaining, _, err := parseFlags([]string{"butler", "--chore", "bugs"})
 	if err != nil {
@@ -2383,8 +2366,8 @@ func TestParseFlags_ChoreRejectedUnlessAfterButler(t *testing.T) {
 }
 
 // Every non-intercepted cliFlags entry must be accepted by the parser when
-// preceded by its verb, so a table row the parser silently drops fails here
-// (issue #3795). Intercepted rows are mainRun's, so parseFlags must reject them.
+// preceded by its verb, so a table row the parser silently drops fails here.
+// Intercepted rows are mainRun's, so parseFlags must reject them.
 func TestParseFlags_HonoursEveryCliFlag(t *testing.T) {
 	for _, f := range cliFlags {
 		t.Run(f.flag, func(t *testing.T) {
@@ -2515,7 +2498,7 @@ func TestMainRunIntercepts_MatchCliFlags(t *testing.T) {
 }
 
 // --research reaches doctorFlagArgs through the global flag pass like
-// --butler (issue #4400).
+// --butler.
 func TestDoctorFlagArgs_Research(t *testing.T) {
 	remaining, _, err := parseFlags([]string{"doctor", "--research"})
 	if err != nil {
@@ -2617,7 +2600,7 @@ func TestParseFlags_SchemaFlagReachesConfigWithoutTouchingEnv(t *testing.T) {
 }
 
 // A verb flag's value that spells a schema flag is that verb's argument: only
-// tokens parseFlags classified as schema flags reach Resolve (#6707).
+// tokens parseFlags classified as schema flags reach Resolve.
 func TestParseFlags_VerbFlagValueSpellingSchemaFlagIsNotAKnob(t *testing.T) {
 	rest, schemaArgs, err := parseFlags([]string{"butler", "--chore", "--model", "x"})
 	if err != nil {
@@ -2637,7 +2620,7 @@ func TestParseFlags_VerbFlagValueSpellingSchemaFlagIsNotAKnob(t *testing.T) {
 	}
 }
 
-// Tokens after "--" are verb arguments and never resolve as knobs (#6707).
+// Tokens after "--" are verb arguments and never resolve as knobs.
 func TestParseFlags_TokensAfterDoubleDashNeverResolveAsKnobs(t *testing.T) {
 	rest, schemaArgs, err := parseFlags([]string{"dispatch", "--", "--model", "x"})
 	if err != nil {
@@ -2982,9 +2965,8 @@ func TestRowCredentials_ResolveOnceThroughLauncherSequence(t *testing.T) {
 }
 
 // GH_TOKEN_REFRESH_FILE reaches the Connector runtime from the Launcher input,
-// whether the flag or the document sets it (the environment is no tier): a
-// token rewritten into the file is the next git credential of the github row,
-// with no GH_TOKEN of its own.
+// flag or document (the environment is no tier): a token rewritten into the
+// file is the github row's next git credential.
 func TestConnectorRuntime_RowCredentials_RefreshFileFromLauncherInputRotatesGitCredential(t *testing.T) {
 	for _, tier := range []string{"document", "flag"} {
 		t.Run(tier, func(t *testing.T) {

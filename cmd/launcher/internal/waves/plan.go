@@ -1,8 +1,7 @@
 // Package waves owns the launcher's dependency-wave engine: the blocker
-// graph, the drain dispatch engine, and the declared-Touches overlap gate.
-// Plan is pure; Dispatch runs a validated Plan as one
-// selection-pass-then-exit wave (ADR 0019). staleDrain*/StaleDrain* names an
-// unrelated second drain (#2678), the CONTINUOUS_DISPATCH stale-image pause.
+// graph, the drain dispatch engine, and the declared-Touches overlap gate
+// (ADR 0019). staleDrain*/StaleDrain* names an unrelated second drain, the
+// CONTINUOUS_DISPATCH stale-image pause.
 package waves
 
 import (
@@ -19,10 +18,8 @@ import (
 var ErrOpenNoneDispatchable = errors.New("open issues exist but none are dispatchable")
 
 // ErrAllLockHeld reports that every listed issue is held by a live run in this
-// checkout, so a discovered or selective drain dispatched nothing (an
-// OriginClaimed drain returns nil, as its claimed-origin path always does).
-// main.go maps it to exit code 2, the same "nothing to do" an empty listing
-// gets.
+// checkout, so a discovered or selective drain dispatched nothing. main.go
+// maps it to the same "nothing to do" exit an empty listing gets.
 var ErrAllLockHeld = errors.New("every listed issue is held by a live run in this checkout")
 
 // Origin records how a Plan's issue batch was resolved.
@@ -40,7 +37,7 @@ const (
 )
 
 // Mode is the dispatch strategy a Plan selects. ModeDrain is the only value,
-// since every Origin selects it (ADR 0019 / #524); it stays a named type so
+// since every Origin selects it (ADR 0019); it stays a named type so
 // regression tests can pin that decision down.
 type Mode int
 
@@ -65,16 +62,14 @@ type Issue struct {
 }
 
 // Batch is discovery's sealed result: the candidate issues plus the blocker
-// graph resolved for them, kept together so the fields do not drift apart. It
-// is discovery-time data (what to dispatch and why it is ready) plus the read
-// view discovery used, embedded in Input and Plan; a Wave is launch-time
-// scheduling (what launches together).
+// graph resolved for them and the read view discovery used, kept together so
+// the fields do not drift apart.
 type Batch struct {
 	Issues  []Issue
 	Edges   map[string][]string
 	Sources Sources
 
-	// Failed names issues whose own DepsOf call errored (#752, #1103). In
+	// Failed names issues whose own DepsOf call errored. In
 	// Edges alone they look like confirmed zero-blocker issues, so the
 	// engine holds them for retry.
 	Failed map[string]bool
@@ -83,12 +78,10 @@ type Batch struct {
 	// batch's DepsOf fan-out met. The engine ignores it; CountReady reports it.
 	RateLimit error
 
-	// Lazy marks a MAX_JOBS-capped drain's batch (#8012): Edges, Sources and
-	// Failed start empty and drainMaxJobs fills them per candidate as it
-	// reaches it, so a drain that selects early never reads the rest. NewPlan
-	// cannot cycle-check a Lazy batch, so drainMaxJobs does once its walk ends.
-	// Every other batch is eager: resolved up front by NewReadiness and
-	// cycle-checked by NewPlan.
+	// Lazy marks a MAX_JOBS-capped drain's batch: Edges, Sources and Failed
+	// start empty and drainMaxJobs fills them per candidate as it reaches it,
+	// so a drain that selects early never reads the rest. NewPlan cannot
+	// cycle-check a Lazy batch, so drainMaxJobs does once its walk ends.
 	Lazy bool
 
 	// Tracker and CodeForge are the pair this batch was resolved through, so
@@ -131,9 +124,8 @@ func NewInput(origin Origin, readiness Readiness, issues []Issue) Input {
 }
 
 // NewDrainInput resolves a drain's Input, the only place that chooses the lazy
-// path (see Batch.Lazy): a capped, non-selective drain makes no DepsOf call
-// here. Selective lists need the whole graph up front to evict externally
-// blocked issues.
+// path (see Batch.Lazy). Selective lists need the whole graph up front to
+// evict externally blocked issues.
 func NewDrainInput(cfg Config, it forge.IssueTracker, origin Origin, issues []Issue) (Input, error) {
 	if cfg.MaxJobs == 0 || origin == OriginSelective {
 		readiness, err := NewReadiness(it, issues)
@@ -196,14 +188,14 @@ type Config struct {
 	SeedScopeOf func(num string) forge.SeedScope
 
 	// pollInterval overrides RunContinuous's refill-poll defaultPollInterval
-	// when nonzero (#1637); tests only.
+	// when nonzero; tests only.
 	pollInterval time.Duration
 
-	// now overrides time.Now for the stale-drain report's free-slot-seconds
-	// (#2678); tests only.
+	// now overrides time.Now for the stale-drain report's free-slot-seconds;
+	// tests only.
 	now func() time.Time
 
-	// Policy tunes the re-discover retry (#2928). Only Max and Unit are read:
+	// Policy tunes the re-discover retry. Only Max and Unit are read:
 	// that retry never holds, so Jitter is unused here.
 	Policy retry.Policy
 
@@ -211,24 +203,21 @@ type Config struct {
 	// retry.RealClock().
 	Clock retry.Clock
 
-	// Stop closes on the first SIGTERM/SIGINT (#3520): RunContinuous drains
+	// Stop closes on the first SIGTERM/SIGINT: RunContinuous drains
 	// and Dispatch's wave stops launching while in-flight Boxes finish. Nil
 	// only in tests.
 	Stop <-chan struct{}
 
-	// Abort closes on a second SIGTERM/SIGINT (#3521): launches stop as for
+	// Abort closes on a second SIGTERM/SIGINT: launches stop as for
 	// Stop, and every in-flight issue is terminate.Reclaimed rather than
 	// awaited. Nil only in tests.
 	Abort <-chan struct{}
 }
 
-// NewPlan decides how in.Issues should be dispatched. Every Origin selects
-// ModeDrain (ADR 0019 / #524): one selection pass gates each issue, the
-// selected set dispatches as a single wave, and the invocation exits.
-// MAX_JOBS=0 means an uncapped drain batch. A dependency cycle in in.Edges is
-// reported as an error. drainMaxJobs checks a Lazy batch instead, and
-// RunContinuous checks each refill batch itself and skips it rather than
-// erroring.
+// NewPlan decides how in.Issues should be dispatched: every Origin selects
+// ModeDrain (ADR 0019). A dependency cycle in in.Edges is an error;
+// drainMaxJobs checks a Lazy batch instead, and RunContinuous checks each
+// refill batch itself and skips it.
 func NewPlan(cfg Config, in Input) (Plan, error) {
 	if err := checkCycle(in.Edges, in.Issues); err != nil {
 		return Plan{}, err

@@ -3,9 +3,8 @@ package daemon
 // ADR 0085: a Source guard that holds the Go emit sites equal to
 // documentedEvents (the reference table's rows, generated into
 // eventrows_gen_test.go) and to report.Events(), reading Go with go/parser.
-//
-// Known limit: a field set by assignment after the literal (`ev := Event{...};
-// ev.Revision = r`) is not seen; set it in the literal.
+// Known limit: a field set by assignment after the literal is not seen; set
+// it in the literal.
 
 import (
 	"fmt"

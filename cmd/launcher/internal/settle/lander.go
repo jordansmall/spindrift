@@ -7,8 +7,7 @@ import (
 
 // lander lands a settled branch once delivery has put it on the Code Forge.
 // New picks one from the Code Forge's capabilities, so "is there a PR forge?"
-// is asked once: the push-only lander pushes and records and never rejoins the
-// PR tail.
+// is asked once.
 type lander interface {
 	land(d dispatch.Dispatcher, num, ref string, requireRegistration bool, passes []passmanifest.Entry) (landingResult, string, error)
 	// landingRef turns a ready outcome into the ref land takes; ok is false

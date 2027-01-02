@@ -10,10 +10,9 @@ import (
 	"spindrift.dev/launcher/internal/registryvocab"
 )
 
-// Issue #3142: two routes naming the same UpstreamHost (legal, e.g. one
-// Artifactory host fronting separate prefixes) cannot be told apart by
-// ApplyInTreeBinding's host-only content match, so both are dropped, not the
-// first kept, while a third route on a distinct host survives.
+// Two routes naming the same UpstreamHost cannot be told apart by
+// ApplyInTreeBinding's host-only content match, so both are dropped, while a
+// third route on a distinct host survives.
 func TestBuildIntreeHostRewrites_DuplicateUpstreamHostDropsBothAndReportsCollision(t *testing.T) {
 	routes := []registrymanifest.Route{
 		{Prefix: "r0", UpstreamHost: "shared.example"},
@@ -37,7 +36,7 @@ func TestBuildIntreeHostRewrites_DuplicateUpstreamHostDropsBothAndReportsCollisi
 	}
 }
 
-// Issue #3706: hosts differing only in case are one logical host, since
+// Hosts differing only in case are one logical host, since
 // ApplyInTreeBinding's own duplicate guard folds case; they collide exactly like
 // an identical host, reporting the first-seen spelling.
 func TestBuildIntreeHostRewrites_CaseVariantUpstreamHostsCollide(t *testing.T) {
@@ -77,7 +76,7 @@ func TestBuildIntreeHostRewrites_HostAndHostWithPortDoNotCollide(t *testing.T) {
 	}
 }
 
-// Issue #3142: rewriteHostNames must not repeat a host appearing in more than
+// RewriteHostNames must not repeat a host appearing in more than
 // one rewrite, and must preserve first-occurrence order rather than sorting.
 func TestRewriteHostNames_DedupesPreservingFirstOccurrenceOrder(t *testing.T) {
 	rewrites := []HostRewrite{
@@ -91,10 +90,9 @@ func TestRewriteHostNames_DedupesPreservingFirstOccurrenceOrder(t *testing.T) {
 	}
 }
 
-// Both halves of the summary's skip rule: a BindingEnvVar Strategy is named only when
-// the rendered exports carry its var, and a HomeConfig Strategy only when it has a
-// path in homeConfigPaths, which BindHomes records only for a render that bound
-// something (an inert render still writes its file but advertises no redirection).
+// Both halves of the summary's skip rule: a BindingEnvVar Strategy is named
+// only when the exports carry its var, and a HomeConfig Strategy only when
+// homeConfigPaths holds its path.
 func TestBindingSummaryProse_SkipsUnboundStrategies(t *testing.T) {
 	rows := []ecosystem.Strategy{
 		{Name: "stub-bound", BindingEnvVar: "STUB_BOUND_REGISTRY"},
@@ -124,10 +122,8 @@ func TestBindingSummaryProse_EmptyWhenNothingBound(t *testing.T) {
 	}
 }
 
-// joinProse's three cardinalities: one item bare, two joined on a bare "and" with
-// no comma, three or more with an Oxford comma. Both bindings-mode fallback
-// warnings and the repo-aware no-route warning rely on this shape to read as
-// operator prose rather than a raw comma-joined dump.
+// joinProse's three cardinalities: one item bare, two joined on "and" with no
+// comma, three or more with an Oxford comma.
 func TestJoinProse(t *testing.T) {
 	if got, want := joinProse([]string{"alpha"}), "alpha"; got != want {
 		t.Errorf("joinProse(1 item) = %q, want %q", got, want)
@@ -140,10 +136,8 @@ func TestJoinProse(t *testing.T) {
 	}
 }
 
-// Reviewer finding on issue #3142: a route whose UpstreamHost
-// buildIntreeHostRewrites already dropped as a collision must not survive
-// dropCollidedRoutes, since nothing on disk was ever rewritten to that route's
-// LocalURL.
+// A route whose UpstreamHost buildIntreeHostRewrites dropped as a collision
+// must not survive dropCollidedRoutes: nothing on disk was rewritten to it.
 func TestDropCollidedRoutes_SkipsRouteWithCollidedUpstreamHost(t *testing.T) {
 	routes := []registrymanifest.Route{
 		{Prefix: "r0", UpstreamHost: "shared.example", Ecosystems: stubRouteBlock("collided-one")},
@@ -159,7 +153,7 @@ func TestDropCollidedRoutes_SkipsRouteWithCollidedUpstreamHost(t *testing.T) {
 	}
 }
 
-// Issue #3706: a case-variant twin of a collided host is the same host, so its
+// A case-variant twin of a collided host is the same host, so its
 // route must be dropped too.
 func TestDropCollidedRoutes_SkipsCaseVariantOfCollidedUpstreamHost(t *testing.T) {
 	routes := []registrymanifest.Route{

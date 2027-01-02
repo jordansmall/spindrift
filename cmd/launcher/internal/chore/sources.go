@@ -25,24 +25,10 @@ var securityKnobs = func() dispatchkind.LedgerKnobs {
 	panic("chore: no dispatch kind enables by sources")
 }()
 
-// LoadSources resolves the SECURITY_SOURCES value into one alerts-scoped Chore
-// per enabled Security source, in listed order (ADR 0083). A Consumer cannot
-// declare a Security source, so any name outside the built-in catalog is an
-// error, as is an invalid or repeated one; every problem is joined. An empty
-// value enables nothing, and then no other knob is parsed, as Load skips the
-// knobs of a Chore list that enables none. Every is 0: an alerts source is due
-// only when an alert needs a decision, never on a sweep interval.
-//
-// k.Chores is SECURITY_SOURCES. k.Classes is SECURITY_SOURCE_CLASSES, each
-// source's host-side promotion allow-list in BUTLER_CHORE_CLASSES's grammar,
-// filled into PromotionClasses.
-// An entry must name a built-in source (enabled or not, so a default for a
-// source a Consumer has not opted into stays inert) and only classes on that
-// source's class list, never one it declares never-promote.
-//
-// The severity floor and priority map are kind-wide, so every source carries
-// the same: a severity floor ("" is every severity) and a severity-to-label
-// map (nil files no priority label).
+// LoadSources resolves SECURITY_SOURCES (k.Chores) into one alerts-scoped
+// Chore per enabled Security source (ADR 0083). A SECURITY_SOURCE_CLASSES
+// entry may name a source that is not enabled, so a default stays inert.
+// Every is 0: only an alert makes one due.
 func LoadSources(k Knobs) ([]Chore, error) {
 	names := strings.Fields(k.Chores)
 	if len(names) == 0 {

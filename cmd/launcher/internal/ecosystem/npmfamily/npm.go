@@ -104,10 +104,9 @@ func addNpmFamilyDeclaration(out []ecosystem.Declaration, indexByURL map[string]
 
 // npmFamilyBinding points one npm-family tool at the Forwarder through envVar,
 // binding the prefix of the route holding the one unscoped path tagged tag.
-// Unlike BindHomes' routes[0] rule (#3142), route order does not matter: scope
-// identifies the unscoped registry (#5720). Each Strategy computes its own var
-// (#3259), since tagged paths differ across npm, pnpm and yarn. This binds
-// packument requests; streamNpmPackument (#3401) re-points tarball URLs.
+// Unlike BindHomes' routes[0] rule, route order does not matter: scope
+// identifies the unscoped registry. Each Strategy computes its own var, since
+// tagged paths differ; streamNpmPackument re-points the tarball URLs.
 func npmFamilyBinding(port int, routes []registrymanifest.Route, envVar, tag string) ([]ecosystem.EnvExport, []string) {
 	var matches []npmFamilyMatch
 	for _, m := range boundTaggedPaths(routes, tag) {
@@ -118,7 +117,7 @@ func npmFamilyBinding(port int, routes []registrymanifest.Route, envVar, tag str
 
 	switch len(matches) {
 	case 0:
-		// Nothing unscoped and tagged for this ecosystem, so nothing to bind (AC3).
+		// Nothing unscoped and tagged for this ecosystem, so nothing to bind.
 		// A registry declared only in another Strategy's config lands here
 		// (a pnpm registry in .npmrc is tagged "npm"); the in-tree
 		// rewrite still covers that traffic.

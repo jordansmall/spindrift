@@ -13,7 +13,7 @@ import (
 
 // testSocketDir prefers t.TempDir() but falls back to a fresh dir under /tmp
 // when that path would overflow AF_UNIX's sun_path cap once a filename is
-// joined (issue #3077), as a nix build sandbox's deep working dir can.
+// joined, as a nix build sandbox's deep working dir can.
 func testSocketDir(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -45,7 +45,7 @@ func TestProbeRegistrySocketVisible_RegularFile(t *testing.T) {
 	}
 }
 
-// This is the happy path that issue #3111's probe is meant to confirm.
+// This is the happy path that the probe is meant to confirm.
 func TestProbeRegistrySocketVisibleAndConnect_RealListener(t *testing.T) {
 	path := filepath.Join(testSocketDir(t), "probe.sock")
 	ln, err := net.Listen("unix", path)
@@ -62,7 +62,7 @@ func TestProbeRegistrySocketVisibleAndConnect_RealListener(t *testing.T) {
 	}
 }
 
-// This pins the visible-but-unconnectable case that issue #3111's probe exists
+// This pins the visible-but-unconnectable case that the probe exists
 // to catch, such as a passthrough sharing layer that projects the inode
 // without a live kernel endpoint behind it.
 func TestProbeRegistrySocketConnect_StaleSocketFile(t *testing.T) {
@@ -102,7 +102,7 @@ func TestRunProbeRegistrySocket_ConnectableSocket(t *testing.T) {
 
 // The clean "no" verdict exits ExitIncapable, not plain 1: an old
 // driver-exec's default verb also exits 1, and the two must stay
-// distinguishable (issue #3120).
+// distinguishable.
 func TestRunProbeRegistrySocket_StaleSocketFile(t *testing.T) {
 	path := filepath.Join(testSocketDir(t), "stale.sock")
 	ln, err := net.Listen("unix", path)
@@ -121,7 +121,7 @@ func TestRunProbeRegistrySocket_StaleSocketFile(t *testing.T) {
 
 // A usage error stays at plain 1 rather than the reserved ExitIncapable
 // verdict code: a missing flag means nothing was ever probed, so it must not
-// read as a tested-and-answered "no" (issue #3120).
+// read as a tested-and-answered "no".
 func TestRunProbeRegistrySocket_MissingPathFlag(t *testing.T) {
 	var stdout bytes.Buffer
 	rc := runProbeRegistrySocket(nil, &stdout)

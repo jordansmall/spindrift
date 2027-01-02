@@ -30,10 +30,8 @@ func (f *RunURLFake) SetRunURLs(url string, urls []string) {
 }
 
 // SetRunURLErrs scripts the run-link lookup failures successive CheckRun calls
-// hit for url: one entry per call, in step with the SetRunURLs queue, a nil
-// entry meaning the lookup succeeds. A failing call still consumes its
-// SetRunURLs entry (discarded), so both tables index by tick. Once drained,
-// lookups succeed.
+// hit for url, one entry per call (nil succeeds). A failing call still consumes
+// its SetRunURLs entry, so both tables index by tick.
 func (f *RunURLFake) SetRunURLErrs(url string, errs []error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -48,11 +46,8 @@ type checkRunAnswer struct {
 }
 
 // CheckRun is CheckState plus the next scripted run URL, answered by one
-// /forge/checks read as the 0.4.2 rollup's ciRun is. A scripted lookup failure
-// after a successful state read returns the state, "" and an error wrapping
-// ErrRunLinkUnread, as the CIRunReporter contract requires (a 0.4.1 Connector's
-// separate forge.ciRun read failing). Any other read failure (undeclared route,
-// seam error) is returned as is.
+// /forge/checks read. A scripted lookup failure after a successful state read
+// wraps ErrRunLinkUnread, as the CIRunReporter contract requires.
 func (f *RunURLFake) CheckRun(url string) (RollupState, string, error) {
 	f.Fire("CheckState")
 	var got checkRunAnswer

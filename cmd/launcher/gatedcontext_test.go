@@ -73,10 +73,9 @@ func TestNewGatedContext_ResearchKind_AppliesKindAndLabel(t *testing.T) {
 	}
 }
 
-// newGatedContext must thread selfContained through for research's no-repo
-// sub-mode (issues #2944 slice 1, #2202). REPO_SLUG and GH_TOKEN stay unset on
-// purpose: noRepoResearch (internal/launcherchecks) exempts exactly this
-// combination, so setting them would hide a regression in that exemption.
+// REPO_SLUG and GH_TOKEN stay unset on purpose: noRepoResearch
+// (internal/launcherchecks) exempts exactly this combination, so setting them
+// would hide a regression in that exemption.
 func TestNewGatedContext_SelfContainedResearch_SetsSelfContainedField(t *testing.T) {
 	setKnob(t, "ISSUE_TRACKER", "local")
 	setKnob(t, "CODE_FORGE", "local")
@@ -154,10 +153,9 @@ func TestNewGatedContext_InvalidConfig_SurfacesValidateError(t *testing.T) {
 	}
 }
 
-// A relay-incapable CODE_FORGE (withRelayIncapableGit: no registered forge is
-// one since #6898) with read-only access trips checkReadOnlyCapabilityGate on
-// an otherwise-valid config, proving newGatedContext walks gateRegistry at
-// all rather than only exercising the validate() short-circuit above.
+// A relay-incapable CODE_FORGE with read-only access trips
+// checkReadOnlyCapabilityGate on an otherwise-valid config, proving
+// newGatedContext walks gateRegistry rather than only validate().
 func TestNewGatedContext_FailingRegistryGate_SurfacesGateError(t *testing.T) {
 	withRelayIncapableGit(t)
 	setKnob(t, "REPO_SLUG", "owner/repo")
@@ -186,11 +184,9 @@ func TestNewGatedContext_FailingRegistryGate_SurfacesGateError(t *testing.T) {
 	}
 }
 
-// newGatedContext must keep its interleaved gate order (capability,
-// network-mode, signal-carrier-network-mode, bwrap-pasta, bwrap-overlay,
-// then the Network gates), not gateRegistry's order followed by the bwrap
-// gates. bwrap-pasta is primed to fail, so its error winning proves the walk
-// stops before any Network gate's live call.
+// newGatedContext must interleave the bwrap gates between the non-Network and
+// Network gates. bwrap-pasta is primed to fail, so its error winning proves
+// the walk stops before any Network gate's live call.
 func TestNewGatedContext_BwrapPastaGateRunsBeforeNetworkGates(t *testing.T) {
 	// A PATH holding only a fake "true" satisfies RUNTIME's required-knob check
 	// while leaving pasta absent, so bwrap.ValidatePasta() fails whatever this
@@ -228,11 +224,9 @@ func TestNewGatedContext_BwrapPastaGateRunsBeforeNetworkGates(t *testing.T) {
 	}
 }
 
-// The pair of TestNewGatedContext_BwrapPastaGateRunsBeforeNetworkGates, for the
-// second bwrap gate. ValidateOverlay() has no injectable exec seam from this
-// package and ends in a real kernel probe that passes on any host with
-// unprivileged-userns-overlayfs, so the only deterministic failure is bwrap
-// absent from PATH. NETWORK_MODE=host makes the pasta launch gate a no-op.
+// The same for the second bwrap gate. ValidateOverlay() has no injectable exec
+// seam and ends in a real kernel probe, so the only deterministic failure is
+// bwrap absent from PATH. NETWORK_MODE=host makes the pasta gate a no-op.
 func TestNewGatedContext_BwrapOverlayGateRunsBeforeNetworkGates(t *testing.T) {
 	// A PATH holding only a fake "true" satisfies RUNTIME's required-knob check
 	// while leaving bwrap absent, so ValidateOverlay()'s exec("bwrap", ...)
@@ -272,10 +266,8 @@ func TestNewGatedContext_BwrapOverlayGateRunsBeforeNetworkGates(t *testing.T) {
 	}
 }
 
-// The other half of newGatedContext's order: capability and network-mode run
-// before the bwrap gates. Both the capability gate and bwrap-pasta are primed
-// to fail, so the capability gate's error winning proves the walk stops at the
-// earlier registry gate.
+// Capability and network-mode run before the bwrap gates: both the capability
+// gate and bwrap-pasta are primed to fail, and the capability error must win.
 func TestNewGatedContext_BwrapGatesRunAfterCapabilityAndNetworkModeGates(t *testing.T) {
 	// pasta absent from PATH would fail the pasta launch gate if the walk reached
 	// it.
@@ -348,10 +340,8 @@ func TestNewGatedContext_FailingNetworkModeRuntimeGate_SurfacesGateError(t *test
 }
 
 // withFixtureBinary points PATH at a temp dir holding one executable that exits
-// 0. That is enough for RUNTIME's runtime prerequisite (runner.RuntimePrerequisite) to
-// resolve something, while every other binary (pasta, bwrap, and the rest) is
-// absent, so a gate that shells out to one fails whatever the host has
-// installed.
+// 0: enough for RUNTIME's prerequisite to resolve, while a gate that shells
+// out to any other binary fails whatever the host has installed.
 func withFixtureBinary(t *testing.T, name string) {
 	t.Helper()
 	dir := t.TempDir()

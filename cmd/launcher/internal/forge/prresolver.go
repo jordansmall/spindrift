@@ -9,11 +9,9 @@ type OpenPR struct {
 	URL string
 }
 
-// ResolveOpenPR resolves the open PR on branch. The caller names the branch
-// because its prefix is core policy, not a Code Forge fact.
-// A push-only Code Forge (no PRForge) and "no open PR yet" both resolve to a
-// zero OpenPR with no error, so every caller shares one absent policy;
-// only a genuine lookup failure returns a non-nil error.
+// ResolveOpenPR resolves the open PR on branch; the caller names the branch
+// because its prefix is core policy. A push-only Code Forge and "no open PR
+// yet" both resolve to a zero OpenPR with no error.
 func ResolveOpenPR(cf CodeForge, branch string) (OpenPR, error) {
 	return openPR(ResolveCodeForge(cf).PRForge, branch)
 }
@@ -29,10 +27,9 @@ func openPR(pr PRForge, branch string) (OpenPR, error) {
 	return OpenPR{Found: true, URL: got.URL}, nil
 }
 
-// ResolveOpenPRWithRetry resolves branch's open PR like ResolveOpenPR, but retries
-// a transient lookup failure (see isTransientForgeError) with backoff (issue
-// #2323). A definitive "no open PR" and any non-transient error both return on
-// the first attempt. maxAttempts is clamped to at least 1.
+// ResolveOpenPRWithRetry is ResolveOpenPR retrying a transient lookup failure
+// (isTransientForgeError) with backoff. A definitive "no open PR" and any
+// non-transient error return on the first attempt.
 func ResolveOpenPRWithRetry(cf CodeForge, branch string, backoff retry.LinearBackoff, maxAttempts int) (OpenPR, error) {
 	attempts := maxAttempts
 	if attempts < 1 {

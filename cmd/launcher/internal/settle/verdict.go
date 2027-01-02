@@ -8,10 +8,9 @@ import (
 )
 
 // Verdict is a terminal transition's Settle reason and the state it records.
-// The state comes from the reason table, never from the caller, so a reason
-// cannot be written with the wrong state; only Transition's refusal keeps a
-// displaced state (issue #6609). The in-progress reasons are Settlement-only:
-// no transition backs them and no op records them.
+// The state comes from the reason table, never from the caller; only
+// Transition's refusal keeps a displaced state. The in-progress reasons are
+// Settlement-only: no transition backs them and no op records them.
 type Verdict struct {
 	state  forge.DispatchState
 	reason string

@@ -68,9 +68,7 @@ func newFakeForge(t *testing.T, nums ...string) *forge.Fake {
 }
 
 // inProgressToDispatchableCount counts only the InProgress->Dispatchable
-// transitions Reclaim issues (it also always issues a harmless
-// Complete->Dispatchable one), so a per-issue assertion isn't fooled into
-// double-counting.
+// transitions: Reclaim also always issues a harmless Complete->Dispatchable.
 func inProgressToDispatchableCount(fc *forge.Fake, num string) int {
 	n := 0
 	for _, call := range fc.TransitionStateCalls {
@@ -207,10 +205,7 @@ func TestLeave_BeforeAbort_IssueNotReclaimed(t *testing.T) {
 
 // TestAbort_SettledIssueNotReclaimed pins the window Leave alone cannot
 // close: a settler writes its terminal label and returns, and the abort lands
-// before the caller's next statement (Leave) runs, so the issue is still in
-// the in-flight snapshot. Reclaiming a completed one drags a merged issue back
-// to dispatchable (#3522); reclaiming a failed or ambiguous one re-queues a
-// failure meant for human triage (#4888).
+// before the caller's Leave runs.
 func TestAbort_SettledIssueNotReclaimed(t *testing.T) {
 	type tc struct {
 		name, label string
@@ -416,12 +411,9 @@ func TestWatch_AbortAfterStart_ReclaimsPromptly(t *testing.T) {
 	}
 }
 
-// TestSettle_CalledTwice_DoesNotPanic pins Settle as call-once-safe: every
-// early-return call site in `recovery.Taker.Take` defers Settle right after Watch,
-// so a caller that also settles inline on its happy path (main.go's
-// Recover arm) must be able to call Settle a
-// second time on the way out without the unguarded `close(g.watchDone)`
-// panicking (issue #3522, the watchSettled guard in Settle).
+// TestSettle_CalledTwice_DoesNotPanic pins Settle as idempotent:
+// recovery.Taker.Take defers Settle right after Watch and also settles inline
+// on its happy path, so the second call must not close watchDone again.
 func TestSettle_CalledTwice_DoesNotPanic(t *testing.T) {
 	fc := newFakeForge(t, "1")
 	reaper := &stubReaper{}
@@ -434,11 +426,9 @@ func TestSettle_CalledTwice_DoesNotPanic(t *testing.T) {
 	g.Settle()
 }
 
-// TestLaunch_DecliningUnheldIssue_TouchesNothing pins recover's shape: the
-// agent-recover workflow took #1's claim and its PR is still open, so this
-// process never called Hold. A stage-one stop must decline without handing #1
-// back to Dispatchable, or the next wave launches a fresh Box on an issue
-// whose PR is live (issue #3522).
+// TestLaunch_DecliningUnheldIssue_TouchesNothing pins recover's shape: this
+// process never called Hold, so a stop must decline without handing #1 back
+// to Dispatchable, where a fresh Box would launch on an issue whose PR is live.
 func TestLaunch_DecliningUnheldIssue_TouchesNothing(t *testing.T) {
 	fc := newFakeForge(t, "1")
 	reaper := &stubReaper{}
@@ -459,10 +449,9 @@ func TestLaunch_DecliningUnheldIssue_TouchesNothing(t *testing.T) {
 	g.Settle()
 }
 
-// TestAllowed_DecliningHeldIssue_ReleasesClaim covers the pre-launch
-// checkpoint of a batch the caller's workflow already claimed: the Gate holds
-// the claim there, so declining must release it rather than strand the issue
-// on agent-in-progress with no release path (issue #3522).
+// TestAllowed_DecliningHeldIssue_ReleasesClaim covers a batch the caller's
+// workflow already claimed: declining must release the held claim rather than
+// strand the issue on agent-in-progress.
 func TestAllowed_DecliningHeldIssue_ReleasesClaim(t *testing.T) {
 	fc := newFakeForge(t, "1")
 	reaper := &stubReaper{}
@@ -514,9 +503,8 @@ func TestAllowed_DecliningUnheldIssue_TouchesNothing(t *testing.T) {
 }
 
 // TestWatch_CalledTwice_LeavesNoWatcherBehind pins Watch as call-once safe:
-// a second call used to overwrite watchDone/watchExited, leaking the first
-// watcher goroutine that Settle's sync.Once could then never join, so the
-// second call is a no-op and the one watcher Settle joins is the only one.
+// a second call that overwrote watchDone/watchExited would leak the first
+// watcher goroutine, which Settle could then never join.
 func TestWatch_CalledTwice_LeavesNoWatcherBehind(t *testing.T) {
 	fc := newFakeForge(t, "1")
 	reaper := &stubReaper{}

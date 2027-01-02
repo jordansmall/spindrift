@@ -7,13 +7,9 @@ import (
 	"testing"
 )
 
-// NewRepo builds a bare git repo with one commit on refs/heads/main, the
-// shared Ledger-store and remote stand-in fixture (issue #3995). With no paths
-// the commit holds a.go ("package a\n"); given paths, exactly those, each
-// blob holding its own path. gc.auto and receive.autogc are off because a
-// detached `git gc --auto` can still be repacking when t.TempDir()'s
-// RemoveAll runs. The identity is repo-local so later `git -C <repo>`
-// plumbing inherits it; t.Setenv is avoided since it panics under t.Parallel.
+// NewRepo builds a bare git repo with one commit on refs/heads/main, holding
+// a.go or exactly the given paths. Auto gc is off because a detached `git gc
+// --auto` can still be repacking when t.TempDir()'s RemoveAll runs.
 func NewRepo(t *testing.T, paths ...string) string {
 	t.Helper()
 

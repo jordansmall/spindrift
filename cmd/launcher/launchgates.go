@@ -8,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// launchGate is one entry in the ordered gate registry (issue #2942).
-// Enforcement (gatedContext) and reporting (doctor) both walk gateRegistry
-// through walkGateRegistry, so enforce order equals report order by
-// construction.
+// launchGate is one entry in the ordered gate registry. Enforcement
+// (gatedContext) and reporting (doctor) both walk it through
+// walkGateRegistry, so enforce order equals report order by construction.
 type launchGate struct {
 	Name string
 	// Applicable reports whether g is relevant to c at all; nil means always.
@@ -35,11 +34,9 @@ const (
 	walkReport
 )
 
-// gateRegistry is the ordered set of launch gates shared by the gated tier's
-// enforcement path and doctor's reporting path. The runner family's launch
-// gates are excluded on purpose: they are Runner prerequisites, run at launch
-// by checkRunnerLaunchPrerequisites and reported by doctor through
-// prerequisiteChecks, with richer dynamic Tier and remedy semantics.
+// gateRegistry is the ordered set of launch gates shared by enforcement and
+// doctor's report. The runner family's launch gates are excluded on purpose:
+// they are Runner prerequisites, run by checkRunnerLaunchPrerequisites.
 var gateRegistry = append([]launchGate{
 	{Name: "read-only-capability", Check: func(c config, _ forge.Capabilities, _ io.Writer) error {
 		return checkReadOnlyCapabilityGate(c)
@@ -69,9 +66,8 @@ var connectorWriteGate = launchGate{
 }
 
 // splitGateRegistryByNetwork partitions registry into its non-network and
-// network gates, preserving registry order within each. The split reads each
-// gate's own Network field rather than a hardcoded index, so inserting or
-// reordering a gate cannot silently break it.
+// network gates, preserving registry order within each. It reads each gate's
+// Network field, so inserting or reordering a gate cannot break it.
 func splitGateRegistryByNetwork(registry []launchGate) (nonNetwork, network []launchGate) {
 	for _, g := range registry {
 		if g.Network {
@@ -83,12 +79,9 @@ func splitGateRegistryByNetwork(registry []launchGate) (nonNetwork, network []la
 	return nonNetwork, network
 }
 
-// walkGateRegistry runs registry's gates against c and caps (the resolved
-// capabilities each Check receives) in order. checkW goes to
-// each gate's own Check, so a gate's operator-facing output still reaches the
-// caller's real writer even when rep is discarding the generic ok and MISSING
-// lines (issue #2942 AC5). walkReport lets doctor enumerate every broken
-// non-network gate instead of stopping at the first.
+// walkGateRegistry runs registry's gates in order. checkW goes to each gate's
+// own Check, so a gate's operator-facing output reaches the caller's real
+// writer even when rep is discarding the generic ok and MISSING lines.
 func walkGateRegistry(registry []launchGate, c config, caps forge.Capabilities, checkW io.Writer, rep *doctor.Reporter, mode walkMode) error {
 	var errs []error
 	for _, g := range registry {
@@ -110,10 +103,8 @@ func walkGateRegistry(registry []launchGate, c config, caps forge.Capabilities, 
 }
 
 // walkSplitGateRegistry runs registry's non-Network gates then its Network
-// gates. It takes that order from splitGateRegistryByNetwork, the same split
-// newGatedContext uses to interleave the bwrap gates (gatedcontext.go), so
-// doctor's report order cannot diverge from enforcement's after a later edit
-// to registry.
+// gates, the same split newGatedContext uses, so doctor's report order cannot
+// diverge from enforcement's.
 func walkSplitGateRegistry(registry []launchGate, c config, caps forge.Capabilities, checkW io.Writer, rep *doctor.Reporter, mode walkMode) error {
 	nonNetwork, network := splitGateRegistryByNetwork(registry)
 	errNonNetwork := walkGateRegistry(nonNetwork, c, caps, checkW, rep, mode)

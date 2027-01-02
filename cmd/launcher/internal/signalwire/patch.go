@@ -11,16 +11,15 @@ var hunkHeaderRE = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? 
 
 // diffGitHeaderRE needs the default a/ b/ prefixes; a --no-prefix diff fails
 // to match and becomes a path fault, not a structural one. When it matches, it
-// is the path source for a git section with no "--- "/"+++ " pair (a pure rename or mode change).
+// is the path source for a git section with no "--- "/"+++ " pair (a pure
+// rename or mode change).
 var diffGitHeaderRE = regexp.MustCompile(`^diff --git a/(.+) b/(.+)$`)
 
 const devNull = "/dev/null"
 
 // isBinaryContentLine reports whether line is one of the binary-file markers
-// `git apply` accepts in place of a hunk ("Binary files ... differ", "GIT
-// binary patch", or the legacy "Files ... differ" that `diff` emits). Patch
-// never carries a binary blob, so any of them aborts the parse rather than
-// being skipped as unrecognised content.
+// `git apply` accepts in place of a hunk. Patch never carries a binary blob,
+// so any of them aborts the parse rather than being skipped.
 func isBinaryContentLine(line string) bool {
 	if strings.HasPrefix(line, "Binary files ") && strings.HasSuffix(line, " differ") {
 		return true
@@ -57,10 +56,8 @@ type DiffFile struct {
 	Removed int
 }
 
-// ParseUnifiedDiff parses patch into its file entries under ValidateUnifiedDiff's
-// structural rules, and also fails on the first path it cannot resolve (a
-// quoted path, or nothing to strip at -p1), since its caller keys a gate on
-// real paths.
+// ParseUnifiedDiff parses patch into its file entries, and also fails on the
+// first path it cannot resolve, since its caller keys a gate on real paths.
 func ParseUnifiedDiff(patch string) ([]DiffFile, error) {
 	files, structErr, pathErr := parseUnifiedDiff(patch)
 	if structErr != nil {
@@ -72,25 +69,16 @@ func ParseUnifiedDiff(patch string) ([]DiffFile, error) {
 	return files, nil
 }
 
-// ValidateUnifiedDiff reports whether patch is structurally a unified diff:
-// each `--- `/`+++ ` pair is followed by at least one hunk whose body counts
-// match its `@@` header. A hunkless "diff --git" section of extended headers
-// only (mode, rename, copy) passes, as `git apply` takes it, provided some
-// other section has a hunk. Binary content is rejected: Patch never carries a
-// blob. An unrecognised line inside a git section's extended-header zone fails
-// closed, so an unknown header cannot drop the section; elsewhere (preamble,
-// junk between files) it is skipped, matching `git apply`'s leniency. Paths
-// are not resolved here: a quoted path (default core.quotePath) or a
-// --no-prefix diff passes, and ParseUnifiedDiff's caller fails closed on it.
-// The error is a signalwire.Reject Reason verbatim: one lower-case line naming
-// no path or token.
+// ValidateUnifiedDiff reports whether patch is structurally a unified diff
+// with no binary content. Paths are not resolved here. The error is a Reject
+// Reason verbatim: one lower-case line naming no path or token.
 func ValidateUnifiedDiff(patch string) error {
 	_, structErr, _ := parseUnifiedDiff(patch)
 	return structErr
 }
 
-// parseUnifiedDiff backs ParseUnifiedDiff and ValidateUnifiedDiff, splitting
-// its failures so each picks the one it needs: structErr aborts the parse; pathErr is the first unresolvable path, recorded but not
+// parseUnifiedDiff backs ParseUnifiedDiff and ValidateUnifiedDiff. structErr
+// aborts the parse; pathErr is the first unresolvable path, recorded but not
 // fatal, since the diff is still well-formed.
 func parseUnifiedDiff(patch string) (files []DiffFile, structErr, pathErr error) {
 	// Drop Split's trailing "" so a hunk cannot count it as an empty context line.
@@ -142,11 +130,9 @@ func parseUnifiedDiff(patch string) (files []DiffFile, structErr, pathErr error)
 	return files, nil, pathErr
 }
 
-// parseGitSection parses one "diff --git" section starting at lines[i]. ok is
-// false when it carries no applicable content (e.g. a bare "index" line).
-// A hunkless section with extended headers (pure rename, mode change) is
-// recorded as its own DiffFile so a gate keyed on hunks cannot miss it, but
-// hadHunk stays false, so a patch of only such sections still fails "no hunk".
+// parseGitSection parses one "diff --git" section starting at lines[i]. A
+// hunkless section with extended headers is its own DiffFile so a gate keyed
+// on hunks cannot miss it, but hadHunk stays false.
 func parseGitSection(lines []string, i int) (file DiffFile, ok, hadHunk bool, next int, err, pathErr error) {
 	gitOldPath, gitNewPath := resolveGitHeaderPaths(lines[i], &pathErr)
 	i++
@@ -245,11 +231,9 @@ func parsePlainFileSection(lines []string, i int) (file DiffFile, next int, err,
 	if hunks == 0 {
 		return DiffFile{}, 0, errors.New("patch is not a unified diff: no hunk"), pathErr
 	}
-	// git apply's parse_single_patch infers a create/delete for a plain
-	// section from one hunk with an empty side; context lines count toward
-	// a side, so the header's counts decide, not added/removed. Like git,
-	// only when no /dev/null header already decides it. A degenerate
-	// -0,0 +0,0 hunk lands on "deleted"; git refuses it as corrupt anyway.
+	// Like git apply, infer a create/delete for a plain section from one hunk
+	// with an empty side. The header's counts decide, since context lines count
+	// toward a side, and only when no /dev/null header already decides it.
 	change, rank := "", 0
 	if hunks == 1 && dashPath != devNull && plusPath != devNull {
 		// parseHunk already validated this header, so m is non-nil and the
@@ -429,10 +413,8 @@ func parseHunk(lines []string, i int) (next, added, removed int, err error) {
 
 var errHunkCounts = errors.New("patch hunk line counts disagree with its @@ header")
 
-// countOrDefault parses a hunk header's count field, 1 when absent.
-// hunkHeaderRE admits only digits, so Atoi can fail only on overflow; the error
-// is propagated so the hunk reads as a malformed header, not a clamped count
-// disagreement.
+// countOrDefault parses a hunk header's count field, 1 when absent. Atoi can
+// fail only on overflow, which is propagated so the hunk reads as malformed.
 func countOrDefault(s string) (int, error) {
 	if s == "" {
 		return 1, nil

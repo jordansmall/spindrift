@@ -47,10 +47,9 @@ func TestSurfaceIntegrationBranch_CreatesLocalBranchAtIntegrationTip(t *testing.
 	}
 }
 
-// The local branch name and the Integration-branch key must be independently
-// settable, so a parentless ticket can surface under a title-derived name while
-// the Integration branch it fetches from stays keyed on the stable slug
-// (issue #1811).
+// The local branch name and the Integration-branch key are independently
+// settable, so a parentless ticket can surface under a title-derived name
+// while the Integration branch stays keyed on the stable slug.
 func TestSurfaceIntegrationBranch_BranchNameDecoupledFromIntegrationKey(t *testing.T) {
 	setGitIdentityEnv(t)
 	parent := ResolveParent("42", "")
@@ -147,9 +146,8 @@ func TestSurfaceIntegrationBranch_SkipsWhenIntegrationBranchAbsent(t *testing.T)
 }
 
 // SurfaceIntegrationBranch never force-overwrites a local branch carrying
-// commits the Integration branch does not know about. It reports the
-// non-fast-forward through skipped and leaves the operator's commit in place
-// (issue #1730 AC2).
+// commits the Integration branch does not know about: it reports the
+// non-fast-forward through skipped and leaves the operator's commit in place.
 func TestSurfaceIntegrationBranch_RefusesDivergedLocalBranch(t *testing.T) {
 	setGitIdentityEnv(t)
 	parent := ResolveParent("1700", "")

@@ -7,7 +7,7 @@ import (
 )
 
 // AssemblyFlags are the assembly and Passthrough inputs box and the
-// assemble-prompt verb both take as flags (issue #4434); BindFlags is the one
+// assemble-prompt verb both take as flags; BindFlags is the one
 // place their names, defaults and parsing live.
 type AssemblyFlags struct {
 	RegistryFile                string
@@ -37,7 +37,7 @@ func (a *AssemblyFlags) BindFlags(fs *flag.FlagSet) {
 	fs.StringVar(&a.ResearchOutcomeContractFile, "research-outcome-contract-file", "", "RESEARCH_OUTCOME_CONTRACT_FILE")
 
 	// Assemble never reads the Passthrough flags; they pass straight through
-	// into result.Handoff (issue #2975).
+	// into result.Handoff.
 	p := &a.Passthrough
 	shape := &p.ArgvShape
 	fs.StringVar(&shape.PromptStyle, "argv-prompt-style", "flag", "Handoff.ArgvShape.PromptStyle")
@@ -115,7 +115,7 @@ func (v *orderValue) Set(s string) error {
 }
 
 // The budget values never return an error from Set: a flag.Int would fail
-// fs.Parse on a malformed MAX_BUDGET_* and kill the run (issues #2975, #2694),
+// fs.Parse on a malformed MAX_BUDGET_* and kill the run,
 // so a bad value degrades to 0 (disabled) instead.
 type budgetTokensValue int
 

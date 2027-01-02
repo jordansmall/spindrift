@@ -284,10 +284,8 @@ func (r *wiringRunner) InheritChild(context.Context, daemon.ChildRequest, daemon
 
 // TestRecoverOutboxDemand_DrivesTheLoopThroughTheDaemonWiring assembles the
 // pool Config from the same buildDemandSources, probeIntervals and trackers
-// calls mainRun makes, over a real temp outbox, and checks the schedule: no
-// recover child while the outbox is empty or holds only a bundle in backoff
-// or one whose give-up posted, and one within a probe interval of an eligible
-// bundle appearing.
+// calls mainRun makes, over a real temp outbox: no recover child starts until
+// an eligible bundle appears, then one does within a probe interval.
 func TestRecoverOutboxDemand_DrivesTheLoopThroughTheDaemonWiring(t *testing.T) {
 	clearKnobEnvT(t)
 	t.Chdir(t.TempDir())

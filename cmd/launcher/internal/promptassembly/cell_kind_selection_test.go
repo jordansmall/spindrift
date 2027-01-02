@@ -78,12 +78,9 @@ func TestAssembleBaseTemplateSelection(t *testing.T) {
 	}
 }
 
-// DispatchKind is the one axis checkCoveredCell still validates (issue #2540);
-// a self-contained run of a kind with a base prompt but no self-contained
-// base has nothing to render and is rejected up front, rather than falling
-// through to an empty baseName that reads PromptsDir itself; and a Descriptor
-// with no prompt contract fails loudly rather than injecting no block. The
-// synthetic Descriptors stand in for kinds no real row declares.
+// A self-contained run of a kind with no self-contained base is rejected up
+// front rather than reading PromptsDir itself through an empty baseName, and a
+// Descriptor with no prompt contract fails loudly.
 func TestAssembleRejectsUnsupportedCells(t *testing.T) {
 	// Mutates package global dispatchkind.All, so no test in this package may call t.Parallel.
 	withKind := func(t *testing.T, name string) {
@@ -135,8 +132,8 @@ func TestAssembleRejectsUnsupportedCells(t *testing.T) {
 	}
 }
 
-// Axis resolution lives in nix (issue #2533) and upstream validation, so
-// checkCoveredCell accepts a bogus tracker or forge (issue #2540) and every
+// Axis resolution lives in nix and upstream validation, so
+// checkCoveredCell accepts a bogus tracker or forge and every
 // CodeForge cell renders. Re-adding allowlist validation here must be a
 // deliberate edit to this test.
 func TestAssembleAxisValuesAreNotRejected(t *testing.T) {
@@ -162,7 +159,7 @@ func TestAssembleAxisValuesAreNotRejected(t *testing.T) {
 	}
 }
 
-// Each of the four skills is baked independently (issue #2354), matching
+// Each of the four skills is baked independently, matching
 // Gates() and lib/image.nix's per-skill baking, so a real Consumer can bake
 // any subset: a partial combination renders exactly the arms its own flags
 // select, and the skill preamble follows SkillsFound alone.

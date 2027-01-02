@@ -147,7 +147,7 @@ func TestNewIntercept_ObservedStreamRowKeepsContentLengthAndLearns(t *testing.T)
 	}
 }
 
-// An observed stream must not be buffered whole (#5003): the client gets the
+// An observed stream must not be buffered whole: the client gets the
 // first bytes while the upstream is still mid-body.
 func TestNewIntercept_ObservedStreamRowRelaysBeforeUpstreamEOF(t *testing.T) {
 	release := make(chan struct{})

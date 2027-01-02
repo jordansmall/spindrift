@@ -16,12 +16,9 @@ import (
 )
 
 // RecordRoutedSandboxTotals appends the run's Connector sandbox cost to this
-// process's Connector audit file, the only home a routed run has for it. It
-// does nothing for a runtime without
-// the github row. Call it once, after the sandbox
-// closed, so the totals are final. It writes nothing unless the audit file
-// already exists, since a pair for a process that never read through its
-// routed Connector would count as a dirty run, and never touches the .log.
+// process's Connector audit file. Call it once, after the sandbox closed. It
+// writes nothing unless the file already exists: a pair for a process that
+// never read through its Connector would count as a dirty run.
 func RecordRoutedSandboxTotals(rt *connectorruntime.Runtime, st connectorsandbox.Stats) {
 	if _, ok := routedRow(rt); !ok {
 		return

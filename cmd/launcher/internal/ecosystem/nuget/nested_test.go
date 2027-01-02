@@ -122,8 +122,8 @@ func assertReverted(t *testing.T, dir, rel string) {
 	}
 }
 
-// Issue #7682: the config beside the solution, with none at the repo root,
-// is the file NuGet reads, so it is the one bound and restored.
+// The config beside the solution, with none at the repo root, is the file
+// NuGet reads, so it is the one bound and restored.
 func TestNestedConfig_BoundAndRevertedWithNoRootConfig(t *testing.T) {
 	dir := emptyRepo(t)
 	commitFile(t, dir, solutionConfig, nestedNuGetConfig)

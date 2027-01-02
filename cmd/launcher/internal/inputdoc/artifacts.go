@@ -54,11 +54,9 @@ func (f Flag) Bool() bool { return f.s == "true" }
 // LookupBool is Bool plus whether the document carried the key.
 func (f Flag) LookupBool() (bool, bool) { return f.Bool(), f.set }
 
-// UnmarshalJSON decodes the shared part, then the one family part the
-// document's RUNNER_KIND names. A key some family carries but neither the
-// shared part nor RUNNER_KIND's family does is an error, never a silent drop:
-// it would otherwise read as empty. Keys no family carries are skipped, so a
-// newer document still loads.
+// UnmarshalJSON decodes the shared part, then the family part RUNNER_KIND names.
+// A key only another family carries is an error, since dropping it would read
+// as empty; keys no family carries are skipped, so a newer document loads.
 func (a *Artifacts) UnmarshalJSON(b []byte) error {
 	*a = Artifacts{}
 	if err := json.Unmarshal(b, &a.Shared); err != nil {

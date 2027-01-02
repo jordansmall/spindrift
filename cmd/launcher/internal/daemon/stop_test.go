@@ -197,7 +197,7 @@ func TestChildRequestCarriesStopThenAbortInOrder(t *testing.T) {
 
 // TestLoopStopClosedDuringResolveTipStartsNoChild drives the public Loop
 // seam: a slot parked in ResolveTip when Stop closes must halt at the
-// admission re-check after awaitBaton (issue #4365) rather than start a
+// admission re-check after awaitBaton rather than start a
 // child on a pool that has stopped.
 func TestLoopStopClosedDuringResolveTipStartsNoChild(t *testing.T) {
 	stop := make(chan struct{})
@@ -311,12 +311,10 @@ func TestChildRequestForwardsLatchesClosedAfterAdmission(t *testing.T) {
 	}
 }
 
-// TestLoopExit7WithStopOpenBacksOffAndCounts pins issue #3626's other half:
-// exit 7 with Stop still open means someone else signalled the child, an
-// unclassified failure that counts in the breaker. BreakerThreshold: 2 lets
-// the first exit be asserted as a genuine backoff (the slot sleeps and
-// refills) before the second crosses the threshold; 1 would trip on the first
-// exit, before any backoff.
+// TestLoopExit7WithStopOpenBacksOffAndCounts pins that exit 7 with Stop still
+// open means someone else signalled the child, an unclassified failure that
+// counts in the breaker. BreakerThreshold: 2 lets the first exit be asserted
+// as a genuine backoff before the second crosses the threshold.
 func TestLoopExit7WithStopOpenBacksOffAndCounts(t *testing.T) {
 	r := &scriptedRunner{revisions: []string{"rev1"}, results: []ChildResult{{Exit: 7}, {Exit: 7}}}
 	clk := &testClock{}
@@ -346,7 +344,7 @@ func TestLoopExit7WithStopOpenBacksOffAndCounts(t *testing.T) {
 	}
 }
 
-// TestLoopExit7WithStopClosedHaltsAsOperatorStop pins issue #3626's headline
+// TestLoopExit7WithStopClosedHaltsAsOperatorStop pins the headline
 // case: exit 7 is an operator stop (exit 0) only while Stop was already
 // closed when the child exited. Drives newPool/runSlot, not Loop, whose Stop
 // watcher could win the race with its generic HaltOperatorStop instead of
@@ -377,8 +375,8 @@ func TestLoopExit7WithStopClosedHaltsAsOperatorStop(t *testing.T) {
 	}
 }
 
-// TestLoopUnknownExitWithStopClosedNeverCounted pins the breaker carve-out
-// (issue #3595): an unrecognised exit landing once Stop has closed is an
+// TestLoopUnknownExitWithStopClosedNeverCounted pins the breaker carve-out:
+// an unrecognised exit landing once Stop has closed is an
 // ordinary shutdown and never reaches the breaker; with BreakerThreshold: 1
 // any count would trip it. Drives newPool/runSlot, not Loop, to avoid the
 // watcher race TestLoopExit7WithStopClosedHaltsAsOperatorStop describes.

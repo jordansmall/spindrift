@@ -1,8 +1,6 @@
-// Package wavestest is the executable contract for waves.Queue (issue #2937,
-// spec #2919): one shared suite any adapter runs against its own harness, so
-// drift from the Queue semantics fails CI. It is a sibling package, not a
-// waves test file, because it imports waves: an in-package waves test
-// importing it would cycle.
+// Package wavestest is the executable contract for waves.Queue: one shared
+// suite any adapter runs against its own harness. It is a sibling package
+// because it imports waves: an in-package waves test importing it would cycle.
 package wavestest
 
 import (
@@ -39,9 +37,7 @@ func RunQueueContract(t *testing.T, h Harness) {
 }
 
 // testClaimIdempotence pins that a repeat claim of an already-claimed issue is
-// safe: nil from a Queue whose Claim is a no-op or bare recorder, or
-// forge.ErrAlreadyClaimed from a tracker-backed claim (#3887), never any other
-// error.
+// safe: nil, or forge.ErrAlreadyClaimed from a tracker-backed claim.
 func testClaimIdempotence(t *testing.T, h Harness) {
 	q := h.Queue()
 	h.SeedDispatchable("1")
@@ -56,8 +52,7 @@ func testClaimIdempotence(t *testing.T, h Harness) {
 
 // testPendingQuietness pins Pending's contract (queue.go): a quiet count, no
 // claim, no discovery side effect. Only the SideEffectObserver tier catches a
-// wrapper Queue that claims or discovers underneath; the unconditional
-// checks pass regardless.
+// wrapper Queue that claims or discovers underneath.
 func testPendingQuietness(t *testing.T, h Harness) {
 	q := h.Queue()
 	h.SeedDispatchable("2")

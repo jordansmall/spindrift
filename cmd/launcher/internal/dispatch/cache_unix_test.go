@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Issue #5387: under rootless podman the Box's uid 1000 is not the host user,
+// Under rootless podman the Box's uid 1000 is not the host user,
 // so the per-issue dir must be world-writable whatever the host umask, while
 // the root stays private. Umask is process-wide, so this test is not parallel.
 func TestCache_DirForIsWorldWritableDespiteUmask(t *testing.T) {

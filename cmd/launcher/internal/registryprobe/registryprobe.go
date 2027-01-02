@@ -1,8 +1,7 @@
 // Package registryprobe defines the exit codes driver-exec's probe-registry-socket
-// and probe-registry-tcp verbs report their capability verdict with (issue #3120).
-// A driver-exec too old to know those verbs exits 1, or 2 on a flag error, so the
-// verdict codes are values it cannot produce: any other exit code means the verb
-// never ran, not that it ran and answered no.
+// and probe-registry-tcp verbs report their capability verdict with. They are
+// codes a driver-exec too old to know those verbs cannot produce, so any other
+// exit code means the verb never ran.
 package registryprobe
 
 const (

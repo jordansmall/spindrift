@@ -1,7 +1,6 @@
 // Package profileprobe fills a silent registry probe's auth scheme from the
-// matching Host profile. It is its own package because registrydiscover sits
-// in route resolution's import closure via registrypathset, so ADR 0071's
-// advisory boundary keeps the profile table out of it.
+// matching Host profile. It is its own package so the profile table stays out
+// of route resolution's import closure (ADR 0071).
 package profileprobe
 
 import (
@@ -9,10 +8,9 @@ import (
 	"spindrift.dev/launcher/internal/registrydiscover"
 )
 
-// Fill wraps probe so the matching Host profile's advice reaches discovery. A
-// response with no usable challenge also takes its scheme from the profile. A
-// scheme the registry announced always wins (ADR 0071 decision 2), and a
-// public profile, which has no scheme, fills none.
+// Fill wraps probe so a response with no usable challenge takes its scheme
+// from the matching Host profile. A scheme the registry announced always wins
+// (ADR 0071 decision 2).
 func Fill(probe registrydiscover.Probe) registrydiscover.Probe {
 	return func(upstreamBaseURL string) registrydiscover.ProbeResult {
 		res := probe(upstreamBaseURL)

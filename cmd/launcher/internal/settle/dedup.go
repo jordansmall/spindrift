@@ -18,10 +18,8 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 )
 
-// findingLabels is the finding-label set isFindingIssue and
-// backlogDedupIndex both match against, so a new provenance label lands in
-// one place rather than several (ADR 0056: "Host dedup covers closed
-// findings, for every finding kind").
+// findingLabels is the one finding-label set isFindingIssue and
+// backlogDedupIndex match against (ADR 0056).
 var findingLabels = func() []string {
 	// A kind may share another's FindingLabel (recover relays a work Box's
 	// findings), so dedup rather than list one twice.
@@ -33,10 +31,8 @@ var findingLabels = func() []string {
 			labels = append(labels, d.FindingLabel)
 		}
 	}
-	// The butler's patch label (ADR 0057) is no Descriptor's FindingLabel (the
-	// host adds it beside the finding label on a patch PR), and a Chore's own
-	// finding label belongs to the Chore catalog; the ledger tier's names cover
-	// both, so a row rename cannot drift past dedup silently.
+	// The butler's patch label (ADR 0057) and a Chore's own finding label are no
+	// Descriptor's FindingLabel; the ledger tier's names cover both.
 	for _, l := range doctor.LedgerLabelNames() {
 		if !seen[l] {
 			labels = append(labels, l)
@@ -55,10 +51,8 @@ var findingLabels = func() []string {
 }()
 
 // choreTermPrefix opens the dedup-marker term naming the Chore that filed a
-// finding (ADR 0062). PriorFindings lists by it, and on a tracker whose label
-// absence is not authoritative (IssuesWearLabels false) the merge hold reads
-// it too. "=" is not a dedupPunctRun separator, so the term survives
-// normalization. Dedup matching skips it: every finding of a Chore carries it.
+// finding (ADR 0062). "=" is not a dedupPunctRun separator, so the term
+// survives normalization. Dedup matching skips it: every finding carries it.
 const choreTermPrefix = "chore="
 
 // choreTerm is the marker term naming Chore name.
@@ -77,12 +71,9 @@ func isProvenanceTerm(k string) bool {
 // "Type. Field" fold alike.
 var dedupPunctRun = regexp.MustCompile(` ?[.:#/_][ .:#/_]*`)
 
-// normalizeDedupKey folds s into a comparison key: whitespace collapsed,
-// lowercased, each dedupPunctRun folded to ":" (issue #3977), outer ":"
-// trimmed. The fold target is never "-", since "a-:b" would become the
-// rejected "a--b". A key with no letter or digit names no site and would only
-// collide unrelated findings, so it is "" (issue #4019). Use
-// normalizeDedupTerm when the result must be safe as a marker term.
+// normalizeDedupKey folds s into a comparison key. Punctuation folds to ":",
+// never "-", since "a-:b" would become the rejected "a--b". A key with no
+// letter or digit names no site, so it is "".
 func normalizeDedupKey(s string) string {
 	k := strings.ToLower(strings.Join(strings.Fields(s), " "))
 	k = dedupPunctRun.ReplaceAllString(k, ":")
@@ -93,11 +84,9 @@ func normalizeDedupKey(s string) string {
 	return k
 }
 
-// normalizeDedupTerm normalizes s per normalizeDedupKey and reports whether
-// the result is usable as a dedup term. It drops, never rewrites, an empty
-// term, one with "," (the marker's field separator, so it cannot round-trip),
-// or one with "--", which could close the marker's HTML comment early.
-// Stripping the bad part would invent a bogus key or repair a malformed one.
+// normalizeDedupTerm normalizes s and reports whether it is usable as a marker
+// term. It drops, never rewrites, a term with "," (the marker's separator) or
+// "--" (which could close the marker's HTML comment): stripping would invent a key.
 func normalizeDedupTerm(s string) (string, bool) {
 	k := normalizeDedupKey(s)
 	if k == "" || strings.Contains(k, ",") || strings.Contains(k, "--") {
@@ -107,11 +96,8 @@ func normalizeDedupTerm(s string) (string, bool) {
 }
 
 // DedupFiles extracts the file path from each "path/to/file.go:Symbol" dedup
-// term (the path before the first ':'), deduping while keeping first-seen
-// order. A term with no ':' is taken whole. A term the dedup key set would
-// drop, or whose path names no site (e.g. "-:Foo"), contributes no file, so
-// junk terms never satisfy decide's file-count floor (issue #4036). The path
-// stays raw: the normalized key folds case and separators.
+// term, in first-seen order. A term the key set would drop contributes no
+// file, so junk terms never satisfy decide's file-count floor.
 func DedupFiles(dedupTerms []string) []string {
 	seen := make(map[string]bool, len(dedupTerms))
 	var files []string
@@ -135,10 +121,8 @@ func UsableDedupTerm(s string) bool {
 }
 
 // splitDedupTerms partitions terms into a normalized dedup key set and the raw
-// terms normalizeDedupTerm rejected, for the caller's warning. The title is
-// never a key (issue #3609): distinct findings can share a formulaic title. An
-// empty key set never matches the backlog; the in-run byte-identity dedup
-// (issue #2068) still catches an identical retry.
+// terms normalizeDedupTerm rejected. The title is never a key: distinct
+// findings can share a formulaic title.
 func splitDedupTerms(terms []string) (keys map[string]bool, dropped []string) {
 	keys = make(map[string]bool)
 	for _, t := range terms {
@@ -154,15 +138,8 @@ func splitDedupTerms(terms []string) (keys map[string]bool, dropped []string) {
 }
 
 // buildDedupMarker renders terms as the hidden marker line appended to a
-// filed finding's body (issue #3609), from which backlogDedupIndex recovers
-// the key set later. It returns "" when no term is usable; the caller then
-// appends a bare dedupmarker.Bare so the launcher's marker is always last.
-//
-// Findings filed before #3609 carry no marker, a permanent but bounded gap
-// now that closed findings are indexed too (#3873). They are deliberately not
-// backfilled (issue #3813): keys guessed from prose could suppress a genuinely
-// new finding indefinitely, worse than a visible duplicate. The Filer's own
-// prose search covers them.
+// filed finding's body, "" when no term is usable. A finding with no marker is
+// deliberately not backfilled: keys guessed from prose could suppress a new finding.
 func buildDedupMarker(terms []string) string {
 	var kept []string
 	for _, t := range terms {
@@ -178,9 +155,7 @@ func buildDedupMarker(terms []string) string {
 
 // parseDedupMarker recovers the normalized dedup terms from the LAST marker
 // line in body, or nil. The filer appends its own marker last, so an earlier
-// one is untrusted prose (a finding quoting the format) and must not hijack
-// the key set (issue #3609). normalizeDedupTerm drops any piece a hand-rolled
-// marker smuggles in.
+// one is untrusted prose and must not hijack the key set.
 func parseDedupMarker(body string) []string {
 	var terms []string
 	for _, t := range dedupmarker.Parse(body) {
@@ -198,10 +173,9 @@ func carriesChoreMarker(body, name string) bool {
 	return slices.Contains(parseDedupMarker(body), choreTerm(name))
 }
 
-// isFindingIssue reports whether labels carries one of findingLabels, the
-// provenance labels fileIssueIntentsDetailed files with. Dedup only ever
-// consults finding issues: an ordinary backlog issue that happens to share
-// a title or term must never suppress a filing.
+// isFindingIssue reports whether labels carries one of findingLabels. Dedup
+// consults only finding issues: an ordinary backlog issue sharing a title or
+// term must never suppress a filing.
 func isFindingIssue(labels []string) bool {
 	for _, l := range labels {
 		if slices.Contains(findingLabels, l) {
@@ -211,10 +185,9 @@ func isFindingIssue(labels []string) bool {
 	return false
 }
 
-// dedupRef is what a dedup index key resolves to: label is the display text
-// ("#N", or this run's "<title>") and issue the typed reference callers act
-// on. A same-run twin has a zero issue, since its tracker id is not known to
-// the index, and a backlog entry has only an ID: forge.Issue carries no URL.
+// dedupRef is what a dedup index key resolves to: a display label and the
+// typed reference. A same-run twin has a zero issue, and a backlog entry has
+// only an ID, since forge.Issue carries no URL.
 type dedupRef struct {
 	label string
 	issue forge.IssueRef
@@ -231,12 +204,9 @@ func runRef(title string) dedupRef {
 	return dedupRef{label: fmt.Sprintf("this run's %q", title)}
 }
 
-// indexFindingIssues folds each finding-labelled issue in issues into index,
-// keyed by its marker's dedup terms and valued by its backlogRef. A
-// non-finding issue is skipped: dedup only ever consults an issue
-// fileIssueIntentsDetailed itself filed. Later calls overwrite earlier ones for
-// a shared key. An issue that notPlannedExpired for chore at notPlannedBefore
-// is skipped too.
+// indexFindingIssues folds each finding-labelled issue into index by its
+// marker's dedup terms, skipping one that notPlannedExpired. Later calls
+// overwrite earlier ones for a shared key.
 func indexFindingIssues(index map[string]dedupRef, issues []forge.Issue, chore string, notPlannedBefore time.Time) {
 	for _, iss := range issues {
 		if !isFindingIssue(iss.Labels) {
@@ -256,23 +226,16 @@ func indexFindingIssues(index map[string]dedupRef, issues []forge.Issue, chore s
 }
 
 // notPlannedExpired reports whether iss is a finding of chore closed
-// not-planned at or before cutoff (ADR 0062 §6: a rejected idea may return
-// once its cooldown ends). A zero cutoff, an unknown ClosedAt, or an empty
-// chore never expires one, and a finding carrying another Chore's marker (or
-// none, as a code finding) never does.
+// not-planned at or before cutoff (ADR 0062 §6). A zero cutoff, an unknown
+// ClosedAt, or an empty chore never expires one.
 func notPlannedExpired(iss forge.Issue, chore string, cutoff time.Time) bool {
 	return chore != "" && !cutoff.IsZero() && iss.ClosedNotPlanned && !iss.ClosedAt.IsZero() &&
 		!iss.ClosedAt.After(cutoff) && carriesChoreMarker(iss.Body, chore)
 }
 
-// backlogDedupIndex maps every dedup key already covered to a reference: "#"
-// plus a finding issue's number or key, open or closed, since closing a finding is a
-// durable triage decision (issue #3873) unless notPlannedExpired; the caller
-// adds `this run's "<title>"` entries as it files. A failed list warns and
-// adds nothing, so the closed and open lookups degrade independently. Closed
-// is indexed first so the open issue wins a shared key. Only a test fake
-// lacks forge.LabeledBacklogLister (jira and forgejo refuse a Connector
-// without tracker.labeled), and it falls back to open issues only.
+// backlogDedupIndex maps every dedup key already covered to a finding issue's
+// reference, open or closed: closing a finding is a durable triage decision.
+// Closed is indexed first so the open issue wins a shared key.
 func backlogDedupIndex(it forge.IssueTracker, num, chore string, notPlannedBefore time.Time) map[string]dedupRef {
 	index := make(map[string]dedupRef)
 	lister, ok := forge.As[forge.LabeledBacklogLister](it)
@@ -295,11 +258,9 @@ func backlogDedupIndex(it forge.IssueTracker, num, chore string, notPlannedBefor
 	return index
 }
 
-// dedupOverlap records how much of an intent's dedup key set the index
-// already tracks. A multi-site finding emits one key per site (filer socket
-// spec), so a hit on one key proves only that site is tracked -- suppressing
-// the whole intent would leave the uncovered site tracked nowhere (issue
-// #3808).
+// dedupOverlap records how much of an intent's dedup key set the index already
+// tracks. A multi-site finding emits one key per site, so suppressing the
+// whole intent on one hit would leave the uncovered sites tracked nowhere.
 type dedupOverlap struct {
 	// covered is the subset of the intent's keys already tracked, sorted.
 	covered []string
@@ -404,14 +365,9 @@ func dedupLineOverlap(a, b string) bool {
 	return loA <= hiB && loB <= hiA
 }
 
-// applyRunLineOverlap aliases each key not in dedupIndex to the ref of a
-// runKeys entry with an overlapping line range in the same file, so
-// "...go:80-83" and "...go:80" dedup as one (issue #4108). runKeys holds only
-// this run's filings: against the backlog, nearby findings in a long-lived
-// file are distinct. The smallest overlapping run key wins, for determinism.
-// Aliases join runKeys too, so a later key overlapping only an alias chains
-// onto the same ref, but only after the loop: joining mid-loop would let a key
-// chain onto its own sibling, making the result depend on map order.
+// applyRunLineOverlap aliases each key not in dedupIndex to a runKeys entry
+// with an overlapping line range in the same file. runKeys holds only this
+// run's filings. Aliases join it after the loop, so map order cannot matter.
 func applyRunLineOverlap(dedupIndex, runKeys map[string]dedupRef, keys map[string]bool) {
 	aliases := make(map[string]dedupRef)
 	for k := range keys {
@@ -443,11 +399,9 @@ type DedupPolicy struct {
 	// Terms, when set, replaces a finding's own DedupTerms as both its dedup
 	// key set and its marker terms.
 	Terms func(Finding) []string
-	// OnDuplicate, when set, sees each finding a full dedup overlap skips,
-	// with the reference covering each of its terms, keyed by the term as
-	// Terms (or the finding's own DedupTerms) returned it. A backlog issue's
-	// reference carries its ID only; a same-run twin's is the zero IssueRef.
-	// A skipped finding never reaches OnFiled.
+	// OnDuplicate, when set, sees each finding a full dedup overlap skips, with
+	// the reference covering each of its terms. A same-run twin's reference is the
+	// zero IssueRef. A skipped finding never reaches OnFiled.
 	OnDuplicate func(f Finding, refByTerm map[string]forge.IssueRef)
 	// Chore and NotPlannedBefore: a closed-not-planned finding of Chore
 	// (carrying its chore=<name> marker term) closed at or before
@@ -466,10 +420,9 @@ type PriorFinding struct {
 	Terms []string
 }
 
-// PriorFindings lists chore's findings in the backlog, open and closed,
-// recognised by the chore term in their dedup marker so trackers with no
-// label registry list them too. A list failure returns the other lookup's
-// findings beside the first error.
+// PriorFindings lists chore's findings in the backlog, open and closed, by
+// the chore term in their dedup marker, so a tracker with no label registry
+// lists them too.
 func PriorFindings(it forge.IssueTracker, chore string) ([]PriorFinding, error) {
 	var out []PriorFinding
 	collect := func(issues []forge.Issue, open bool) {

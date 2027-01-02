@@ -58,25 +58,18 @@ type RecoverDecision struct {
 	sit    Situation
 }
 
-// DecideRecover classifies spindrift recover's evidence for one issue (issues
-// #2225, #2408), so the relay-vs-adopt-vs-decline decision lives here rather
-// than in the caller. It claims and writes nothing. The Action is, in order of
-// precedence:
-//   - RecoverUnreviewed, when the run's review loop stopped before its land
-//     pass finished and the evidence is not an open PR without a success
-//     self-report (issues #5973, #5984); the caller prints and fails it, since
-//     nothing was claimed or recorded;
-//   - RecoverNothing, under Strict with no open PR and no bundle plus success
-//     self-report;
-//   - RecoverAdopt with an open PR, else RecoverRelay.
+// DecideRecover classifies spindrift recover's evidence for one issue,
+// claiming and writing nothing. RecoverUnreviewed takes precedence, then
+// RecoverNothing under Strict, then RecoverAdopt with an open PR, else
+// RecoverRelay.
 func (s *Settle) DecideRecover(in RecoverInput) RecoverDecision {
 	sit := s.situationFor(in.Num, in.OpenPR != "", dispatch.Result{Resolved: in.Resolved, Passes: in.Passes})
 	dec := RecoverDecision{in: in, sit: sit}
 	switch {
-	// An open PR does not vouch for the run (issue #5973), but a run without a
-	// success self-report has no stale ready to judge and is left to the adopt
-	// arm's merge gate. Ahead of the Strict decline so a caller that releases
-	// an ineligible issue (issue #8462) cannot discard unreviewed work.
+	// An open PR does not vouch for the run, but one without a success
+	// self-report has no stale ready to judge and is left to the adopt arm.
+	// Ahead of the Strict decline so a caller that releases an ineligible
+	// issue cannot discard unreviewed work.
 	case sit.Unreviewed && (in.OpenPR == "" || sit.SelfReportSuccess):
 		dec.Action = RecoverUnreviewed
 	case in.Strict && in.OpenPR == "" && (!sit.BundlePresent || !sit.SelfReportSuccess):
@@ -90,11 +83,9 @@ func (s *Settle) DecideRecover(in RecoverInput) RecoverDecision {
 }
 
 // LandRecover lands a RecoverAdopt or RecoverRelay decision on d, the
-// Dispatcher the caller started after claiming the issue between the two
-// calls: only that sequencing is the caller's, the decision stays here. It
-// returns the landing's Settlement, zero when a stop abandoned it, or the
-// relay's or draft-PR's wrapped error; the settled record is flushed at its
-// return. Any other Action is an error and touches nothing.
+// Dispatcher the caller started after claiming the issue. The Settlement is
+// zero when a stop abandoned the landing. Any other Action is an error and
+// touches nothing.
 func (s *Settle) LandRecover(d dispatch.Dispatcher, dec RecoverDecision) (Settlement, error) {
 	if dec.Action != RecoverAdopt && dec.Action != RecoverRelay {
 		return Settlement{}, fmt.Errorf("settle: recover #%s: decision %v is not landable", dec.in.Num, dec.Action)

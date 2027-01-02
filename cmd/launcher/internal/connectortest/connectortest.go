@@ -1,9 +1,5 @@
 // Package connectortest is the scripted-Connector vocabulary the Connector test
-// kits share: a Connector as a harness loads it, the canned answers a backend
-// serves ahead of its model, the repository and token every scripted backend
-// uses, and the fixture wasm and Route table builders. It names no tracker or
-// forge, so connectortrackertest, connectorforgetest and connectorconformance
-// build on it without depending on one another.
+// kits share. It names no tracker or forge, so the kits stay independent.
 package connectortest
 
 import (
@@ -25,10 +21,9 @@ const (
 	Token = "s3cr3t-token"
 )
 
-// Scripted is one canned answer the backend serves to a request whose method
-// and URL path match, ahead of its own model, for a dialect the model does not
-// speak. Body may carry "{host}", answered as the request's Host, for a URL
-// back to the backend.
+// Scripted is one canned answer the backend serves to a matching request ahead
+// of its own model, for a dialect the model does not speak. "{host}" in Body is
+// answered as the request's Host.
 type Scripted struct {
 	Method string `json:"method"`
 	Path   string `json:"path"`
@@ -86,9 +81,8 @@ func FixtureWasm(t *testing.T, wasmFile string) []byte {
 }
 
 // RoutePerMethod is the Route table of a Connector that declares one Route per
-// method over the repository's subtree on host, the shape every scripted
-// forgejo-shaped backend serves. nix/fixtures/connector-conformance.nix builds
-// the same table in Nix.
+// method over the repository's subtree on host.
+// nix/fixtures/connector-conformance.nix builds the same table in Nix.
 func RoutePerMethod(host string, methods ...string) []connectorhost.Route {
 	var routes []connectorhost.Route
 	for _, m := range methods {

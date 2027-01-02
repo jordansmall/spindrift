@@ -1,9 +1,6 @@
 // Package backendrows decodes the backend rows of the launcher input document
-// (ADR 0073, issue #6805): a network Connector's compiled module, Route table
-// and credential knob. Decode returns them as an immutable Set the Connector
-// runtime holds; a backend without a row is built from the generated registry.
-// It is a package of its own because it imports connectorhost, which must not
-// import the registry.
+// (ADR 0073). It is a package of its own because it imports connectorhost,
+// which must not import the registry.
 package backendrows
 
 import (
@@ -57,16 +54,12 @@ type Row struct {
 	// entry), so GrantChanges compares nothing.
 	AcceptedGrant *Grant `json:"acceptedGrant,omitempty"`
 	// BaseEnv names the knob env var holding the site's https base URL, for a
-	// Connector whose host is the Consumer's own (a Jira site). A Route or
-	// accepted Route whose Host is BaseHost takes the base URL's host and has
-	// the base URL's path prefix prepended to its Path; Decode resolves them, so a
-	// stored Row carries concrete hosts.
+	// Connector whose host is the Consumer's own (a Jira site). Decode resolves
+	// each BaseHost Route against it, so a stored Row carries concrete hosts.
 	BaseEnv string `json:"baseEnv,omitempty"`
 	// GitRemote is the forge's https web base that core derives the clone URL
-	// <GitRemote>/<owner>/<name>.git from. A row sets it literally, as an origin
-	// with no path, or names the knob in GitRemoteEnv; Decode resolves the latter
-	// into it, so a stored Row carries the concrete base. A row with neither
-	// names no Git remote (a tracker); the forge code refuses it.
+	// <GitRemote>/<owner>/<name>.git from: a literal origin, or the value Decode
+	// resolves from GitRemoteEnv. A row with neither is a tracker.
 	GitRemote string `json:"gitRemote,omitempty"`
 	// GitRemoteEnv names the knob env var holding the forge's web base URL,
 	// which may carry a path prefix (a Forgejo served under a subpath).
@@ -84,10 +77,9 @@ type Row struct {
 	BaseURL string `json:"-"`
 }
 
-// Grant is the accepted non-Route parts of a Row's grant, named as the Row names
-// them. A part compared verbatim (every one but the scheme, which normalizes "" to
-// bearer) is accepted as absent when the Grant lacks it, so a Row declaring it is
-// a widening; a Row declaring less than the Grant accepts is a narrowing, and silent.
+// Grant is the accepted non-Route parts of a Row's grant. A part the Grant
+// lacks is accepted as absent, so a Row declaring it is a widening; a Row
+// declaring less than the Grant accepts is a narrowing, and silent.
 type Grant struct {
 	CredentialEnv    string   `json:"credentialEnv,omitempty"`
 	CredentialScheme string   `json:"credentialScheme,omitempty"`
@@ -112,16 +104,9 @@ const (
 	SchemeBasic  = "basic"
 )
 
-// Widening returns the live Routes no accepted Route covers. An accepted Route
-// covers one with the same method and host, compared literally, no redirect
-// opt-in the accepted one lacks, no declared request or response header the
-// accepted one lacks (names compared case-insensitively), no GraphQL document
-// the accepted one lacks or words differently (an accepted Route declaring none
-// admits any body), and a path equal to or inside the accepted path's subtree.
-// An exact accepted Route covers only a live exact Route on the identical path:
-// exact-to-subtree and exact-to-deeper are both widenings.
-// The subtree test is PathSet.Admits' request-path match, sound here because
-// Decode validates both tables as canonical patterns (no blanket "/").
+// Widening returns the live Routes no accepted Route covers. An exact accepted
+// Route covers only the identical exact path. The subtree test is sound
+// because Decode validates both tables as canonical patterns.
 func (r Row) Widening() []connectorhost.Route {
 	var added []connectorhost.Route
 	for _, live := range r.Routes {
@@ -165,11 +150,8 @@ func documentsCovered(accepted, live map[string]string) bool {
 }
 
 // GrantChanges returns the non-Route parts of the row's grant that differ from
-// AcceptedGrant, nil when AcceptedGrant is nil. A part the row declares absent
-// is skipped, as Widening is silent on a narrowed Route. The authorization
-// scheme compares normalized ("" is "bearer"). The Git remote compares the
-// declaration: Decode resolves GitRemoteEnv into GitRemote, so a row naming the
-// env is compared by that name alone, never by the resolved value.
+// AcceptedGrant, skipping a part the row declares absent. The Git remote
+// compares the declaration (the env name), never the value Decode resolved.
 func (r Row) GrantChanges() []GrantChange {
 	a := r.AcceptedGrant
 	if a == nil {
@@ -263,15 +245,9 @@ func (s Set) BaseError(name string) error { return s.unusableBase[name] }
 // Gate reports whether a backend's Routes can serve the settings lookup reads.
 type Gate func(lookup func(string) string) bool
 
-// Decode reads the rows in raw, a JSON array of Row; empty raw is the empty
-// Set. A row with no name, a repeated or built-in name, no module,
-// credentialEnv or routes, or an invalid Route table or non-empty accepted
-// baseline is an error. A row's BaseHost routes are resolved from
-// lookup(BaseEnv) first, so validation sees the concrete table (an unusable
-// base drops the row, see resolveBase); BaseHost without a BaseEnv is an
-// error. The credential is only required at request time (see Load). Rows are
-// validated whole before any is kept. A row whose gate in gates answers false
-// for lookup is validated, then dropped without a trace; nil gates is none.
+// Decode reads the rows in raw, a JSON array of Row. Every row is validated
+// whole before any is kept; one with an unusable base (see resolveBase) or a
+// gate answering false is validated, then dropped.
 func Decode(raw json.RawMessage, lookup func(string) string, gates map[string]Gate) (Set, error) {
 	var rows []Row
 	if len(bytes.TrimSpace(raw)) != 0 {
@@ -311,12 +287,10 @@ func Decode(raw json.RawMessage, lookup func(string) string, gates map[string]Ga
 // its routes still validate whole before it is dropped.
 const unsetHost = "unset.invalid"
 
-// resolveBase returns row with every BaseHost route host and path prefix
-// replaced from the base URL its BaseEnv names, so ValidateRoutes judges the
-// table the Connector will actually be held to. A base is unusable when
-// BaseEnv is unset or names anything but a bare https URL. Then unusable
-// carries that error and the caller drops the row, since a Consumer importing
-// every Connector need not configure a tracker it does not use.
+// resolveBase resolves every BaseHost route against the base URL BaseEnv
+// names, so ValidateRoutes judges the table the Connector will be held to. An
+// unusable base drops the row rather than failing: a Consumer importing every
+// Connector need not configure a tracker it does not use.
 func resolveBase(row Row, lookup func(string) string) (_ Row, unusable, _ error) {
 	uses := func(routes []connectorhost.Route) bool {
 		return slices.ContainsFunc(routes, func(r connectorhost.Route) bool { return r.Host == BaseHost })
@@ -393,10 +367,9 @@ func parseWebBase(name, env, raw string) (*url.URL, string, error) {
 	return u, prefix, err
 }
 
-// resolveGitRemote returns row with GitRemote set from lookup(GitRemoteEnv),
-// its trailing "/" trimmed. An unset or malformed knob value makes the row
-// unusable, dropped like an unusable base. A literal GitRemote that is not a
-// bare https origin, or a row carrying both fields, is an error.
+// resolveGitRemote returns row with GitRemote set from lookup(GitRemoteEnv).
+// An unset or malformed knob value makes the row unusable, like an unusable
+// base; a bad literal GitRemote, or both fields, is an error.
 func resolveGitRemote(row Row, lookup func(string) string) (_ Row, unusable, _ error) {
 	switch {
 	case row.GitRemote != "" && row.GitRemoteEnv != "":
@@ -568,15 +541,9 @@ func Load(ctx context.Context, row Row, o Options) (*connectorhost.Connector, er
 	return o.Sandbox.LoadNetwork(ctx, wasm, n)
 }
 
-// Baseline renders the Route baseline file (spindrift-connector-routes.json)
-// from raw, the launcher input document's backend rows: one object entry per
-// Connector, keyed by name in sorted order, recording its whole grant. raw
-// must be the document's own rows, not a decoded Set's: Decode rewrites {base} hosts in
-// the stored rows, and an accepted baseline records the declaration (the {base}
-// placeholder and the knob names), never a resolved host. The scheme is always
-// written, normalized; base, Git remote and axes only when declared, so an omitted
-// part is accepted as absent. Routes keep the row's order, one per line, so a
-// change reads as a reviewable diff.
+// Baseline renders the Route baseline file from raw, which must be the
+// document's own rows, not a decoded Set's: a baseline records the declaration
+// (the {base} placeholder and the knob names), never a resolved host.
 func Baseline(raw json.RawMessage) ([]byte, error) {
 	var rows []Row
 	if len(bytes.TrimSpace(raw)) != 0 {
@@ -603,10 +570,8 @@ func Baseline(raw json.RawMessage) ([]byte, error) {
 const BaselineFile = "spindrift-connector-routes.json"
 
 // MergeBaseline renders the baseline file with row's entry inserted or
-// replaced in existing, the file's current bytes (empty for none). Every other
-// Connector's entry keeps its text, so accepting one Connector never rewrites
-// another's reviewed grant; keys come out sorted. A file that is not a JSON
-// object is an error, for the caller to leave untouched.
+// replaced in existing. Every other Connector's entry keeps its text, so
+// accepting one Connector never rewrites another's reviewed grant.
 func MergeBaseline(existing []byte, row Row) ([]byte, error) {
 	if len(bytes.TrimSpace(existing)) == 0 {
 		raw, err := json.Marshal([]Row{row})

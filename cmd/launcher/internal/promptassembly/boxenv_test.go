@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// boxEnvRow mirrors one row of lib/promptassembly-boxenv.nix (issue #2979).
+// boxEnvRow mirrors one row of lib/promptassembly-boxenv.nix.
 // It is hand-typed rather than imported from Nix so it stays an independent
 // check on the generated boxenv_gen.go, like gates_test.go's expectations.
 type boxEnvRow struct {
@@ -192,7 +192,7 @@ func TestEnvFromEnviron_FixPassMalformed(t *testing.T) {
 
 // TestBoxEnvVarNames_MatchesBoxEnvRows is an independent check that the
 // generated BoxEnvVarNames (boxenv_gen.go) lists exactly this file's
-// hand-typed boxEnvRows, in the same order (issue #4044) -- catching either
+// hand-typed boxEnvRows, in the same order -- catching either
 // side drifting from lib/promptassembly-boxenv.nix without the other.
 func TestBoxEnvVarNames_MatchesBoxEnvRows(t *testing.T) {
 	want := make([]string, len(boxEnvRows))

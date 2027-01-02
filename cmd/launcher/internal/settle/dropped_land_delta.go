@@ -12,21 +12,14 @@ import (
 	"spindrift.dev/launcher/internal/signalwire"
 )
 
-// droppedLandDeltaBodyBudget caps the header and findings text of the
-// follow-up's body below signalwire.MaxBodyBytes. The 5 KiB headroom covers
-// what is added around them (section headings, the "none recorded" and
-// truncation notices) and the dedup marker filing appends after. Fences are
-// sized per text, so they come off the budget separately (fenceOverhead).
+// droppedLandDeltaBodyBudget caps the follow-up body's header and findings
+// text. The 5 KiB headroom covers the headings, notices and dedup marker added
+// around them; fences come off the budget separately (fenceOverhead).
 const droppedLandDeltaBodyBudget = signalwire.MaxBodyBytes - 5*1024
 
-// droppedLandDeltaIntent returns the issue-intent payload for the delta-review
-// fallback (issue #8550): the non-blocking findings the land pass triaged and
-// the delta review's findings would otherwise be lost (folded findings) or
-// survive only as the Outcome note's truncated cut (delta findings), so settle
-// files them as one finding issue. ok is false when no pass recorded the
-// fallback. Its dedup term is scoped to the dropped findings, so a re-settle,
-// or any later run, that drops the same findings finds the first filing in the
-// backlog, while one that drops different findings files its own.
+// droppedLandDeltaIntent returns the issue-intent payload for the findings the
+// delta-review fallback would otherwise lose. Its dedup term is scoped to
+// those findings, so a re-settle finds the first filing in the backlog.
 func droppedLandDeltaIntent(num, branch, landing string, passes []passmanifest.Entry) (raw string, ok bool) {
 	var entry passmanifest.Entry
 	for _, p := range passes {
@@ -106,10 +99,9 @@ func fenced(s string) string {
 	return promptfence.Block(strings.TrimRight(s, "\n"))
 }
 
-// fenceOverhead is the bytes fenced adds around s (for empty text, the
-// "none recorded" placeholder). A fence grows with the text's longest backtick run,
-// which the 5 KiB headroom cannot bound. Measured on the unclipped text, it is
-// an upper bound: clipping only shortens runs.
+// fenceOverhead is the bytes fenced adds around s. A fence grows with the
+// text's longest backtick run, which the 5 KiB headroom cannot bound. Measured
+// on the unclipped text, it is an upper bound.
 func fenceOverhead(s string) int {
 	return max(len(fenced(s))-len(strings.TrimRight(s, "\n")), 0)
 }

@@ -26,7 +26,6 @@ func npmrcHostname(s string) string {
 // npmrcAuthToken returns the value of the first "//<registry>/:_authToken"
 // line whose hostname equals host, ignoring case, path and port. A miss or
 // empty value is an error, so the proxy never runs unauthenticated.
-// sourceName names the file in errors, never beside a credential value.
 func npmrcAuthToken(content []byte, sourceName, host string) (string, error) {
 	scanner := bufio.NewScanner(bytes.NewReader(content))
 	normalizedHost := npmrcHostname(host)

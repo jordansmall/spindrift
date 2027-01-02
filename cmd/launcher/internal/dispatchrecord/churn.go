@@ -8,25 +8,9 @@ import (
 	"time"
 )
 
-// churnWithinWindow reports the share of the lines merge added that other
-// commits had rewritten or removed by end, and whether the clone could answer
-// at all (matured). churn is nil when the lines cannot be told: the merge added
-// none (or only submodule pointers, binary files or renamed-unchanged content),
-// its first parent is missing (a shallow clone's boundary), or it is not on the
-// base branch's first-parent line as it stood at end (e.g. it arrived as a later
-// merge's second parent, or nothing on that line predates end). The revert
-// verdict does not need churn, and judgeMaturity has already placed merge on tip
-// past end, so those answers are permanent and the merge still matures.
-//
-// Added lines are the net diff against the merge's first parent, so lines a
-// multi-commit PR rewrote among its own commits never count, and a file the PR
-// itself renamed counts only its changed lines. A line survives when git blame
-// --first-parent at the base branch as it stood at end still credits it to the
-// merge. A file a later commit renamed inside the window is blamed at its new
-// path, so a move rewrites nothing, though content split or copied to another
-// file, a rename below git's 50% similarity, and a new file taking over the old
-// path still count as rewritten; for a rebase merge only the last rebased
-// commit is the recorded merge, as for reverts.
+// churnWithinWindow reports the share of the lines merge added that git blame
+// --first-parent no longer credits to it at end. churn is nil when the lines
+// cannot be told; that answer is permanent, so the merge still matures.
 func churnWithinWindow(clone, merge, tip string, end time.Time) (churn *float64, matured bool, err error) {
 	hasParent, err := hasFirstParent(clone, merge)
 	if err != nil {
@@ -149,12 +133,9 @@ func addedLines(clone, merge string) (map[string]int, int, error) {
 var findLaterRenames = laterRenames
 
 // laterRenames maps each path merge..state renamed away to where it went, so a
-// moved file's lines are blamed at their new path. A single diff reports a chain
-// (f to g to h) as f to h. Without copy detection a rename source is always a
-// path deleted at state, so it is never also a live file there. The rename
-// limit stays unbounded (-l0) on purpose: past a limit git skips inexact pairing
-// with exit 0 and only a stderr warning, so renames would vanish and churn
-// inflate.
+// moved file's lines are blamed at their new path. The rename limit stays
+// unbounded (-l0) on purpose: past a limit git skips inexact pairing with exit
+// 0 and only a stderr warning, so renames would vanish and churn inflate.
 func laterRenames(clone, merge, state string) (map[string]string, error) {
 	out, err := runGit(clone, "", "diff", "-M", "-l0", "-z", "--name-status", "--diff-filter=R", merge, state)
 	if err != nil {

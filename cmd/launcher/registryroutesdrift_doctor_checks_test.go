@@ -647,7 +647,6 @@ func TestCheckoutIsTargetRepo_ForgejoMatch(t *testing.T) {
 	}
 }
 
-// The forgejo branch compares both host and slug case-insensitively.
 func TestCheckoutIsTargetRepo_ForgejoMatch_CaseInsensitive(t *testing.T) {
 	c := minimalValidConfig()
 	c.CodeForge = "forgejo"

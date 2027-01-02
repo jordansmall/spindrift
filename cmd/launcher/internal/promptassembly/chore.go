@@ -15,18 +15,15 @@ const ChoreNameRule = "must contain only letters, digits, '-', and '_', not star
 
 // ValidChoreName reports whether s matches choreNameRe: no path separator or
 // ".." can reach choreSection's filepath.Join (ADR 0056), and --chore can
-// never mistake it for a flag (issue #4095). internal/chore bounds
+// never mistake it for a flag. internal/chore bounds
 // BUTLER_CHORE_CLASSES names with it too.
 func ValidChoreName(s string) bool {
 	return choreNameRe.MatchString(s)
 }
 
-// choreSection renders ${CHORE_PROMPT} from PromptsDir/<UnitPromptDir>/<name>.md
-// through vars (chores/ for the butler, security/ for the Security kind), or
-// an empty body for a kind not keyed ByChore. The body is attributed to
-// CHORE_PROMPT, the var it splices into. Unlike issueTextSection, a bad or
-// missing ChoreName fails assembly: a ByChore Box always names exactly one
-// unit, so a missing prompt file is a configuration error.
+// choreSection renders ${CHORE_PROMPT} from PromptsDir/<UnitPromptDir>/<name>.md.
+// Unlike issueTextSection, a bad or missing ChoreName fails assembly: a ByChore
+// Box always names exactly one unit.
 func choreSection(e Env, vars map[string]body) (body, error) {
 	d := e.descriptor()
 	switch d.Keying {

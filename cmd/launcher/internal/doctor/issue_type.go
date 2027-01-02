@@ -15,10 +15,9 @@ const (
 	IssueTypeFieldsCheckName = "issue-type-required-fields"
 )
 
-// IssueTypeChecks builds the issue-type rows (issue #6352): Required that the
-// configured type exists on the project, Advisory that no required create
-// field is left unfilled. One create-metadata read feeds both. A tracker
-// without the capability gets no rows.
+// IssueTypeChecks builds the issue-type rows: Required that the configured
+// type exists on the project, Advisory that no required create field is left
+// unfilled. A tracker without the capability gets no rows.
 func IssueTypeChecks(caps forge.Capabilities) []Check {
 	checker := caps.IssueTypeChecker
 	if checker == nil {

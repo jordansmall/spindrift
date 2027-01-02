@@ -43,10 +43,8 @@ func branchDeleter(t *testing.T, h BranchHarness, f forge.CodeForge) forge.Branc
 
 // RunBranchContract checks BranchExists and DeleteBranch against a real
 // branch: the seeded one exists, a missing one does not, and a deleted one is
-// gone. forge.BranchDeleter's "a missing branch is an error, not a no-op"
-// makes deleting a missing branch fail (its own DeleteMissingBranchCase
-// subtest), and DeleteBranch refuses the base branch, a flag-shaped name and
-// an empty name.
+// gone. Deleting a missing branch is an error, not a no-op, and DeleteBranch
+// refuses the base branch, a flag-shaped name and an empty name.
 func RunBranchContract(t *testing.T, h BranchHarness) {
 	t.Run("BranchExists", func(t *testing.T) {
 		f, branch := h.BranchForge(), h.SeedLandable("7")

@@ -20,11 +20,8 @@ import (
 )
 
 // doctorRuntimeOnlyFixture is the Runtime-only result's producer-written
-// fixture (ADR 0074). Its lines are the real entry passing, with the cgroup
-// row failing as an advisory, and failing at runtime-start, then one document
-// over synthetic Results that carries every outcome the bwrap entry cannot
-// reach. A reader outside this module tests against it instead of importing the
-// writer. `nix run .#regen-goldens` rewrites it.
+// fixture (ADR 0074), which a reader outside this module tests against instead
+// of importing the writer. `nix run .#regen-goldens` rewrites it.
 const doctorRuntimeOnlyFixture = "../../contracts/doctor-runtime-only/records.jsonl"
 
 // failProbe makes the named prerequisite's probe return err, on top of
@@ -72,8 +69,7 @@ func everyOutcomeDoc() doctor.RuntimeResult {
 
 // TestDoctorRuntimeOnlyResultFixture drives the real entry through a passing,
 // an advisory and a failing runtime, appends one every-outcome document, and
-// holds the output equal to the committed fixture. The bwrap rows are pinned by
-// hermeticRunnerRows, so no row reads the host.
+// holds the output equal to the committed fixture.
 func TestDoctorRuntimeOnlyResultFixture(t *testing.T) {
 	var stdout strings.Builder
 	for _, tc := range []struct {
@@ -128,9 +124,8 @@ func TestDoctorRuntimeOnlyResultFixture(t *testing.T) {
 }
 
 // TestDoctorRuntimeOnlyResultFixture_CoversEveryOutcome holds the committed
-// fixture's row outcomes equal to doctor.RuntimeOutcomes, so an outcome added
-// to the writer without a fixture row, or a renamed one, fails here; the
-// golden compare alone would not notice a rename the fixture never printed.
+// fixture's row outcomes equal to doctor.RuntimeOutcomes: the golden compare
+// alone would not notice an outcome the fixture never printed.
 func TestDoctorRuntimeOnlyResultFixture_CoversEveryOutcome(t *testing.T) {
 	data, err := os.ReadFile(doctorRuntimeOnlyFixture)
 	if err != nil {

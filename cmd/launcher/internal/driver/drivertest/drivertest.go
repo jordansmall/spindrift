@@ -51,9 +51,8 @@ func hostedRows(firstParty bool) ([]driverrows.Row, error) {
 }
 
 // WithHostedRows is raw, a Driver rows document, with a row added for each
-// Connector-hosted Driver that raw has none
-// test document leaves out. Parse the result for the runtime under test
-// (connectorsetup.Input.Drivers).
+// Connector-hosted Driver the test document leaves out. Parse the result for
+// the runtime under test (connectorsetup.Input.Drivers).
 func WithHostedRows(raw json.RawMessage) (json.RawMessage, error) {
 	var rows []driverrows.Row
 	if len(raw) > 0 {

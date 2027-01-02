@@ -21,9 +21,8 @@ func parentCount(t *testing.T, repoPath, ref string) int {
 }
 
 // TestLocalCodeForge_Merge_ProducesNoMergeCommit asserts landing a single
-// seam under CODE_FORGE=local advances the Integration branch by rebase and
-// fast-forward, never a merge commit (issue #1889, ADR 0033): the branch's
-// new tip has exactly one parent.
+// seam advances the Integration branch by rebase and fast-forward, never a
+// merge commit (ADR 0033): the branch's new tip has exactly one parent.
 func TestLocalCodeForge_Merge_ProducesNoMergeCommit(t *testing.T) {
 	setGitIdentityEnv(t)
 

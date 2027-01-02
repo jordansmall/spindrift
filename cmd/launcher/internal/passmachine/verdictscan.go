@@ -27,11 +27,9 @@ type ScanResult struct {
 }
 
 // Scan returns the verdict the loop should act on, reading the "[role]" line
-// format Driver.RenderTranscript produces (issue #2980). Each pass kind has its
-// own match rule, so the caller must pass the kind that produced the text.
-// Only a review pass states its verdict in its own top-level message; for every
-// other kind a verdict can arrive only inside a nested subagent's tool_result
-// (see scanSubagentReviewVerdict).
+// format Driver.RenderTranscript produces. The caller must pass the kind that
+// produced the text: only a review pass states its verdict in its own top-level
+// message, and any other kind's arrives inside a subagent's tool_result.
 func Scan(rendered string, kind PassKind) ScanResult {
 	if kind == KindReview {
 		return scanReviewVerdict(rendered)
@@ -45,11 +43,10 @@ var renderedRolePrefixRe = regexp.MustCompile(`^\[([^\]]*)\]`)
 
 var renderedEventPrefix = regexp.MustCompile(`^\[\S+\] `)
 
-// scanReviewVerdict is strict-first-line, last-block-wins: a review pass states
-// its verdict in its own top-level final assistant message, so only a top-level
-// "[reviewer]" line counts, and only when it starts with a verdict token. A
-// finding quoting "VERDICT: APPROVE" mid-message never counts. Kept physically
-// apart from scanSubagentReviewVerdict so the two rule sets cannot be merged.
+// scanReviewVerdict is strict-first-line, last-block-wins: only a top-level
+// "[reviewer]" line starting with a verdict token counts, so a finding quoting
+// the token never does. Kept apart from scanSubagentReviewVerdict so the two
+// rule sets cannot be merged.
 func scanReviewVerdict(rendered string) ScanResult {
 	lines := strings.Split(rendered, "\n")
 	blockLine := -1
@@ -79,15 +76,14 @@ func scanReviewVerdict(rendered string) ScanResult {
 }
 
 // Matches only a tool_result line tagged with a completed "reviewer" subagent
-// report (issue #2980), so attacker-controlled Bash or Read output echoing the
+// report, so attacker-controlled Bash or Read output echoing the
 // verdict string cannot flip a non-review pass's fold.
 var reviewerToolResultPrefixRe = regexp.MustCompile(`^\[[^\]]*\]   -> \[reviewer\] `)
 
-// scanSubagentReviewVerdict folds BLOCK-dominant over the reviewer-tagged
-// lines, not last-match-wins: an eligible line can still carry
-// attacker-influenced text after a genuine verdict (the report may quote
-// earlier tool output), so a BLOCK anywhere beats an APPROVE anywhere. The
-// reviewer-tag filter is the structural defense; this fold is defense in depth.
+// scanSubagentReviewVerdict folds BLOCK-dominant, not last-match-wins: an
+// eligible line can carry attacker-influenced text after a genuine verdict,
+// so a BLOCK anywhere beats an APPROVE anywhere. The reviewer-tag filter is
+// the structural defense; this fold is defense in depth.
 func scanSubagentReviewVerdict(rendered string) ScanResult {
 	var sawBlock, sawApprove bool
 	sc := bufio.NewScanner(strings.NewReader(rendered))
@@ -114,19 +110,10 @@ func scanSubagentReviewVerdict(rendered string) ScanResult {
 	}
 }
 
-// accepted verdict: the first line mentioning the verdict token, case-
-// insensitively so "Verdict: approve" is caught, and why scanReviewVerdict
-// would not take it. found is false when no line mentions the token or when
-// the message is in fact acceptable. It reads the Driver's final result text,
-// never a rendered transcript or a tool result.
-//
-// The first such line, not the last: the reviewer's verdict leads the message,
-// while a later finding may quote the token ("the guard lets a verdict: approve
-// through") and must never stand in for it.
-//
-// scanReviewVerdict only sees the first physical line of a message (the
-// transcript renderer trims the message and prefixes only that line with
-// "[reviewer]"), so a well-formed line anywhere else is rejected too.
+// RejectedVerdictLine returns the line a restate nudge should quote when
+// finalText holds no accepted verdict, and why it was rejected. It takes the
+// first line mentioning the token: the verdict leads the message and a later
+// finding may quote it.
 func RejectedVerdictLine(finalText string) (line, reason string, found bool) {
 	if hasVerdictPrefix(firstLine(strings.TrimSpace(finalText))) {
 		return "", "", false
@@ -152,14 +139,9 @@ func RejectedVerdictLine(finalText string) (line, reason string, found bool) {
 	return "", "", false
 }
 
-// RejectedVerdictValue returns the verdict a rejected line already names, else
-// VerdictNone. A restate session has no review context, so it must not be free
-// to change a decision the reviewer already made, but it pins only on a strict
-// shape: the token exactly as "VERDICT:", then exactly APPROVE or BLOCK (a
-// struck-out "~~APPROVE~~" or a lower-case value names nothing), and either the
-// token leads the line past markdown or, in the glued "text.VERDICT: BLOCK"
-// case, token and value end the line. A prose mention mid-line ("lets a
-// verdict: approve through") therefore never pins.
+// RejectedVerdictValue returns the verdict a rejected line already names, so a
+// restate session cannot change the reviewer's decision. It pins only the
+// strict "VERDICT: APPROVE|BLOCK" shape; a mid-line prose mention never pins.
 func RejectedVerdictValue(line string) Verdict {
 	idx := indexVerdictToken(line)
 	if idx < 0 || line[idx:idx+len(outcome.ReviewVerdictToken)] != outcome.ReviewVerdictToken {
@@ -202,11 +184,9 @@ func indexVerdictToken(s string) int {
 	return -1
 }
 
-// verdictAfter reads the verdict token starting at byte idx of l: value is
-// the first field after it, less trailing sentence punctuation, and rest what
-// follows. Emphasis markers (*, _, backtick) are dropped first so
-// "**VERDICT:** BLOCK" and "VERDICT: ** BLOCK" read as BLOCK; "~" is kept so a
-// struck-out "~~APPROVE~~" stays unreadable.
+// verdictAfter reads the verdict token at byte idx of l. Emphasis markers (*,
+// _, backtick) are dropped so "**VERDICT:** BLOCK" reads as BLOCK; "~" is kept
+// so a struck-out "~~APPROVE~~" stays unreadable.
 func verdictAfter(l string, idx int) (value, rest string) {
 	after := strings.Map(func(r rune) rune {
 		if r == '*' || r == '_' || r == '`' {

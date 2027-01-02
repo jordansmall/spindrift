@@ -8,21 +8,11 @@ import (
 	"spindrift.dev/launcher/internal/usage"
 )
 
-// usageByModel returns per-model breakdowns from the KindUsage events in the
-// log. Each event is one call's own usage, so they sum, deduped by non-empty
-// MessageID: claude-code re-emits a multi-block message once per block with
-// identical usage. The result event's own usage header covers one call only and
-// is ignored (issue #2078).
-// A usage event naming no model lands under usage.UnknownModel. Rows are keyed
-// by exact model id, ordered by family rank then id, or by id alone when
-// family (the Driver's heartbeat hook) is nil.
-//
-// Under SessionTotals the per-call output is a placeholder (#3183): a row's
-// OutputTokens is its model's per-model figure summed over the non-NoTotals
-// KindResult events (issue #6269). Unless the log has a result and every
-// result carries per-model figures, every row is OutputUnavailable, as is a
-// row no result names (`<synthetic>`, unknown); a model only a result names
-// gets a row of its own.
+// usageByModel returns per-model breakdowns from the KindUsage events, summed
+// and deduped by non-empty MessageID: claude-code re-emits a multi-block
+// message once per block with identical usage. Under SessionTotals the
+// per-call output is a placeholder, so a row's OutputTokens is its model's
+// figure summed over the results, or OutputUnavailable when any result lacks one.
 func (l *Log) usageByModel(family ModelFamily, src TotalsSource) []usage.ModelUsage {
 	buckets := make(map[string]*usage.ModelUsage)
 	seenIDs := make(map[string]bool)
@@ -188,10 +178,9 @@ func sumPerCall(l *Log) (usage.Usage, EventSpan, bool) {
 
 // sumSession reports found only for a log with a KindResult that has totals.
 // Each result's subagent residual is added to OutputTokens and returned apart.
-// Wall time is not additive across sessions, which can overlap (issue #2058)
-// or idle between runs, so with several results DurationMs is the event
-// Timestamp span floored by the longest session's own DurationMs (covering a
-// log with no timestamps too).
+// Wall time is not additive across sessions, which can overlap or idle between
+// runs, so with several results DurationMs is the event Timestamp span floored
+// by the longest session's own DurationMs.
 func sumSession(l *Log) (usage.Usage, EventSpan, bool, int) {
 	var u usage.Usage
 	var span EventSpan
@@ -296,18 +285,11 @@ func addAgentCall(agents map[string]*usage.AgentUsage, ev Event, src TotalsSourc
 	a.CacheCreationInputTokens += ev.Tokens.CacheWrite5m + ev.Tokens.CacheWrite1h
 }
 
-// extractUsage returns the totals of the log (see sumTotals) with its
-// per-model and per-agent breakdowns as one usage.Report; Found is false when
-// the log has no totals or is absent.
-//
-// byModel and byAgent supply the breakdowns, so a test can fail one. An error
-// degrades only that section to nil with a stderr WARNING, not the totals
-// (issue #674).
-//
-// Under SessionTotals the main-loop row takes the results' usage.output_tokens
-// and subagent output beyond it lands on a usage.SubagentsAgent row. A run
-// whose main-loop lines were all over SkipOversized's 4 MiB arrives with
-// subagent rows only, so the main row is then synthesized and prepended.
+// extractUsage returns the log's totals with its per-model and per-agent
+// breakdowns as one usage.Report; Found is false when the log has no totals.
+// An error from byModel or byAgent degrades only that section to nil with a
+// stderr WARNING. Under SessionTotals a run whose main-loop lines were all
+// oversized arrives with subagent rows only, so the main row is synthesized.
 func (l *Log) extractUsage(
 	src TotalsSource,
 	byModel func() ([]usage.ModelUsage, error),

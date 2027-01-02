@@ -13,15 +13,11 @@ import (
 )
 
 // connectorOptions carries the transport the host-side Connector loads send
-// with and its PublicForTest. It is a test seam, zero in production: a real
-// host reaches the real API host through the default client, and a literal
-// route host must resolve public.
+// with and its PublicForTest. It is a test seam, zero in production.
 var connectorOptions backendrows.Options
 
-// introspectToken is the Strategy's IntrospectToken. The github backend row's
-// Connector answers, so the host needs no gh; without a routed row it fails
-// with ErrNoRoute, as every read does. A Connector load is short-lived,
-// with its audit record in the run's Connector record.
+// introspectToken is the Strategy's IntrospectToken, answered by the github
+// row's Connector; without a routed row it fails with ErrNoRoute.
 func introspectToken(rt *connectorruntime.Runtime, token, repoSlug string) (forge.TokenIntrospection, error) {
 	if rt == nil {
 		return forge.TokenIntrospection{}, fmt.Errorf("github: %w", connectorruntime.ErrNoRuntime)
@@ -35,11 +31,8 @@ func introspectToken(rt *connectorruntime.Runtime, token, repoSlug string) (forg
 }
 
 // introspect loads row's Connector with token as its credential, never the
-// host's own, and reads the grant through it. The load is a short-lived runtime
-// of its own over sandbox, as a session keeps the Options of the call that
-// opened it and the host's would carry the host's credential. A Connector that
-// does not declare forge.tokenGrant cannot introspect: the error wraps
-// backendkit.ErrUnsupported.
+// host's own, and reads the grant through it. The load is a runtime of its own,
+// as a session keeps the Options of the call that opened it.
 func introspect(sandbox connectorsandbox.Loader, row backendrows.Row, o backendrows.Options, token, repoSlug string) (got forge.TokenIntrospection, err error) {
 	row, target, err := routeTarget(row, repoSlug)
 	if err != nil {

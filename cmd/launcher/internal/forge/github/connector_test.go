@@ -119,13 +119,9 @@ type restPR struct {
 }
 
 // restBackend serves exactly the REST and GraphQL requests the github Connector
-// makes and records any other request, so one outside the Route table's
-// subtree fails the test instead of passing silently.
-// jobLogs is the Actions job logs by job id: a read answers 302 to a blob path
-// on the same server, as GitHub redirects to pre-signed storage.
-// The server's own host stands in for github.com: the repository's URL and
-// every PR's html_url name it, and git is pointed at repo, the real bare
-// repository behind branches and merges.
+// makes and records any other, so one outside the Route table's subtree fails
+// the test. Its host stands in for github.com, and git is pointed at repo, the
+// real bare repository.
 type restBackend struct {
 	*httptest.Server
 	mu     sync.Mutex
@@ -715,10 +711,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// connectorHarness drives the compiled github Connector, through the
-// Connector host, against the scripted REST backend.
-// cf and caps are the Code Forge composed from the Connector alone, whose
-// PRForge is caps.PRForge.
+// connectorHarness drives the compiled github Connector, through the Connector
+// host, against the scripted REST backend. cf and caps are the Code Forge
+// composed from the Connector alone.
 type connectorHarness struct {
 	t       *testing.T
 	backend *restBackend

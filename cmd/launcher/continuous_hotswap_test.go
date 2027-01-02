@@ -18,9 +18,8 @@ import (
 )
 
 // sequencedEval varies its outPath across successive Eval calls against the
-// image attr, which freshness.Fake cannot do. Calls against launcherAttr are a
-// fixed side channel that never consume the sequence: the swap branch needs a
-// genuinely evaluated, fresh launcher dimension (issue #2682).
+// image attr, which freshness.Fake cannot do. Calls against launcherAttr never
+// consume the sequence: the swap branch needs a fresh launcher dimension.
 type sequencedEval struct {
 	// mu guards Eval; RunContinuous may call fresh() from more than one goroutine.
 	mu              sync.Mutex
@@ -44,11 +43,10 @@ func (e *sequencedEval) Eval(pwd, rev, attr string) (string, error) {
 	return e.outPaths[i], nil
 }
 
-// TestRunContinuousDispatch_StoreClosureImageOnlyStale_HotSwapsAndKeepsRefilling is
-// the core regression test for issue #2682 / ADR 0043: under bwrap, a
-// stale-image/fresh-launcher verdict must hot-swap the agent-closure
-// generation in place and keep refilling, rather than draining and exiting
-// with waves.ErrImageStale (exit 4) the way the OCI path does.
+// TestRunContinuousDispatch_StoreClosureImageOnlyStale_HotSwapsAndKeepsRefilling
+// pins ADR 0043: under bwrap, a stale-image/fresh-launcher verdict hot-swaps
+// the agent-closure generation in place and keeps refilling, rather than
+// draining with exit 4 as the OCI path does.
 func TestRunContinuousDispatch_StoreClosureImageOnlyStale_HotSwapsAndKeepsRefilling(t *testing.T) {
 	const loadedHash = "11111111111111111111111111111111" // 32 chars, the loaded closure
 	const staleHash = "22222222222222222222222222222222"  // 32 chars, distinct from loadedHash
@@ -65,10 +63,9 @@ func TestRunContinuousDispatch_StoreClosureImageOnlyStale_HotSwapsAndKeepsRefill
 	c.flakeImageAttr = ".#packages.x86_64-linux.agent-closure"
 	c.imageTag = "/nix/store/" + loadedHash + "-agent-closure"
 	// The swap branch requires the launcher dimension to have been genuinely
-	// probed, not merely defaulted true by an unconfigured attr (ADR 0043,
-	// issue #2682). staleEval returns the same outpath for every
-	// attr, so setting loadedLauncherHash to staleHash makes the launcher
-	// dimension both evaluated and fresh, isolating image-only staleness.
+	// probed, not defaulted (ADR 0043). staleEval returns the same outpath for
+	// every attr, so loadedLauncherHash = staleHash makes the launcher evaluated
+	// and fresh, isolating image-only staleness.
 	c.flakeLauncherAttr = ".#launcher-currency"
 	c.loadedLauncherHash = staleHash
 
@@ -108,10 +105,8 @@ func TestRunContinuousDispatch_StoreClosureImageOnlyStale_HotSwapsAndKeepsRefill
 	if box.ClosureGeneration == nil {
 		t.Fatalf("box.ClosureGeneration = nil, want the swapped generation bound onto the launched Box")
 	}
-	// staleOutPath is the agent-closure linkFarm's own store path (what
-	// freshness.Probe reports as res.TipTag under bwrap); AgentFiles/AgentEnv
-	// must be its "files"/"env" linkFarm children, not the closure path
-	// itself (issue #2682).
+	// staleOutPath is the agent-closure linkFarm's own store path; AgentFiles and
+	// AgentEnv must be its "files"/"env" children, not the closure path itself.
 	if want := staleOutPath + "/files"; box.ClosureGeneration.AgentFiles != want {
 		t.Errorf("box.ClosureGeneration.AgentFiles = %q, want %q (the closure's \"files\" child)", box.ClosureGeneration.AgentFiles, want)
 	}
@@ -123,11 +118,10 @@ func TestRunContinuousDispatch_StoreClosureImageOnlyStale_HotSwapsAndKeepsRefill
 	}
 }
 
-// TestRunContinuousDispatch_StoreClosureBothStale_DrainsAsLauncherStale proves "when
-// both moved, the launcher wins" (ADR 0043): a bwrap verdict where both
-// dimensions are stale must drain and exit with waves.ErrImageStale (exit 4),
-// never swap. It asserts no swap rather than zero Realizer calls, because the
-// unrelated background realize (issue #2679) still fires on the drain path.
+// TestRunContinuousDispatch_StoreClosureBothStale_DrainsAsLauncherStale proves
+// "when both moved, the launcher wins" (ADR 0043): it drains with exit 4 and
+// never swaps. It asserts no swap rather than zero Realizer calls, because the
+// background realize still fires on the drain path.
 func TestRunContinuousDispatch_StoreClosureBothStale_DrainsAsLauncherStale(t *testing.T) {
 	const loadedImageHash = "11111111111111111111111111111111"    // 32 chars, the loaded closure
 	const staleImageHash = "22222222222222222222222222222222"     // 32 chars, distinct
@@ -182,10 +176,8 @@ func TestRunContinuousDispatch_StoreClosureBothStale_DrainsAsLauncherStale(t *te
 }
 
 // TestRunContinuousDispatch_OCIImageOnlyStale_StillDrains proves the hot-swap
-// is bwrap-only (ADR 0043): the same image-only-stale, launcher-fresh shape
-// that hot-swaps under bwrap must still drain and exit 4 under an OCI
-// runnerKind. It asserts the return code, not realizeFake's call count, since
-// RealizeTip's background call may not have finished by the time this returns.
+// is bwrap-only (ADR 0043). It asserts the return code, not realizeFake's call
+// count, since RealizeTip's background call may not have finished.
 func TestRunContinuousDispatch_OCIImageOnlyStale_StillDrains(t *testing.T) {
 	const loadedHash = "11111111111111111111111111111111" // 32 chars, the loaded image
 	const staleHash = "22222222222222222222222222222222"  // 32 chars, distinct
@@ -337,7 +329,7 @@ func TestRunContinuousDispatch_StoreClosureRealizeFails_FallsBackToDrain(t *test
 
 // TestRunContinuousDispatch_StoreClosureNonConvergingSwap_HaltsHostTainted proves a
 // store-closure hot-swap reaches errImageHostTainted (exit 5) through the same
-// guard.Classify mechanism the OCI drain path uses (issue #2113, ADR 0043).
+// guard.Classify mechanism the OCI drain path uses (ADR 0043).
 // Two issues with maxParallel=1 force two fresh() calls inside one run,
 // because a swap's new tag lives only in that one process's own closure.
 func TestRunContinuousDispatch_StoreClosureNonConvergingSwap_HaltsHostTainted(t *testing.T) {
@@ -478,10 +470,10 @@ func runNixInBoxSwapTo(t *testing.T, nixInBox bool, lookup func(string) (runner.
 }
 
 // TestRunContinuousDispatch_StoreClosureNixInBoxSwap_PreparesClosureBeforeBinding
-// pins slice 2's fix for issue #2682's blocking bug: under a nixInBox Consumer
-// a successful hot-swap must call the selected family's PrepareHotSwap with the
-// swap's own pwd and closure before binding the generation, or every later Box
-// launch fails bwrapAdapter.Run's "no longer exists" stat guard.
+// pins that under a nixInBox Consumer a successful hot-swap calls the selected
+// family's PrepareHotSwap with the swap's own pwd and closure before binding
+// the generation, or every later Box launch fails bwrapAdapter.Run's
+// "no longer exists" stat guard.
 func TestRunContinuousDispatch_StoreClosureNixInBoxSwap_PreparesClosureBeforeBinding(t *testing.T) {
 	var calls []struct{ pwd, closure string }
 	var gotArt inputdoc.Artifacts
@@ -565,7 +557,7 @@ func TestRunContinuousDispatch_StoreClosureSwap_NotNixInBox_StillPrepares(t *tes
 // proves the hook's failure path mirrors RealizeSync's: a failed preparation
 // must drain (exit 4) rather than bind a generation whose snapshot dir does
 // not exist, which would otherwise appear only as every later Box launch's
-// "no longer exists" stat-guard failure (issue #2682).
+// "no longer exists" stat-guard failure.
 func TestRunContinuousDispatch_StoreClosureNixInBoxSwap_PrepareFails_FallsBackToDrain(t *testing.T) {
 	r := runNixInBoxSwap(t, true, strategyWithHook(func(inputdoc.Artifacts, string, string) error {
 		return errors.New("boom: vacuum into failed")
@@ -631,11 +623,10 @@ func TestRunContinuousDispatch_StoreClosureNixInBoxSwap_EmptyTipTag_SkipsPrepara
 	}
 }
 
-// TestRunContinuousDispatch_StoreClosureLauncherUnconfigured_FallsBackToDrain pins the
-// swap branch's launcher-dimension prerequisite (issue #2682):
-// Probe hard-codes LauncherFresh true when flakeLauncherAttr is unconfigured,
-// so without an explicit gate an otherwise textbook Box-only-stale shape would
-// hot-swap forever and never catch a launcher-side change (ADR 0043).
+// TestRunContinuousDispatch_StoreClosureLauncherUnconfigured_FallsBackToDrain
+// pins the swap branch's launcher prerequisite (ADR 0043): Probe reports
+// LauncherFresh true when flakeLauncherAttr is unconfigured, so without a gate
+// a Box-only-stale shape would hot-swap forever and miss a launcher change.
 func TestRunContinuousDispatch_StoreClosureLauncherUnconfigured_FallsBackToDrain(t *testing.T) {
 	const loadedHash = "11111111111111111111111111111111" // 32 chars, the loaded closure
 	const staleHash = "22222222222222222222222222222222"  // 32 chars, distinct
@@ -683,10 +674,9 @@ func TestRunContinuousDispatch_StoreClosureLauncherUnconfigured_FallsBackToDrain
 }
 
 // TestRunContinuousDispatch_StoreClosureEmptyTipTag_FallsBackToDrain pins the
-// strings.HasPrefix(res.TipTag, "/nix/store/") guard in fresh()'s swap branch
-// (issue #2682): an empty image out-path makes RealizeSync a
-// no-op rather than a failure, so without the guard the swap would bind an
-// empty TipTag as a live generation with no store path instead of draining.
+// store-path guard in the swap branch: an empty image out-path makes
+// RealizeSync a no-op, so without the guard the swap would bind an empty
+// TipTag as a live generation instead of draining.
 func TestRunContinuousDispatch_StoreClosureEmptyTipTag_FallsBackToDrain(t *testing.T) {
 	const loadedHash = "11111111111111111111111111111111"         // 32 chars, the loaded closure
 	const loadedLauncherHash = "44444444444444444444444444444444" // 32 chars, the loaded launcher

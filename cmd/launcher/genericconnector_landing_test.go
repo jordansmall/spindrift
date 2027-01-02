@@ -150,9 +150,8 @@ func (f *landingForge) commitOnWork(t *testing.T) string {
 	return src
 }
 
-// A change lands through a third-party forge row: core's git pushes the branch
-// to the repository core derived from the row's Git remote, and the PR is opened
-// and merged through the row's Connector.
+// A change lands through a third-party forge row: core's git pushes the
+// branch, and the PR is opened and merged through the row's Connector.
 // Serial: ServeTLS t.Setenv GIT_SSL_CAINFO.
 func TestNewCodeForge_ThirdPartyRowLandsAChange(t *testing.T) {
 	f := newLandingForge(t)
@@ -204,9 +203,8 @@ func TestNewCodeForge_ThirdPartyRowLandsAChange(t *testing.T) {
 }
 
 // Core's git credential is presented for the declared repository alone: a
-// forge that redirects that repository to another path on the same host, to a
-// prefix look-alike of its path, or to a foreign host is not followed, so the
-// token reaches no other URL and the git operation fails.
+// redirect to another path, a prefix look-alike, or a foreign host is not
+// followed, so the token reaches no other URL.
 // Serial: ServeTLS t.Setenv GIT_SSL_CAINFO.
 func TestNewCodeForge_ThirdPartyRowCredentialNotPresentedElsewhere(t *testing.T) {
 	for _, tc := range []struct {

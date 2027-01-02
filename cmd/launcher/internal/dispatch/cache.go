@@ -7,11 +7,9 @@ import (
 )
 
 // cache holds per-issue host directories, mounted writable into a Box so the
-// claude Driver can resume its prior session on a fix pass (issue #427). The
-// Factory owns the root for its whole lifetime; each Dispatch takes its
-// per-issue dir at construction and evicts it via Close (issue #441). Removal
-// goes through remove, the runner's, because Box-created entries may be
-// subuid-owned under rootless podman (issue #5387).
+// Driver can resume its prior session on a fix pass. Removal goes through the
+// runner's remove because Box-created entries may be subuid-owned under
+// rootless podman.
 type cache struct {
 	root   string
 	remove func(string) error
@@ -26,13 +24,9 @@ func newCache(remove func(string) error) (*cache, error) {
 }
 
 // dirFor returns the per-issue cache directory, keyed strictly <cache>/<issue>
-// so a resumed session cannot cross into another issue's trust domain. A nil
-// receiver and a creation failure both return "", which the Dispatch treats as
-// no mount: a fix box degrades to the cold-context flow rather than erroring.
-//
-// The dir must be Box-writable (issue #5387): under rootless podman the host
-// user maps to root in the Box, not uid 1000. The 0700 MkdirTemp root still
-// keeps other host users out.
+// so a resumed session cannot cross into another issue's trust domain. ""
+// means no mount. The dir must be Box-writable: under rootless podman the host
+// user maps to root in the Box.
 func (c *cache) dirFor(num string) string {
 	if c == nil {
 		return ""

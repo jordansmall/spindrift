@@ -15,7 +15,7 @@ var promptsDir = repopath.PromptsDir()
 
 // A fixture Env sitting exactly in Assemble's covered cell (see
 // checkCoveredCell). The axis and backend fields carry nix's resolved values,
-// since Gates does not re-derive them (issue #2533). Tests mutate a copy.
+// since Gates does not re-derive them. Tests mutate a copy.
 func coveredEnv() Env {
 	return Env{
 		IssueTracker:         "github",
@@ -119,7 +119,7 @@ func TestAssembleFragmentSelfSubstitutesSkillsFound(t *testing.T) {
 	}
 }
 
-// The bash-parity trim (issue #2349). bash captured the prompt through
+// The bash-parity trim. bash captured the prompt through
 // $(...), which strips every trailing newline, and nothing downstream re-added
 // one. The template ends in a fragment-loop token whose assignment already
 // appends "\n\n", so an unstripped Result.Prompt would end in newlines, not
@@ -393,7 +393,7 @@ func TestAssembleSharedBlockAlreadyPresentIsNoOp(t *testing.T) {
 	}
 }
 
-// Issues #420, #455: a prompt-dir override lacking a shared block gets the
+// A prompt-dir override lacking a shared block gets the
 // canonical one appended exactly once, and one already carrying it is left
 // alone. Without the outcome contract the agent never emits the outcome line
 // and the launcher never learns the PR.
@@ -722,7 +722,7 @@ func TestAssembleDriverAgentFilesRewrite(t *testing.T) {
 	}
 }
 
-// Issue #5330: an opencode Box whose roster carries the Filer bakes filer.md,
+// An opencode Box whose roster carries the Filer bakes filer.md,
 // and the rewrite must give it the real filer prompt rather than leave the
 // placeholder body.
 func TestAssembleDriverAgentFilesRewritesFilerBody(t *testing.T) {
@@ -887,7 +887,7 @@ func TestAssembleDriverAgentFilesReviewModelPrecedence(t *testing.T) {
 	})
 }
 
-// Issue #5350: every Driver surfaces the roster reviewer's model and effort on
+// Every Driver surfaces the roster reviewer's model and effort on
 // the Handoff. Claude reads them from the --agents JSON entry; opencode and pi
 // only have the baked reviewer.md frontmatter (`model:` / `reasoningEffort:`),
 // pi's model carrying its effort as a `:<level>` suffix that is kept verbatim.
@@ -965,7 +965,7 @@ func TestAssembleReviewerModelAndEffortExtraction(t *testing.T) {
 	}
 }
 
-// The dispatch-time review override channel (issue #3171). The overrides
+// The dispatch-time review override channel. The overrides
 // bind last: over the AgentsJSONTemplate extraction, over the reviewer.md
 // rewrite, and even with the reviewer opted out of the roster. The
 // empty-override half of the contract is pinned by every other
@@ -1580,7 +1580,7 @@ func TestAssembleButlerReviewerKeptAndRendersButlerReviewPrompt(t *testing.T) {
 			t.Errorf("reviewer.prompt = %q, want no review-prompt.md content", reviewer.Prompt)
 		}
 		// A kind owning a reviewer prompt marks its review advisory so its
-		// verdict never steers the orchestrator's pass loop (issue #3925).
+		// verdict never steers the orchestrator's pass loop.
 		if !result.Handoff.AdvisoryReviewer {
 			t.Errorf("Handoff.AdvisoryReviewer = false, want true")
 		}
@@ -1640,7 +1640,7 @@ func TestAssembleButlerReviewerPromptCarriesExactRubricOnlyWithPatchClasses(t *t
 
 // A kind with no reviewer prompt of its own (work, research) never sets
 // AdvisoryReviewer: its inline reviewer subagent is dropped, so no advisory
-// verdict exists to suppress (issue #3925).
+// verdict exists to suppress.
 func TestAssembleAdvisoryReviewerOnlyForKindWithOwnReviewerPrompt(t *testing.T) {
 	reg, base := syntheticRegistry(t, nil, map[string]string{"research-prompt.md": "research stub\n"})
 
@@ -1709,7 +1709,7 @@ func TestAssembleWorkDriverAgentFilesReviewerStillDropped(t *testing.T) {
 	}
 }
 
-// Issue #3838: Result.Fragments records every lib/fragments.nix fragment whose
+// Result.Fragments records every lib/fragments.nix fragment whose
 // bytes reach Prompt, ReviewPromptText, or an agent prompt in AgentsJSON.
 func TestAssembleFragmentsCoverageRecord(t *testing.T) {
 	dir := t.TempDir()
@@ -1778,7 +1778,7 @@ func TestAssembleUngatedRowRendersUnconditionally(t *testing.T) {
 	}
 }
 
-// Two rows may share one var when their gates are exclusive (issue #6344): the
+// Two rows may share one var when their gates are exclusive: the
 // row whose gate is on binds it, and the off row must not clobber it, whichever
 // comes first in the registry.
 func TestAssembleRowsSharingVarWithExclusiveGates(t *testing.T) {
@@ -1900,7 +1900,7 @@ func TestAssembleAxisRowResolvesBackendFolder(t *testing.T) {
 	})
 }
 
-// The rewrite is generic over the roster (issue #264): every baked file whose
+// The rewrite is generic over the roster: every baked file whose
 // name the prompt map carries is rewritten from its own prompt file, with no
 // per-name branch, so a custom Nth agent is rewritten like scout and worker.
 // The custom prompt names ISSUE_NUMBER, so this also proves substitution ran.

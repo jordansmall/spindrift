@@ -13,9 +13,8 @@ import (
 )
 
 // Pins contained=true for the LandingIntegrationRef that LandingRef resolves
-// right after a clean Merge. This is the no-network "is this seam merged into
-// scope's Integration branch" check that reconcile and the wave gate both rely
-// on (ADR 0029, ADR 0033, issue #2151).
+// right after a clean Merge, the no-network check reconcile and the wave gate
+// both rely on (ADR 0029, ADR 0033).
 func TestLocalCodeForge_LandingContained_IntegrationRef_TrueAfterCleanLand(t *testing.T) {
 	setGitIdentityEnv(t)
 
@@ -318,10 +317,9 @@ func TestLocalCodeForge_LandingContained_BranchRef_FalseForNonexistentBranch(t *
 	}
 }
 
-// A seam that landed via rebase (issue #1889) keeps a branch ref pointing at
-// its pre-rebase tip, so the landed commit's new sha is invisible to that stale
-// ancestry. Reconcile's healing path re-derives containment from patch content
-// instead (issue #1890).
+// A seam that landed via rebase keeps a branch ref pointing at its pre-rebase
+// tip, so ancestry misses the landed commit's new sha. Reconcile's healing
+// path re-derives containment from patch content instead.
 func TestLocalCodeForge_LandingContained_BranchRef_TrueForRebasedLanding(t *testing.T) {
 	setGitIdentityEnv(t)
 
@@ -384,8 +382,7 @@ func TestLocalCodeForge_LandingContained_BranchRef_TrueForRebasedLanding(t *test
 
 // A rebase replays every commit of a multi-commit seam with a new sha, and all
 // of them must be patch-equivalent to the integration branch, not just the
-// oldest (issue #1890). A bundle relays a branch's whole base..branch range, so
-// a real seam is routinely more than one commit.
+// oldest: a bundle relays a branch's whole base..branch range.
 func TestLocalCodeForge_LandingContained_BranchRef_TrueForMultiCommitRebasedLanding(t *testing.T) {
 	setGitIdentityEnv(t)
 

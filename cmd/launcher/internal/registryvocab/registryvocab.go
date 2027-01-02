@@ -1,7 +1,6 @@
 // Package registryvocab holds the vocabulary shared by every hop of the
-// registry pipeline: routes, path-set derivation, the proxy, and the Box-facing
-// manifest (ADR 0045), held once so the hops cannot drift (ADR 0048, issue
-// #3398). It stays stdlib-only so registryproxy, which must never import
+// registry pipeline, held once so the hops cannot drift (ADR 0045, ADR 0048).
+// It stays stdlib-only so registryproxy, which must never import
 // registrypathset, can still import it.
 package registryvocab
 
@@ -13,9 +12,8 @@ import (
 )
 
 // HostKey lowercases hostport and strips any ":port" suffix so a route's
-// match-host and a path-set's host compare equal. Brackets are stripped only on
-// the no-port path, since net.SplitHostPort strips them when a port is present,
-// and otherwise "[::1]" and "[::1]:443" would key differently.
+// match-host and a path-set's host compare equal. Brackets are stripped on the
+// no-port path too, or "[::1]" and "[::1]:443" would key differently.
 func HostKey(hostport string) string {
 	host, _, err := net.SplitHostPort(hostport)
 	if err != nil {
@@ -28,10 +26,8 @@ func HostKey(hostport string) string {
 }
 
 // Subtree is one ecosystem-tagged URL subtree a host serves. The JSON tags are
-// the manifest's wire shape (ADR 0045); a new field without json:"-" changes
-// every manifest byte for byte. RegistryName tells two sub-registries on one
-// host apart when their index paths are interchangeable: cargo's
-// [registries.<name>] key, else "".
+// the manifest's wire shape (ADR 0045). RegistryName tells two sub-registries
+// on one host apart: cargo's [registries.<name>] key, else "".
 type Subtree struct {
 	Ecosystem    string `json:"ecosystem"` // a registered Strategy's Name: "cargo" | "npm" | "yarn" | "pnpm" | "go" | "gradle"
 	Path         string `json:"path"`      // leading "/", no trailing "/"; "/" is the whole host
@@ -44,15 +40,10 @@ type Subtree struct {
 // PathSet is a set of subtree roots, in the membership sense Admits defines.
 type PathSet []string
 
-// Admits reports whether requestPath falls inside any root in s: the root
-// itself or a path under root+"/", so "/index" admits "/index/config.json"
-// but not "/indexfoo"; "/" admits every other path. A path containing ";" is
-// refused whatever s holds: servlet containers (Tomcat, older Jetty) strip ";"
-// path parameters per segment before normalizing, so "/index/..;/x" would
-// resolve outside the root after path.Clean admitted it (Artifactory
-// ";prop=value" matrix params, which clients are not expected to send, are
-// refused too). requestPath must be the decoded path (URL.Path), since
-// path.Clean leaves "%2e%2e" intact.
+// Admits reports whether requestPath is a root in s or under root+"/"; "/"
+// admits every path. A path containing ";" is always refused: servlet
+// containers strip ";" path parameters before normalizing, so "/index/..;/x"
+// would escape the root. requestPath must be the decoded URL.Path.
 func (s PathSet) Admits(requestPath string) bool {
 	if strings.Contains(requestPath, ";") {
 		return false
@@ -80,7 +71,7 @@ var (
 	ErrPatternBlanketRoot  = errors.New(`"/" would blanket-authorize the whole host`)
 )
 
-// HasURLDelimiter reports whether s contains "?" or "#" (issue #3321): they
+// HasURLDelimiter reports whether s contains "?" or "#": they
 // open a URL's query and fragment, so no request path carries them, and a
 // declared path spliced into a GOPROXY or Gradle URL would be cut short at them.
 func HasURLDelimiter(s string) bool {
@@ -88,11 +79,8 @@ func HasURLDelimiter(s string) bool {
 }
 
 // CheckPathPattern rejects a path pattern not already in the canonical
-// subtree-root form PathSet.Admits matches (ADR 0047, issue #3258). It checks
-// with path.Clean rather than normalizing, so a mistyped pattern fails at parse
-// time instead of silently mismatching a request path. "/" is rejected too:
-// Admits reads it as "admit every path", the off switch ADR 0047 bans. "?" and
-// "#" are checked first (HasURLDelimiter): path.Clean keeps them.
+// subtree-root form PathSet.Admits matches (ADR 0047), rather than normalizing
+// it. "/" is rejected too: Admits reads it as "admit every path".
 func CheckPathPattern(p string) error {
 	if HasURLDelimiter(p) {
 		return ErrPatternURLDelimiter

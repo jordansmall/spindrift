@@ -41,9 +41,7 @@ func (l *lazyStarter) Kill(name string) error {
 
 // ForKind returns a Pool that starts its sandboxes through the runner family
 // kind names, built on the first load. It is the one way a host process outside
-// a Box (the Launcher, the daemon) arms the sandboxes its Connector loads go
-// through; the caller supplies the config, artifacts and knob lookup its own
-// runner would use.
+// a Box arms the sandboxes its Connector loads go through.
 func ForKind(kind string, rc runner.Config, art inputdoc.Artifacts, l runner.KnobLookup, pwd string) *Pool {
 	return NewPool(&lazyStarter{build: func() (runner.Runner, error) {
 		return runner.New(kind, rc, art, l, pwd)

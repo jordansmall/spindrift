@@ -1,7 +1,6 @@
-// Package launcherchecks holds the doctor.Check row definitions for
-// launcher-startup validation, shared between cmd/launcher and
-// cmd/launcher/quickstart: both are package main, and Go forbids a
-// main-to-main import (issue #2725).
+// Package launcherchecks holds the doctor.Check rows for launcher-startup
+// validation, shared between cmd/launcher and cmd/launcher/quickstart: both
+// are package main, and Go forbids a main-to-main import.
 package launcherchecks
 
 import (
@@ -29,10 +28,8 @@ type Config struct {
 	// Models are every model tier the run uses (MODEL and the per-tier
 	// *_MODEL), so a credential rule gated on a model prefix sees them all.
 	Models []string
-	// Credentials maps a credential env name to its value: the Driver's rule
-	// variables and the selected backend rows' TokenEnvVars. The adapter fills
-	// it from named config fields, so a new rule or row variable needs an
-	// entry there.
+	// Credentials maps a credential env name to its value. The adapter fills it
+	// from named config fields, so a new rule or row variable needs an entry there.
 	Credentials map[string]string
 
 	IssueTracker string
@@ -97,18 +94,15 @@ func credentialExempt(sig Signals, c Config) bool {
 }
 
 // repoSlugRequired reports whether REPO_SLUG must be set. An ISSUE_ROUTE names
-// its Target repo through REPO_SLUG, even on a fully-local run, so a routed
-// run needs it despite the fully-local exemption. A self-contained research
-// run keeps its exemption (no Target repo, no route fragment in its prompt);
-// the backend credential has no route override.
+// its Target repo through REPO_SLUG, so a routed run needs it despite the
+// fully-local exemption.
 func repoSlugRequired(sig Signals, c Config) bool {
 	return !noRepoResearch(sig, c) && (!sig.FullyLocal || c.IssueRouted)
 }
 
 // missingBackendCredentials names each selected backend row's TokenEnvVar
-// with no value in c.Credentials, once per variable. A backend with an empty
-// TokenEnvVar (local, git) needs none, and a name that is unknown or not valid
-// for its axis is left to the cross-knob rows to reject.
+// with no value in c.Credentials, once per variable. An unknown backend name
+// is left to the cross-knob rows to reject.
 func missingBackendCredentials(c Config, d Deps) []error {
 	var errs []error
 	seen := map[string]bool{}
@@ -185,11 +179,9 @@ func RequiredKnobChecks(c Config, d Deps) []doctor.Check {
 			Probe: func() (any, error) {
 				rules, ok := c.Drivers.CredentialRules(c.Driver)
 				if !ok {
-					// Not dead code (#2534 removed this arm; it was reverted):
-					// DRIVER is an operator-set env var nix eval never sees,
-					// and driver.New falls back to the
-					// claude Driver on its own error, so an unrecognised DRIVER
-					// would otherwise produce a silent wrong-Driver run.
+					// Not dead code (#2534): DRIVER is operator-set and nix eval
+					// never sees it, so an unrecognised name must fail here
+					// rather than run as the wrong Driver.
 					_, err := c.Drivers.New(c.Driver)
 					return nil, err
 				}
@@ -309,9 +301,8 @@ func JoinOxford(words []string) string {
 }
 
 // withoutRepoSlugError drops a blank-REPO_SLUG failure from fn: the repo-slug
-// row owns it, so one root cause shows on one row. It matches only the error
-// RequireRepoSlug returns, not errors.Is, so a joined error never hides a
-// non-slug failure. A nil fn stays nil ("no validation").
+// row owns it. It compares the unwrapped error rather than errors.Is, so a
+// joined error never hides a non-slug failure.
 func withoutRepoSlugError(fn func() error) func() error {
 	if fn == nil {
 		return nil

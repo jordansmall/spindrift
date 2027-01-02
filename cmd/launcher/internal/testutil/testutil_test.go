@@ -26,10 +26,8 @@ func TestCaptureStdout_ReturnsWrittenOutput(t *testing.T) {
 	}
 }
 
-// TestCaptureStdout_LargeOutput guards against the deadlock that reappears
-// if capture ever goes back to reading after fn() returns: a write past the
-// OS pipe buffer (~64KiB on Linux) would block fn() forever with nothing
-// draining the pipe.
+// TestCaptureStdout_LargeOutput guards against capture reading only after
+// fn() returns: a write past the OS pipe buffer would then block fn() forever.
 func TestCaptureStdout_LargeOutput(t *testing.T) {
 	want := strings.Repeat("x", 200*1024)
 	got := make(chan string, 1)

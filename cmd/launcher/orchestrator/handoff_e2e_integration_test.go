@@ -73,7 +73,7 @@ func writeFakeClaudeDriver(t *testing.T, dir, callLog string) string {
 	return path
 }
 
-// TestHandoffEndToEnd is the first end-to-end turn test (issue #2975). Only
+// TestHandoffEndToEnd is the first end-to-end turn test. Only
 // the Driver ("claude") is faked: the real assemble-prompt writes a real
 // handoff file, the real orchestrator forwards -handoff-file, and the real
 // driver-exec subprocess reads the driver, model, effort and argv shape from
@@ -95,9 +95,9 @@ func TestHandoffEndToEnd(t *testing.T) {
 	handoffOutput := filepath.Join(dir, "handoff.json")
 	reviewPromptOutput := filepath.Join(dir, "review-prompt.txt")
 
-	// assemble-prompt reads its Box env fields from the process environment
-	// (issue #2979), which the subprocess inherits, and this test may itself run
-	// inside a Box, so clear every Box env var (issue #4044) before pinning ours.
+	// assemble-prompt reads its Box env fields from the process environment,
+	// which the subprocess inherits, and this test may itself run
+	// inside a Box, so clear every Box env var before pinning ours.
 	for _, name := range promptassembly.BoxEnvVarNames {
 		t.Setenv(name, "")
 	}

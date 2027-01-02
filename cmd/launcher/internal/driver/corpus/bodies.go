@@ -42,13 +42,9 @@ var fileBodyKeys = map[string]bool{
 // system task_* events.
 var taskTextKeys = []string{"prompt", "summary", "patch"}
 
-// redactBodies blanks, line by line, the JSON values that hold repo content:
-// claude tool_result content and tool_use_result, file-body tool inputs,
-// heredoc bodies in tool commands, thinking text and subagent task text, and
-// opencode tool state output and metadata, and pi tool results, prompts, system
-// messages and cwd. A line that is not one JSON object, or has nothing to blank,
-// passes through byte for byte; a blanked line is re-encoded compactly, with
-// sorted keys and numbers kept verbatim.
+// redactBodies blanks, line by line, the JSON values that hold repo content
+// in each Driver's grammar. A line that is not one JSON object, or has nothing
+// to blank, passes through byte for byte; a blanked one is re-encoded compactly.
 func redactBodies(data []byte) ([]byte, map[string]int) {
 	counts := map[string]int{}
 	var out []byte
@@ -179,11 +175,9 @@ func (r *redactor) piDetails(m map[string]any, toolName any) {
 	r.blank(m, "details", toolOutput)
 }
 
-// subagentDetails blanks the free text of each child result: its brief, its
-// stderr and its messages, which hold the child's whole conversation including
-// the system prompt and the host's cwd. An assistant message keeps its usage,
-// model, provider, timestamp and stopReason; unlike the parent's, its text is
-// blanked, since only the result's own blanked content block is read for it.
+// subagentDetails blanks the free text of each child result: its brief, stderr
+// and messages. An assistant message keeps its usage and model fields, which a
+// Driver reads to cost the children.
 func (r *redactor) subagentDetails(d map[string]any, results []any) {
 	r.blank(d, "projectAgentsDir", hostContext)
 	for _, e := range results {
@@ -313,10 +307,8 @@ type heredoc struct {
 }
 
 // blankHeredocs replaces each heredoc body in a shell command with one
-// placeholder line, keeping the opener and terminator, so the command still
-// reads as what it ran (git commit, go test) without the source, file or
-// message it fed in. It returns how many bodies it blanked. An unterminated
-// body runs to the end of the command.
+// placeholder line, keeping the opener and terminator so the command still
+// reads as what it ran. An unterminated body runs to the end of the command.
 func blankHeredocs(cmd string) (string, int) {
 	p := "[REDACTED:" + inlineCode + "]"
 	lines := strings.SplitAfter(cmd, "\n")

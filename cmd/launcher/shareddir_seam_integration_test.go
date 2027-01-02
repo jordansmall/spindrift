@@ -21,11 +21,9 @@ import (
 	"spindrift.dev/launcher/internal/seamtest"
 )
 
-// seamBoard is a stateful github behind a fakeGithub: issues with label sets
-// the Connector's adds and GraphQL removals change, and pull requests that stay
-// open until a test merges one. It serves what a two-issue dispatch reads and
-// writes and falls through for the rest, so fakeGithub's other users keep
-// their fixed answers.
+// seamBoard is a stateful github behind a fakeGithub. It serves what a
+// two-issue dispatch reads and writes and falls through for the rest, so
+// fakeGithub's other users keep their fixed answers.
 type seamBoard struct {
 	mu     sync.Mutex
 	labels map[int]map[string]bool
@@ -241,14 +239,9 @@ func seamResultOutcome(issue int) string {
 	return `{"type":"result","total_cost_usd":0.25}` + "\n" + "SPINDRIFT_OUTCOME issue=" + strconv.Itoa(issue) + " landing=" + smokePR + " status=ready note=seam\n"
 }
 
-// TestSeamTwoBuildsShareOneDirectory runs two builds of the launcher, the older
-// holding issue #7's Box mid-run, as separate processes in one working
-// directory against one fake github and one fake runtime: the promise
-// VERSIONING.md makes within a breaking series. The newer build runs `build`,
-// sees the older's claim (demand counts #7 as locked in-progress, not ready)
-// and dispatches #8 to its own settle. Once the older's Box is released both
-// issues settle with their PRs left open, and after both PRs merge the newer's
-// `late-merges` upgrades both Records.
+// TestSeamTwoBuildsShareOneDirectory runs two builds of the launcher as
+// separate processes in one working directory, the older holding issue #7's
+// Box mid-run: the promise VERSIONING.md makes within a breaking series.
 func TestSeamTwoBuildsShareOneDirectory(t *testing.T) {
 	t.Parallel()
 	older := goBuildMarked(t, "older-marker")

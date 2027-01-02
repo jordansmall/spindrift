@@ -53,7 +53,7 @@ func writeFile(path, content string) error {
 	return os.WriteFile(path, []byte(content), 0o644)
 }
 
-// nonceLine appends d's per-run nonce (issue #1939) to line and a trailing
+// nonceLine appends d's per-run nonce to line and a trailing
 // newline. The trailing " nonce=" is a legacy field the outcome parser
 // tolerates but no longer requires (ADR 0055); fixtures keep it so the
 // parser still sees it. line must have no trailing newline.

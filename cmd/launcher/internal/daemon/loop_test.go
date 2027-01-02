@@ -77,10 +77,9 @@ const (
 	testIdleCap   = time.Hour
 )
 
-// testFailureBackoff/testBreakerThreshold/testBreakerWindow are valid
-// breaker knobs most tests don't care about. A window far longer than any
-// test's virtual clock advances keeps failures from aging out mid-test;
-// tests that want a trip build their own Config with a small threshold.
+// testFailureBackoff/testBreakerThreshold/testBreakerWindow are valid breaker
+// knobs most tests don't care about. The window is far longer than any
+// test's virtual clock advances, so failures never age out mid-test.
 const (
 	testFailureBackoff   = time.Millisecond
 	testBreakerThreshold = 1000
@@ -318,10 +317,8 @@ func TestLoopWaitErrorBacksOffAndEmitsChildFinish(t *testing.T) {
 }
 
 // TestLoopWaitErrorStillEmitsAnnouncedBoxes covers the non-ExitError
-// wait-failure path (cmd/launcher/daemon/runner.go): a box record reported
-// before Wait fails must still land on the stream before child_finish. The
-// fixture reports it via OnRecord from onStart, as the host runner delivers
-// records during Wait.
+// wait-failure path: a box record reported before Wait fails must still land
+// on the stream before child_finish.
 func TestLoopWaitErrorStillEmitsAnnouncedBoxes(t *testing.T) {
 	wantErr := errors.New("wait: signal: killed")
 	var calls int
@@ -455,11 +452,10 @@ func TestLoopCancelledContextHaltsBeforeStartingNewWork(t *testing.T) {
 	}
 }
 
-// TestLoopCancelledDuringResolveTipHaltsBeforeStartingTheChild pins issue
-// #4365's re-check after awaitBaton: a ctx cancelled mid-fetch (a bare
-// caller cancel, not cfg.Stop) is caught between ResolveTip and StartChild,
-// so no child starts and the loop halts with the context-cancelled reason
-// rather than ever reaching the breaker.
+// TestLoopCancelledDuringResolveTipHaltsBeforeStartingTheChild pins the
+// re-check after awaitBaton: a ctx cancelled mid-fetch (a bare caller cancel,
+// not cfg.Stop) starts no child and halts context-cancelled, never reaching
+// the breaker.
 func TestLoopCancelledDuringResolveTipHaltsBeforeStartingTheChild(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &scriptedRunner{
@@ -513,11 +509,9 @@ func TestLoopNeverKillsAStartedChild(t *testing.T) {
 }
 
 // TestLoopSelfEvalCtxCancelledIsNotABreakerFailure asserts that ResolveTip's
-// self-eval half, when its ctx is cancelled out from under it (an operator
-// SIGTERM racing the evaluation), reports a plain context-cancelled halt,
-// not a breaker failure: with MAX_PARALLEL >= the breaker threshold, several
-// slots hitting this on one SIGTERM could otherwise trip the breaker and
-// turn a clean stop's exit 0 into exit 1 (issue #3543).
+// self-eval half, cancelled by an operator SIGTERM, reports a plain
+// context-cancelled halt: otherwise several slots hitting it at once could
+// trip the breaker and turn a clean stop's exit 0 into exit 1.
 func TestLoopSelfEvalCtxCancelledIsNotABreakerFailure(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := newCancelErrRunner(cancel, phaseSelfEval, "rev1")
@@ -564,9 +558,8 @@ func assertCancelledStopNoBreaker(t *testing.T, reason string, events []Event) {
 }
 
 // TestLoopCtxCancelledIsNotABreakerFailure covers two child-result races
-// against an operator's SIGTERM tearing the loop's ctx down mid-run, neither
-// of which must spend a breaker failure — both must halt on the
-// cancellation instead of reaching backoffOrHalt.
+// against an operator's SIGTERM tearing the loop's ctx down mid-run: both
+// must halt on the cancellation instead of reaching backoffOrHalt.
 func TestLoopCtxCancelledIsNotABreakerFailure(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -623,8 +616,7 @@ const (
 
 // newCancelErrRunner models an operator SIGTERM landing inside one phase of
 // ResolveTip: that phase cancels the parent ctx and returns ctx.Err(), and
-// every later phase errors loudly rather than returning a zero value the
-// loop would read as a real answer.
+// every later phase errors loudly rather than returning a zero value.
 func newCancelErrRunner(cancel context.CancelFunc, cancelIn cancelPhase, revision string) *scriptedRunner {
 	r := &scriptedRunner{revisions: []string{revision}}
 	r.onResolve = func(ctx context.Context, call int) error {
@@ -670,10 +662,9 @@ func TestLoopRejectsNonPositiveSlots(t *testing.T) {
 	}
 }
 
-// TestLoopRejectsInvalidBreakerConfig mirrors
-// TestLoopRejectsNonPositiveSlots for the breaker knobs: Loop rejects an
-// invalid one up front rather than treating it as a zero-value default that
-// would make the breaker's real threshold invisible.
+// TestLoopRejectsInvalidBreakerConfig mirrors TestLoopRejectsNonPositiveSlots
+// for the breaker knobs: an invalid one is rejected up front, not read as a
+// zero-value default.
 func TestLoopRejectsInvalidBreakerConfig(t *testing.T) {
 	// Each case is the valid single-slot config with exactly one knob made
 	// invalid, so what the case rejects is the only thing it states.
@@ -712,7 +703,7 @@ func TestLoopRejectsInvalidBreakerConfig(t *testing.T) {
 }
 
 // TestLoopRejectsInvalidKindsConfig mirrors TestLoopRejectsInvalidBreakerConfig
-// for the Kinds/Reservation knobs (issue #3541).
+// for the Kinds/Reservation knobs.
 func TestLoopRejectsInvalidKindsConfig(t *testing.T) {
 	invalid := func(mutate func(*Config)) Config {
 		cfg := testConfig(2)
@@ -824,10 +815,10 @@ func TestLoopRejectsInvalidIdleConfig(t *testing.T) {
 	}
 }
 
-// TestLoopTipMovedShortCircuitsNoneDispatchableWait pins the asymmetric
-// short-circuit: a none-dispatchable wait is sliced into IdleFloor-sized
-// polls, and a tip that moves mid-wait ends the wait early, resets the
-// backoff, and the very next child runs at the new revision.
+// TestLoopTipMovedShortCircuitsNoneDispatchableWait pins that a
+// none-dispatchable wait is sliced into IdleFloor-sized polls, and a tip that
+// moves mid-wait ends it early, resets the backoff, and runs the next child
+// at the new revision.
 func TestLoopTipMovedShortCircuitsNoneDispatchableWait(t *testing.T) {
 	r := &scriptedRunner{
 		revisions: []string{"rev1", "rev1", "rev1", "rev1", "rev2"},
@@ -842,8 +833,7 @@ func TestLoopTipMovedShortCircuitsNoneDispatchableWait(t *testing.T) {
 
 	// Three no-work checks grow the wait to floor, 2*floor, 4*floor; the
 	// third one's poll sees the moved tip after its first slice, so it
-	// contributes only one more floor-sized sleep instead of riding out
-	// the rest of its 4*floor wait.
+	// contributes only one more floor-sized sleep.
 	want := []time.Duration{testIdleFloor, testIdleFloor, testIdleFloor, testIdleFloor}
 	if fmt.Sprint(clk.waits()) != fmt.Sprint(want) {
 		t.Fatalf("waits = %v, want %v (tip-moved cuts the third wait to a single floor slice)", clk.waits(), want)
@@ -911,10 +901,8 @@ func TestLoopNoneDispatchableWaitSleepsFullWaitWhenTipNeverMoves(t *testing.T) {
 	}
 }
 
-// TestLoopQueueEmptyWaitIgnoresTipMoved pins the asymmetric half of the
-// short-circuit that costs nothing: a queue-empty wait (exit 2) never
-// polls mid-wait, however far the backoff has grown, and ResolveTip is
-// called no more than the once-per-iteration the loop already does.
+// TestLoopQueueEmptyWaitIgnoresTipMoved pins that a queue-empty wait (exit
+// 2) never polls mid-wait, however far the backoff has grown.
 func TestLoopQueueEmptyWaitIgnoresTipMoved(t *testing.T) {
 	r := &scriptedRunner{
 		revisions: []string{"rev1", "rev2", "rev3", "rev4"},
@@ -944,15 +932,13 @@ func TestLoopQueueEmptyWaitIgnoresTipMoved(t *testing.T) {
 }
 
 // TestLoopTipMovedResetsBackoffForNextWait pins that a tip-moved
-// short-circuit is treated the same as any other real-work observation: the
-// very next no-work wait starts back at the floor, not wherever the
-// short-circuited streak left off.
+// short-circuit resets the backoff like any other real-work observation: the
+// next no-work wait starts back at the floor.
 func TestLoopTipMovedResetsBackoffForNextWait(t *testing.T) {
 	r := &scriptedRunner{
-		// A trailing explicit false, not the "last value repeats"
-		// convention: resolveTip (issue #3625) reports Moved from the
-		// post-Decide site too, so a repeated true would fire a second
-		// tip_moved this test does not exercise.
+		// A trailing explicit false, not the "last value repeats" convention:
+		// resolveTip reports Moved from the post-Decide site too, so a repeated
+		// true would fire a second tip_moved.
 		revisions: []string{"rev1", "rev1", "rev1", "rev1", "rev2", "rev2"},
 		moved:     []bool{false, false, false, false, true, false},
 		results:   []ChildResult{{Exit: 3}, {Exit: 3}, {Exit: 3}, {Exit: 3}, {Exit: 5}},
@@ -964,9 +950,8 @@ func TestLoopTipMovedResetsBackoffForNextWait(t *testing.T) {
 	Loop(context.Background(), testConfig(1), r, em, clk)
 
 	// Checks 1-3 grow floor -> 2*floor -> 4*floor, but the 3rd short-circuits
-	// after one slice on the moved tip. The 4th check, right after, must be
-	// back at a bare floor wait (one slice), not a continuation of the grown
-	// streak.
+	// after one slice on the moved tip. The 4th check must be back at a bare
+	// floor wait (one slice).
 	want := []time.Duration{testIdleFloor, testIdleFloor, testIdleFloor, testIdleFloor, testIdleFloor}
 	if fmt.Sprint(clk.waits()) != fmt.Sprint(want) {
 		t.Fatalf("waits = %v, want %v (backoff reset after the tip-moved short-circuit)", clk.waits(), want)
@@ -984,11 +969,10 @@ func TestLoopTipMovedResetsBackoffForNextWait(t *testing.T) {
 	}
 }
 
-// TestLoopTipMovedResolvesOnceNotFetchThenRefetch is the regression tripwire
-// for #3579: the slot that observes a mid-wait tip move must reuse that
-// resolution for its next child, not fetch again. Two no-work checks grow
-// the wait past one IdleFloor so idleSleep asks for an opportunistic
-// resolve, scripted to report the move at once.
+// TestLoopTipMovedResolvesOnceNotFetchThenRefetch pins that the slot that
+// observes a mid-wait tip move reuses that resolution for its next child
+// rather than fetching again. Two no-work checks grow the wait past one
+// IdleFloor so idleSleep asks for the opportunistic resolve.
 func TestLoopTipMovedResolvesOnceNotFetchThenRefetch(t *testing.T) {
 	r := &scriptedRunner{
 		revisions: []string{"rev1", "rev1", "rev2"},
@@ -1013,9 +997,8 @@ func TestLoopTipMovedResolvesOnceNotFetchThenRefetch(t *testing.T) {
 }
 
 // TestLoopTipMovedFollowsMovedFlagNotRevisionDiff pins that tip_moved is
-// driven by Tip.Moved alone, never a revision-string diff: Moved and
-// Revision are scripted to disagree in both directions, and the event must
-// follow the flag each time.
+// driven by Tip.Moved alone, never a revision-string diff: the two are
+// scripted to disagree in both directions.
 func TestLoopTipMovedFollowsMovedFlagNotRevisionDiff(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -1066,21 +1049,10 @@ func TestLoopTipMovedFollowsMovedFlagNotRevisionDiff(t *testing.T) {
 	}
 }
 
-// TestLoopIdleWaitSwallowsMidWaitPollFailure pins resolveOpportunistic's
-// failure branch: an opportunistic resolve error is swallowed as "no change
-// observed" rather than routed to backoffOrHalt and the breaker.
-//
-// Iteration 1: ResolveTip call #1 (top of loop) -> exit 3 -> wait = floor;
-// idleSleep sleeps one slice and returns wantResolve = false (nothing
-// remained). Iteration 2: call #2 (top of loop) -> exit 3 -> wait = 2*floor;
-// idleSleep sleeps slice 1 and returns wantResolve = true. Iteration 3: the
-// opportunistic resolve this asked for is call #3, the one set to fail --
-// swallowed, phase reset, Decide still gated -> idleSleep sleeps slice 2
-// and returns wantResolve = false. Iteration 4: call #4 (top of loop, dispatch
-// now runnable) -> exit 5 -> halt. FailureBackoff is set apart from the
-// floor so a stray failure-backoff sleep (a regression routing the
-// opportunistic failure to backoffOrHalt) would be unmistakable in
-// clk.waits().
+// TestLoopIdleWaitSwallowsMidWaitPollFailure pins that an opportunistic
+// resolve error (call #3 here) is swallowed rather than routed to
+// backoffOrHalt and the breaker. FailureBackoff is set apart from the floor
+// so a stray failure-backoff sleep would be unmistakable in clk.waits().
 func TestLoopIdleWaitSwallowsMidWaitPollFailure(t *testing.T) {
 	r := &scriptedRunner{
 		revisions:  []string{"rev1"},
@@ -1118,17 +1090,10 @@ func TestLoopIdleWaitSwallowsMidWaitPollFailure(t *testing.T) {
 	}
 }
 
-// TestLoopTipMovedFiresDespiteSelfEvalErrorOnSameResolve pins resolveTip
-// (issue #3625): a resolution observing Moved=true must report it even when
-// its self-eval half fails with *SelfEvalError. The runner's baseline has
-// already advanced by then, so an err == nil guard would drop the move for
-// good.
-//
-// The script mirrors TestLoopIdleWaitSwallowsMidWaitPollFailure's jam setup,
-// but the opportunistic resolve (call #3) reports Moved=true with a
-// self-eval error. Reporting the move resets dispatch's backoff at once, so
-// call #4 runs in the same pass: two Sleep calls, not three — the
-// observable pinned alongside the event.
+// TestLoopTipMovedFiresDespiteSelfEvalErrorOnSameResolve pins that a
+// resolution observing Moved=true reports it even when its self-eval half
+// fails, since the runner's baseline has already advanced. Reporting the move
+// resets dispatch's backoff, so two Sleep calls, not three.
 func TestLoopTipMovedFiresDespiteSelfEvalErrorOnSameResolve(t *testing.T) {
 	r := &scriptedRunner{
 		revisions: []string{"rev1"},
@@ -1174,11 +1139,9 @@ func TestLoopTipMovedFiresDespiteSelfEvalErrorOnSameResolve(t *testing.T) {
 	}
 }
 
-// TestLoopAwakeWindowClosedAtStartSleepsFullSpanThenStarts pins the
-// sleep-to-next-opening shape: a daemon started outside its window starts no
-// child, sleeps exactly the whole remaining span in one Sleep call (not an
-// idle-backoff-sized poll), and reports the transition as awake_close then
-// awake_open before the first child_start.
+// TestLoopAwakeWindowClosedAtStartSleepsFullSpanThenStarts pins that a daemon
+// started outside its window sleeps the whole remaining span in one Sleep
+// call, and reports awake_close then awake_open before the first child_start.
 func TestLoopAwakeWindowClosedAtStartSleepsFullSpanThenStarts(t *testing.T) {
 	win, err := ParseWindow("09:00-17:00 UTC")
 	if err != nil {
@@ -1205,10 +1168,9 @@ func TestLoopAwakeWindowClosedAtStartSleepsFullSpanThenStarts(t *testing.T) {
 		"the daemon parks for the shut window, reopens, and only then starts its first child")
 }
 
-// TestLoopAwakeWindowWraparoundOpenStartsImmediately pins the wraparound
-// case (a window crossing midnight) and the "already open at start" case
-// together: at 23:00 inside a 22:00-06:00 window, the daemon starts its
-// first child at once, with no awake_close/awake_open pair at all.
+// TestLoopAwakeWindowWraparoundOpenStartsImmediately pins a window crossing
+// midnight that is already open at start: the first child starts at once,
+// with no awake_close/awake_open pair.
 func TestLoopAwakeWindowWraparoundOpenStartsImmediately(t *testing.T) {
 	win, err := ParseWindow("22:00-06:00 UTC")
 	if err != nil {
@@ -1272,8 +1234,7 @@ func TestLoopAwakeWindowClosesWhileChildRunsFinishesThenParks(t *testing.T) {
 
 // TestLoopAwakeWindowClosesDuringResolveTipParksInsteadOfStarting pins
 // runSlot's window re-check after ResolveTip, whose fetch can outlast
-// awaitWindow's decision: a child must never start once the fetch returns
-// outside the window; the slot parks and retries.
+// awaitWindow's decision: the slot parks and retries.
 func TestLoopAwakeWindowClosesDuringResolveTipParksInsteadOfStarting(t *testing.T) {
 	win, err := ParseWindow("09:00-17:00 UTC")
 	if err != nil {
@@ -1307,10 +1268,9 @@ func TestLoopAwakeWindowClosesDuringResolveTipParksInsteadOfStarting(t *testing.
 	wantEvents(t, &buf, []string{"awake_close", "awake_open", "child_start", "child_finish", "halt"}, "no child_start until the slot has parked and reopened")
 }
 
-// TestLoopSelfChangeHaltsAfterPrebuild asserts the loop halts once the new
-// build is prebuilt when ResolveTip's Tip.SelfPath reports the daemon's own
-// build changed at the fetched tip, that no child starts after the built
-// event, and that the halt reason names the change.
+// TestLoopSelfChangeHaltsAfterPrebuild asserts the loop halts once a changed
+// daemon build is prebuilt, that no child starts after the built event, and
+// that the halt reason names the change.
 func TestLoopSelfChangeHaltsAfterPrebuild(t *testing.T) {
 	r := &scriptedRunner{revisions: []string{"rev1"}, selfPaths: []string{"/nix/store/new-path"}}
 	prebuildAfterFirstChild(r, nil)
@@ -1334,8 +1294,7 @@ func TestLoopSelfChangeHaltsAfterPrebuild(t *testing.T) {
 }
 
 // TestLoopSelfChangeNeverReExecs asserts that once a self-change halt has
-// fired, Loop returns without ever calling StartChild again — no re-exec, no
-// further iteration: no child starts after the built event, and the one
+// fired, Loop returns without calling StartChild again, and the one
 // mismatching revision is prebuilt once.
 func TestLoopSelfChangeNeverReExecs(t *testing.T) {
 	r := &scriptedRunner{
@@ -1451,9 +1410,7 @@ func TestLoopSelfChangeHaltDetailFormat(t *testing.T) {
 }
 
 // TestLoopResolveTipErrorClassification keeps ResolveTip's two error shapes
-// distinguishable, since an operator's exit code depends on the halt class:
-// a *SelfEvalError backs off under the self-build reason with the resolved
-// revision; a plain fetch error under "resolve-revision:" with none.
+// distinguishable, since an operator's exit code depends on the halt class.
 func TestLoopResolveTipErrorClassification(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -1519,8 +1476,7 @@ func TestLoopResolveTipErrorClassification(t *testing.T) {
 
 // TestLoopFeatureBranchGoneHaltsOutright asserts a *FeatureBranchGoneError
 // from ResolveTip halts the pool with HaltFeatureBranchGone instead of
-// following the breaker/backoff path: the remote gave a definitive answer,
-// so no retry will ever change it, and no child (hence no claim) may start.
+// backing off, and that no child (hence no claim) starts.
 func TestLoopFeatureBranchGoneHaltsOutright(t *testing.T) {
 	r := &scriptedRunner{
 		resolveAt:  1,
@@ -1588,9 +1544,8 @@ func TestLoopFeatureBranchGoneMidRunHaltsOutright(t *testing.T) {
 }
 
 // TestLoopFeatureBranchGoneDrainsRunningSibling is
-// TestLoopSelfChangeDrainsRunningChild for the gone-branch halt: resolve
-// call 2 reports gone only once the lead's child is confirmed running, and
-// that child must still get its child_finish.
+// TestLoopSelfChangeDrainsRunningChild for the gone-branch halt: the lead's
+// running child must still get its child_finish.
 func TestLoopFeatureBranchGoneDrainsRunningSibling(t *testing.T) {
 	leadEntered := make(chan struct{}) // closed once the lead's resolve (call 1) is under way
 	started := make(chan struct{})     // closed by onStart the moment the lead's child starts
@@ -1601,10 +1556,9 @@ func TestLoopFeatureBranchGoneDrainsRunningSibling(t *testing.T) {
 	r := &scriptedRunner{
 		revisions: []string{"rev1"},
 		results:   []ChildResult{{Exit: 0}},
-		// onResolve, not resolveAt/resolveErr, so the gone answer also
-		// covers any resolve past call 2 — resolveAt only matches its
-		// exact index once, which would let a lead that races ahead of
-		// the halt succeed on a later resolve and start a second child.
+		// onResolve, not resolveAt/resolveErr, so the gone answer covers every
+		// resolve past call 2: resolveAt matches its index once, which would
+		// let a lead racing ahead of the halt start a second child.
 		onResolve: func(ctx context.Context, call int) error {
 			if call == 1 {
 				leadEnteredOnce.Do(func() { close(leadEntered) })
@@ -1665,9 +1619,8 @@ func TestLoopFeatureBranchGoneDrainsRunningSibling(t *testing.T) {
 }
 
 // TestLoopPlainResolveTipErrorBacksOffNotFeatureBranchGone asserts a plain
-// (non-FeatureBranchGoneError) ResolveTip error still follows the ordinary
-// breaker/backoff path — a network blip must not be mistaken for a
-// definitive "branch is gone" answer.
+// ResolveTip error still follows the breaker/backoff path: a network blip is
+// not a definitive "branch is gone" answer.
 func TestLoopPlainResolveTipErrorBacksOffNotFeatureBranchGone(t *testing.T) {
 	r := &scriptedRunner{
 		revisions:  []string{"rev1"},
@@ -1748,16 +1701,9 @@ func TestLoopSelfPathErrorBacksOff(t *testing.T) {
 }
 
 // TestLoopSelfChangeDrainsRunningChild asserts the self-change halt drains
-// rather than kills: with one slot's child running when a sibling's
-// self-check halts the pool, that child's child_finish is still emitted and
-// neither slot returns before it does. It drives runSlot directly so the
-// slots launch in a pinned order.
-//
-// leadSlot (the pre-assigned baton holder) must take self-eval call 1: call 2
-// blocks on `started`, and since awaitBaton sits after the self-check (issue
-// #3625), a holder blocked in call 2 would wait forever for a child that
-// cannot start without the baton it holds — a deadlock of this fixture's
-// handshake only, avoided by a staggered launch.
+// rather than kills: a running child still gets its child_finish. It drives
+// runSlot directly with a staggered launch so leadSlot takes self-eval call
+// 1: a baton holder blocked in call 2 would deadlock the fixture.
 func TestLoopSelfChangeDrainsRunningChild(t *testing.T) {
 	const matchPath = "/nix/store/old-path"
 	const newPath = "/nix/store/new-path"
@@ -1905,10 +1851,9 @@ func TestLoopPublishesSlotSince(t *testing.T) {
 }
 
 // TestLoopPublishesChildStartPin asserts a running slot publishes the exact
-// time string of its child_start event and an ordinal that counts earlier
-// child_starts on the slot sharing it, so the dashboard link names the same
-// Dispatch the events file does. The emitter's clock differs from the pool's:
-// the time must come from the pool's one read, not the emitter's.
+// time string of its child_start event plus its ordinal, so the dashboard
+// link names the same Dispatch. The emitter's clock differs from the pool's:
+// the time must come from the pool's one read.
 func TestLoopPublishesChildStartPin(t *testing.T) {
 	dir := t.TempDir()
 	t0 := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
@@ -1960,10 +1905,9 @@ func TestLoopPublishesChildStartPin(t *testing.T) {
 	}
 }
 
-// TestLoopPublishesLiveStatus drives a Loop run with Config.Status pointed
-// at a temp dir and asserts the status file names the in-flight child's
-// kind/revision/issues while the child is still running, and that a valid
-// status file survives the run (issue #3545).
+// TestLoopPublishesLiveStatus asserts the status file names the in-flight
+// child's kind/revision/issues while the child is still running, and that a
+// valid status file survives the run.
 func TestLoopPublishesLiveStatus(t *testing.T) {
 	dir := t.TempDir()
 	clk := &testClock{}
@@ -2021,7 +1965,7 @@ func TestLoopPublishesLiveStatus(t *testing.T) {
 
 // TestLoopStampsSchemaAndEventVersion asserts, on the raw wire bytes, that
 // every emitted event line carries "v" and the published status file carries
-// "schema" (issue #4713) — the literal keys, not just the struct fields.
+// "schema" — the literal keys, not just the struct fields.
 func TestLoopStampsSchemaAndEventVersion(t *testing.T) {
 	dir := t.TempDir()
 	clk := &testClock{}
@@ -2072,13 +2016,9 @@ func TestLoopStampsSchemaAndEventVersion(t *testing.T) {
 // assertions cite, kept in one place so the two copies cannot drift.
 const childStartNoKeyWhy = "the daemon cannot know a child's dispatch key until its first box record (see startChild in pool.go)"
 
-// TestLoopBoxSettledAndUnknownRecords drives one child through a box
-// record (with phase), an unknown record, and a settled record over
-// OnRecord (issue #3627), and pins: the box event carries phase and lands
-// the issue in the live status file's slot while the child is still
-// running; the unknown record produces neither an event nor an error; the
-// settled event carries issue/state/note; child_finish carries the
-// issue the child claimed; and child_start carries no dispatch key.
+// TestLoopBoxSettledAndUnknownRecords drives one child through a box, an
+// unknown, and a settled record over OnRecord. The unknown record produces
+// neither an event nor an error; child_start carries no dispatch key.
 func TestLoopBoxSettledAndUnknownRecords(t *testing.T) {
 	dir := t.TempDir()
 	clk := &testClock{}
@@ -2144,11 +2084,8 @@ func TestLoopBoxSettledAndUnknownRecords(t *testing.T) {
 }
 
 // TestLoopButlerBoxSettledCarryChoreNotIssue is
-// TestLoopBoxSettledAndUnknownRecords' butler counterpart (issue #3878): a
-// Chore-keyed record must carry Chore straight through box, settled, and
-// child_finish, with no issue on the key throughout, and the live status
-// file's Issues list — which names tracker issues — must never gain the
-// Chore. child_start carries neither issue nor chore.
+// TestLoopBoxSettledAndUnknownRecords' butler counterpart: the live status
+// file's Issues list, which names tracker issues, never gains the Chore.
 func TestLoopButlerBoxSettledCarryChoreNotIssue(t *testing.T) {
 	dir := t.TempDir()
 	clk := &testClock{}
@@ -2212,9 +2149,8 @@ func TestLoopButlerBoxSettledCarryChoreNotIssue(t *testing.T) {
 }
 
 // TestLoopNilStatusPublishesNothing pins Config.Status == nil as a
-// deliberate opt-out: no panic, no status file. The absence check alone
-// would be vacuous, so the second half wires a StatusWriter over the same
-// dir and proves a file does land there.
+// deliberate opt-out. The absence check alone would be vacuous, so a
+// StatusWriter over the same dir then proves a file does land there.
 func TestLoopNilStatusPublishesNothing(t *testing.T) {
 	dir := t.TempDir()
 	statusPath := filepath.Join(dir, statusFileName)
@@ -2241,9 +2177,8 @@ func TestLoopNilStatusPublishesNothing(t *testing.T) {
 }
 
 // TestLoopInvalidConfigPublishesHaltedStatus pins invalidConfig's Write: with
-// no pool yet, a wired Status must still end up StateHalted with the
-// returned reason, or the status file is left at a predecessor's last
-// publish under a lock this run now holds.
+// no pool yet, a wired Status must still end up StateHalted, or the file is
+// left at a predecessor's last publish under a lock this run now holds.
 func TestLoopInvalidConfigPublishesHaltedStatus(t *testing.T) {
 	dir := t.TempDir()
 	clk := &testClock{}
@@ -2293,16 +2228,10 @@ func TestLoopInvalidConfigReportsStatusWriteFailure(t *testing.T) {
 	}
 }
 
-// TestLoopCoalescesConcurrentResolvesAcrossSlots is the Loop-seam
-// acceptance test for issue #3625's coalescing criterion: three slots
-// released together cost the shared Runner one resolve, not three.
-//
-// One Loop with Slots: 3: the baton does not gate ResolveTip, so every
-// slot's first round reaches the resolve concurrently, making
-// resolveCount() == 1 a claim about Loop rather than about the double. A Loop
-// that serialized resolves behind the baton would time out in
-// awaitResolveJoins. holdResolve pins the leader until the other two have
-// genuinely joined its flight (a sleep would be flaky by construction).
+// TestLoopCoalescesConcurrentResolvesAcrossSlots pins that three slots
+// released together cost the shared Runner one resolve. The baton does not
+// gate ResolveTip, so resolveCount() == 1 is a claim about Loop, not the
+// double. holdResolve pins the leader until the other two join.
 func TestLoopCoalescesConcurrentResolvesAcrossSlots(t *testing.T) {
 	const slots = 3
 	r := &scriptedRunner{
@@ -2331,16 +2260,10 @@ func TestLoopCoalescesConcurrentResolvesAcrossSlots(t *testing.T) {
 	}
 }
 
-// TestLoopCoalescedResolveFailureBacksOffEverySlot is the Loop-seam
-// acceptance test for issue #3625 criterion 6: a fetch error shared by one
-// flight still backs off every caller on its own — coalescing collapses the
-// fetch, not the per-slot backoff.
-//
-// holdResolve+awaitResolveJoins forces a genuine three-way overlap, so one
-// shared flight answers all three. rearmResolve reuses the join count for
-// round 2 as a barrier proving every round-1 backoff finished. A later
-// successful resolve (resolveAt: 1 matches only the first flight's leader)
-// and a host-tainted exit then halt the pool.
+// TestLoopCoalescedResolveFailureBacksOffEverySlot pins that a fetch error
+// shared by one flight still backs off every caller on its own. rearmResolve
+// reuses the join count for round 2 as a barrier proving every round-1
+// backoff finished.
 func TestLoopCoalescedResolveFailureBacksOffEverySlot(t *testing.T) {
 	const slots = 3
 	wantErr := errors.New("boom: no such revision")
@@ -2364,10 +2287,9 @@ func TestLoopCoalescedResolveFailureBacksOffEverySlot(t *testing.T) {
 
 	r.awaitResolveJoins(t, slots-1)
 
-	// All three converging on round 2's flight proves round 1's backoffs
-	// are done; without it a fast leader races ahead before the others
-	// record anything (a real -race failure). rearmResolve installs round
-	// 2's hold before releasing round 1's.
+	// All three converging on round 2's flight proves round 1's backoffs are
+	// done; without it a fast leader races ahead before the others record
+	// anything. rearmResolve installs round 2's hold before releasing round 1's.
 	r.rearmResolve(t, slots-1) // round 1's shared flight fails for all three
 	r.awaitResolveJoins(t, slots-1)
 

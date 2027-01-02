@@ -11,11 +11,9 @@ import (
 	"spindrift.dev/launcher/internal/driver/driverkit"
 )
 
-// conformingStrategy is strategy over a Connector whose every exchange with the
-// guest is checked against the protocol schema when the test ends: the params
-// core sent and the result the guest answered. Use it for a test whose guest
-// answers as the SDK does; a test that makes the guest answer something
-// deliberately off-protocol keeps strategy.
+// conformingStrategy is strategy over a Connector whose every exchange is
+// checked against the protocol schema when the test ends. A test that makes the
+// guest answer deliberately off-protocol keeps strategy.
 func conformingStrategy(t *testing.T, name string, without ...string) driverkit.Strategy {
 	t.Helper()
 	c, err := load(t, name)
@@ -79,10 +77,9 @@ func requireExchangesConform(t *testing.T, exchanges []connectorhost.Exchange) {
 	}
 }
 
-// A batch is carried by decodeRaw when the guest advertises it and by
-// decodeBatch otherwise; both exchanges conform. The lines are plain text: the
-// fixture answers a host line with a forged host_op event, which the host
-// discards and the schema rightly refuses.
+// Both batch carriers, decodeRaw and decodeBatch, conform. The lines are plain
+// text: the fixture answers a host line with a forged host_op event, which the
+// schema rightly refuses.
 func TestDriverBatchExchangesConformToTheSchema(t *testing.T) {
 	t.Parallel()
 	lines := []string{"a", " b ", "", `"q" \ <&>`, "c"}

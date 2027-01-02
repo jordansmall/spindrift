@@ -94,7 +94,7 @@ func TestDrainMaxJobs_SkipsTouchOverlapDispatchesNext(t *testing.T) {
 
 // agent-failed is recoverable (agent-recover.yml retries it), so an issue
 // whose in-batch blocker failed must wait across retries rather than be
-// cascade-failed itself (#1984, incident #1972).
+// cascade-failed itself (incident #1972).
 func TestDrainMaxJobs_HoldsDependentWhenBlockerFails(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -146,7 +146,7 @@ func TestDrainMaxJobs_HoldsDependentWhenBlockerFails(t *testing.T) {
 }
 
 // NewPlan's forge.SortByPriority call can put a Critical dependent ahead of
-// its Low blocker (#2281). The blocker gate is blind to list position, so the
+// its Low blocker. The blocker gate is blind to list position, so the
 // dependent is still skipped and the blocker dispatches on its own turn.
 func TestDrainMaxJobs_PriorityOrderDoesNotBypassBlocker(t *testing.T) {
 	c := baseConfig()
@@ -646,7 +646,7 @@ func TestDrainMaxJobs_ClaimedIssue_FailedBlockerDoesNotCascade(t *testing.T) {
 
 // An issue in NewReadiness's failed set had its own DepsOf call error, which
 // in edges alone looks identical to confirmed zero blockers, so drain holds it
-// for a later invocation instead of dispatching or cascade-failing it (#1103).
+// for a later invocation instead of dispatching or cascade-failing it.
 func TestDrainMaxJobs_HoldsDepsOfCheckFailedIssue(t *testing.T) {
 	c := baseConfig()
 	label := "agent-trigger"
@@ -692,7 +692,7 @@ func TestDrainMaxJobs_HoldsDepsOfCheckFailedIssue(t *testing.T) {
 	}
 }
 
-// When the OriginClaimed path's own DepsOf call failed (#1103), an empty
+// When the OriginClaimed path's own DepsOf call failed, an empty
 // edges[num] must never read as confirmed zero blockers, so drain writes
 // .spindrift/logs/blocked.txt and the release workflow reverts the claim; the
 // operator re-triggers (nothing retries in CI).

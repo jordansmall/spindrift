@@ -48,13 +48,11 @@ type Environment interface {
 
 	// InsideGitWorkTree reports whether dir sits inside a git work tree. An
 	// untracked flake.nix is invisible to `nix develop`/direnv, so the
-	// wizard warns the operator to `git add` the scaffold (issue #2567).
+	// wizard warns the operator to `git add` the scaffold.
 	InsideGitWorkTree(dir string) bool
 
-	// ConnectorData reads the `connectorData` the Connector flake at ref
-	// exports, as the JSON projection thirdPartyConnector parses (functions
-	// dropped), or JSON null when the flake exports none. The wizard reads it
-	// before it prompts or writes.
+	// ConnectorData reads the `connectorData` the Connector flake at ref exports
+	// as the JSON projection thirdPartyConnector parses, or JSON null for none.
 	ConnectorData(ref string) ([]byte, error)
 }
 
@@ -86,10 +84,8 @@ func validateRuntimeChoice(runtime string) error {
 	return fmt.Errorf("expected one of %s, got %q", strings.Join(runner.ValidValues, ", "), runtime)
 }
 
-// quickstartStrategies is the source the wizard detects and offers backends
-// from: every registered Strategy, in registration order. A var so tests can
-// add a row without leaking it into the global registry, which has no
-// unregister.
+// quickstartStrategies is every registered Strategy, in registration order. A
+// var so tests can add a row: the global registry has no unregister.
 var quickstartStrategies = backendkit.Strategies
 
 // The axes a quickstart block may name (lib/renderers.nix quickstartAxes).
@@ -98,11 +94,8 @@ const (
 	axisForge   = "forge"
 )
 
-// offeredOn returns the rows the wizard offers on an axis, in registration
-// order: those valid on it whose credential quickstart can collect. A row
-// declaring a token env var needs an AcquireToken hook to be offered; one
-// declaring none (local, git) needs nothing, and a forge-only row is never
-// valid as a tracker.
+// offeredOn returns the rows valid on an axis whose credential quickstart can
+// collect: a row declaring a token env var needs an AcquireToken hook.
 func offeredOn(axis string, rows []backendkit.Strategy) []backendkit.Strategy {
 	var offered []backendkit.Strategy
 	for _, s := range rows {
@@ -126,10 +119,8 @@ func strategyNames(rows []backendkit.Strategy) []string {
 	return names
 }
 
-// detectBackend returns the quickstart row that claims the remote's host and
-// the knobs its remote implies. A row claims a remote when it carries a
-// quickstart block listing the host and its RemoteMatch accepts the remote
-// under those knobs.
+// detectBackend returns the row whose quickstart block lists the remote's host
+// and whose RemoteMatch accepts the remote, plus the knobs the remote implies.
 func detectBackend(rows []backendkit.Strategy, host, slug, remote string) (backendkit.Strategy, map[string]string, bool) {
 	for _, s := range rows {
 		if s.Quickstart == nil || !slices.Contains(s.Quickstart.Hosts, host) || s.RemoteMatch == nil {
@@ -178,13 +169,9 @@ const (
 // name doesn't mean hunting down every message that mentions it.
 const quickstartRerunCmd = "nix run github:jordansmall/spindrift#quickstart"
 
-// gitAddReminder is printed twice (issue #2567): inside a git work tree `nix
-// develop` resolves `.` via `git+file://` and silently excludes untracked
-// files, and the early print scrolls off during the doctor and build steps.
-//
-// extra names more files the flake must see: a flake evaluates only
-// git-tracked files, so an untracked baseline file leaves the Connector beyond
-// its accepted baseline.
+// gitAddReminder is printed twice: the early print scrolls off during the
+// doctor and build steps. A flake evaluates only git-tracked files; extra names
+// more the flake must see.
 func gitAddReminder(extra ...string) string {
 	files := strings.Join(append([]string{"flake.nix", ".gitignore", ".envrc"}, extra...), " ")
 	return "\nRun `git add " + files + "` — an untracked flake.nix is invisible to `nix develop`/direnv."
@@ -195,9 +182,8 @@ func gitAddReminder(extra ...string) string {
 const connectorsAcceptCmd = "nix run .#connectors-accept"
 
 // defaultDispatchLabels are the launcher's own label defaults, which the
-// generated flake relies on implicitly because the wizard never prompts for
-// custom names, plus the fixed Ambiguous label (#2275) the trackers need even
-// though doctor.Config never checks it.
+// generated flake relies on implicitly, plus the fixed Ambiguous label the
+// trackers need though doctor.Config never checks it.
 var defaultDispatchLabels = forge.DispatchLabels{
 	Dispatchable: "ready-for-agent",
 	InProgress:   "agent-in-progress",
@@ -214,25 +200,24 @@ var spindriftBuildArgs = []string{"nix", "develop", "--command", "spindrift", "b
 // at. Doctor runs in-process, so this is only ever displayed, never executed.
 var spindriftDoctorArgs = "nix develop --command spindrift doctor"
 
-// postWriteStep pairs one post-write step's name with its rerun command
-// (issue #2563), so a call site can't mix one step's message with another's.
+// postWriteStep pairs one post-write step's name with its rerun command,
+// so a call site can't mix one step's message with another's.
 type postWriteStep struct {
 	name  string
 	rerun string
 	next  *postWriteStep // optional: the step that remains after this one succeeds
 }
 
-// buildPostWriteStep is the rerun path a post-write build failure points at
-// (issue #2563). Nothing remains after a successful build, so next is nil.
+// buildPostWriteStep is the rerun path a post-write build failure points at.
+// Nothing remains after a successful build, so next is nil.
 var buildPostWriteStep = postWriteStep{
 	name:  "spindrift build",
 	rerun: strings.Join(spindriftBuildArgs, " "),
 }
 
-// doctorPostWriteStep is the rerun path a post-write doctor failure points at
-// (issue #2563). The `spindrift` binary only exists inside the generated
-// flake's devShell, so the rerun goes through `nix develop`. next copies
-// buildPostWriteStep's fields rather than aliasing that package-level var.
+// doctorPostWriteStep is the rerun path a post-write doctor failure points at:
+// through `nix develop`, since `spindrift` exists only in the generated flake's
+// devShell.
 var doctorPostWriteStep = postWriteStep{
 	name:  "spindrift doctor",
 	rerun: spindriftDoctorArgs,
@@ -242,11 +227,9 @@ var doctorPostWriteStep = postWriteStep{
 	},
 }
 
-// postWriteFailure wraps a doctor or build failure that happens once the
-// scaffold files are on disk (issue #2563). It names those files so the
-// operator knows nothing needs re-writing, and points at the failed step's
-// own rerun command, never --force (which guards only the pre-write clobber
-// check) and never the wizard itself.
+// postWriteFailure wraps a doctor or build failure after the scaffold is on
+// disk: it names the written files and the failed step's own rerun command,
+// never --force or the wizard itself.
 func postWriteFailure(step postWriteStep, written []string, insideGitWorkTree bool, err error) error {
 	msg := fmt.Sprintf("%s failed after writing %s — fix the underlying issue (hand-edit the written files directly if that's the problem)",
 		step.name, strings.Join(written, ", "))
@@ -260,11 +243,9 @@ func postWriteFailure(step postWriteStep, written []string, insideGitWorkTree bo
 	return fmt.Errorf("%s (cause: %w)", msg, err)
 }
 
-// ForgeBuilder constructs the real IssueTracker and CodeForge from the chosen
-// tracker and forge Strategies so the finish line's doctor validation runs
-// in-process: the `spindrift` binary doesn't exist yet at this pre-CLI stage
-// (ADR 0027). Injected so tests substitute a forge.Fake instead of reaching a
-// live API.
+// ForgeBuilder constructs the IssueTracker and CodeForge from the chosen
+// Strategies, so the finish line's doctor validation runs in-process before the
+// `spindrift` binary exists (ADR 0027). Injected so tests use a forge.Fake.
 type ForgeBuilder func(tracker, codeForge backendkit.Strategy, sh backendkit.Shared, l backendkit.Lookup) (forge.IssueTracker, forge.CodeForge, error)
 
 // buildTracker builds the backend's issue tracker alone.
@@ -331,7 +312,7 @@ func exportToken(tokenEnv, token string) error {
 }
 
 // backupSuffixDigits is the zero-padded width of the .bak.NNNNNN suffix used
-// when a backup name is taken (issue #2563), wide enough that lexical sort
+// when a backup name is taken, wide enough that lexical sort
 // order still matches numeric order past any realistic number of reruns.
 const backupSuffixDigits = 6
 
@@ -341,10 +322,9 @@ type backupRecord struct {
 	name, path, bakPath string
 }
 
-// rollbackAndFail reverses every successful rename in backedUp. A rollback
-// that itself fails is never discarded: the message names which files are
-// still under their .bak path and the `mv` to restore each one, rather than
-// claiming the directory is clean when it isn't.
+// rollbackAndFail reverses every successful rename in backedUp. A rollback that
+// itself fails names the files still under their .bak path and the `mv` to
+// restore each.
 func rollbackAndFail(backedUp []backupRecord, restore func(bakPath, path string) error, name string, err error) error {
 	backupErr := fmt.Errorf("back up %s: %w", name, err)
 	var failedRestores []string
@@ -567,10 +547,9 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 					if deferChecks && row.ConnectorRouted {
 						return connectorsandbox.ErrNoConnectorSandbox
 					}
-					// A Connector row authorizes from the process environment,
-					// which the wizard's token has yet to reach. Every row is
-					// exported; a knob-read row (jira) also gets it from the
-					// lookup below, so the export is harmless there.
+					// A Connector row authorizes from the process environment, which the
+					// wizard's token has yet to reach. The export is harmless for a
+					// knob-read row (jira).
 					if err := exportToken(tokenEnv, token); err != nil {
 						return err
 					}
@@ -729,7 +708,7 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 		// reports runtime validity.
 		launcherRows := launcherchecks.All(quickstartCheckConfig(a), quickstartCheckDeps(connectors, a))
 		// Verbose: quickstart's finish line always reports in full, whatever
-		// `spindrift doctor`'s own quiet default does (issue #3777).
+		// `spindrift doctor`'s own quiet default does.
 		rep := doctor.NewReporter(w, true)
 		if err := doctor.Run(it, cf, doctorCfg, rep, scanner, interactive, launcherRows); err != nil {
 			return postWriteFailure(doctorPostWriteStep, written, insideGitWorkTree, err)
@@ -763,9 +742,8 @@ func runQuickstart(connectors *connectorruntime.Runtime, dir string, env Environ
 }
 
 // pendingCredentialNote names what to fill in for each Driver credential rule
-// still unsatisfied after gatherCredentials, so a skipped credential does not
-// leave the operator guessing at the closing output. A model-gated rule counts
-// only for the chosen model. Empty when nothing is pending.
+// still unsatisfied after gatherCredentials. A model-gated rule counts only for
+// the chosen model.
 func pendingCredentialNote(rules []driver.CredentialRule, creds []credential, model string) string {
 	values := credentialValues(creds)
 	pending := driver.Unsatisfied(rules, func(name string) string { return values[name] }, modelsOf(model)...)
@@ -855,11 +833,9 @@ func hasUseFlake(envrc string) bool {
 	return false
 }
 
-// mergeGitignore returns the text to append to existing so every
-// quickstartGitignore entry is ignored, or "" when none is missing. Presence
-// follows git's matching: leading whitespace is literal, trailing whitespace
-// is not, and for a given pattern the last of "X" / "!X" wins. The block uses
-// CRLF when existing does.
+// mergeGitignore returns the text to append so every quickstartGitignore entry
+// is ignored. Presence follows git's matching: trailing whitespace is ignored
+// and the last of "X" / "!X" wins. CRLF is kept when existing uses it.
 func mergeGitignore(existing string) string {
 	have := map[string]bool{}
 	for _, line := range strings.Split(existing, "\n") {
@@ -931,9 +907,7 @@ flake.nix.bak*
 
 const quickstartEnvrc = "use flake\n"
 
-// doctorHints returns a doctor.Config with only TokenHint, SlugHint,
-// NoLabelRegistry, and NoRepoSlugScope set.
-// The token hint is the row's TokenEnvVar and an empty slug hint means
+// doctorHints returns the tracker row's doctor hints. An empty slug hint means
 // doctor.Run's github-shaped default; an unknown tracker yields the zero
 // Config, keeping the label check and the repo-slug scope.
 func doctorHints(issueTracker string) doctor.Config {
@@ -973,9 +947,7 @@ func firstPartyChoice(name string, knobs map[string]string) backendChoice {
 }
 
 // answers holds every operator decision, detected defaults folded in, so
-// render can produce the scaffold without touching any I/O seam. The wizard
-// keeps the writes, the clobber/backup policy, and the doctor/build finish
-// line.
+// render can produce the scaffold without touching any I/O seam.
 type answers struct {
 	repoSlug     string
 	runtime      string
@@ -1041,11 +1013,9 @@ func render(a answers) ([]scaffoldFile, error) {
 	}, nil
 }
 
-// driverLines declares the chosen Driver under the Driver map. models.default
-// never reaches a roster role, and the schema defaults those roles fall back
-// to are bare claude ids a Provider-namespaced Driver rejects at eval (issue
-// #5355), so a chosen model is set for every role, the worker included so the
-// worker subagent stays provisioned.
+// driverLines declares the chosen Driver. A chosen model is set for every role,
+// the worker included: models.default never reaches a roster role, and the
+// schema defaults are bare claude ids a Provider-namespaced Driver rejects.
 func driverLines(name, model string) string {
 	entry := fmt.Sprintf("            %s.%s = ", pathDrivers, name)
 	if model == "" {
@@ -1188,12 +1158,9 @@ func backendHeader(indent string, c backendChoice) string {
 	return indent + fmt.Sprintf(backendHeaderFormat, c.stanza.DisplayName, c.name)
 }
 
-// renderHarnessEnv writes, for each chosen backend whose Consumer stanza has
-// secrets, that stanza's harness.env lines in its order, with the acquired
-// token filled in under the backend's TokenEnvVar and its Connector
-// credential, then the Driver credentials gatherCredentials collected. The
-// file-level preamble is generated from lib/renderers.nix's harnessEnvPreamble;
-// the per-secret comments mirror renderHarnessEnvExample's wording.
+// renderHarnessEnv writes each chosen backend's secret stanzas with the
+// acquired token filled in, then the Driver credentials. The preamble is
+// generated from lib/renderers.nix's harnessEnvPreamble.
 func renderHarnessEnv(a answers) string {
 	out := harnessEnvPreamble
 	for _, c := range a.chosen() {
@@ -1228,10 +1195,9 @@ func renderHarnessEnv(a answers) string {
 	return out
 }
 
-// harnessEnvTokenEnvVar returns the env var name the wizard writes the
-// backend credential under, or "" for a backend that needs none. Every
-// reader of that name goes through it, so the scaffold, the token loop and the
-// doctor row cannot drift.
+// harnessEnvTokenEnvVar returns the env var the wizard writes the backend
+// credential under, or "" for none. Every reader goes through it, so the
+// scaffold, the token loop and the doctor row cannot drift.
 func harnessEnvTokenEnvVar(backendName string) string {
 	if desc, ok := backend.ByName(backendName); ok {
 		return desc.TokenEnvVar
@@ -1263,13 +1229,9 @@ func toKebab(name string) string {
 	return strings.ReplaceAll(strings.ToLower(name), "_", "-")
 }
 
-// gatherCredentials walks the Driver's credential rules in order, reusing an
-// ambient variable, else offering the setup command, else (declined, or an
-// empty paste) prompting for each remaining variable until one is non-empty.
-// With none, the last is written blank so harness.env shows where it goes and
-// the run continues. A rule with no setup command only prints its Remedy;
-// quickstart configures no models, so a model-gated rule is mentioned rather
-// than demanded.
+// gatherCredentials walks the Driver's credential rules: an ambient variable,
+// else the setup command, else a prompt. With no value the last variable is
+// written blank so harness.env shows where it goes.
 func gatherCredentials(env Environment, rules []driver.CredentialRule, w io.Writer, prompt, promptMasked func(string) string, cmdRunner CommandRunner) ([]credential, error) {
 	var creds []credential
 	for _, rule := range rules {
