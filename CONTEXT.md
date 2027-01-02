@@ -31,8 +31,9 @@ _Avoid_: user, admin, maintainer (that is a role on the Target repo).
 
 **Target repo**:
 The repository whose issues the agents work. Always cloned fresh inside the Box
-from a git *remote* — `REPO_SLUG` on GitHub under a `github` Code Forge, or a
-plain remote URL under a `git` Code Forge — never read from a host checkout. So
+from a [[Host-seeded mirror]] of a git *remote* — `REPO_SLUG` on GitHub under a
+`github` Code Forge, or a plain remote URL under a `git` Code Forge — never
+read from a host checkout. So
 it stays a distinct role from the Consumer flake even when they are the same repo.
 _Avoid_: source repo, project repo.
 
@@ -250,8 +251,9 @@ _Avoid_: image (only one of the two), closure (only the other), build.
 
 **Harness plumbing**:
 The language-agnostic tools every Agent needs regardless of the Target — shell,
-git, gh, the Driver CLI, jq, CA certs, nix. Always baked into the image and
-always kept on PATH, even when the Agent operates inside the Project toolchain.
+git, the Driver CLI, jq, CA certs, nix (no forge CLI). Always baked into the
+image and always kept on PATH, even when the Agent operates inside the Project
+toolchain.
 Distinct from the Project toolchain: plumbing is spindrift's, the toolchain is
 the Target's.
 _Avoid_: base image, harness deps, system tools.
@@ -455,9 +457,9 @@ An issue's body and comments — the text a Dispatch reads to do its work and
 the comment it writes back — as distinct from the Dispatch lifecycle (its
 state transitions). The Launcher is the sole writer on both planes; the
 subject issue is host-injected as `ISSUE_TEXT` for every tracker, and
-reads beyond it are per-tracker — in-box for a remote tracker,
-host-injected as well for `local`, whose whole link chain rides that same
-var (ADR 0050).
+reads beyond it are per-tracker — a host-answered verb the Box calls for a
+remote tracker, host-injected as well for `local`, whose whole link chain
+rides that same var (ADR 0050).
 _Avoid_: issue data, payload.
 
 **Review thread**:
@@ -505,19 +507,18 @@ _Avoid_: AI review, Copilot comment (Copilot is one instance), bot comment
 (ambiguous with spindrift's own replies).
 
 **Remote / local (in-box reachability)**:
-The organizing split on *both* backend axes: whether a backend is reachable from
-inside the Box. **Remote** backends (`github`, `forgejo`, `jira`;
-`gitlab`/`bitbucket` as they land; the `git` code forge) are reached in-box —
-over the network via their own client — so the Box reads and lands directly.
-**`local`** is unreachable in-box (no server, git-ignored, absent from the
-fresh clone), so it is **host-mediated**, but the two axes are host-mediated
-differently.
+The organizing split on *both* backend axes: whether a backend has a server.
+**Remote** backends (`github`, `forgejo`, `jira`; `gitlab`/`bitbucket` as they
+land; the `git` code forge) have one, and the Launcher reaches it over the
+network. **`local`** has none (git-ignored files, absent from the fresh
+clone). Either way the Box holds no forge credential and is
+**host-mediated**, but the two axes are host-mediated differently.
 On the issue plane the Box's read is host-injected text, not a mount: the
-Launcher resolves the subject issue and its transitive linked-issue chain
-host-side and renders them into the prompt as `ISSUE_TEXT`, and the Box still
-never writes the tracker, emitting a comment for the Launcher to post instead
-(ADR 0050). On the code plane the Box still clones a read-only mount of the
-Accumulation repo and emits a bundle for the Launcher to land (ADR 0033).
+Launcher renders the subject issue into the prompt as `ISSUE_TEXT` (on
+`local`, with its transitive linked-issue chain), and the Box never writes
+the tracker, emitting a comment for the Launcher to post instead (ADR 0050).
+On the code plane the Box clones a read-only mount of the [[Host-seeded
+mirror]] and emits a bundle for the Launcher to land (ADR 0033).
 These code-plane mounts, plus the writable outbox, remain the documented
 exceptions to zero-shared-host-filesystem — the issue plane is not one
 of them.
@@ -528,10 +529,10 @@ The seam through which the Harness lands code — the narrow core every adapter
 honors with real behavior: agent branch naming, rebase, merge/landing under
 `MERGE_MODE`, and a connectivity probe. A second axis independent of the Issue
 Tracker, freely combinable with any of them. A git endpoint always exists,
-split — like the Issue Tracker — by in-box reachability: **reachable** endpoints
-(`github`, `forgejo`, `git`) let the Box clone from and push to them directly; the
-**host-mediated** endpoint (`local`) is not reachable in-box, so the Launcher
-mediates. Four values:
+and the Box reaches none directly: it clones a [[Host-seeded mirror]] and
+emits its branch as a bundle, which the Launcher pushes to a **remote**
+endpoint (`github`, `forgejo`, `git`) or lands host-side on `local`. Four
+values:
 
 - `github` — the full flow: open a PR, watch the CI rollup, rebase, merge. Built
   only from the github Connector; one of two values (with `forgejo`) that
@@ -586,8 +587,9 @@ _Avoid_: staging repo, local remote.
 The host-side repository the Launcher seeds before each Pass and mounts
 read-only into the Box for it to clone from, so a Pass sees the base as it
 stands then. On the `local` Code Forge it is the Accumulation repo; on `git`
-under read-only it is a scratch mirror of the remote under the launcher's
-working directory; a forge with neither has none.
+it is a scratch mirror of the remote under the launcher's working directory;
+on `github` and `forgejo` it is a mirror the Launcher fetches afresh for each
+Pass.
 
 **Integration branch**:
 The branch in the Accumulation repo where all the seams of one broad ticket
@@ -759,8 +761,8 @@ issue labeled `agent-recover`, through the work merge gate; keyed by issue;
 runs no Box; scheduled by the [[Daemon]], or run by hand as bare
 `spindrift recover`). The separate `agent-recover-trigger` label only fires
 the Actions and Forgejo recover workflows, which name their issue; queue-mode
-recover ignores it. Kinds share the canonical Dispatch lifecycle; on the
-`github` tracker each kind maps the states to its own label family. A fifth
+recover ignores it. Kinds share the canonical Dispatch lifecycle; on a
+label-backed tracker each kind maps the states to its own label family. A fifth
 kind, `security` (ADR 0083), triages the forge's alerts, keyed by
 [[Security source]]: see [[Security kind]].
 _Avoid_: mode, dispatch type, pipeline.
@@ -818,8 +820,9 @@ The canonical dispatch states the launcher reasons in, independent of how any
 one Issue Tracker stores them: `Dispatchable` (a human marked the issue ready —
 the launch button) → `InProgress` (a Box has been dispatched; re-runs skip it) →
 `Complete` (the agent has nothing left to do — its landing path has settled:
-a merged/handed-off PR on `github`, a landed branch when the Code Forge is
-push-only/absent, or a posted verdict for a research dispatch), `Failed`
+a merged/handed-off PR on a PR-capable Code Forge, a landed branch when the
+Code Forge is push-only/absent, or a posted verdict for a research dispatch),
+`Failed`
 (the Box crashed, or never reached green within its fix budget; human triage,
 re-transition to retry), `Recoverable` (stranded but salvageable work on a
 push-only `local` Code Forge; see [[Recoverable]]), or `Ambiguous` (a work Box
@@ -827,14 +830,14 @@ stopped `status=ambiguous` because the pre-implement gate found the spec
 contradictory; never `Failed` — a human resolves the spec and re-triggers).
 Each Issue Tracker adapter maps these states to its native mechanism:
 
-- `github` — labels (`ready-for-agent` → `agent-in-progress` →
+- `github` and `forgejo` — labels (`ready-for-agent` → `agent-in-progress` →
   `agent-complete`/`agent-failed`, or `agent-ambiguous-spec` for `Ambiguous`),
-  swapped atomically. This is the original, unchanged mechanism.
+  swapped by adding the new label and removing the old; neither has statuses.
 - `jira` — a configurable status mapping (state → that project's workflow status
   name/id), since there is no universal Jira workflow to assume; when a state is
   unmapped, or the mapped transition isn't available on the issue's current
   workflow, falls back to swapping a Jira label for that state (mirroring
-  `github`'s labels) so the lifecycle always makes progress.
+  the label trackers) so the lifecycle always makes progress.
 - `local` — a `state:` field in the issue file (frontmatter), rewritten in
   place; it is also where [[Recoverable]] lives, as a frontmatter marker rather
   than a real label. Independently, a local issue also carries a native
@@ -1417,7 +1420,7 @@ _Avoid_: Handoff (the prompt-assembly descriptor), relay (the bundle act).
 The sealed typed value a stored landing string parses into, so the two seams
 that consume it (settle's post-merge upgrade and Reconcile's verification)
 match on a variant instead of each re-deriving the grammar. Three variants:
-`PRURL` (`github`'s landing grammar), `BranchRef` (a raw pre-merge branch name —
+`PRURL` (a PR-capable Code Forge's landing grammar), `BranchRef` (a raw pre-merge branch name —
 `local`'s landing string before a merge lands, and `git`'s only shape), and
 `IntegrationRef` (`local`'s post-merge `<Integration branch>@<sha>`, ADR
 0029/0033). Storage (issue frontmatter, the outcome line) and every
@@ -1433,7 +1436,7 @@ The launcher-side check, outside the Box and beyond the Agent's influence,
 applied between green CI and merge: if the change touches a guarded path, the
 merge downgrades to manual — regardless of `MERGE_MODE` — and a note on the PR
 says why. It bounds injection-induced *drift* (an agent following its normal
-flow), not a fully adversarial Agent. No Box holds a forge token now, so the
+flow), not a fully adversarial Agent. No Box holds a forge token, so the
 Box has no merge capability to bypass the guard with. Downgrade, never block:
 the cost of a hit is one human read.
 _Avoid_: path filter, merge block, review gate, two-actor separation,

@@ -21,8 +21,8 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift research`             | advise-only research dispatch: launch one container per `agent-research` issue, post a verdict comment, apply the terminal label — see [Research dispatch](#research-dispatch) |
 | `spindrift research 42 57`       | research exactly these issues, same selective semantics as `dispatch <nums>`    |
 | `spindrift research --self-contained` | review each issue from its body and comments alone, cloning no Target repo and needing no `REPO_SLUG` or `GH_TOKEN`; `dispatch` and `recover` reject it — see [Self-contained research mode](#self-contained-research-mode) |
-| `spindrift butler [--chore <name>]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due, 7 on an operator stop, which ends the Box and releases the claim — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
-| `spindrift security [--source <name>]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083); exits 7 on an operator stop, which ends the Box and releases the claim — see [Security kind](#security-kind) |
+| `spindrift butler [--chore <name>] [--no-build]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due, 7 on an operator stop, which ends the Box and releases the claim — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
+| `spindrift security [--source <name>] [--no-build]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083); exits 7 on an operator stop, which ends the Box and releases the claim — see [Security kind](#security-kind) |
 | `spindrift preview [issue...]`   | dry run: show what `dispatch` would pick up, and the wave ordering               |
 | `spindrift demand [--include-stranded] [--answer-cache]` | print one JSON record of how many issues each kind would take now and whether each enabled Security source is due, then exit — see [`spindrift demand` exit codes](#spindrift-demand-exit-codes) |
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
@@ -32,7 +32,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift reconcile`            | bookkeeping sweep: on any PR-capable Code Forge, record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)); on a local tracker, also close issues whose recorded `landing` PR merged and reset an orphaned `InProgress` issue to `Dispatchable` (ADR 0029). Also auto-invoked at the end of a `dispatch` run that names no issues (under the daemon, the daemon sweeps instead) — see [`reconcile`: late merges and closing a local issue](#reconcile-late-merges-and-closing-a-local-issue) |
 | `spindrift late-merges`          | record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)), then exit; throttled to one sweep per 15 minutes across processes sharing the directory, on the same stamp as the end-of-run sweep and the Daemon's, so a throttled run exits 0 having done nothing. Exits non-zero only when the sweep could not run; a failed run still takes the throttle window, so a retry within it exits 0 without sweeping. Unlike `reconcile`, it is throttled and does no local-tracker bookkeeping |
 | `spindrift stats [--json] [--reingest] [--root <dir>]... [--since <time>] [--kind <kind>] [--include-inferred=false] [--by <dimension>[,<dimension>...]]` | per-role Dispatch cost summary read from the logs under `.spindrift` (notional API-equivalent USD), optionally grouped by revision, model, driver, agent (subagent), prompt hash, or knob; `--json` emits one Record per line — see [Stats](#stats) |
-| `spindrift registry discover <repo-dir> <routes-file>` | write a registry routes file (ADR 0045) by scanning the Target repo's own committed registry config, setup-time only, by the operator — see [Registry route discovery](#registry-route-discovery) |
+| `spindrift registry discover <repo-dir> <routes-file> [--force]` | write a registry routes file (ADR 0045) by scanning the Target repo's own committed registry config, setup-time only, by the operator — see [Registry route discovery](#registry-route-discovery) |
 | `spindrift connectors accept [<baseline-file>]` | write every Connector's current grant (Routes, credential, scheme, base, Git remote, axes) into the Route baseline file, default `./spindrift-connector-routes.json` (ADR 0073) |
 | `spindrift --help`               | concise usage: subcommands, common flags, and pointers to the full reference    |
 | `spindrift --help --all`         | the full flag reference, grouped by category (the terminal form of `man spindrift`) |
@@ -596,37 +596,24 @@ different file version is a miss that the next save overwrites. See
 
 ### `spindrift doctor` exit codes
 
-A scriptable, distinct code
-per failure class — never a flat 0/1 — so automation can branch without
-parsing stderr strings; on any non-zero exit, stderr alone (independent of
-stdout, which by default carries only the `MISSING:` rows and the other
-still-printed passthrough lines, or the full `ok`/`MISSING`/`advisory` report
-under `--verbose`/`-v` — issue #3777) explains the
-failure, and, for missing labels, names every missing label. A configuration
-problem (exit 2) enumerates every simultaneously-broken required knob, not
-just the first — none of those checks are network probes, so doctor runs
-every one instead of stopping at the first failure the way `dispatch`'s own
-fail-fast gate does, and each enumerated required-row failure carries its
-row's indented `remedy:` line too, subject to the same
-suppress-if-it-repeats-the-error rule —
-`dispatch`'s own fail-fast configuration abort carries that remedy line as
-well (issue #2886); the connectivity probes (exit 3) stay fail-fast, since
-each is a live network call and a later one is moot once an earlier one has
-already failed; the fail-fast scope stops there, though — once connectivity
-is confirmed, the branch-protection and recoverable-issue rows both always
-run, and a failing branch-protection row is reported inline and then
-*deferred* rather than returned immediately, so the
-recoverable-issue count, the label rows, and the interactive create-label
-offer all still run in the same invocation, letting a first-time-setup
-operator fix the labels from the same run that told them the base is
-unprotected; the run still exits non-zero for the unprotected base, with the
-deferred branch-protection (or recoverable-issue) failure taking precedence
-over any later failure in the same run — a missing-label failure or a later
-connectivity failure (exit 3) alike — with that later failure still reported
-on stdout rather than silently dropped (issue #2798). A bare deferred branch-protection
-failure carries no exit-code sentinel of its own, so today it lands on exit 1
-("reserved for internal/unclassified errors" below) rather than a
-dedicated code:
+`doctor` exits with a distinct code per failure class, so automation can
+branch without parsing output. On any non-zero exit, stderr alone explains the
+failure and, for missing labels, names each one. Stdout carries only the
+`MISSING:` rows by default, and the full `ok`/`MISSING`/`advisory` report under
+`--verbose`/`-v`.
+
+- **Configuration (exit 2)** lists every broken required knob, not just the
+  first: none of those checks is a network probe, so `doctor` runs them all.
+  Each failure carries its row's indented `remedy:` line, unless the remedy
+  repeats the error.
+- **Connectivity (exit 3)** is fail-fast: each probe is a live network call,
+  and a later one is moot once an earlier one has failed.
+- **Repository state** (branch protection, recoverable issues) is not
+  fail-fast. A failing row is reported inline and deferred, so the label rows
+  and the interactive create-label offer still run in the same invocation.
+  The deferred failure still decides the exit code, ahead of any later
+  missing-label or connectivity failure, which is reported on stdout.
+- A deferred branch-protection failure has no code of its own and exits 1.
 
 These codes are scoped to `doctor` alone and deliberately disagree with the
 numbers `dispatch`'s own exit codes use for its unrelated exit 2/3/4 (queue
@@ -774,10 +761,6 @@ subcommand — prints this concise help instead of dispatching; `dispatch`
 remains the sole way to drain the work queue, `research` the sole way to
 drain the research queue.
 
-> **Removed in v0.5.0 (see [`MIGRATING.md`](../MIGRATING.md)):** `nix run
-> .#run` and `nix run .#build` no longer exist as flake outputs; use
-> `spindrift dispatch` / `spindrift build` instead.
-
 If you use **direnv**, the template's `.envrc` (`use flake`) activates the dev
 shell automatically on `cd` — no manual `nix develop` needed.
 
@@ -852,7 +835,7 @@ The table below documents `mkHarness`'s named *parameters*, plus `settings`
 (`mkHarness` takes the domain-tree knobs through its `defaults` argument
 instead) — together making up the versioned Consumer contract (ADR 0010).
 The function's *return value* is a separate surface: only `image`,
-`spindrift`, `packages`, and `apps` are in-contract, and everything else
+`spindrift`, `boxRecipes`, `packages`, and `apps` are in-contract, and everything else
 lives under the out-of-contract `internals` attrset (see [Calling
 `mkHarness` directly](#calling-mkharness-directly)).
 
@@ -1225,8 +1208,8 @@ as never setting `effort` at all — net effect, an explicit empty string
 silently drops that agent's differentiated default effort down to the
 target driver's inherited session effort.
 
-`defaultRoster` itself now ships a fixed default `effort` per agent (issue
-#2386), from `lib/roster-schema-defaults.nix`'s `rosterDefaults` table:
+`defaultRoster` itself ships a fixed default `effort` per agent, from
+`lib/roster-schema-defaults.nix`'s `rosterDefaults` table:
 
 <!-- BEGIN GENERATED ROSTER EFFORTS -- nix run .#regen -- DO NOT EDIT -->
 `scout=medium/reviewer=high/filer=medium/worker=high/review-axis=high`
@@ -1357,24 +1340,18 @@ registry is listed in `lib/removed-fragment-vars.nix`, with a
 and prompt assembly) or `deprecated` (it still renders, and warns naming its
 `replacement`, at eval time and again at run time). The per-backend variables
 the slots replaced, `${ISSUE_READ_GITHUB_STEP}` among them, are removed rows
-as of 0.36.2, with no fallback to their old root files. See
+with no fallback to their old root files. See
 [`MIGRATING.md`](../MIGRATING.md) for the full list and the file moves.
 
-The comment-discipline rule is no longer a fragment anchor: `worker-prompt.md`
-(issue #3419), and now `issue-prompt.md`, `fix-prompt.md`, and
-`conflict-resolve-prompt.md` too (issue #3505), each carry the
-`/code-comments` policy body inlined verbatim instead of pointing at a
-`${CODE_COMMENTS_STEP}` fragment. A build-time check
-(`prompt-code-comments-inlined`, `nix/checks/prompts.nix`)
+The comment-discipline rule is not a fragment: `worker-prompt.md`,
+`issue-prompt.md`, `fix-prompt.md`, and `conflict-resolve-prompt.md` each
+carry the `/code-comments` policy body inlined verbatim, prose a coordinator
+cannot skip reading rather than a pointer it could skip invoking. A build-time
+check (`prompt-code-comments-inlined`, `nix/checks/prompts.nix`)
 pins all four against `templates/default/skills/code-comments/SKILL.md` and
 fails if any of them drifts from it, and a promptassembly clause contract
-fails if any of them still names `/code-comments`. The `/code-comments`
-skill itself still bakes into every image and stays invocable — only the
-prompt-side delivery changed, from a pointer a coordinator could skip invoking
-to prose it cannot skip reading.
-`fragments/code-comments-default.md` and the `CODE_COMMENTS_STEP` registry
-row are gone; there is nothing left in the Conditional fragment registry for
-comment discipline to opt into.
+fails if any of them names `/code-comments`. The `/code-comments`
+skill itself still bakes into every image and stays invocable.
 
 The `OPEN A PULL REQUEST` ticket-reference line is the one row with three
 mutually exclusive fragments (`pr-body-closes.md` /
@@ -1394,63 +1371,40 @@ the change is for. The issue reference follows, then the detail. Where the
 Target repo's own instruction files (`AGENTS.md`, `CLAUDE.md`) say how a PR
 body should read, the Box follows them instead of this shape.
 
-The caveman-default step is keyed on the baked skill itself rather than a
-separate knob: whenever `DRIVER_SKILLS_DIR/caveman/SKILL.md` is present at
-runtime and not human-only, the issue pass and the fix pass (via the shared
-COMMS block, see below), both conflict-resolve prompts, the orchestrator's review pass, and
-the research prompts (both the repo-backed and self-contained variants)
-direct the agent to use `/caveman` for narration and prose, exempting code,
-commands, error messages, and commit messages, plus the machine-parsed
-marker grammar (the `SPINDRIFT_OUTCOME` line and its `note=` field, the
-`VERDICT:` line, and host-relay signal lines like `SPINDRIFT_PR_INTENT`) —
-see `fragments/caveman-default.md`. The scout prompt, a roster subagent
-with no Skill tool under the claude Driver, carries no caveman directive,
-nor does the worker prompt, whose only output is a final report to the
-coordinator (issue #4562).
-The review prompt carries the marker-grammar paragraph minus
-`SPINDRIFT_ISSUE_INTENT`, which the reviewer agent itself never emits (issue
-#2707) — only the Filer subagent it spawns does — plus two additions of its
-own (`fragments/caveman-default-review.md`). First, every
-`## Blocking`/`## Non-blocking` finding stays full prose, since the
-orchestrator hands finding text to a Filer subagent that turns it into a
-GitHub issue body verbatim. Second, the `## Probed (APPROVE only)` lines
-stay full prose too (issue #3265), on the same tier for the adjacent reason:
-no Filer relays those, so the tier is text a human reads cold rather than
-text the Filer forwards, and a compressed receipt stops being evidence that
-the approving pass ran the hunt it names. The research prompts carry their
-own variant too (`fragments/caveman-default-research.md`, issue #2708), for
-the opposite reason from the worker prompt: research's posted verdict
-comment is the entire human-facing product of the run — a human reads it to
-decide whether to promote the issue or close it, and a later worker picks up
-the context-for-a-worker section cold — so the exemption both widens and
-narrows relative to `fragments/caveman-default.md`: it widens from just the
-marker-grammar lines to the whole posted comment (the verdict line and its
-rationale, the context-for-a-worker section, the open-questions section, and
-the `<!-- spindrift-research -->` machine marker), on top of the
-still-exempt `SPINDRIFT_OUTCOME` line and its required shape, but it narrows
-too — it never names the `VERDICT:`/`SPINDRIFT_PR_INTENT` lines, since
-research never emits either, and it drops the base fragment's commit-message
-exemption (`fragments/caveman-default.md` exempts commit messages, always
-full human-quality prose — irrelevant here since a research dispatch never
-commits). It does name `SPINDRIFT_COMMENT` explicitly, where the base
-fragment only reaches it generically, as one instance of "any host-relay
-signal line such as `SPINDRIFT_PR_INTENT`": whenever the verdict is relayed
-(`RESEARCH_VERDICT_RELAYED`), which is every research dispatch (ADR 0041) —
-the box posts nothing itself and relays the
-comment through a single `SPINDRIFT_COMMENT` host-relay stdout line under
-the log carrier (the socket carrier relays it through the signal socket
-instead), making it the sole carrier of the verdict on that path (the
-`fragments/research-verdict-relay.md`, `research-verdict-relay-socket.md` and
-`fragments/local/research-verdict-relay*.md` fragments). A Consumer that never bakes the skill gets a prompt with zero
-mention of it.
+The caveman-default step has no knob: it renders (gate `CAVEMAN_BAKED`)
+whenever `DRIVER_SKILLS_DIR/caveman/SKILL.md` is present at runtime and not
+human-only. A Consumer that never bakes the skill gets a prompt with no
+mention of it. The step tells the agent to use `/caveman` for narration and
+prose, and exempts what a machine parses or a human reads cold. Three variants
+exist:
+
+- `fragments/caveman-default.md`, in the issue, conflict-resolve, butler and
+  security prompts (the fix pass gets it through the COMMS block it shares
+  with the issue prompt). Exempt: code, commands, error messages and commit
+  messages; the marker grammar (the `SPINDRIFT_OUTCOME` line and its `note=`
+  field, the `VERDICT:` line, host-relay signal lines such as
+  `SPINDRIFT_PR_INTENT`), which must keep its exact shape; and the PR and
+  filed-issue titles and bodies those signals carry.
+- `fragments/caveman-default-review.md`, in the review prompt. It omits
+  `SPINDRIFT_ISSUE_INTENT`, which the reviewer never emits, and adds two
+  exemptions: every `## Blocking`/`## Non-blocking` finding, since a Filer
+  turns finding text into an issue body verbatim, and the
+  `## Probed (APPROVE only)` lines, which stop being evidence once compressed.
+- `fragments/caveman-default-research.md`, in both research prompts. The
+  whole posted verdict comment is exempt, machine marker included, because it
+  is what a human reads to promote or close the issue. It names
+  `SPINDRIFT_COMMENT`, the line that carries the comment under the log
+  carrier, and has no commit-message or `VERDICT:` exemption, since research
+  emits neither.
+
+The scout and worker prompts carry no caveman directive.
 
 A fix box (dispatched when CI comes back red — see [Runtime flow](#how-a-run-works))
 receives `FIX_PASS` and runs `prompts/fix-prompt.md` instead: the branch is
 already checked out with the prior run's work, so it skips SCOUT and
 implement-from-scratch and goes straight to re-running checks, making a
 targeted fix, committing, pushing, and waiting for CI — emitting the same
-`SPINDRIFT_OUTCOME` grammar. `FIX_PASS` unset (the initial run) is
-byte-identical to before this prompt existed.
+`SPINDRIFT_OUTCOME` grammar.
 
 On genuine-red, `selfHeal` also fetches each failing check's name, its
 conclusion or state, and its check-run summary or status description for the
@@ -1889,7 +1843,7 @@ What the Driver carries:
 - **Streaming deltas of finished messages are dropped (issue #6066).**
   driver-exec drops the `message_update` `*_delta` events of every assistant
   message that finishes, since its `message_end` repeats the whole message. The
-  Pass log omits them, so the Transcript's raw JSONL view no longer shows them.
+  Pass log omits them, so the Transcript's raw JSONL view does not show them.
   A message cut off before `message_end` (stream end or SIGTERM) keeps its text
   as one coalesced delta event per content block. The `*_start`/`*_end`
   markers, and the `tool_execution_update` events of every tool but `subagent`
@@ -1902,7 +1856,7 @@ What the Driver carries:
   threw), the held update is written ahead of it, as the only record of the
   children. `Flush` writes the update of each call still running, in the order
   the calls were first seen. The Pass log, and so the Transcript's raw JSONL
-  view, no longer shows a subagent's intermediate progress, and a process
+  view, does not show a subagent's intermediate progress, and a process
   killed without `Flush` loses the held update.
 
 Fix passes and nudges resume the first pass's pi session with `--session-id`,
@@ -2203,7 +2157,7 @@ absolute path (`DRIVER_SESSION_CACHE_DIR`, a Launcher input document key
 that `runArtifacts` in `lib/preambles.nix` writes and the Go launcher
 reads, not the in-box shim) that the Go launcher's OCI and
 bwrap adapters mount over directly — no Driver-specific path literal lives
-in those runner adapters for session cache. Skills no longer follow this
+in those runner adapters for session cache. Skills do not follow this
 pattern: `DRIVER_SKILLS_DIR` is carried the same way but is read only by
 `box` itself (see the `skillsDirRelative` and `skills`
 entries above), not by the Go launcher. The runner adapters instead mount
@@ -2473,115 +2427,47 @@ recognise repo content, so it does not check that bodies were blanked.
 
 #### Loop/background affordances are stripped, not merely discouraged
 
-A headless Box run has no harness watching for a promised re-invocation:
-`ScheduleWakeup`/`CronCreate`/`CronDelete`/`CronList`/`RemoteTrigger`/`Monitor`
-each end the Driver's turn trusting a later wakeup the runner never delivers,
-and a backgrounded Bash call (`run_in_background: true`) does the same for a
-gate the Driver never blocks on (issue #1542 lost a run this way: the Driver
-backgrounded its test gate, called `ScheduleWakeup`, and the run ended with
-zero work pushed). Issue #1609 makes both structurally impossible rather than
-relying on prompt wording alone (issue #1608 hardens that wording, but as
-explanation, not enforcement):
+A headless Box run has no harness watching for a promised re-invocation, so a
+Driver that ends its turn awaiting a wakeup or a backgrounded job ends the run
+with its work unpushed. Three controls make that impossible for the claude
+Driver; the prompt wording is explanation, not enforcement.
 
-- `claude.nix`'s `flagsCommon` carries a `--disallowedTools` entry naming the
-  six scheduling tools above, so the claude Driver never sees them in any of
-  the three passes that share `flagsCommon` (main run, conflict-resolve, fix)
-  — a tool the model can't see, it can't call.
-- `run_in_background` is a parameter of the Bash tool call, not a tool name,
-  so it can't be stripped the same way. `lib/image.nix` bakes a Claude Code
-  `PreToolUse` hook (`agent/reject-background-bash.sh`, registered by a
-  `~/.claude/settings.json` the image now ships) that denies any Bash call
-  carrying `run_in_background: true`, with a message telling the Driver to
-  rerun the command in the foreground and block on it. `run_in_background`
-  only sees the structured tool-call parameter, so a foreground Bash call
-  can still self-background at the shell level — a trailing or mid-command
-  `&`, or `nohup` — without ever setting that parameter. Issue #1620 widens
-  the same hook to also parse `tool_input.command` for that: it masks quoted
-  and backslash-escaped characters, then denies any standalone `&` control
-  operator (as opposed to `&&`, a `>&`/`<&`/`&>` redirection token, or the
-  `|&` pipe operator) or a `nohup` invocation. Issue #1635 further widens
-  the same hook to also deny `setsid` and bash's `coproc` keyword, two more
-  concrete shell-level detachment mechanisms; other detachment tools
-  (`disown`, `at`, `systemd-run`, `screen -d`, `tmux new-session -d`, etc.)
-  remain a deliberately out-of-scope judgment call for future work. Issue
-  #6216 stops the masker treating everything inside double quotes as inert
-  text: bash runs command substitution (`$(...)` and backticks) there, so
-  the masker scans it as live code and `echo "$(nohup cmd &)"` denies while
-  `echo "foo & bar"` still allows. It also honours `\'` inside ANSI-C
-  `$'...'` quoting, and a `$(...)`, backtick, or `$'...'` left unclosed at
-  end of input fails closed (denies). Issue #6240 makes the masker read
-  heredocs: a quoted-delimiter body (`<<'EOF'`, `<<"EOF"`, `<<\EOF`,
-  `<<-'EOF'`, `<<$'EOF'`) is inert text, so a signal body quoting
-  `sleep 300 &` passes, including inside `"$(cat <<'EOF' ...)"`. A
-  heredoc delimiter holding a `$'...'` escape, an unclosed quote, or a
-  backslash-newline fails closed, and an unquoted body line ending in a
-  backslash joins the next line before the terminator test, as in bash.
-  A `<<` in a `#` comment, `${...}`, or arithmetic opens no heredoc, so
-  the lines after it are still scanned, and an unclosed `${...}` or
-  `$((...))` fails closed too. An unquoted body is still scanned, since bash expands `$(...)` and
-  backticks there; `<<<` stays a here-string scanned as code. Two edge
-  cases are accepted false positives rather than chased: a literal `&` in
-  arithmetic context (`$((3 & 4))`, including inside double quotes), and
-  an `&` or keyword in an unquoted heredoc body, which denies a call that
-  was actually safe.
+- **Scheduling tools are disallowed.** `lib/drivers/claude.nix`'s
+  `flagsCommon` passes `--disallowedTools` naming `ScheduleWakeup`,
+  `CronCreate`, `CronDelete`, `CronList`, `RemoteTrigger` and `Monitor`, so no
+  pass sees them.
+- **`run_in_background` is removed from the tool schemas.** It is a parameter,
+  not a tool name, so `--disallowedTools` cannot strip it. The Driver row's
+  `envCommon` exports `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` in the Driver
+  preamble, which makes the CLI omit the parameter from the `Bash` and
+  `Agent`/`Task` tools, so the Driver cannot request async execution. The
+  `Agent`/`Task` tool itself stays allowed: subagent delegation is core to the
+  workflow. The variable is undocumented upstream, so
+  `drivers-claude-cli-knows-disable-background-tasks-env`
+  (`nix/checks/baked-toolchain.nix`) greps the pinned `claude-code` build for
+  it and fails if a version renames or drops it.
+- **Shell-level backgrounding is denied by a hook.** The `PreToolUse` hook
+  `agent/reject-background-bash.sh` (a `lib/bash-hooks.nix` row, `Bash`
+  matcher) denies a call carrying `run_in_background: true`, and is the only
+  control over a foreground call that detaches in the shell. It denies a
+  standalone `&` control operator (not `&&`, a `>&`/`<&`/`&>` redirection, or
+  `|&`) and the `nohup`, `setsid` and `coproc` keywords, telling the Driver to
+  rerun the command in the foreground. Other detachment tools (`disown`, `at`,
+  `systemd-run`, `screen -d`, `tmux new-session -d`) are not covered.
 
-Issue #2011 found a second, unclosed vector for the same failure mode:
-the async `Agent`/`Task` subagent-launch tool backgrounds *by default*
-(unlike Bash, which backgrounds only when explicitly told to) and is covered
-by neither of the two controls above — `--disallowedTools` can't strip
-`run_in_background` (a parameter, not a tool name, same as Bash's own), and
-`reject-background-bash.sh`'s `PreToolUse` matcher is Bash-only. A Driver
-launching its own scout/reviewer/filer subagents (the harness's own
-prompt-directed workflow) could park its turn awaiting a notification a
-one-shot `claude -p` session never receives, exactly like the `#1542`
-`ScheduleWakeup` shape. Investigation ruled out the issue's other working
-hypothesis — that `reject-background-bash.sh` was somehow inert specifically
-under the orchestrator (`cmd/launcher/orchestrator`, then switchable with
-the since-removed `ORCHESTRATOR_ENABLED`): the orchestrator
-loops `driver-exec` for additional passes, but every pass — direct or
-orchestrator-invoked — spawns the same `claude` binary with the same
-`$HOME`, the same `--driver-flags` (`DRIVER_FLAGS_COMMON`, byte-identical
-across both paths), and no `Env` override in either Go binary's
-`exec.Command` call, so `~/.claude/settings.json`'s hooks were never
-reachable by one path and not the other. The `#1998` dogfood run's park was
-gap (b) alone.
+The hook matches command text after masking what bash treats as inert:
 
-The fix closes gap (b) at the tool-schema level rather than adding a third
-`PreToolUse` hook: `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`, a `claude`-native
-env var with no public doc naming it as of this writing — confirmed instead
-by reading the pinned `claude-code` 2.1.204 binary directly (`strings
-bin/.claude-wrapped | grep CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` finds it
-gating `.omit({run_in_background: true})` on the Bash, Agent/Task, and
-PowerShell tool schemas each). That reading is a snapshot, not the durable
-guard: `nix/checks/baked-toolchain.nix`'s
-`drivers-claude-cli-knows-disable-background-tasks-env` re-greps whichever
-`claude-code` build is actually pinned, on every run, so a future version
-that renames or drops the var fails CI loudly there instead of leaving the
-Driver's export silently inert.
-
-Setting it makes the CLI omit `run_in_background` from the `Bash`, `Agent`/
-`Task`, and PowerShell tools'
-own input schema entirely, so the Driver can never *request* async
-execution from any of them — stronger than a deny hook, which still
-requires the model to notice and correctly act on a denial after already
-committing to the async framing mid-turn. `lib/drivers/
-default.nix`'s `renderPreamble` grew a generic `envCommon` seam (an optional
-per-Driver attrset of env vars, alongside `flagsCommon`'s CLI args) so
-`claude.nix` can declare this one var without leaking a claude-specific
-literal into the shared `lib/image.nix`; it renders as an `export` line in
-the same `driverPreamble` text `flagsCommon` already flows through, so it
-reaches `claude` under both the direct and orchestrator invocation paths
-identically, and reaches both the OCI and bwrap runners identically (the
-export lands in the shim's own shell process, which `exec`s `box`, so every
-child inherits it, rather than a runner-specific `Config.Env`/`--setenv` list).
-Disallowing `Agent`/`Task` outright via `--disallowedTools` was rejected —
-scout/reviewer/filer subagent delegation is core to the harness's own
-prompt-directed workflow, not a re-invocation promise like `ScheduleWakeup`.
-`reject-background-bash.sh` is unchanged and still needed: it's the only
-control over a Bash call that self-backgrounds at the shell level (a
-trailing `&`, `nohup`, `setsid`, `coproc`), a vector
-`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS` doesn't reach since it only ever
-governs the structured `run_in_background` parameter.
+- Quoted and backslash-escaped characters are masked, so `echo "foo & bar"`
+  passes. Command substitution inside double quotes is scanned as code, so
+  `echo "$(nohup cmd &)"` is denied.
+- A heredoc body with a quoted delimiter (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) is
+  inert. An unquoted body and a `<<<` here-string are scanned, since bash
+  expands substitutions there.
+- It fails closed (denies) on input left unclosed inside a `$(...)`, backtick,
+  `$'...'`, `${...}` or arithmetic, and on a heredoc delimiter it cannot read.
+- Three false positives are accepted, each denying a safe call: a bitwise `&`
+  in arithmetic (`$((3 & 4))`), an `&` or keyword in an unquoted heredoc body,
+  and a redirection to a file named after a keyword (`cmd >&nohup`).
 
 #### Self-inflicted secret reads are denied per Driver
 
@@ -2590,64 +2476,32 @@ Driver has read secret-bearing files into its own context despite being told
 not to, and once a secret is in the transcript there is no output redaction
 — it's effectively leaked into per-issue logs, PR bodies, and issue comments.
 Issue #1909 closes this, for the claude Driver, with two Harness-enforced,
-always-on defaults inside the Box — no operator configuration, no opt-out.
-Issue #1927 replaces the first of the two after a production regression. The
+always-on defaults inside the Box — no operator configuration, no opt-out. The
 opencode Driver never reads Claude Code's `settings.json`, so neither hook
 runs under it directly; its own controls are the last bullet below (issue #5345)
 and the guard plugin described after this list (issue #5346):
 
-- **Env-credential scrub hook (issue #1927; supersedes the
-  `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` approach below).** Issue #1909
-  originally baked `export CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` into the
-  entrypoint so Claude Code's own subprocess isolation would strip
-  `ANTHROPIC_API_KEY` / `CLAUDE_CODE_OAUTH_TOKEN` from every subprocess it
-  spawns. Issue #1926 found that feature bundles two effects that make it
-  unusable inside the Box: it forces the Driver's permission mode to
-  `default` (every Bash call then "requires approval", and a headless Box
-  has no interactive approver to give it), and it wraps every Bash
-  subprocess in Claude Code's own nested bwrap sandbox — which cannot mount
-  `/proc` inside the Box's own outer bwrap sandbox. That second failure was
-  reproduced directly (not just inferred from the production postmortem):
-  invoking bubblewrap for a nested `--proc /proc` mount inside this
-  harness's own bwrap-sandboxed build environment fails with the identical
-  `bwrap: Can't mount proc on /newroot/proc: Operation not permitted`,
-  across every `--unshare-user`/`--disable-userns` combination tried — the
-  constraint is a kernel/capability boundary on nested mount-namespace
-  `/proc` mounts, not a bwrap flag this harness can tune away. #1926
-  reverted the baked export; #1927 replaces it with a third `PreToolUse`
-  hook, `agent/env-credential-scrub.sh`, registered for the `Bash` matcher
-  only (the threat is a spawned subprocess's environment, and `Read` never
-  spawns one). It rewrites every Bash call, via
-  `hookSpecificOutput.updatedInput` — a documented PreToolUse capability,
-  independent of `permissionDecision` in Claude Code's own hook-output
-  schema, that lets a hook replace a tool call's input before it runs — to
-  `unset` every variable in the shared credential list (the variables of
-  every credential rule, `envFiles` and `envMerges` row, plus each `envMerges`
-  `into` var, `agent/credential-vars`; see
-  below) ahead of the Driver's original command, and asserts no
-  `permissionDecision` of its own on that path (the same silent,
-  no-explicit-opinion posture `reject-background-bash.sh`,
-  `credential-deny.sh`, and `bash-output-tee.sh` use for a call they don't
-  deny — other hooks share the `Bash` matcher, and an explicit `allow` here
-  could read as this hook's opinion overriding a sibling's `deny` on the same call). The
-  rewrite is an actual removal from the subprocess's environment, not a
-  denylist of dump commands: `env`/`printenv`/`set`/`export -p`/a direct
-  `$VAR` expansion all come up empty as a structural consequence, with no
-  per-command list to maintain or route around. Two vectors the rewrite
-  alone can't close are denied outright instead: reading a *different*
-  process's `/proc/<pid>/environ` (most plausibly the Driver's own, which
-  legitimately still holds the credential for its own API auth — no
-  rewrite of the current call can scrub another process's memory), and
-  reading the *current* shell's own `/proc/<pid>/environ` via a pid form
-  other than `self`/`thread-self` (`$$`, `$BASHPID`, `$PPID`, a glob) —
-  confirmed empirically that `unset` clears what a subprocess forked
-  *after* it sees at `/proc/self/environ`, but not the still-alive
-  original shell's own environ region for its own lifetime, and the hook
-  can't resolve which pid a piece of static command text refers to, so
-  every `/proc/.../environ` reference is denied rather than parsed. Unlike
-  the reverted mechanism, this hook never touches the Driver's permission
-  mode or bash sandbox, so it structurally cannot reproduce either #1926
-  failure mode.
+- **Env-credential scrub hook.** The `PreToolUse` hook
+  `agent/env-credential-scrub.sh`, registered for the `Bash` matcher only
+  (`Read` spawns no subprocess), rewrites every Bash call through
+  `hookSpecificOutput.updatedInput` to `unset` every variable in the shared
+  credential list (`agent/credential-vars`; see below) ahead of the Driver's
+  command. The variables are really gone from the subprocess environment, so
+  `env`, `printenv`, `export -p` and a direct `$VAR` expansion all come up
+  empty, with no denylist of dump commands to maintain.
+  - The rewrite sets no `permissionDecision`: other hooks share the `Bash`
+    matcher, and an explicit `allow` could read as overriding a sibling's
+    `deny`.
+  - Any command text naming a `/proc/.../environ` path is denied outright.
+    The Driver's own process still holds the credential for its API auth, and
+    a shell's own environ keeps it for processes that started before the
+    `unset`; the hook sees only static text, so it cannot tell a safe pid form
+    from an unsafe one. Being a text match, it misses an indirectly built path.
+  - A credential list that is missing, empty or unreadable denies the call
+    rather than running it unscrubbed.
+  - Claude Code's own `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` is not used: it
+    forces permission mode `default`, which a headless Box cannot approve,
+    and nests a bwrap sandbox that cannot mount `/proc` inside the Box's own.
 - **Guard hooks fail closed (issue #5400).** Claude Code runs the tool anyway
   when a `PreToolUse` hook exits anything but 0 or 2, so each registered
   `PreToolUse` command wraps its hook in an inline `sh` check: a hook that
@@ -2655,7 +2509,7 @@ and the guard plugin described after this list (issue #5346):
   exits any other code blocks the call with exit 2 and a stderr message
   naming the hook. A hook's own allow, deny JSON, and exit 2 pass through
   unchanged. The wrap covers `bash-output-tee.sh`, so a failure there (for
-  example `/tmp` full or read-only) now blocks the Bash call too. A hook
+  example `/tmp` full or read-only) blocks the Bash call too. A hook
   that hangs would also fail open, since Claude Code treats its own hook
   timeout as a non-blocking error, so the wrapper runs each hook under
   coreutils `timeout -k 2 10` (issue #5413): after 10 seconds the hook is
@@ -2725,7 +2579,7 @@ and the guard plugin described after this list (issue #5346):
     built from a variable escapes it.
   - A Target repo's top-level `permission.read` or `permission.edit` allow
     (`opencode.json` or `.opencode/opencode.json`, string-valued or a `"*"`
-    key) no longer widens the floor: `drivers-opencode-credential-deny-runtime`
+    key) does not widen the floor: `drivers-opencode-credential-deny-runtime`
     exports the env and proves read, edit and write stay denied under each.
     Three forms still widen the config: a project's per-agent
     `agent.<name>.permission` allow, which opencode applies after top-level
@@ -2978,7 +2832,7 @@ issue #6751. The worked example is the fixture Connector in
   issue #7562). A name has one definer, however it is expressed. A second
   registration of a name fails evaluation with a `Connector '<name>' is
   registered twice` error naming both definers' files; importing a Connector
-  twice no longer dedups. An override stronger than the default (`lib.mkForce`,
+  twice does not dedup. An override stronger than the default (`lib.mkForce`,
   `lib.mkOverride` below 100) of the list is refused. A registration weaker
   than the default (`lib.mkDefault`, `lib.mkOverride 1500`, any priority above
   100) is silently dropped whenever any default-priority definition exists,
@@ -3022,8 +2876,7 @@ issue #6751. The worked example is the fixture Connector in
   message naming the Connector and the key; the deeper checks (Route rules,
   scheme, credential ownership) stay with the row's types and validators.
   Core's own readers, such as the knob and fragment folds, read `data`
-  directly. `core.lib.connectorModule`, which once turned data into a flake
-  module, is gone. The fixture Connector
+  directly. The fixture Connector
   ([`data.nix`](../nix/fixtures/connector/data.nix)), github
   ([`data.nix`](../connectors/github/data.nix)), forgejo
   ([`data.nix`](../connectors/forgejo/data.nix)), jira
@@ -3699,7 +3552,7 @@ any other port must match exactly.
 The Connector also ships the forgejo fragment folder,
 `connectors/forgejo/fragments/forgejo/` (`filer-dedup.md` and `fix-ci-read.md`),
 through `spindrift.connectors.forgejo.fragments`. The Box reads each at
-`prompts/fragments/forgejo/<name>.md`, as before. A `forgejo/<name>.md` in a
+`prompts/fragments/forgejo/<name>.md`. A `forgejo/<name>.md` in a
 `SPINDRIFT_PROMPT_DIR` still takes effect, but an override directory gets no
 fallback to the baked files, so it must carry each Connector-owned file it
 needs, copied from `connectors/<connector>/fragments/<connector>/` in the
@@ -5661,12 +5514,12 @@ When a vault's naming isn't uniform, fall back to the per-secret
 | `ANTHROPIC_API_KEY`       | —                      | alternative to the OAuth token (secret; env only) |
 | `GIT_USER_NAME`           | host `git config`; baked via `git.user.name` | commit author name (applied repo-locally inside the Box — see [Hermetic git config](#hermetic-git-config); the `github` Code Forge's host-side Rebase also pins it on its throwaway clone) |
 | `GIT_USER_EMAIL`          | host `git config`; baked via `git.user.email` | commit author email (applied repo-locally inside the Box — see [Hermetic git config](#hermetic-git-config); the `github` Code Forge's host-side Rebase also pins it on its throwaway clone) |
-| `CODE_FORGE`              | `github` (baked)       | code-landing backend: `github` (open PR, watch CI, merge), `git` (push-only to `CODE_FORGE_REMOTE_URL`; no PR, CI-watch, or merge gate — see [ADR 0013](../docs/adr/0013-issue-tracker-and-code-forge-are-independent-seams.md)), `local` (host-mediated landing onto the Accumulation repo's Integration branch; no PR, CI-watch, or network — see [ADR 0033](../docs/adr/0033-host-mediated-local-code-forge.md)), `forgejo` (open a PR, watch the CI rollup, and merge under `MERGE_MODE` on a Forgejo/Gitea instance through the forgejo Connector, with `FORGEJO_TOKEN` authorizing Connector requests and git — the second full `PRForge` backend beside `github`; see [ADR 0038](../docs/adr/0038-the-forgejo-backend-decision-set.md)), or the name of a registered third-party forge Connector whose row declares the `forge` axis and a `gitRemote` (see [Authoring a Connector](#authoring-a-connector)) |
+| `CODE_FORGE`              | `github` (baked)       | code-landing backend: `github` (open PR, watch CI, merge), `git` (push-only to `CODE_FORGE_REMOTE_URL`; no PR, CI-watch, or merge gate — see [ADR 0013](adr/0013-issue-tracker-and-code-forge-are-independent-seams.md)), `local` (host-mediated landing onto the Accumulation repo's Integration branch; no PR, CI-watch, or network — see [ADR 0033](../docs/adr/0033-host-mediated-local-code-forge.md)), `forgejo` (open a PR, watch the CI rollup, and merge under `MERGE_MODE` on a Forgejo/Gitea instance through the forgejo Connector, with `FORGEJO_TOKEN` authorizing Connector requests and git — the second full `PRForge` backend beside `github`; see [ADR 0038](../docs/adr/0038-the-forgejo-backend-decision-set.md)), or the name of a registered third-party forge Connector whose row declares the `forge` axis and a `gitRemote` (see [Authoring a Connector](#authoring-a-connector)) |
 | `CODE_FORGE_REMOTE_URL`   | — (required when `CODE_FORGE=git`) | plain git remote URL to clone from and push to (self-hosted git, gitea, GitLab-without-MRs, a bare server repo) |
 | `CODE_FORGE_ACCUMULATION_REPO_DIR` | `.spindrift/accum.git` under the launcher's working directory when `CODE_FORGE=local` (auto-created and seeded); an explicit value overrides it | host path to the bare Accumulation repo, mounted read-only into the Box and landed into host-side |
 | `BOX_FORGE_AND_ISSUE_ACCESS` | `read-only` (baked; issue #6899)   | a third axis, orthogonal to `CODE_FORGE`/`ISSUE_TRACKER` (issue #1914): `read-only` is the only value, and the default: the Launcher host-mediates every write — see [Read-only Box](#read-only-box-box_forge_and_issue_accessread-only). `read-write` was removed in issue #6901 and is rejected at build, dispatch, daemon start and `spindrift doctor` (see [MIGRATING.md](../MIGRATING.md)). The selection is coherence-checked against the selected forge/tracker's registry capability bits at `nix build` (Consumer eval) time (issue #2526) — the selected forge must implement bundle-relay (and host-side draft-PR-create when it has pull requests) and the selected tracker must implement host-posted comments; `local`, `github`, and `forgejo` satisfy both sides of the check today, the plain `git` forge satisfies the forge side by bundle relay alone (issue #6898), and the `jira` tracker satisfies the tracker side (paired with a `github`, `forgejo`, or `git` Code Forge, issues #6355, #6898); a Go startup gate remains only as a backstop for a runtime override past what nix already validated |
 | `BOX_FORGE_CREDENTIAL` | unset (baked via `forge.boxForgeCredential`) | REMOVED (issue #6902): every Box holds no forge credential (issue #6900), so there is nothing to opt in or out of. Setting it fails at build and launch; delete it (see [MIGRATING.md](../MIGRATING.md)) |
-| `BOX_SIGNAL_CARRIER`     | `socket` (per-run only; not bakeable) | transport for the three mid-run signal channels (comment, PR intent, issue intent) crossing the launcher/Box seam: `socket` (the default — routed over a launcher-owned Signal socket, see [ADR 0052](adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md) and [Signal socket](#signal-socket-box_signal_carriersocket) below) or `log` (the opt-out — nonce-guarded marker lines in the Box log, as before; it remains selectable, and removing it is a separate decision, not yet made; see ADR 0052's Rollout section). Unset counts as `socket`, so it fails at launcher startup under `NETWORK_MODE=none`, and when each Dispatch starts under `no-host-loopback` where the transport needs TCP; pass `--box-signal-carrier log` there (the daemon reads `BOX_SIGNAL_CARRIER` from its own environment and forwards it to each child as that flag) |
+| `BOX_SIGNAL_CARRIER`     | `socket` (per-run only; not bakeable) | transport for the four mid-run signal channels (comment, PR intent, issue intent, thread reply) crossing the launcher/Box seam: `socket` (the default — routed over a launcher-owned Signal socket, see [ADR 0052](adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md) and [Signal socket](#signal-socket-box_signal_carriersocket) below) or `log` (the opt-out — nonce-guarded marker lines in the Box log, as before; it remains selectable, and removing it is a separate decision, not yet made; see ADR 0052's Rollout section). Unset counts as `socket`, so it fails at launcher startup under `NETWORK_MODE=none`, and when each Dispatch starts under `no-host-loopback` where the transport needs TCP; pass `--box-signal-carrier log` there (the daemon reads `BOX_SIGNAL_CARRIER` from its own environment and forwards it to each child as that flag) |
 | `LABEL`                   | `ready-for-agent` (baked) | issues to pick up                     |
 | `ISSUE_NUMBER`            | — (empty = discover)   | dispatch only this one issue, bypassing the `LABEL` query (per-run only; not bakeable) |
 | `ISSUE_ROUTE`             | — (empty = no narrowing; baked via `issues.route`) | narrows this instance to one slice of its tracker: comma-joined `kind=value` pairs, e.g. `label=orders-api`, or the attrset `{ label = "orders-api"; }` in the flake option (ADR 0075). `local`, `github` and `forgejo` declare `label`, and `jira` declares `label` and `component` (Jira filing sets the route's labels and `fields.components`); no other tracker declares a route kind today, and a kind the tracker has not declared fails evaluation. It narrows the work and research queues, the Daemon demand count, and the findings dedup index, and stamps every issue the instance files; reads of one issue by key (blockers included) and the Box's issue search stay unrouted, as does the reconcile scan of open issues for landings (it reads the whole scope; a foreign issue's landing is simply not found in this repo). Selective dispatch (`spindrift dispatch <n>...`) checks each named issue against the route and confirms an off-route one like an unlabeled one: a prompt naming it on a terminal, a refusal without one unless `--yes`. Turning a route on for an existing instance drops earlier findings filed without the route's label or Component out of the dedup index, so one may be refiled once. A routed Daemon runs each queue's routed query once at startup: a tracker rejection halts it (`config-invalid`, naming the route), and success logs how many issues the route matches, zero included, and it warns, without halting, when the tracker reports that the status `complete` maps to (`JIRA_STATUS_MAPPING`) is in the Done category, since closing on a green PR releases cross-route dependents before the PR merges; a resumed self-update rolls back instead of halting, and a route the tracker does not declare is not probed (the Daemon warns the kind has no Demand source and schedules it from child exits). A set route requires `REPO_SLUG` even on a fully local run (an explicitly empty `repoSlug` fails evaluation), and the routed Box is told that repo as the boundary of its change; a spec needing changes outside it halts through the pre-implement gate as `agent-ambiguous-spec`, with a request to split the ticket into per-repo routed tickets linked as blockers |
@@ -5699,7 +5552,7 @@ Every `settings`-baked knob above can be re-pointed at dispatch time with its
 image's subagent roster and need a rebuild (on an image with no loaded input
 document, a dispatch-time value still steers which subagent prompt fragments
 render, so they can disagree with the baked roster); a knob env var is not
-read and exits 6 (`doctor` exits 2; ADR 0020, issue #6623) — see
+read and exits 6, as above — see
 [`MIGRATING.md`](../MIGRATING.md) for the flag/settings equivalents. `(baked)` marks knobs whose defaults are baked into the Launcher
 input document via `settings`; `(not bakeable)` marks knobs deliberately kept
 off the flake surface (secrets, per-run overrides, and dev-iteration host-path
@@ -6049,7 +5902,7 @@ takes four things:
   the daemon's own host is not. Reaching that one takes `host` mode, which
   gives up the Box's network isolation. Bake it as `infra.network.mode`
   (`defaults.networkMode` in `mkHarness`); a `NETWORK_MODE` line in
-  `harness.env` exits 6 (`config-invalid`; `doctor` exits 2). See [Network mode](#network-mode-network_mode) and [Reaching a
+  `harness.env` exits 6. See [Network mode](#network-mode-network_mode) and [Reaching a
   local/self-hosted model server under egress
   restriction](#reaching-a-localself-hosted-model-server-under-egress-restriction).
 
@@ -6080,8 +5933,7 @@ These knobs are rarely changed. All except `SPINDRIFT_SKILLS_DIR` and
 `ISSUE_NUMBER` can be baked via `settings` (see
 [Option surface](#option-surface)); all except the daemon-only knobs below —
 every row whose meaning says the launcher itself ignores it — can
-additionally be overridden at dispatch time via `--flag` (a knob env var
-exits 6, `doctor` exits 2 — ADR 0020, issue #6623). The launcher does
+additionally be overridden at dispatch time via `--flag`. The launcher does
 generate a `--flag` for those daemon-only knobs as well, to hold the 1:1
 flake-option/flag parity (issue #3567), but never reads the value — passing
 one is accepted and silently inert. Set them through `settings` /
@@ -6171,8 +6023,8 @@ rendered into the right per-runtime flag by the launcher:
   unchanged: no `--network` flag, so the runtime's own default network
   (podman/docker/nerdctl bridge, general egress, no host-loopback
   isolation) applies.
-- **`host`** — bwrap-only documented opt-out. Deliberately restores the
-  pre-#2666 behavior of sharing the host's network namespace as-is (no
+- **`host`** — bwrap-only documented opt-out. Deliberately shares the
+  host's network namespace as-is (no
   pasta helper, host loopback reachable). Has no OCI rendering — falls
   through to the same no-`--network`-flag default `open` already renders
   there, a harmless no-op, not an eval error.
@@ -6190,7 +6042,7 @@ rendered into the right per-runtime flag by the launcher:
   render — right backend syntax, no stronger isolation than `open` — not
   yet a functional guarantee; podman is the runtime this mode's guarantee
   actually holds on today.
-  **Unsupported on `runtime=bwrap`**: since issue #2666, bwrap's default
+  **Unsupported on `runtime=bwrap`**: bwrap's default
   `open` posture already isolates the network namespace via pasta with host
   loopback blocked, so `no-host-loopback` would render byte-identical to
   `open` there — a distinct choice with no distinct effect, which would
@@ -6257,8 +6109,8 @@ runners differ:
   host's upstream resolver serves. Put the IP literal in `baseUrl`. To
   deliberately reopen the same-host case, pass `--network-mode host` (or set
   `infra.network.mode` to `host`) — the documented bwrap-only opt-out that
-  restores the pre-#2666 shared-host-netns behavior — at the cost of losing
-  the isolation this issue adds for the whole Box, not just the model-server
+  shares the host's network namespace — at the cost of losing
+  network isolation for the whole Box, not just the model-server
   path.
 - **`no-host-loopback`, podman — reopen it with the raw escape hatch.**
   `NETWORK_MODE=no-host-loopback` renders plain `--network=pasta`, which
@@ -6276,7 +6128,7 @@ runners differ:
 - **`no-host-loopback`, bwrap — unsupported, rejected at eval.** This is the
   exact cell `NETWORK_MODE=no-host-loopback` formally rejects at `nix eval`
   when `runtime=bwrap` (see [Network mode](#network-mode-network_mode)):
-  since issue #2666, `open` already isolates bwrap the same way
+  `open` already isolates bwrap the same way
   `no-host-loopback` would (pasta-backed, egress works, host loopback
   blocked), so the distinct choice has no distinct rendering to reject into.
   A same-host local Provider is reachable under neither `open` nor
@@ -6532,7 +6384,7 @@ PR yet contributes only its declared touch-set — no error, no over-blocking.
 Off a `PRForge` backend (`git` or `local`), and for any in-progress issue
 whose PR-file fetch fails, the gate falls back to declared-only behavior
 exactly as above. Conversely, a failed fetch of an in-progress issue's own
-declared touches (e.g. a transient `gh issue view` error) falls back to its
+declared touches (e.g. a transient tracker read error) falls back to its
 open PR's changed files only, printing a diagnostic naming the issue so the
 gap is visible rather than silent — the check itself never errors.
 
@@ -6544,12 +6396,12 @@ gap is visible rather than silent — the check itself never errors.
 
 ```
 spindrift dispatch   (the nix-built Go launcher, host-side)
-  └─ gh issue list --label ready-for-agent        (find the work)
+  └─ Connector: list issues labeled ready-for-agent   (find the work)
      └─ for each issue, up to MAX_PARALLEL at once:
         podman run  spindrift:latest               (disposable box)
           └─ /agent/entrypoint.sh   (generated shim: nix preambles, then exec box)
              └─ box  (cmd/launcher/box)
-                ├─ git clone <REPO_SLUG>  +  git checkout -b agent/issue-N
+                ├─ git clone /repo (host-fetched mirror)  +  git checkout -b agent/issue-N
                 ├─ run PREFETCH (optional cache warm-up)
                 ├─ assemble the prompt/--agents JSON into the handoff
                 ├─ orchestrator                (N passes, the first Driver run onward)
@@ -6561,9 +6413,10 @@ spindrift dispatch   (the nix-built Go launcher, host-side)
                    already-resolved demotion, lockfile scan, bundle-out —
                    and exit with the run's code
                 (inside a Driver pass itself:)
-                implement → check → commit → push → self-review (reviewer subagent)
-                   → open PR as a draft
-                   → print  SPINDRIFT_OUTCOME issue=N landing=<url> status=ready
+                implement → check → commit → self-review (reviewer subagent)
+                   → print  SPINDRIFT_PR_INTENT (the launcher relays the
+                     bundle and opens the draft PR host-side)
+                   → print  SPINDRIFT_OUTCOME issue=N landing=agent/issue-N status=ready
         │
         └─ back on the host, the launcher runs the MERGE GATE for that issue:
            ├─ poll CI on the PR head until green (or red, or timeout)
@@ -6608,7 +6461,7 @@ plus its last-10-comment snapshot host-side (comments a maintainer has
 minimized on GitHub are dropped first, and each drop is logged to the
 host's stderr) and forwards it into the Box as the `ISSUE_TEXT` env var
 (issue #3445) — the Box never fetches its own subject issue from the
-tracker any more. `promptassembly` renders it into a
+tracker. `promptassembly` renders it into a
 fenced `# ISSUE TEXT` section (a short preamble marking it authoritative and
 untrusted, then the text itself inside a CommonMark-safe fence) and appends
 that section to the assembled prompt and to the review prompt, after
@@ -6645,8 +6498,8 @@ signal issue` below), the Box can read a same-repository ref's body with
 `driver-exec signal issue <ref>`; it rejects an `owner/repo#N` ref as
 `foreign_ref`.
 
-The split is deliberate: the **Box** owns implementing the issue and opening the
-PR, but the **launcher** (host-side, the Go binary) owns the CI-green decision,
+The split is deliberate: the **Box** owns implementing the issue and asking for
+the PR, but the **launcher** (host-side, the Go binary) owns opening it, the CI-green decision,
 the merge, and the terminal label swap — a Box cannot approve or merge its own
 PR, and keeping merge authority outside the throwaway container is what makes
 branch protection meaningful. `agent-complete` marks the landing path settled
@@ -6665,7 +6518,7 @@ repo you point `REPO_SLUG` at. `Closes #N` in the PR description closes the issu
 when the PR merges — by the launcher (`immediate`), by GitHub (`auto`), or by a
 human (`manual`).
 
-**`CODE_FORGE=git`** (push-only, [ADR 0013](../docs/adr/0013-issue-tracker-and-code-forge-are-independent-seams.md))
+**`CODE_FORGE=git`** (push-only, [ADR 0013](adr/0013-issue-tracker-and-code-forge-are-independent-seams.md))
 replaces everything from *open PR* onward: the Box returns its branch as a
 bundle, prints `SPINDRIFT_OUTCOME ... landing=agent/issue-N status=ready`, and
 the launcher pushes the branch to `CODE_FORGE_REMOTE_URL` —
@@ -6734,11 +6587,8 @@ built the same hermetic way as the launcher itself ([ADR
 `driver-exec` for as many passes as the implementor's own review verdicts and
 two numeric caps call for
 ([ADR 0035](adr/0035-the-in-box-orchestrator-loop-is-a-go-program-above-driver-exec-not-entrypoint-prose.md)).
-It is the only path: the `ORCHESTRATOR_ENABLED` switch and the direct
-single-pass `driver-exec` path were removed in issue #4291;
-[MIGRATING.md](../MIGRATING.md) covers the upgrade path, though a leftover
-setting no longer fails preflight now that its removal window has closed
-(issue #7853). The generated shim `entrypoint.sh` `exec`s
+It is the only path; [MIGRATING.md](../MIGRATING.md) covers the removed
+`ORCHESTRATOR_ENABLED` switch. The generated shim `entrypoint.sh` `exec`s
 `box` (`cmd/launcher/box`) before anything else runs; `box` clones the Target
 repo (issue #4302), recovers the branch and assembles the prompt/`--agents`
 handoff, then runs the first Driver pass (issue #4293) and owns the outcome
@@ -6836,7 +6686,7 @@ artifact, not a growing transcript:
   `Caps.MaxSlices` fields, and the orchestrator reads them off the loaded
   handoff rather than taking either as its own flag — neither `orchestrator`
   nor plain `driver-exec` declares a `-max-review-rounds`/`-max-slices` flag
-  of its own any more. `--max-review-rounds` (default 3) caps additional
+  of its own. `--max-review-rounds` (default 3) caps additional
   passes a `BLOCK` verdict may trigger; `--max-slices` (default 9) caps the
   implement/fix/review invocation count regardless of verdict; either set to
   `0` disables that cap. Every `driver-exec` invocation this loop makes —
@@ -6887,7 +6737,7 @@ artifact, not a growing transcript:
   gone unwarned before.
 
   A third cap, `--max-budget-tokens`/`--max-budget-usd` — also
-  `assemble-prompt`'s own flags now, folded into `Caps.MaxBudgetTokens`/
+  `assemble-prompt`'s own flags, folded into `Caps.MaxBudgetTokens`/
   `Caps.MaxBudgetUSD` the same way as the two caps above (issue #2694; both
   default `0`, disabled) — bounds the review-pass loop's own review-round
   decision by cumulative spend instead of a pass or round count: once
@@ -6954,8 +6804,7 @@ passed, never a baked default — binds over the extracted
 values last (issue #3171), so a per-run override needs no image rebuild. `driver-exec`'s role-aware
 resolution applies `ReviewModel`/`ReviewEffort` only on the reviewer-role
 pass, overriding the coordinator's own `Model`/`Effort` field by field: an
-empty `ReviewModel` falls back to the coordinator model, matching the
-pre-#2277 behavior, and an empty `ReviewEffort` means the review pass follows
+empty `ReviewModel` falls back to the coordinator model, and an empty `ReviewEffort` means the review pass follows
 the roster reviewer entry's own effort rather than the coordinator's, a
 non-empty value overriding either (issue #2512).
 An implement/fix pass's own REVIEW section is stripped to a deferral
@@ -7192,8 +7041,8 @@ handoff document instead of a per-pass flag surface (issue #2975,
 `--handoff-file` is the one flag both `orchestrator` and `driver-exec`
 require; `--prompt-file`/`--session-file`/`--log-path` remain genuinely
 per-pass flags on both (falling back to the handoff's own `PromptFile` when
-`--prompt-file` is omitted), and `--agents-file` no longer exists at all —
-the roster rides the handoff's own `AgentsFile` field instead.
+`--prompt-file` is omitted), and the roster rides the handoff's own
+`AgentsFile` field rather than a flag.
 
 ### Scout brief
 
@@ -7222,9 +7071,9 @@ The verbatim excerpt is deliberate insurance: a few KB in a worker's small
 starting context is far cheaper than exploration turns late in a long
 worker run, each of which replays the worker's whole accumulated context.
 
-Issue #3216 pushes that same excerpt format one step upstream, into the
-brief itself: every load-bearing Map claim — a seam, signature, invariant,
-or gotcha a coordinator decision rests on — now carries a cited verbatim
+The brief itself uses that same excerpt format (issue #3216): every
+load-bearing Map claim — a seam, signature, invariant,
+or gotcha a coordinator decision rests on — carries a cited verbatim
 excerpt, the file's own lines quoted under a `path:line` anchor, trimmed to
 the decision-rich lines. `## Invariants & gotchas` cites each entry the same
 way, and `## Suggested approach` cites any step that rests on a specific
@@ -7255,11 +7104,11 @@ returning, verifies each citation block by block: a `path:line` anchor names
 exactly the lines quoted beneath it, so re-running that anchor's own range
 and `diff`ing it against the block catches a wrong range as well as altered
 text, which a per-line grep of the whole file would not (`scout-prompt.md`).
-The scout's return message is now a short pointer — the path, its line
+The scout's return message is a short pointer — the path, its line
 count, and a line or two on what the change touches — not the brief's text,
-so the coordinator no longer spends output tokens on the run's most
+so the coordinator spends no output tokens on the run's most
 expensive model reproducing content it already holds. The ~60-line brief
-budget is deliberately unchanged: the coordinator still reads the whole
+budget is deliberate: the coordinator still reads the whole
 brief, so a longer one would inflate the run's most expensive context.
 Uncapping only becomes safe once the coordinator can read the brief
 selectively, which is separate work.
@@ -7390,10 +7239,9 @@ base-prompt body, `review`/`delta-review` sharing the review-prompt body —
 while a warm-fix (`FIX_PASS` > 0) cell reports a single
 `legacy` pass, and a research dispatch reports a single `research` pass.
 Passes the orchestrator drives without a template of their own — a `settle`
-pass, say — have no pass kind here and so never appear. The issue body,
-unlike in a pre-#3445 report, is no longer an unattributed run-time fetch:
-the launcher reads it host-side at dispatch and every reported pass's
-`sources` carries it as a `var` source named `ISSUE_TEXT`.
+pass, say — have no pass kind here and so never appear. The issue body is
+attributed too: the launcher reads it host-side at dispatch and every
+reported pass's `sources` carries it as a `var` source named `ISSUE_TEXT`.
 
 Each pass breaks its prompt down into `sources`, one entry per distinct
 source — a source referenced twice contributes one row summing both runs,
@@ -7568,7 +7416,7 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
 - **Dispatch is idempotent.** As `dispatch` hands each issue to a container it
   swaps `ready-for-agent` → `agent-in-progress`. Because the issue query matches
   only `ready-for-agent`, re-running `dispatch` while PRs are still in the merge
-  gate re-dispatches nothing — in-progress issues are no longer selected.
+  gate re-dispatches nothing.
 - **`agent-trigger` is the CI entry point.** Applying it fires one CI dispatch
   run (`.github/workflows/agent-dispatch.yml`), whose claim swaps
   `agent-trigger` and `ready-for-agent` for `agent-in-progress` (it also strips
@@ -7588,7 +7436,7 @@ ready-for-agent ──dispatch──▶ agent-in-progress ───landing settl
   `agent-complete` — the agent's work is done. `Closes #N` in the PR body
   closes the issue whenever the PR merges. The flip out of draft comes first,
   before the hold checks and `MERGE_MODE`: a transient failure (a 5xx or network
-  error from GitHub, through `gh` or a Connector, or from Forgejo) is retried
+  error from the forge's Connector) is retried
   on the `TRANSIENT_RETRY_MAX` budget, while a refusal such as a token-scope
   403 is not retried. A failure that persists or is refused
   settles `agent-failed` with reason `mark-ready-failed` and a comment that
@@ -7974,9 +7822,9 @@ A third-party Connector is offered the same way through `-connector`; see
 
   The agent's prompt input is the issue's summary, its description, and the
   last 10 comments, attributed, through the adapter's comment lister, the same
-  as `github` and `forgejo`. `JIRA_INCLUDE_COMMENTS` is a deprecated no-op: it
-  once inlined an unattributed copy of the thread into the description, which
-  was removed (issue #3747), and it no longer changes what the agent sees.
+  as `github` and `forgejo`. `JIRA_INCLUDE_COMMENTS` is a deprecated no-op
+  that does not change what the agent sees (see
+  [MIGRATING.md](../MIGRATING.md)).
   Jira comments carry no author association, so once the vetted-transcript
   filter (#382) applies none of them will reach the agent: answer an
   `agent-ambiguous-spec` or `agent-research-unclear` question by editing the
@@ -8231,7 +8079,7 @@ intents, and opens the draft PR itself.
 The launcher opens the PR with a `WIP: ` title prefix, a draft it flips ready
 on CI green, then handles per [`MERGE_MODE`](#runtime-configuration) and the
 [merge guard](#merge-guard) (the forgejo PRForge surface, [ADR
-0038](../docs/adr/0038-the-forgejo-backend-decision-set.md)).
+0038](adr/0038-the-forgejo-backend-decision-set.md)).
 
 `forgejo/filer-dedup.md` searches through the Signal socket's
 `issue-search` verb rather than REST (issue #6895); the host drops results that
@@ -8477,16 +8325,12 @@ reference](flake-options.md) for the full knob surface.
 
 #### Two-actor separation (retired)
 
-Two-actor separation (ADR 0016) was the opt-in hard mode that closed the gap
-the merge guard cannot: a second machine user for the Box, with a repository
-ruleset (GitHub) or branch-protection rule (Forgejo) barring that user from
-updating the base branch. It existed because a `read-write` Box held a token
-that could merge its own green PR. Issue #6901 removed `read-write`, and no
-Box holds a forge token (issue #6900), so there is no Box actor to split from
-the launcher's and nothing for a ruleset to rule out. The Box token knobs
-(`BOX_GH_TOKEN`, `BOX_FORGEJO_TOKEN`) are removed (issue #6902); see
-[MIGRATING.md](../MIGRATING.md). A ruleset on the base branch is still good hygiene
-against any other writer, but spindrift no longer needs it.
+No Box holds a forge token (see [Read-only
+Box](#read-only-box-box_forge_and_issue_accessread-only)), so there is no Box
+actor to split from the launcher's and spindrift needs no second machine user
+or base-branch ruleset; [MIGRATING.md](../MIGRATING.md) covers the removed
+Box token knobs. A ruleset on the base branch is still good hygiene against
+any other writer.
 
 #### Forgejo Actions dispatch templates
 
@@ -8611,7 +8455,7 @@ the merge guard does — see [ADR
 0026](adr/0026-preflight-stale-base-before-merge.md) for the root-cause
 writeup and the trade-off against gating GitHub branch protection or
 downgrading every stale PR to manual, and [ADR
-0028](adr/0028-stale-base-preflight-is-opt-in.md) for why it is now opt-in.
+0028](adr/0028-stale-base-preflight-is-opt-in.md) for why it is opt-in.
 
 #### PR review feedback
 
@@ -8901,7 +8745,7 @@ after arm's failed `fix`-tier guard (issue #3821), lives in
 [issue #3611's round-2 escalation flip
 recalibration](measurements/3611-round-2-escalation-flip.md).
 
-When enabled, after the final `APPROVE` verdict and before opening the PR,
+When enabled, after the final `APPROVE` verdict and before the PR intent,
 the main agent delegates only those escalated findings to the filer. The
 filer:
 
@@ -8960,9 +8804,7 @@ Filing is strictly best-effort: a filer failure or timeout never blocks the
 PR or changes the outcome line — the main agent falls back to pasting the
 escalated findings into the PR body, exactly as when the filer is off.
 
-The filer's write mechanism is a relay (issue #2019; unconditional since
-#4291 removed the orchestrator switch, and since #6901 removed the direct
-`gh issue create` path along with `read-write` Box access): the Box can't
+The filer's write mechanism is always a relay (issue #2019): the Box can't
 create labels or issues, so it prints one nonce-guarded, base64-encoded
 `SPINDRIFT_ISSUE_INTENT` stdout line per issue to file, and reports `QUEUED`
 rather than `FILED <url>` — the issue isn't filed until the Launcher relays
@@ -9178,7 +9020,7 @@ caller baked the image).
 
 #### Create the labels on the Target repo
 
-`gh issue edit` cannot invent a label, so all four must already exist on the
+A label swap cannot invent a label, so all four must already exist on the
 Target repo. `spindrift doctor` checks this and, in interactive mode, offers to
 create any missing labels (see [`spindrift doctor`
 checks](#spindrift-doctor-checks) for the answers). To create them manually:
@@ -9484,22 +9326,19 @@ against a real repo while keeping the issue backlog itself private.
 A local issue has no in-box reachability — there's no server to reach, and
 the Box holds neither a forge CLI (issue #6902) nor a forge token (issue
 #6900) to reach one with. Neither the subject issue's own body nor its linked
-issues need an in-box read any more: the launcher resolves the subject issue's
+issues need an in-box read: the launcher resolves the subject issue's
 whole `## Blocked by`/`parent` link chain host-side at dispatch, transitively,
 and renders it into the prompt's `# ISSUE TEXT` section as a `## Linked issues`
-block after the subject body (issue #3469), following on from the subject-issue-only injection (issue
-#3445). Each linked issue in that block carries its status and body; an
+block after the subject body (issue #3469). Each linked issue in that block carries its status and body; an
 unresolved reference and any entry omitted for size are listed too, all
 within one 64KB injection budget, and a linked issue the launcher can't read
 degrades to an unresolved entry rather than failing the dispatch — the
 numeric-slug footgun above is exactly why this is a host-side resolve
 instead of a live in-box lookup by number. The Box never gets a mount of
-`LOCAL_ISSUES_DIR` at all: with both the subject issue and its linked
-issues injected host-side, the read-only `/issues` bind ADR 0032 originally
-required is retired, and `LOCAL_ISSUES_DIR` is read only host-side, by the
+`LOCAL_ISSUES_DIR` at all: it is read only host-side, by the
 Launcher, to build `ISSUE_TEXT` — see [ADR
 0050](adr/0050-local-issue-reads-cross-the-seam-as-host-injected-text.md).
-This retires only the issue-plane exception to zero-shared-host-filesystem;
+That covers only the issue plane;
 under `CODE_FORGE=local` the read-only Accumulation repo mount and the
 writable outbox ([ADR 0033](adr/0033-host-mediated-local-code-forge.md))
 remain documented exceptions. `github` (and `jira`) Dispatches are
@@ -9760,7 +9599,7 @@ weighed the slug leaking into the (shared, `github` Code Forge) PR body.
 (`ISSUE_TRACKER=local`)](#local-issue-tracker-issue_trackerlocal) above — the
 two host-mediated `local` planes (ADR 0033, ADR 0032): a local backend is
 host-mediated because it isn't reachable from inside the Box, on the issue
-plane and now the code plane alike. Pair the two for the fully private,
+plane and the code plane alike. Pair the two for the fully private,
 fully offline loop, or mix `CODE_FORGE=local` with `ISSUE_TRACKER=github` (or
 vice versa) to keep only one plane private. See [ADR
 0033](adr/0033-host-mediated-local-code-forge.md) for the full design and
@@ -9794,9 +9633,8 @@ the operator re-runs once the first process exits. The lock is advisory
 and per-`CODE_FORGE_ACCUMULATION_REPO_DIR` path, but that default resolves
 to one shared `.spindrift/accum.git` under the launcher's working directory
 (not one per ticket) — so, by default, two unrelated tickets dispatched
-from the same checkout now contend for the same lock too, serializing what
-used to run concurrently; give each its own `CODE_FORGE_ACCUMULATION_REPO_DIR`
-to keep them independent.
+from the same checkout contend for the same lock and run serially; give
+each its own `CODE_FORGE_ACCUMULATION_REPO_DIR` to keep them independent.
 
 Edge cases:
 
@@ -9909,10 +9747,9 @@ its Integration branch, so the operator sees it there.
 Issue Tracker to parity with the host-mediated model `local` has always used
 (ADR 0032, ADR 0033, and [ADR
 0034](adr/0034-host-mediated-github-forge-and-issue-access.md) for the
-`github` extension). It is the only value of the knob and the default: issue
-#6901 removed the `read-write` mode, in which the Box held a token and wrote
-in-box, and `read-write` is now rejected at build, dispatch, daemon start and
-`spindrift doctor`. The Box holds **no forge credential** (issue #6900; see
+`github` extension). It is the only value of the knob and the default:
+`read-write` is rejected at build, dispatch, daemon start and
+`spindrift doctor` (issue #6901; see [MIGRATING.md](../MIGRATING.md)). The Box holds **no forge credential** (issue #6900; see
 [Read-only Box token](#read-only-box-token)), and every write it would
 otherwise make instead travels out as a stdout block or a bundle for the
 Launcher to apply with its own, separately-scoped write token:
@@ -9968,15 +9805,15 @@ the prompts render their `*-unreadable` fragments. Branch recovery's open-PR
 question is answered by the Launcher before the Box starts (issue #7146): it
 forwards `BOX_HOST_OPEN_PR` as `open` (adopt and rebase the existing branch),
 `none` (reset it and start fresh), or `unknown` when its lookup failed, which
-aborts recovery as a failed `gh pr list` would. The
+aborts recovery. The
 `in-box-forge-cli-allowlist` check pins that no shipped template instructs a
 forge CLI.
 
 There is no Box token to provision, verify or report: `BOX_GH_TOKEN`,
 `BOX_FORGEJO_TOKEN` and `BOX_FORGE_CREDENTIAL` (issue #7140's opt-in) are
 removed knobs that fail at build and launch (issue #6902; see
-[MIGRATING.md](../MIGRATING.md)), and the `read-only-token-<backend>` launch
-gates (issue #1950) no longer exist.
+[MIGRATING.md](../MIGRATING.md)), and there are no
+`read-only-token-<backend>` launch gates.
 
 A Connector-backed forge host-mediates the same way when it declares
 `forge.draftPRs`: core relays the bundle in its own git and only the draft-PR
@@ -10102,13 +9939,10 @@ instead. No backend registered today leaves a real
 infrastructure for a hypothetical future backend.
 
 The other three rows above need no local guard: the image ships no `gh` or
-`fj` (issue #6902; earlier, issue #2465, shimmed them), so the only way to
+`fj` (issue #6902), so the only way to
 open a PR, comment or file an issue is the relay line the prompt names.
 
-The Filer always uses the relay under `read-only` (issue #2019; it was once
-gated on the since-removed `ORCHESTRATOR_ENABLED`, whose off state kept a
-degraded `gh issue create` attempt that failed and fell back to pasting the
-findings into the PR body).
+The Filer always uses the relay under `read-only` (issue #2019).
 
 This is checked by capability, not by `CODE_FORGE`/`ISSUE_TRACKER` value
 alone: the selected forge must implement bundle-relay (and host-side
@@ -10122,38 +9956,36 @@ only as a backstop against a *runtime* override of
 `BOX_FORGE_AND_ISSUE_ACCESS`/`CODE_FORGE`/`ISSUE_TRACKER` past what nix
 already validated — it exits with a startup error naming the missing seam in
 that case. `local` satisfies the check by construction (there is no other
-way for it to work); `github` satisfies it as of issue #1919; `forgejo`
-satisfies it via the `relayCapable`/`hostPostingCapable` registry bits this
-issue (#2526) itself added to its backend row. The `jira` tracker satisfies the
-tracker side as of issue #6355, via `hostPostingCapable` on its row, but only
+way for it to work); `github` satisfies it; `forgejo`
+satisfies it via the `relayCapable`/`hostPostingCapable` registry bits on
+its backend row. The `jira` tracker satisfies the
+tracker side via `hostPostingCapable` on its row, but only
 alongside a `github`, `forgejo`, or `git` forge (the plain `git` forge
-satisfies the forge side as of issue #6898, bundle relay only, no draft PR).
-The check is unconditional since issue #6901 removed the `read-write` mode
-that was exempt from it.
+satisfies the forge side with bundle relay only, no draft PR).
+The check is unconditional: no mode is exempt from it.
 
 Every Box has no write path to begin with, so there is no write-enabled flag
 to forward: the prompt fragments render the host-relayed arms
-unconditionally (`BOX_WRITE_ENABLED` is gone), and an unset or garbled value
+unconditionally, and an unset or garbled value
 can never fall open into a write-capable path.
 
 Read-only gets the guarantee [two-actor
-separation](#two-actor-separation-retired) used to provide — a Box that
+separation](#two-actor-separation-retired) provided — a Box that
 cannot unilaterally land on the base branch — by capability alone: the Box
 holds no forge credential, so it cannot open a PR or merge one in the first
 place, at the cost of the Launcher doing more host-side work per issue.
 
 ### Signal socket (`BOX_SIGNAL_CARRIER=socket`)
 
-Since 0.22 (issue #4376) the three mid-run signal channels
-(`SPINDRIFT_COMMENT`, `SPINDRIFT_PR_INTENT`, `SPINDRIFT_ISSUE_INTENT`) cross
-the Box seam over a per-Dispatch Signal socket by default, for every
-Dispatch kind (work, research, butler), under `spindrift dispatch`,
+The mid-run signal channels (`SPINDRIFT_COMMENT`, `SPINDRIFT_PR_INTENT`,
+`SPINDRIFT_ISSUE_INTENT`, `SPINDRIFT_THREAD_REPLY`) cross
+the Box seam over a per-Dispatch Signal socket by default (issue #4376), for
+every Dispatch kind, under `spindrift dispatch`,
 `spindrift research` and the daemon alike ([ADR
 0052](adr/0052-mid-run-signals-cross-the-seam-over-a-launcher-socket.md)).
-`--box-signal-carrier log` is the opt-out: it restores the older carrier,
-nonce-guarded marker lines in the Box's stdout log, exactly as it behaved
-before, and remains selectable (removing it is a separate decision, not yet
-made; see that ADR's Rollout section). The socket closes the defect the log
+`--box-signal-carrier log` is the opt-out: it selects the other carrier,
+nonce-guarded marker lines in the Box's stdout log (removing it is a
+separate decision, not yet made; see that ADR's Rollout section). The socket closes the defect the log
 carrier can't: the `BASH_MAX_OUTPUT_LENGTH`
 Bash output cap (see [Claude Code output caps](#claude-code-output-caps))
 truncates a large payload before the marker line ever reaches the log,
@@ -10202,11 +10034,10 @@ backstop kept for defence in depth, which neither a live probe nor the
 probe cache reaches, issue #3775). Both errors name the mode, and the `none`
 startup gate's message names the remedy, `--box-signal-carrier log`; the probe
 error under `no-host-loopback` does not, so set it there yourself.
-A Consumer that runs under one of these modes and has not set the knob
-therefore sees the error after upgrading to 0.22 and must set `log`
+A Consumer that runs under one of these modes must therefore set `log`
 explicitly.
 
-The three log scanners still run under `socket` mode, but only to warn if a
+The log scanners still run under `socket` mode, but only to warn if a
 marker line is still present in the log; such a line contributes no data —
 no fallback, no double delivery. Put together, the rule is: a marker line
 under `socket` mode is ignored with a warning and never contributes data,
@@ -10226,8 +10057,8 @@ onto the log carrier, and a restart is the only way to change it again —
 see [Daemon](#daemon). The in-Box front for `socket` mode is the `driver-exec
 signal comment|pr-intent|issue-intent|thread-reply|status|issue` verb (issue #3724), which
 reads `SIGNAL_SOCKET_ENDPOINT` and errors when it is unset — so it serves
-the socket carrier only; under `log` the front stays what it has always
-been, a nonce-guarded marker line the Box prints. `box` and in-Box
+the socket carrier only; under `log` the front is
+a nonce-guarded marker line the Box prints. `box` and in-Box
 prompt assembly still read an empty carrier as `log`; that
 covers an older host launcher that forwards nothing, and the current
 launcher always forwards the resolved value.
@@ -10450,7 +10281,7 @@ boundary does and does not promise.
 
 ### GitHub token permissions
 
-The `agent-dispatch.yml` and `agent-recover.yml` workflows now authenticate via
+The `agent-dispatch.yml` and `agent-recover.yml` workflows authenticate via
 a short-lived **GitHub App installation token** (see [GitHub App installation
 token](#github-app-installation-token-recommended) below) rather than this PAT.
 The permission table here is still the canonical list of scopes the harness
@@ -10520,8 +10351,8 @@ stored as a secret reads as empty and the mint step fails.
 
 Why an App instead of the PAT: every App installation gets its **own rate-limit
 bucket**, isolated from every personal PAT on the account. The
-dispatch / CI-polling / merge burst that was tripping GitHub's 403 / secondary
-rate limits now draws on that dedicated bucket. Confirm from a run with `gh api
+dispatch / CI-polling / merge burst that can trip GitHub's 403 / secondary
+rate limits draws on that dedicated bucket. Confirm from a run with `gh api
 rate_limit` — the calls should draw down the installation's quota, not the
 user's. Like the PAT's one-repo scoping, the single-repo installation bounds
 what a stolen installation token, or a misbehaving Connector, can touch:
@@ -10529,9 +10360,9 @@ nothing but the one repo the App is installed on. The agent holds no
 installation token.
 
 **Token lifetime on long runs.** An installation token expires **~1h after
-minting**, which used to mean a run exceeding that window would fail at `gh pr
-merge` on a stale token (issue #1027). `agent-dispatch.yml` and
-`agent-recover.yml` now pair the mint step with the `gh-token-refresher`
+minting**, so a run exceeding that window would fail at merge on a stale
+token (issue #1027). `agent-dispatch.yml` and
+`agent-recover.yml` therefore pair the mint step with the `gh-token-refresher`
 composite action (`.github/actions/gh-token-refresher`): it re-mints a fresh
 installation token every 45 minutes for the rest of the job — directly against
 the App's installation-token endpoint, signing its own short-lived JWT with the
@@ -10855,7 +10686,7 @@ system, so a read of anything per-system, or of the platform through
 `runCommand`, fails to evaluate or makes the stamp differ. The member itself
 is then built directly as the literal stamp. `aarch64-linux` and
 `aarch64-darwin` drop the members from `checks`, `checks-inbox` and
-`checks-inbox-set`, so an aarch64-linux Box's `nix run .#gate` no longer runs
+`checks-inbox-set`, so an aarch64-linux Box's `nix run .#gate` does not run
 them; CI's x86_64-linux leg does. `checks-docs` keeps them on every system,
 since the docs lane builds on aarch64-linux. `nix eval
 .#legacyPackages.x86_64-linux.checkSystemSplit --json` lists
@@ -11073,9 +10904,7 @@ the bar by itself, and otherwise drops it. An oversized fix to a real problem
 is not a wrong fix: it is still a `recommend`, and its Context for a worker
 states the smallest fix as the scope and says that this scope replaces the
 issue's acceptance criteria. Sharpened acceptance criteria only ever shrink the work: they never
-add tests, docs or call sites the issue did not ask for. A worker already
-follows a verdict's narrower scope over the issue body's criteria, and a
-verdict never widens the work.
+add tests, docs or call sites the issue did not ask for.
 
 `SPINDRIFT_PROMPT_DIR` overrides the bar like any fragment, with no fallback to
 the baked files: the directory must ship `fragments/research-worth-bar.md` to
@@ -11155,9 +10984,8 @@ verdict comment stays as the record of what it found.
 
 Automating the close is not tidiness. The Filer treats a *closed* issue
 carrying `agent-research-reject` as a suppressing match and never refiles a
-finding that matches one (see [Filer](#filer)), so while the close depended on
-a human remembering, every still-open rejection left the same false positive
-free to be filed again.
+finding that matches one (see [Filer](#filer)), so a rejection left open
+leaves the same false positive free to be filed again.
 
 The workflow is deliberately thin: one `gh issue close --reason "not planned"`
 on the built-in `GITHUB_TOKEN`, with `issues: write` and nothing else. It
@@ -12606,9 +12434,9 @@ covers. Config Binding is unchanged: its init script redirects every
 repository onto the one declared `path` and, with none declared, renders
 inert even when derivation found URLs. Neither binding rewrites the build
 scripts in-tree.
-Upgrading: an existing Intercept route with `path-set = "declared"` on a host
-a committed build script now names keeps its pinned `allow`; its advisory
-`registry-route-declared` doctor row now also lists the gradle subtrees the
+An Intercept route with `path-set = "declared"` on a host
+a committed build script names keeps its pinned `allow`; its advisory
+`registry-route-declared` doctor row lists the gradle subtrees the
 pin leaves out, so drop `path-set` to let derivation track the build scripts
 instead.
 
@@ -12916,8 +12744,8 @@ host-gateway route actually works before it's trusted, at up to **three**
 throwaway containers per probing dispatch — **four** when the socket probe
 comes back with no verdict and the control probe below runs. The verdict
 changes only when the operator's runtime configuration changes, not on
-every dispatch, so `RegistryProxyTransport` now measures it once and
-remembers it (issue #3113) rather than re-probing on every run.
+every dispatch, so `RegistryProxyTransport` measures it once and
+remembers it (issue #3113).
 
 A socket probe that comes back with no verdict — not a clean capable
 (exit 90) or incapable (exit 91) exit, but a runtime exit like 125, a
@@ -13176,7 +13004,7 @@ Either way, exit 4 under bwrap does not by itself mean the launcher is
 stale. A host-tainted divergence prints no such line either: it halts
 with exit 5 instead, as on OCI. A stale launcher dimension (alone, or
 alongside the image) always drains to exit 4 — a process cannot swap
-itself, so that case drains and exits exactly as before. The OCI
+itself. The OCI
 runtime is unaffected: it never swaps, so any stale
 dimension there still reaches this exit the way the table above describes.
 
@@ -13186,9 +13014,10 @@ the image or launcher is rebuilt, not the wave engine finishing its
 `MAX_JOBS`-bounded batch. The headless launcher also appends a summary line
 to `.spindrift/logs/stale-drain.log` — drain duration, free-slot-seconds
 accumulated while refilling was stopped, and how many otherwise-ready issues
-the drain itself held back from launching (not the full unclaimed backlog —
-see `heldBack`'s own doc comment in `stale_drain_report.go` for exactly
-which categories count) — so a driving loop can total those numbers across
+the drain itself held back from launching (`HeldBack` in
+`stale_drain_report.go`: not the full unclaimed backlog, since blocked,
+deferred, already-claimed, and other-family-held issues are left out) — so a
+driving loop can total those numbers across
 iterations to judge whether the drain is a rounding error or the dominant
 stall (#2678). Each line is space-delimited `key=value` pairs prefixed
 `STALE_DRAIN `:
@@ -13273,10 +13102,10 @@ loop: instead of draining one bounded batch and returning, the launcher
 keeps running — as each Box finishes, it re-discovers the queue and refills
 the freed slot immediately, re-applying blocker readiness and the Touches
 overlap gate — gated by the image-freshness probe before every launch.
-Leave `CONTINUOUS_DISPATCH=` (empty, the default) for the older
+Leave `CONTINUOUS_DISPATCH=` (empty, the default) for the
 one-wave-and-exit shape.
 
-The freshness boundary is no longer every iteration: a refill launches
+A refill launches
 straight onto the already-loaded image so long as it's still fresh, and a
 driving loop only needs to pull and rebuild when the launcher reports the
 image has actually gone stale (build is a no-op unless the merged diff
@@ -13336,8 +13165,7 @@ mechanism and dogfood's specific values.
 self-hosted Provider (issue #6049): every role runs `wadsworth/glm-5.3-flash`,
 a llama.cpp server. The coordinator, worker and reviewer pin effort `high`,
 and the scout and filer `low` (GLM reads only those two, see [Server
-quirks](#server-quirks)). The scout and filer first ran on a FastFlowLM
-server's `qwen3.5:4b`, but its 32k context overflowed on a scout's first call.
+quirks](#server-quirks)).
 No tier is `github-copilot`, so the dispatch needs no `PI_AUTH_CONTENT`. It
 does need `PI_MODELS_CONTENT` declaring the `wadsworth` Provider, with an
 IP-literal `baseUrl` since a Box cannot resolve LAN hostnames, and should set
@@ -13359,6 +13187,7 @@ entry leaves it unset, since pi's row declares no timeout variable. Other
 Consumers leave it unset and keep each Driver's own limit — see the
 `DRIVER_BASH_TIMEOUT_MS` row in the env-var table.
 
+**Pool size.** The dogfood config bakes `MAX_PARALLEL` as `4` from
 `nix/dogfood-defaults.nix`'s `maxParallel`, a four-slot Daemon pool. It has
 to be baked: the Daemon resolves `MAX_PARALLEL` from the input document
 before the environment, so a `MAX_PARALLEL` line in `harness.env` never
@@ -13440,9 +13269,9 @@ agent can invoke them as slash commands (except a human-only skill, below):
 - `nix-checks` — `/nix-checks`. Not pinned upstream: authored in this repo at
   `skills/nix-checks/SKILL.md` and read straight from the repo tree, the same
   way the other rows read from a pinned flake input. Carries the Nix check
-  discipline (scoped check target, devShell preference, git-add-before-build)
-  that used to sit inline in the CHECK section — see
-  [MIGRATING](../MIGRATING.md) (issue #3223).
+  discipline (scoped check target, devShell preference, git-add-before-build),
+  so the CHECK section does not — see [MIGRATING](../MIGRATING.md)
+  (issue #3223).
 
 Beyond the generic "skills available, prefer them" preamble, each of these
 skills gets a deferral placed at the exact prompt section its inline guidance
@@ -13474,7 +13303,7 @@ in CHECK (`fragments/check-hygiene-unbaked.md`) when the skill is not baked.
 body is inlined verbatim in the four prompts that need it, unconditionally.
 `CODE_COMMENTS_BAKED` is still computed
 (`cmd/launcher/internal/promptassembly/gates.go`) and handed to prompt
-assembly, but it now gates no fragment row — only the skill invocation
+assembly, but it gates no fragment row — only the skill invocation
 itself stays baked and available.
 
 Issue #3223's "no flake/devShell text" rule scopes to one CHECK section:
@@ -13536,9 +13365,9 @@ caller reads `.live`, not the exit code, and this binary's own exit-code
 table already spends 1 on a genuine failure. See **Status file** below for
 what it reads. `dispatch`, `research`, `butler`, and `recover` alone each
 still run that one kind only, in turn: `dispatch` is how an
-operator who has not created the research labels runs the daemon, work-only,
-exactly as before this ticket. The default draws from every configured kind
-because an operator no longer has to choose between advancing the queue,
+operator who has not created the research labels runs the daemon, work-only.
+The default draws from every configured kind
+so an operator does not have to choose between advancing the queue,
 enriching the backlog, keeping up with Chore upkeep, and landing stranded
 bundles — a daemon left running just does whichever of those it's configured
 for. Unlike a single `spindrift dispatch`/`research`/`butler` invocation, the daemon keeps
@@ -13707,14 +13536,13 @@ green run as `agent-failed`. The discovery baton (issue #3684) closes the
 window that makes that race possible: at most one slot running an
 issue-keyed child (a Chore-keyed one skips the baton, below) may be between
 "started" and "announced a Box" at any moment, not just on the pool's first
-wave but on every refill for the life of the process — the one-shot gate
-issue #3634 first shipped only enforced that on the first wave, so two
-slots whose Boxes happened to finish close together could still start
+wave but on every refill for the life of the process, since two
+slots whose Boxes happen to finish close together would otherwise start
 discovering at once and race for the same issue. A capacity-1 token
-(`p.baton`, `pool.go`) enforces the permanent version: `newPool`
+(`p.baton`, `pool.go`) enforces it: `newPool`
 pre-assigns the initial holder to `leadSlot` (slot 0), so a cold start's
 first discovering slot is fixed rather than decided by scheduler luck, but
-`leadSlot` is no longer a "leader" with any lasting powers — once its first
+`leadSlot` has no lasting powers — once its first
 round ends, the baton is just a token circulating to whichever slot holds
 it. Acquisition (`awaitBaton`) sits immediately before the child start —
 after the tip resolution and the self-build mismatch check, not before
@@ -14002,8 +13830,7 @@ stopped with `SIGTTIN` rather than handed a prompt. A `<SECRET>_CMD` secret
 command — the preferred secret form, see [Runtime
 configuration](#runtime-configuration) — must therefore be non-interactive
 under the daemon: unlock the vault before `nix run .#daemon`, because no
-mid-loop unlock prompt can reach an operator. `dogfood.sh` used to allow
-that prompt; the daemon deliberately does not.
+mid-loop unlock prompt can reach an operator.
 
 **Startup preflight.** After the instance lock and the signal wiring, before
 any slot, claim, or Box, the daemon runs the pinned child's `doctor`
@@ -14275,7 +14102,7 @@ butler Chore, which never does (issue #3922). The issues arrive
 live, appended (once per new issue) via `ChildRequest.OnRecord` as each
 `box` record is read off
 the report pipe (`pool.noteRecord`, see **Event stream** below) — there is
-no post-exit carrier at all any more, so what a slot's status shows is
+no post-exit carrier, so what a slot's status shows is
 always what it currently has, never a stale replay of what it once had.
 Per-kind,
 `checks[]` carries each configured kind's `nextCheck` (RFC3339, empty
@@ -14392,7 +14219,7 @@ possible. Its Demand comes from the host outbox, not a tracker
 (`DAEMON_PROBE_INTERVAL` overrides it) the daemon counts the outbox bundles
 whose give-up has not posted and that are either at `MAX_RECOVER_ATTEMPTS` or
 out of their `TRANSIENT_BACKOFF_SECS` backoff, reading only the host
-filesystem, so an idle slot no longer starts a `recover` child just to learn
+filesystem, so an idle slot never starts a `recover` child just to learn
 there is nothing to do. A bundle whose issue a daemon child is running right
 now (a work run still settling or watching CI, or a `recover` child already
 on it) is left out of the count and of the bundle identities below, so a
@@ -14496,7 +14323,7 @@ each fetched tip to notice its own build changed — see the
 Each child's exit code is interpreted the same way `spindrift`'s own exit
 codes are (see the [exit-code table](#dispatch-exit-codes) in Dispatch exit
 codes above, which this table's meanings link back to) — but the daemon's
-*action* on each code is its own. The wait below is no longer a fixed
+*action* on each code is its own. The wait below is not a fixed
 interval. Which of three policies applies is per kind: a kind whose tracker
 reports **Demand** is scheduled from that count (below); the butler is
 scheduled from the `next_due` its own child reports (**Child-reported
@@ -14733,16 +14560,16 @@ degenerates to the old single-timer in-place wait.
 `StartChild`/`Wait` seam error, or a `ResolveTip` error (a fetch
 failure, or a self-build evaluation failure — see **Self-change halt**
 below; the two carry different reasons, and it's the self-build one's halt
-class that decides the exit code if the breaker trips on it) — no longer
-halts the pool by itself: the failing slot backs off for
+class that decides the exit code if the breaker trips on it) — does not
+halt the pool by itself: the failing slot backs off for
 `DAEMON_FAILURE_BACKOFF` (default 1 minute, see [Advanced
 tuning](#advanced-tuning)) and refills itself, and the sibling slots never
 notice. A `StartChild`/`Wait` seam error, an unrecognised exit code, or
 exit 7 while Stop was still open — every one of these reaching
 `backoffOrHalt` (`cmd/launcher/internal/daemon/pool.go`) — is carved out
 first and never counted at all once the operator's Stop latch was already
-closed when it landed (issue #3595, now by construction): it is an
-ordinary shutdown, not evidence of a systemic fault, so it can no longer
+closed when it landed (issue #3595): it is an
+ordinary shutdown, not evidence of a systemic fault, so it cannot
 trip the breaker and turn a clean operator stop into a non-zero exit. That
 alone would burn every slot on a fault no retry clears, so these
 failures are also counted pool-wide by a circuit breaker
@@ -14957,9 +14784,9 @@ moves with it. What does not: a commit touching only `docs/` or only
 shared with `launcherBin`) rooted at `../cmd/launcher` itself, so
 `docs/` sits outside it and it shares `launcherVendorHash` with
 `launcherBin`. So `daemonBin`'s store path, and with it
-`SPINDRIFT_DAEMON_PROGRAM`, no longer moves on a documentation-only
-merge, which used to halt a daemon running under the restart-on-exit-10
-policy above for nothing (issue #3621).
+`SPINDRIFT_DAEMON_PROGRAM`, does not move on a documentation-only
+merge, which would otherwise halt a daemon running under the
+restart-on-exit-10 policy above for nothing (issue #3621).
 
 Because a release version bump moves the store path, a release commit
 is a self-change even when it changes no code (issue #3702). Under
@@ -15134,9 +14961,9 @@ to avoid. `TimeoutStopSec=infinity` is the honest setting for a unit that
 must never strand a Box; any finite value is a bet that no drain enters
 self-heal or hits a merge conflict.
 
-An operator unwilling to wait out that ceiling now reaches the same
-escalation by signalling the daemon's own main process a second time —
-it no longer has to reach the *child launcher* directly. `systemctl kill
+An operator unwilling to wait out that ceiling reaches the same
+escalation by signalling the daemon's own main process a second time,
+without reaching the *child launcher* directly. `systemctl kill
 -s TERM --kill-whom=main <unit>` under systemd, or a second `kill -TERM
 <daemon pid>` outside it, is the daemon's second signal; a second
 `systemctl stop` is not, since systemd treats a unit already deactivating
@@ -15761,14 +15588,8 @@ override the Consumer's own
 child is pinned to exactly one Box
 (`--max-jobs 1 --max-parallel 1 --continuous-dispatch=0`, see **Pool** above;
 continuous dispatch ignores `--max-jobs`) regardless of the Consumer's
-configured wave size, since the daemon, not any one child, is what now decides
+configured wave size, since the daemon, not any one child, decides
 how many Boxes run at once.
-
-Continuous dispatch (`CONTINUOUS_DISPATCH`, above) is deprecated in the
-daemon's favour — the daemon is its replacement as the way to hold a pool
-of Boxes — but not removed: the knob still works for an operator who wants
-no daemon at all. See **Deprecated** under [Continuous
-dispatch](#continuous-dispatch).
 
 ## Dashboard
 
