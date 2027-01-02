@@ -366,7 +366,7 @@ func mergeCases() []prCase {
 			wantComments: []string{"merge blocked after green CI: transient push failure"},
 			maxRebase:    2, mergeErrs: []error{errConflict}, setup: with(backoff(0), sleepsInto(&retrySleeps), withRebaseErrs(errTransient, errTransient, errTransient)),
 			want: blocked, wantLabels: complete, wantNoLabels: failed, wantCalls: restored, wantRebases: 3,
-			check:     sleptThrough(&retrySleeps, pollSleep, 3*time.Second, 5*time.Second),
+			check:     sleptThrough(&retrySleeps, slices.Repeat([]time.Duration{pollSleep}, 1+3+5)...),
 			wantSteps: []Step{stepAt(testPR, StatusRebasePushRetriesExhausted, fmt.Sprintf("attempts=2  !! %v", errTransient))},
 		},
 		{

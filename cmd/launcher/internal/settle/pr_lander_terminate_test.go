@@ -238,6 +238,16 @@ func terminateCases() []prCase {
 			wantCalls: []string{"MarkReady:" + testPR, "Merge:" + testPR, "MarkDraft:" + testPR},
 		},
 		{
+			name:         "a stop during the rebase push-retry backoff abandons the re-wait, not never-green",
+			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusRebasePushRetry},
+			maxRebase:    5, mergeErrs: []error{errConflict},
+			setup: func(_ *testing.T, fc *forge.Fake, _ *Config) {
+				fc.RebaseErrs = []error{forge.ErrTransientPushFailure, nil}
+			},
+			midCall: stopOn("Rebase"), wantAbandoned: true, wantRebases: 1,
+			wantCalls: []string{"MarkReady:" + testPR, "Merge:" + testPR, "MarkDraft:" + testPR},
+		},
+		{
 			name:         "a stop during the conflict-resolve Box abandons the re-wait, not never-green",
 			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusConflictResolve},
 			maxRebase:    5, mergeErrs: []error{errConflict}, rebaseErr: errConflict,
