@@ -3543,7 +3543,7 @@ every other read under the repository), exact `POST` and `PATCH` Routes under
 `.../pulls` and exact `POST`, `PUT` and `PATCH` Routes under `.../issues`, each
 admitting only the paths the Connector sends, `POST .../labels` and
 `DELETE .../branches`, plus an unpinned read-only `GET /api/v1/orgs` for org
-labels, since core substitutes only `{repo}`, and an exact
+labels, since core substitutes only `{base}` and `{repo}`, and an exact
 `GET /api/v1/version`, as `connectors/forgejo/routes.nix` explains. Its row
 authorizes with the host-only `FORGEJO_TOKEN` (the core `forgejoToken` knob),
 with `FORGEJO_BASE_URL` as the base.

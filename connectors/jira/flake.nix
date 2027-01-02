@@ -1,5 +1,5 @@
 {
-  description = "spindrift jira Connector: the Jira tracker read path, compiled to wasm";
+  description = "spindrift jira Connector: the Jira tracker, compiled to wasm";
 
   # Pinned for standalone use only. The in-tree checks call the entry point
   # with the checkout's own core and never fetch this input; a batteries root

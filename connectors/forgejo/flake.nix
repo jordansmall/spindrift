@@ -1,5 +1,5 @@
 {
-  description = "spindrift forgejo Connector: the Forgejo forge, compiled to wasm";
+  description = "spindrift forgejo Connector: the Forgejo tracker and forge, compiled to wasm";
 
   # Pinned for standalone use only. The in-tree checks call the entry point
   # with the checkout's own core and never fetch this input; a batteries root
