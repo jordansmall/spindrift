@@ -2,6 +2,7 @@ package promptassembly
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1814,6 +1815,57 @@ func TestAssembleRowsSharingVarWithExclusiveGates(t *testing.T) {
 			}
 			if !strings.Contains(result.Prompt, "[on-text") || strings.Contains(result.Prompt, "off-text") {
 				t.Errorf("Prompt = %q, want the on row's text bound to the shared var", result.Prompt)
+			}
+		})
+	}
+}
+
+// Two rows whose gates are both on must not share a var: the silent overwrite
+// would drop one fragment, so assembly fails naming both rows and the var.
+func TestAssembleRowsSharingVarWithOverlappingGatesFails(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"issue-prompt.md":  "[${STEP}]\n",
+		"review-prompt.md": "review\n",
+		"fragments/a.md":   "a-text\n",
+		"fragments/b.md":   "b-text\n",
+	} {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("MkdirAll: %v", err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile %s: %v", name, err)
+		}
+	}
+	// A row claims its var whether or not its fragment file exists, so a
+	// missing first file must not hide the clash.
+	cases := map[string]struct{ first, second string }{
+		"both fragments present": {first: "a.md", second: "b.md"},
+		"first fragment absent":  {first: "missing.md", second: "b.md"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			rows := []FragmentRow{
+				{Gate: "TDD_BAKED", Fragment: tc.first, Var: "STEP"},
+				{Gate: "COMMIT_BAKED", Fragment: tc.second, Var: "STEP"},
+			}
+			env := coveredEnv()
+			env.PromptsDir = dir
+			env.TDDSkillBaked = true
+			env.CommitSkillBaked = true
+			_, err := Assemble(env, Registry{Rows: rows})
+			if err == nil {
+				t.Fatal("Assemble succeeded, want an error for two on rows binding one var")
+			}
+			for _, want := range []string{
+				`"STEP"`,
+				`gate "TDD_BAKED"`, fmt.Sprintf("fragment %q", tc.first),
+				`gate "COMMIT_BAKED"`, fmt.Sprintf("fragment %q", tc.second),
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %q, want it to name %q", err, want)
+				}
 			}
 		})
 	}
