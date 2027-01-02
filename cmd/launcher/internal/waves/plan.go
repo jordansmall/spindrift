@@ -55,12 +55,6 @@ type Issue struct {
 	Number string
 	Title  string
 
-	// Generation is the terminate.Registry generation this claim was launched
-	// under (#743). Headless paths leave it zero, matching any Reclaim's Mark
-	// on a never-Begun issue; a caller that Begins the issue sets it so Settle
-	// checks this incarnation only.
-	Generation uint64
-
 	// Priority is the issue's agent-priority-{critical,high,low} tier (ADR
 	// 0040). Only forge.SortByPriority reads it.
 	Priority forge.Priority

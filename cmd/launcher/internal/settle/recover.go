@@ -26,8 +26,8 @@ type RecoverInput struct {
 	Strict bool
 }
 
-// RecoverGen is the terminate.Registry generation recover settles at: no Begin
-// bumps it, so a caller checking for a Mark on a recovered issue must match.
+// RecoverGen is the single terminate.Registry generation: Mark records only
+// it, so every Settle, Marked and recover caller passes it.
 const RecoverGen uint64 = 0
 
 // RecoverAction is what DecideRecover found to do with an issue.
