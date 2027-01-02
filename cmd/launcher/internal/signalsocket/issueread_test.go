@@ -218,3 +218,46 @@ func TestTrackerIssueReaderFlagsUnreadableComments(t *testing.T) {
 		t.Errorf("got %+v, want the issue with Truncated set so the Box sees the thread is incomplete", got)
 	}
 }
+
+// exhaustReads spends a Pass's whole read budget on h, then returns the
+// rejection of the next read and checks the tracker was never called past
+// the cap.
+func exhaustReads(t *testing.T, h http.Handler, f *forge.Fake, limit int) signalwire.Reject {
+	t.Helper()
+	for i := range limit {
+		if code, body := readIssue(t, h, "7"); code != http.StatusOK {
+			t.Fatalf("read %d: status = %d (%s), want 200", i+1, code, body)
+		}
+	}
+	rej := wantReject(t, do(t, h, http.MethodGet, "/issue?ref=7", ""), "read_cap", http.StatusTooManyRequests)
+	if len(f.IssueCalls) != limit {
+		t.Errorf("tracker saw %d Issue calls, want %d", len(f.IssueCalls), limit)
+	}
+	return rej
+}
+
+func TestIssueReadsStopAtThePerPassCapWithoutATrackerCall(t *testing.T) {
+	f := forge.NewFake()
+	f.SetIssue(forge.Issue{Number: "7", Title: "t"})
+	h := trackerHandler(t, f, "owner/repo", io.Discard)
+	limit := newAll(t).MaxTrackerReads()
+
+	rej := exhaustReads(t, h, f, limit)
+	if !strings.Contains(rej.Reason, fmt.Sprint(limit)) || !strings.Contains(rej.Reason, "this pass") {
+		t.Errorf("reason %q does not name the cap and the pass", rej.Reason)
+	}
+}
+
+func TestIssueReadCapScalesWithTheIntentCap(t *testing.T) {
+	const intents = 40
+	f := forge.NewFake()
+	f.SetIssue(forge.Issue{Number: "7", Title: "t"})
+	b := signalsocket.New(signalsocket.Config{Consumes: allKinds(), MaxIssueIntents: intents})
+	h := signalsocket.NewHandler(b, nil, signalsocket.NewTrackerIssueReader(f, "owner/repo", io.Discard), nil)
+	limit := b.MaxTrackerReads()
+	if want := signalsocket.TrackerReadsPerIntent * intents; limit != want || limit <= signalsocket.TrackerReadFloor {
+		t.Fatalf("cap = %d, want %d above the %d floor", limit, want, signalsocket.TrackerReadFloor)
+	}
+
+	exhaustReads(t, h, f, limit)
+}

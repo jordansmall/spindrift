@@ -212,3 +212,23 @@ func TestIssueSearchRefusesNonGET(t *testing.T) {
 		t.Errorf("tracker called: %v", s.calls)
 	}
 }
+
+func TestIssueReadsAndSearchesShareOnePerPassBudget(t *testing.T) {
+	f := forge.NewFake()
+	f.SetIssue(forge.Issue{Number: "7", Title: "t"})
+	s := &recordingSearcher{}
+	b := newAll(t)
+	h := signalsocket.NewHandler(b, nil, signalsocket.NewTrackerIssueReader(f, "owner/repo", io.Discard), signalsocket.NewTrackerIssueSearcher(s, io.Discard))
+	limit := b.MaxTrackerReads()
+
+	for i := range limit {
+		if w := do(t, h, http.MethodGet, "/issue-search?text=x&state=open", ""); w.Code != http.StatusOK {
+			t.Fatalf("search %d: status = %d (%s), want 200", i+1, w.Code, w.Body.String())
+		}
+	}
+	wantReject(t, do(t, h, http.MethodGet, "/issue?ref=7", ""), "read_cap", http.StatusTooManyRequests)
+	wantReject(t, do(t, h, http.MethodGet, "/issue-search?text=x&state=open", ""), "read_cap", http.StatusTooManyRequests)
+	if len(f.IssueCalls) != 0 || len(s.calls) != limit {
+		t.Errorf("tracker saw %d reads and %d searches, want 0 and %d", len(f.IssueCalls), len(s.calls), limit)
+	}
+}

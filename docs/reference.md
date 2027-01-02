@@ -10304,7 +10304,13 @@ tracker and rejects a ref naming another repository or project (`signal
 issue rejected (foreign_ref): ...`), so the verb is a canonical read, not
 a `gh` passthrough. It takes exactly one positional ref and no flags
 (anything else is a usage failure reported on `/issue/usage`), and works
-over both the unix and the TCP+secret carriers.
+over both the unix and the TCP+secret carriers. The host answers at most
+300 reads and searches per Pass, or 12 per issue intent the Pass may send
+if that is more, one budget shared with `signal issue-search`. The check
+runs before the host parses the ref, so a ref with bad syntax (such as
+`foo`) or one naming another repository still spends a slot; a further
+call gets `signal issue rejected (read_cap): ...` (`signal issue-search
+rejected (read_cap): ...` for a search) without reaching the tracker (issue #6922).
 The work, research and scout issue-read fragments instruct it only when
 the host built an issue reader for a `socket`-carrier dispatch and
 forwarded `BOX_SIGNAL_ISSUE_READ` (issue #6924), so no prompt offers a
@@ -10349,7 +10355,9 @@ and through a tracker Connector that advertises `tracker.searchIssues`
 `501 unsupported`, and a Connector's Route table that does not allow the
 search answers `403 refused`. The audit log records it as a read, with the
 reply's hash and size. Empty text is a usage failure reported on
-`/issue-search/usage`.
+`/issue-search/usage`. A search spends the same per-Pass budget as `signal
+issue`, and a call past it gets `signal issue-search rejected
+(read_cap): ...` (see above).
 
 The Filer's dedup step runs the six searches (site key and all open issues,
 then closed issues under each of the four provenance labels) through this verb
