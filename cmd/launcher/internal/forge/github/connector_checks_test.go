@@ -144,21 +144,16 @@ func TestConnector_PriorClaimStateFailsWhenTheTimelineDoes(t *testing.T) {
 }
 
 // tokenBackend is the GitHub API as token introspection sees it: the GraphQL
-// viewer query answers with the token's OAuth scopes header, and
-// GET /installation/repositories lists the repository with its permissions.
-// Anything else is unexpected: the Connector declares no other Route for either
-// read.
+// viewer query answers with the token's OAuth scopes header. Anything else is
+// unexpected: the Connector declares no other Route for the read.
 type tokenBackend struct {
 	*httptest.Server
 	mu         sync.Mutex
 	token      string
 	userStatus int
 	scopes     *string
-	// permissions is the installation list's permissions object for the repository;
-	// nil leaves the repository out of the list, "" leaves out its permissions.
-	permissions *string
-	seenAuth    []string
-	unexpected  []string
+	seenAuth   []string
+	unexpected []string
 }
 
 func newTokenBackend(t *testing.T, token string) *tokenBackend {
@@ -173,18 +168,6 @@ func newTokenBackend(t *testing.T, token string) *tokenBackend {
 			_ = json.NewDecoder(r.Body).Decode(&req)
 		}
 		switch {
-		case r.Method == http.MethodGet && r.URL.Path == "/installation/repositories":
-			repos := `{"full_name":"owner/other","permissions":{"push":true}}`
-			total := 1
-			if b.permissions != nil {
-				repos += `,{"full_name":"` + connectorRepo + `"`
-				if *b.permissions != "" {
-					repos += `,"permissions":` + *b.permissions
-				}
-				repos += `}`
-				total = 2
-			}
-			_, _ = w.Write([]byte(`{"total_count":` + strconv.Itoa(total) + `,"repositories":[` + repos + `]}`))
 		case strings.Contains(req.Query, "viewer"):
 			if b.scopes != nil {
 				w.Header().Set("X-OAuth-Scopes", *b.scopes)
@@ -240,7 +223,6 @@ func TestConnector_TokenGrant(t *testing.T) {
 		name, token string
 		userStatus  int
 		scopes      *string
-		permissions *string
 		want        forge.TokenIntrospection
 		wantErr     bool
 		// reaches is whether the shape makes a request at all.
@@ -256,12 +238,7 @@ func TestConnector_TokenGrant(t *testing.T) {
 			want: forge.TokenIntrospection{Introspectable: true}},
 		{name: "OAuth token with public_repo", token: "gho_abc", scopes: str("public_repo"), reaches: true,
 			want: forge.TokenIntrospection{Introspectable: true, WriteCapable: true, Scopes: []string{"public_repo"}}},
-		{name: "installation token with push", token: "ghs_abc", permissions: str(`{"pull":true,"push":true}`), reaches: true,
-			want: forge.TokenIntrospection{Introspectable: true, WriteCapable: true}},
-		{name: "installation token with read only", token: "ghs_abc", permissions: str(`{"pull":true,"push":false}`), reaches: true,
-			want: forge.TokenIntrospection{Introspectable: true}},
-		{name: "installation token without permissions", token: "ghs_abc", permissions: str(""), reaches: true, wantErr: true},
-		{name: "installation token without the repository", token: "ghs_abc", reaches: true, wantErr: true},
+		{name: "installation token", token: "ghs_abc", want: notIntrospectable},
 		{name: "fine-grained PAT", token: "github_pat_abc", want: notIntrospectable},
 		{name: "unknown prefix", token: "ghu_abc", want: notIntrospectable},
 		{name: "opaque token", token: "opaque", want: notIntrospectable},
@@ -269,7 +246,7 @@ func TestConnector_TokenGrant(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := newTokenBackend(t, tc.token)
-			b.scopes, b.permissions = tc.scopes, tc.permissions
+			b.scopes = tc.scopes
 			if tc.userStatus != 0 {
 				b.userStatus = tc.userStatus
 			}

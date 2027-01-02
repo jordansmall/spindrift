@@ -264,13 +264,6 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 		b.canned(w)
 		return
 	}
-	if r.URL.Path == "/installation/repositories" {
-		// Token introspection of an installation token: it may push.
-		writeJSON(w, map[string]any{"repositories": []map[string]any{
-			{"full_name": connectorRepo, "permissions": map[string]any{"push": true}},
-		}})
-		return
-	}
 	if b.serveForeign(w, r) {
 		return
 	}

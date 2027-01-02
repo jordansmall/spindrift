@@ -741,7 +741,7 @@ func testTokenGrant(t *testing.T, h *connectorHarness) {
 	target := connectorforge.Target{API: h.backend.URL, Repo: connectorRepo}
 	for token, want := range map[string]forge.TokenIntrospection{
 		"ghp_x": {Introspectable: true, WriteCapable: true, Scopes: []string{"read:org", "repo"}},
-		"ghs_x": {Introspectable: true, WriteCapable: true},
+		"ghs_x": {Reason: notIntrospectableReason},
 	} {
 		got, err := connectorforge.IntrospectToken(h.conn, target, token)
 		if err != nil || !reflect.DeepEqual(got, want) {
