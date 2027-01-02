@@ -11,6 +11,49 @@ the previous [breaking series](VERSIONING.md#breaking-series-and-a-shared-workin
 
 ---
 
+## 0.40.3 — 2027-01-01
+
+More for host schedulers: `spindrift demand` says whether Security sweeps
+are due, Butler and Security sweeps stop on a signal, and two launchers
+started together no longer trip over each other.
+
+No breaking changes.
+
+- **`spindrift demand` reports Security sources.** The record has a new
+  `security` array with one entry per source in `SECURITY_SOURCES`: its
+  name, whether a `security` run would sweep it now, and for a source
+  that isn't due, the time it next could be. It's the same decision the
+  `security` verb makes, but asking claims nothing and starts no Box. A
+  source whose alerts can't be read (a refused token, say) comes back as
+  `unreadable` with the reason, and the rest of the record still
+  answers. With no sources enabled the array is empty and nothing else
+  changes.
+- **`--answer-cache` covers Security sources too.** A source reported not
+  due until a given time is answered from the cache until that time
+  passes, with no alert or Ledger read. A due source is always read
+  fresh. Changing a cadence, a budget, the source list or the target
+  repo makes the cache ask again.
+- **Butler and Security sweeps stop when asked.** `spindrift butler` and
+  `spindrift security` now handle SIGINT and SIGTERM the way dispatch and
+  recover do. The first signal ends the sweep's Box, releases its claim
+  and exits 7. Nothing is marked swept, so the unit is picked up again
+  on the next run instead of waiting out its interval or claim timeout.
+  The stopped run still counts toward the day's sweep budget.
+- **A launcher skips issues another live run holds.** When two launchers
+  started a moment apart in one checkout, the second could count an
+  issue the first had just claimed as its job, then skip it and exit
+  having done nothing. Selection now passes over a held issue before
+  counting jobs and takes the next one. If every listed issue is held,
+  the run exits 2, the same as an empty queue.
+- **PRs GitHub won't rebase get the conflict treatment.** GitHub can
+  report a PR as mergeable and still refuse to rebase-merge it, when its
+  commits conflict one by one with the base. spindrift used to read that
+  refusal as a checks block or a permanent failure and leave the PR for
+  a human. The GitHub Connector now reports such a PR as conflicting, so
+  it gets rebased and conflict-resolved like any other.
+
+---
+
 ## 0.40.2 — 2026-12-30
 
 Host-side git can no longer hang on a stalled remote, and a repo that
