@@ -3642,8 +3642,9 @@ type sharedClause struct {
 var readOnlyCommentRelayFragments = []string{"research-verdict-relay.md", "research-verdict-relay-socket.md", "local/research-verdict-relay-socket.md", "fragments/local/research-verdict-relay.md", "research-outcome-landing-relayed.md", "research-outcome-landing-relayed-socket.md", "issue-blocked-comment-relay.md", "local/issue-blocked-comment-relay.md", "jira/issue-blocked-comment-relay.md"}
 
 // filerDedupFragments are the per-tracker Filer dedup fragments whose search
-// runs through the Signal socket verb.
-var filerDedupFragments = []string{"github/filer-dedup.md", "forgejo/filer-dedup.md", "jira/filer-dedup.md"}
+// runs through the Signal socket verb, plus the connector-tracker scaffold's
+// hand-mirrored copy that a third-party Connector starts from.
+var filerDedupFragments = []string{"github/filer-dedup.md", "forgejo/filer-dedup.md", "jira/filer-dedup.md", "connector-tracker-filer-dedup.md"}
 
 // sharedClauses expands into one contract per fragment (generatedContracts).
 var sharedClauses = []sharedClause{
@@ -3928,7 +3929,7 @@ var sharedClauses = []sharedClause{
 		},
 	},
 	{
-		fragments: []string{"github/filer-dedup.md", "forgejo/filer-dedup.md"},
+		fragments: []string{"github/filer-dedup.md", "forgejo/filer-dedup.md", "connector-tracker-filer-dedup.md"},
 		clauseContract: clauseContract{
 			clause: "driver-exec signal issue <number>",
 			reason: "a Filer reads an open dedup hit before deciding it is not a duplicate, since a hit's title alone does not show what it covers (issue #8364).",
@@ -4308,8 +4309,11 @@ func generatedContracts() []clauseContract {
 // The assembler records only fragment spans, so a contract on a base prompt
 // template or a skill body checks the file as the seam fixtures hold it: the
 // templates under prompts/ keyed by file name, nix-checks-skill.md, and every
-// fragments/<path> and chores/<name>.md file keyed by its path. Their step
-// placeholders (${CHECK_HYGIENE_STEP}) are unsubstituted.
+// fragments/<path> and chores/<name>.md file keyed by its path. The connector
+// scaffold's filer-dedup.md is keyed connector-tracker-filer-dedup.md: it lies
+// outside fragments/, and the bare key puts it under the top-level-template
+// absent sweeps. Their step placeholders (${CHECK_HYGIENE_STEP}) are
+// unsubstituted.
 const nixRenderedSources = "nix-rendered-sources"
 
 // nixRenderedSourceRenders reads the pseudo-cell's files, failing if a key
@@ -4337,6 +4341,11 @@ func nixRenderedSourceRenders(t *testing.T, renders renderedFragments) map[strin
 		t.Fatalf("read nix-checks skill: %v", err)
 	}
 	sources["nix-checks-skill.md"] = []string{string(skill)}
+	scaffoldDedup, err := os.ReadFile(seamtest.Path(t, "connector-tracker-filer-dedup.md"))
+	if err != nil {
+		t.Fatalf("read connector-tracker filer-dedup scaffold: %v", err)
+	}
+	sources["connector-tracker-filer-dedup.md"] = []string{string(scaffoldDedup)}
 	// Raw "fragments/<path>" keys are for a fragment no golden cell renders (it
 	// would fail the vacuity guard), an obligation on the unsubstituted source
 	// (code-review-baked.md's ${REVIEW_FANOUT_AGENT}), or a fragment that

@@ -52,4 +52,6 @@ in
   "agent-files-claude" = internals.homeLayoutDir;
   "agent-files-opencode" = opencodeHarness.internals.homeLayoutDir;
   "nix-checks-skill.md" = ../skills/nix-checks/SKILL.md;
+  "connector-tracker-filer-dedup.md" =
+    ../templates/connector-tracker/fragments/connectorname/filer-dedup.md;
 }
