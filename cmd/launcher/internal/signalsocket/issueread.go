@@ -171,7 +171,7 @@ func (r trackerIssueReader) ReadIssue(ref string) (signalwire.IssueSnapshot, *si
 	th, err := forge.IssueThread(r.t, id, r.warn)
 	if err != nil {
 		fmt.Fprintf(r.warn, "    ?? signal issue read %s: %v\n", id, err)
-		if errors.Is(err, forge.ErrNotFound) {
+		if forge.IsNotFound(err) {
 			return signalwire.IssueSnapshot{}, &signalwire.Reject{Status: "not_found", Reason: "no such issue in this dispatch's tracker", Code: http.StatusNotFound}
 		}
 		return signalwire.IssueSnapshot{}, trackerReject(err)

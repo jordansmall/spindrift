@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/signalsocket"
 	"spindrift.dev/launcher/internal/signalwire"
@@ -179,6 +180,7 @@ func TestTrackerIssueReaderMapsTrackerErrorsWithoutLeakingDetail(t *testing.T) {
 	f.IssueErrByNum = map[string]error{
 		"1": fmt.Errorf("token ghp_secret: %w", forge.ErrNotFound),
 		"2": fmt.Errorf("dial tcp 10.0.0.1: refused"),
+		"3": fmt.Errorf("%w: %w", connectorhost.ErrCall, &connectorhost.CallError{Class: connectorhost.NotFound, Message: "token ghp_secret: status 410"}),
 	}
 	h := trackerHandler(t, f, "owner/repo", &warn)
 
@@ -186,13 +188,17 @@ func TestTrackerIssueReaderMapsTrackerErrorsWithoutLeakingDetail(t *testing.T) {
 	wantReject(t, w, "not_found", http.StatusNotFound)
 	w2 := do(t, h, http.MethodGet, "/issue?ref=2", "")
 	wantReject(t, w2, "tracker_error", http.StatusBadGateway)
-	for _, body := range []string{w.Body.String(), w2.Body.String()} {
+	w3 := do(t, h, http.MethodGet, "/issue?ref=3", "")
+	wantReject(t, w3, "not_found", http.StatusNotFound)
+	for _, body := range []string{w.Body.String(), w2.Body.String(), w3.Body.String()} {
 		if strings.Contains(body, "ghp_secret") || strings.Contains(body, "10.0.0.1") {
 			t.Errorf("reply %q leaks tracker detail", body)
 		}
 	}
-	if !strings.Contains(warn.String(), "10.0.0.1") {
-		t.Errorf("warn = %q, want the detail logged host-side", warn.String())
+	for _, detail := range []string{"10.0.0.1", "status 410"} {
+		if !strings.Contains(warn.String(), detail) {
+			t.Errorf("warn = %q, want %q logged host-side", warn.String(), detail)
+		}
 	}
 }
 
