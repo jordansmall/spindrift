@@ -2030,21 +2030,12 @@ const (
 func reclaimGeneration(root, gcRootsRoot, name string, lock lockDisposition) {
 	genDir := filepath.Join(root, name)
 	lockPath := SnapshotLockPath(genDir)
-	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		fmt.Printf("==> bwrap runner: warning: could not open generation lock %s (%v); leaving stale generation %s in place\n", lockPath, err, name)
-		return
-	}
-	lockRaceWindowHook()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		// A live Box holds the shared lock, so leave this generation alone.
-		lf.Close()
+	lf := tryLockIdle(lockPath, "stale generation "+name)
+	if lf == nil {
+		// Held by a live Box, replaced, or cannot be locked: leave this generation alone.
 		return
 	}
 	defer UnlockSnapshot(lf)
-	if !flock.FDMatchesPath(lf, lockPath) {
-		return
-	}
 	if err := os.RemoveAll(genDir); err != nil {
 		fmt.Printf("==> bwrap runner: warning: could not remove stale nix-var snapshot %s: %v\n", genDir, err)
 		return // keep the roots: a snapshot with no root is the unsafe half-state
@@ -2120,23 +2111,15 @@ func sweepStaleSnapshotVersions(genDir, keep string) {
 }
 
 // removeSnapshotVersion removes dir (when withDir) and its lock file under an
-// exclusive non-blocking flock on that lock, leaving both if it is held.
+// exclusive non-blocking flock on that lock. It leaves both when tryLockIdle
+// skips: silently if held or replaced, with a warning if it cannot lock.
 func removeSnapshotVersion(dir string, withDir bool) {
 	lockPath := SnapshotLockPath(dir)
-	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		fmt.Printf("==> bwrap runner: warning: could not open snapshot lock %s (%v); leaving stale snapshot version %s in place\n", lockPath, err, dir)
-		return
-	}
-	lockRaceWindowHook()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lf.Close()
+	lf := tryLockIdle(lockPath, "stale snapshot version "+dir)
+	if lf == nil {
 		return
 	}
 	defer UnlockSnapshot(lf)
-	if !flock.FDMatchesPath(lf, lockPath) {
-		return
-	}
 	if withDir {
 		if err := os.RemoveAll(dir); err != nil {
 			fmt.Printf("==> bwrap runner: warning: could not remove stale snapshot version %s: %v\n", dir, err)

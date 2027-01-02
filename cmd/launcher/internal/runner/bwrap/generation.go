@@ -27,10 +27,14 @@ var statHostNixDB = func() error {
 }
 
 // lockRaceWindowHook runs between the os.OpenFile that opens a lock path and the
-// syscall.Flock that follows, so a test can deterministically swap the path's
-// inode inside the window flock.FDMatchesPath guards (issue #3005). No-op in
-// production.
+// flock attempt that follows (the shared Flock or tryExclusive), so a test can
+// deterministically swap the path's inode inside the window
+// flock.FDMatchesPath guards (issue #3005). No-op in production.
 var lockRaceWindowHook = func() {}
+
+// tryExclusive is flock.TryExclusive behind a seam so a test can force a
+// non-contention failure (ENOLCK) that no real filesystem here produces.
+var tryExclusive = flock.TryExclusive
 
 // vacuumTempRaceWindowHook runs in createLockedVacuumTemp's CreateTemp-to-Flock
 // window so a test can sweep the fresh temp. No-op in production.
@@ -307,6 +311,31 @@ func UnlockSnapshot(lf *os.File) {
 	}
 	_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
 	lf.Close()
+}
+
+// tryLockIdle takes lockPath's exclusive lock, or returns nil once it has
+// skipped: silently when a Box holds it or the file was replaced under us,
+// with a warning naming leftInPlace when the lock can't be opened or flocked.
+// The caller defers UnlockSnapshot on a non-nil result.
+func tryLockIdle(lockPath, leftInPlace string) *os.File {
+	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		fmt.Printf("==> bwrap runner: warning: could not open lock %s (%v); leaving %s in place\n", lockPath, err, leftInPlace)
+		return nil
+	}
+	lockRaceWindowHook()
+	if err := tryExclusive(lf); err != nil {
+		lf.Close()
+		if !errors.Is(err, flock.ErrHeld) {
+			fmt.Printf("==> bwrap runner: warning: could not lock %s (%v); leaving %s in place\n", lockPath, err, leftInPlace)
+		}
+		return nil
+	}
+	if !flock.FDMatchesPath(lf, lockPath) {
+		UnlockSnapshot(lf)
+		return nil
+	}
+	return lf
 }
 
 // SnapshotGeneration prepares a closure hot-swapped mid-run before binding it.
@@ -710,24 +739,11 @@ func retireFlatSnapshot(genDir string) {
 		return
 	}
 	lockPath := SnapshotLockPath(genDir)
-	lf, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
-	if err != nil {
-		fmt.Printf("==> bwrap runner: warning: could not open generation lock %s (%v); leaving flat nix-var snapshot %s in place\n", lockPath, err, flat)
-		return
-	}
-	lockRaceWindowHook()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		lf.Close()
-		if !errors.Is(err, syscall.EWOULDBLOCK) {
-			fmt.Printf("==> bwrap runner: warning: could not lock generation %s (%v); leaving flat nix-var snapshot %s in place\n", lockPath, err, flat)
-		}
+	lf := tryLockIdle(lockPath, "flat nix-var snapshot "+flat)
+	if lf == nil {
 		return
 	}
 	defer UnlockSnapshot(lf)
-	if !flock.FDMatchesPath(lf, lockPath) {
-		fmt.Printf("==> bwrap runner: warning: generation lock %s was replaced or removed; leaving flat nix-var snapshot %s in place\n", lockPath, flat)
-		return
-	}
 	if err := os.RemoveAll(flat); err != nil {
 		fmt.Printf("==> bwrap runner: warning: could not remove flat nix-var snapshot %s: %v\n", flat, err)
 		return
