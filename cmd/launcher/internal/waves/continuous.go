@@ -470,7 +470,7 @@ func RunContinuous(cfg Config, session *Session, it forge.IssueTracker, cf forge
 		panicguard.Go(func() {
 			defer d.Close()
 			disp := d.Run()
-			routeFinished(d, disp, iss, s, session, terminated, true /* countBoxFailure */)
+			routeFinished(d, disp, iss, s, session, terminated)
 			// Released before the completion is visible: deferred alone, it runs
 			// after idle.Broadcast, so RunContinuous can return with the marker
 			// still on disk. The defer stays for the panic path; Close is idempotent.
