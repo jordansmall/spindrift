@@ -1,18 +1,75 @@
 {
-  "phase": "claimed",
-  "claimedBy": {
-    "host": "game-rig",
-    "slot": 0,
-    "start": "2027-01-02T02:04:21.730553462-05:00"
+  "lastSwept": "8f22a5b95cb020f637d2f03490f7ebcecbbc8e78",
+  "phase": "done",
+  "filed": [
+    "https://github.com/jordansmall/spindrift/issues/8725",
+    "https://github.com/jordansmall/spindrift/issues/8726"
+  ],
+  "alertDispositions": {
+    "10": {
+      "state": "filed",
+      "issue": "8726",
+      "filings": 1
+    },
+    "11": {
+      "state": "filed",
+      "issue": "8726",
+      "filings": 1
+    },
+    "12": {
+      "state": "filed",
+      "issue": "8725",
+      "filings": 1
+    },
+    "13": {
+      "state": "filed",
+      "issue": "8725",
+      "filings": 1
+    },
+    "14": {
+      "state": "filed",
+      "issue": "8725",
+      "filings": 1
+    },
+    "15": {
+      "state": "filed",
+      "issue": "8725",
+      "filings": 1
+    },
+    "5": {
+      "state": "filed",
+      "issue": "8726",
+      "filings": 1
+    },
+    "6": {
+      "state": "filed",
+      "issue": "8726",
+      "filings": 1
+    },
+    "7": {
+      "state": "filed",
+      "issue": "8725",
+      "filings": 1
+    },
+    "8": {
+      "state": "filed",
+      "issue": "8726",
+      "filings": 1
+    },
+    "9": {
+      "state": "filed",
+      "issue": "8726",
+      "filings": 1
+    }
   },
   "usage": {
-    "input_tokens": 0,
-    "output_tokens": 0,
-    "cache_read_input_tokens": 0,
-    "cache_creation_input_tokens": 0,
-    "total_cost_usd": 0,
-    "duration_ms": 0,
-    "duration_api_ms": 0,
-    "num_turns": 0
+    "input_tokens": 14,
+    "output_tokens": 11020,
+    "cache_read_input_tokens": 180748,
+    "cache_creation_input_tokens": 29650,
+    "total_cost_usd": 0.37235634,
+    "duration_ms": 81099,
+    "duration_api_ms": 70599,
+    "num_turns": 8
   }
 }
