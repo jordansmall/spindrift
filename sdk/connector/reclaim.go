@@ -1,11 +1,10 @@
 package connector
 
 const (
-	// reclaimBytes and reclaimCalls bound how much a guest may allocate between
-	// collections. Either alone fails: bytes-only lets small lines pile up
-	// per-call garbage, calls-only lets large batches reach the host's memory
-	// cap first. reclaimBytes stays well under the host's memoryCapBytes/9,
-	// the ~9 bytes of peak guest memory it budgets per request byte.
+	// reclaimBytes and reclaimCalls bound what a guest may allocate between
+	// collections. Either alone fails: bytes-only lets small requests pile up
+	// per-call garbage, calls-only lets large ones reach the host's memory cap.
+	// reclaimBytes stays well under the host's memoryCapBytes/9.
 	reclaimBytes = 4 << 20
 	reclaimCalls = 256
 )
@@ -16,7 +15,6 @@ const (
 // (measured). An explicit runtime.GC blocks its caller and lets them run.
 var sinceReclaim struct{ bytes, calls int }
 
-// addReclaimBytes counts n delivered bytes toward the next reclaim.
 func addReclaimBytes(n int) { sinceReclaim.bytes += n }
 
 // reclaimDue records one connector_call carrying a request of n bytes and

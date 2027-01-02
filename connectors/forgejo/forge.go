@@ -13,11 +13,9 @@ import (
 
 const pageSize = 100
 
-// maxPages bounds a listing walk. The host refuses a call past 128
-// http_requests and closes the Connector, so an unbounded walk would be killed
-// anyway; one walk takes at most maxPages+1 requests and fails with a clear
-// error instead. The cap is per walk: labelUnion makes two, so there the host
-// can still close the Connector first.
+// maxPages bounds a listing walk, so it fails with a clear error before the
+// host's 128-request cap closes the Connector. The cap is per walk: labelUnion
+// makes two, so there the host can still close the Connector first.
 const maxPages = 100
 
 type rawPR struct {
@@ -91,13 +89,9 @@ func totalCount(what string) (int, error) {
 	return total, nil
 }
 
-// pageUntilEmpty reads path's pages until one is empty: Forgejo caps `limit`
-// below pageSize on some instances, so a short page does not mark the end. A
-// page whose first item repeats the previous page's ends the walk too, for a
-// forge that ignores `page`. The walk may fetch page maxPages+1 only to learn
-// the listing ended there; finding a real page there fails with a Permanent
-// error naming the bound. The +1 gives the empty-page end rule its extra fetch,
-// so this error fires instead of Pages' own overflow error.
+// pageUntilEmpty reads path's pages until one is empty: some instances cap
+// `limit` below pageSize, so a short page does not mark the end. A page whose
+// first item repeats the previous page's also ends it (a forge ignoring `page`).
 func pageUntilEmpty[T any, K comparable](api, path string, q url.Values, key func(T) K) ([]T, error) {
 	var items []T
 	var prevFirst K
@@ -275,10 +269,9 @@ func validRepo(repo string) bool {
 	return ok && ownerErr == nil && nameErr == nil
 }
 
-// branchPath escapes branch for the URL path, keeping "/" a separator
-// (agent/issue-N): Forgejo's branch route is a wildcard, and the host refuses
-// an escaped slash. An empty, "." or ".." segment is refused: it would resolve
-// outside the route subtree the host allows.
+// branchPath escapes branch for the URL path, keeping "/" a separator: the
+// host refuses an escaped slash. An empty, "." or ".." segment is refused, as
+// it would resolve outside the route subtree.
 func branchPath(branch string) (string, error) {
 	segs := strings.Split(branch, "/")
 	for i, s := range segs {
@@ -316,12 +309,9 @@ func deleteBranch(t forge.Target, branch string) error {
 // <owner>/<repo>/actions/runs/<n>/jobs/<m>.
 const jobPathSegs = 7
 
-// jobID is "<run number>/<job index>" for a status link that is an Actions job
-// page of the target repo, else "". The link is remote-supplied, so only a
-// relative one (no scheme, no host) is accepted, as Forgejo emits it; the
-// segments ahead of the job path must be the base URL's own sub-path exactly
-// and the repo must match: the log read is authorised for the target repo
-// alone.
+// jobID is "<run number>/<job index>" for a status link to an Actions job of
+// the target repo, else "". The link is remote-supplied, so only a relative
+// one under the base URL's sub-path and naming the target repo is accepted.
 func jobID(t forge.Target, targetURL string) string {
 	u, err := url.Parse(targetURL)
 	if err != nil || u.Scheme != "" || u.Host != "" {
@@ -368,12 +358,9 @@ func parseJobID(id string) (run, job uint64, err error) {
 	return run, job, nil
 }
 
-// jobLog reads a job's log through the REST API: web routes ignore API
-// tokens. The status link names the run by its per-repo number and the job by
-// its index, so each is resolved to an API id first. Both index the run's jobs
-// by id order (models/actions GetRunJobsByRunID). A pre-16 instance has none of
-// these routes and answers 404, an error core drops: no log, not a failed
-// detail.
+// jobLog reads a job's log through the REST API, since web routes ignore API
+// tokens; the link's run number and job index are resolved to API ids first.
+// A pre-16 instance has none of these routes and answers 404, which core drops.
 func jobLog(t forge.Target, id string) (string, error) {
 	run, job, err := parseJobID(id)
 	if err != nil {

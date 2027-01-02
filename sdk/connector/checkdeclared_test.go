@@ -22,7 +22,6 @@ var answerOK = func(json.RawMessage) (any, error) {
 	return map[string]any{"ok": true}, nil
 }
 
-// checkDeclared runs CheckDeclared against a stub TB and returns what it failed with.
 func checkDeclared(t *testing.T, samples map[string]Sample) string {
 	t.Helper()
 	tb := &stubTB{}

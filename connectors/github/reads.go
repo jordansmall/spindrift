@@ -28,7 +28,6 @@ func send(method, api, path string, in, out any) (connector.Response, error) {
 	return sendWith(method, api, path, in, out, nil)
 }
 
-// sendWith is send plus extra headers, such as If-None-Match.
 func sendWith(method, api, path string, in, out any, extra map[string]string) (connector.Response, error) {
 	headers := map[string]string{
 		"Accept":               "application/vnd.github+json",
@@ -140,17 +139,14 @@ func pagesOf[B any](api, path string, size func(B) int, visit func(B) bool) erro
 	return err
 }
 
-// pageInfo is the GraphQL cursor block of a connection.
 type pageInfo struct {
 	HasNextPage bool   `json:"hasNextPage"`
 	EndCursor   string `json:"endCursor"`
 }
 
-// graphqlPages walks a GraphQL connection: fetch runs the query for cursor
-// after (nil on the first page), appends that page's items itself and returns
-// its pageInfo. The +1 lets the walk ask for one page past maxPages, so this
-// error fires instead of connector.Pages' generic one; what names the
-// connection in it. A fetch error passes through unprefixed.
+// graphqlPages walks a GraphQL connection; fetch appends each page's items
+// itself. The +1 lets the walk ask for one page past maxPages, so this error,
+// which names the connection, fires instead of Pages' own.
 func graphqlPages(what string, fetch func(after *string) (pageInfo, error)) error {
 	n := 0
 	return connector.Pages(maxPages+1, (*string)(nil), func(after *string) (*string, bool, error) {
@@ -290,7 +286,6 @@ func nativeDeps(t tracker.Target, number string) ([]string, error) {
 	return dependencies(t, number, "blocked_by")
 }
 
-// blocks lists the issues number blocks, the reverse of nativeDeps.
 func blocks(t tracker.Target, number string) ([]string, error) {
 	return dependencies(t, number, "blocking")
 }
@@ -321,12 +316,9 @@ func dependencies(t tracker.Target, number, direction string) ([]string, error) 
 	return ids, nil
 }
 
-// qualified is issue n's id relative to Target t: bare in t's repo, owner/repo#N
-// in another, which the host reads and resolves, since a foreign number bare
-// would name an unrelated local issue. An entry without repository info, or a
-// repository_url with no repo to read, cannot be told from a local one, so it
-// stays bare (fails open toward the Target repo). foreign reports the
-// qualified case.
+// qualified is issue n's id relative to Target t: owner/repo#N in another
+// repo, since a foreign number bare would name an unrelated local issue. An
+// entry whose repository cannot be read stays bare (fails open).
 func qualified(t tracker.Target, n int, repositoryURL string) (id string, foreign bool) {
 	id = strconv.Itoa(n)
 	repo := ""
@@ -427,16 +419,10 @@ type searchPage struct {
 // most six OR-joined terms; a longer query fails "Validation failed".
 const maxSearchTerms = 6
 
-// search returns up to limit issues whose title or body matches any term of
-// text; GitHub's default best-match order puts issues sharing more terms
-// first. text comes from an untrusted Box and lands in a GitHub search string,
-// where a bare qualifier such as "repo:other/x" or "is:pr" would widen the
-// scope, so each term is double-quoted into a literal phrase; text or a label
-// that could break out of the quoting is rejected rather than escaped, a
-// backslash included, since the search parser may read `\"` as an escaped
-// quote. The terms are OR-joined inside parentheses so the OR cannot bind past
-// the repo: qualifier, which needs advanced_search=true; more than
-// maxSearchTerms are refused rather than truncated.
+// search takes text from an untrusted Box, so each term is double-quoted into
+// a literal phrase, and text or a label that could break out of the quoting (a
+// backslash included) is rejected, not escaped. The OR-join sits in
+// parentheses so it cannot bind past the repo: qualifier.
 func search(t tracker.Target, text, state, label string, limit int) ([]tracker.Issue, error) {
 	if limit < 1 {
 		return nil, fmt.Errorf("search issues: limit %d < 1", limit)
@@ -488,10 +474,8 @@ func search(t tracker.Target, text, state, label string, limit int) ([]tracker.I
 // drops comments on.
 const commentsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){issue(number:$number){comments(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{author{login} createdAt body isMinimized minimizedReason authorAssociation}}}}}`
 
-// commentsOf returns every comment of issue number, oldest first, as `gh issue
-// view --json comments` does: the body is untouched, the research marker stays
-// in it, and a deleted author is "ghost". A thread longer than maxPages
-// pages fails rather than truncates.
+// commentsOf returns every comment of issue number, oldest first: the research
+// marker stays in the body and a deleted author is "ghost".
 func commentsOf(t tracker.Target, number string) ([]tracker.Comment, error) {
 	n, err := parseNumber(number)
 	if err != nil {
@@ -547,13 +531,9 @@ func commentsOf(t tracker.Target, number string) ([]tracker.Comment, error) {
 	return comments, nil
 }
 
-// labeledPage returns one REST page of the issues in state carrying label and
-// every route label, newest first, with the close date and not-planned reason
-// core's dedup scan reads. The cursor is GitHub's page number at
-// per_page=min(limit, pageSize) ("" is page 1), so a walk must keep limit
-// constant. next is set while the raw page was full, so one call is one
-// request; a page may hold fewer issues because pull requests are skipped.
-// Unlike the list reads, the body stays.
+// labeledPage returns one REST page, newest first, body included. The cursor
+// is GitHub's page number at per_page=min(limit, pageSize), so a walk must
+// keep limit constant; a page may run short because pull requests are skipped.
 func labeledPage(t tracker.Target, label string, route []tracker.Selector, state, cursor string, limit int) ([]tracker.Issue, string, error) {
 	if limit < 1 {
 		return nil, "", fmt.Errorf("list labeled issues: limit %d < 1", limit)
@@ -607,7 +587,6 @@ func carries(have []string, name string) bool {
 	return slices.ContainsFunc(have, func(l string) bool { return strings.EqualFold(l, name) })
 }
 
-// hasAll reports whether have carries every required label.
 func hasAll(have, required []string) bool {
 	for _, r := range required {
 		if !carries(have, r) {

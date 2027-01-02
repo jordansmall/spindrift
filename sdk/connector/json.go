@@ -8,23 +8,10 @@ import (
 	"strings"
 )
 
-// SendJSON sends req through HTTPRequest with in, when non-nil, JSON-encoded as
-// its body, and decodes a 2xx answer into out, when non-nil. It asks for JSON
-// with Accept, and declares a body with Content-Type, unless req.Headers
-// already sets that header; req.Headers is not modified.
-//
-// A failed send is Transient, which HTTPRequest's own error does not say, even
-// when retrying cannot help (the host could not resolve the request's
-// credential); a non-2xx status is an error of ClassForStatus's class, and an
-// empty or cut-off 2xx answer is Transient (the remote may answer whole on
-// retry) while one that is malformed or does not fit out is Permanent. Whenever
-// an answer arrived the Response is returned too, so a caller that reads a
-// status itself (a 404 meaning "no", a 409 meaning "not mergeable") can inspect
-// it beside the error.
-//
-// SendJSON, PathSegment and Pages are conveniences, not controls: they run in
-// the guest, and the host enforces the Route table and every other guarantee
-// regardless of whether a Connector uses them.
+// SendJSON sends req with in JSON-encoded as its body and decodes a 2xx answer
+// into out. A failed send and an empty or cut-off 2xx answer are Transient, a
+// non-2xx status has ClassForStatus's class, and a malformed answer is
+// Permanent. The Response is returned beside the error when an answer arrived.
 func SendJSON(req Request, in, out any) (Response, error) {
 	headers := make(map[string]string, len(req.Headers)+2)
 	for k, v := range req.Headers {

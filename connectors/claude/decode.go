@@ -16,8 +16,7 @@ const WriteTool = "Write"
 
 // field returns the last value of obj's member that name selects, decoded with
 // decode as json.Unmarshal would a struct field of that name; ok is false when
-// decode rejects any such member. Walking obj is a tape iteration, so each
-// probe below costs no re-parse of the line (issue #7107).
+// decode rejects any such member.
 func field[T any](obj driver.Value, name string, decode func(driver.Value, *T) bool) (t T, ok bool) {
 	for k, v := range obj.Members() {
 		if driver.KeyMatches(k, name) && !decode(v, &t) {
@@ -27,10 +26,8 @@ func field[T any](obj driver.Value, name string, decode func(driver.Value, *T) b
 	return t, true
 }
 
-// toolTarget returns the string value of the input field that fields names for
-// tool, "" for an unknown tool, a missing field or a non-string one. It is the
-// driver.Value form of sdk/driver.ToolTarget. The key is matched exactly, as a
-// map key is.
+// toolTarget is driver.ToolTarget over a scanned input. The key is matched
+// exactly, as a map key is.
 func toolTarget(fields map[string]string, tool string, input driver.Value) string {
 	name, ok := fields[tool]
 	if !ok {
@@ -46,10 +43,9 @@ func toolTarget(fields map[string]string, tool string, input driver.Value) strin
 	return target
 }
 
-// newDecoderAt returns a fresh claude stream-json decoder. It is stateful (task
-// roles, the active top-level role, the result-echo latch), so each scan or
-// writer takes its own. now resolves a plain-text "resets <time> (UTC)" suffix:
-// the host supplies it at runtime, and tests pin it (issue #2443).
+// newDecoderAt returns a fresh claude stream-json decoder. It is stateful, so
+// each scan or writer takes its own. now resolves a plain-text
+// "resets <time> (UTC)" suffix.
 func newDecoderAt(now time.Time) driver.Decoder {
 	d := &decoder{
 		now:       now,
@@ -66,20 +62,16 @@ type decoder struct {
 	toolNames map[string]string
 	topRole   string
 
-	// echoReason and echoPending remember that the latest agent content quoted
-	// a marker, so a later type:"result" line echoing it is recognized as that
-	// echo rather than a fresh signal (issue #818). The latch must survive any
-	// number of intervening non-content lines, such as type:"system"
-	// heartbeats (issue #1197).
+	// The latest agent content quoted a marker, so a type:"result" line
+	// echoing it is not a fresh signal. The latch must survive intervening
+	// non-content lines, such as type:"system" heartbeats.
 	echoReason  driver.Reason
 	echoPending bool
 }
 
-// decode turns one line into events. claude's CLI reports API failures as
-// plain text and as several differently shaped JSON lines, so every line that
-// is not host-written or agent content is a KindError candidate carrying its
-// raw text, never KindUnparsed (which the classifier reads for terminal
-// markers only). The line is scanned once; every probe below walks that scan.
+// decode turns one line into events. claude's CLI reports API failures in many
+// shapes, so every line that is not host-written or agent content is a
+// KindError candidate, never KindUnparsed.
 func (d *decoder) decode(line string) []event.Event {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -99,12 +91,9 @@ func (d *decoder) decode(line string) []event.Event {
 	return evs
 }
 
-// topLevel is the one top-level read of a line that the result check,
-// classifyTurn and topLevelTimestamp share (issue #5438). Type is typed because
-// every probe needs it as a string; the other fields stay scanned values (the
-// zero Value when absent) so each probe decodes only its own, and a mistyped
-// field fails only the probe that reads it. Unlike per-probe decodes, a
-// repeated key keeps only its last copy; the claude CLI never writes one.
+// topLevel is the one top-level read of a line that every probe shares. The
+// fields other than Type stay scanned values so a mistyped one fails only the
+// probe that reads it.
 type topLevel struct {
 	Type                              string
 	Error, Message, Result, Timestamp driver.Value
@@ -112,7 +101,7 @@ type topLevel struct {
 
 // readTopLevel returns nil when root is neither an object nor null, or has a
 // mistyped "type". JSON null reads as an empty topLevel, which no probe
-// matches. Keys match case-insensitively, as encoding/json struct fields do.
+// matches.
 func readTopLevel(root driver.Value) *topLevel {
 	if k := root.Kind(); k != driver.Object && k != driver.Null {
 		return nil
@@ -138,9 +127,8 @@ func readTopLevel(root driver.Value) *topLevel {
 }
 
 // topLevelTimestamp returns the epoch milliseconds of the line's top-level
-// "timestamp". A line with no top-level type is ignored, and a timestamp
-// nested inside tool_result content is never read, so the usage reader's event
-// span covers exactly the lines claude stamps as events.
+// "timestamp", never one nested in tool_result content, so the usage reader's
+// event span covers exactly the lines claude stamps as events.
 func topLevelTimestamp(line string, top *topLevel) (int64, bool) {
 	if top == nil || !strings.Contains(line, `"timestamp"`) {
 		return 0, false
@@ -157,10 +145,8 @@ func topLevelTimestamp(line string, top *topLevel) (int64, bool) {
 }
 
 func (d *decoder) decodeLine(line string, root driver.Value, top *topLevel) []event.Event {
-	// Host-written; knob values and the settle note are operator or Box text:
-	// scanning them could turn a terminal failure into retries. The host
-	// decodes the op itself and discards this output, so only the role
-	// tracking is kept.
+	// A host line carries operator or Box text: scanning it for markers could
+	// turn a terminal failure into retries. Only the role is tracked.
 	if role, ok := driver.HostLineOf(root); ok {
 		if role != "" {
 			d.topRole = role
@@ -185,10 +171,8 @@ func (d *decoder) decodeLine(line string, root driver.Value, top *topLevel) []ev
 	return d.resultEvents(line, root, top)
 }
 
-// resultEvents decodes a type:"result" line. A type error fails a whole struct
-// decode, so the text, is_error, totals and num_turns read separately: a
-// mistyped total must not cost the result text or the echo check, and a
-// mistyped is_error must cost neither the text nor the totals.
+// resultEvents decodes a type:"result" line. The text, is_error, totals and
+// num_turns read separately, so a mistyped one does not cost the others.
 func (d *decoder) resultEvents(line string, root driver.Value, top *topLevel) []event.Event {
 	var text string
 	textOK := top.Result.Kind() == driver.Invalid || top.Result.DecodeString(&text) // a non-string result leaves text ""
@@ -196,12 +180,9 @@ func (d *decoder) resultEvents(line string, root driver.Value, top *topLevel) []
 	notError := errOK && !isError
 	result := event.Event{Kind: event.KindResult, Text: text}
 	if tot, ok := readTotals(root); ok {
-		// A result's usage header carries only the flat cache_creation_input_tokens
-		// total, so it lands in the 5m bucket like a pre-split assistant message.
-		// Output stays the main loop's usage.output_tokens. Whole-session output
-		// is the modelUsage outputTokens sum carried in ModelOutput (subagents
-		// included); the reader falls back to Output per result when modelUsage
-		// is empty or missing (issue #6273).
+		// A result's usage carries only the flat cache_creation_input_tokens
+		// total, so it lands in the 5m bucket. Output is the main loop's alone;
+		// ModelOutput carries the whole session's.
 		result.Tokens = event.Tokens{
 			Input:        tot.usage.InputTokens,
 			Output:       tot.usage.OutputTokens,
@@ -213,8 +194,7 @@ func (d *decoder) resultEvents(line string, root driver.Value, top *topLevel) []
 	} else {
 		result.NoTotals = true
 	}
-	// Read alone: the heartbeat drops a result only for a mistyped
-	// num_turns, not for any other bad total.
+	// Read alone: the heartbeat drops a result only for a mistyped num_turns.
 	if turns, ok := field(root, "num_turns", driver.Value.DecodeInt); ok {
 		result.NumTurns = turns
 	} else {
@@ -223,14 +203,12 @@ func (d *decoder) resultEvents(line string, root driver.Value, top *topLevel) []
 		result.DurationMs, result.DurationAPIMs = 0, 0
 		result.NoTotals, result.NoTurns = true, true
 	}
-	// Read apart from the totals: a mistyped modelUsage must not mark the
-	// result NoTotals.
+	// A mistyped modelUsage must not mark the result NoTotals.
 	models, outputOK, modelsOK := modelUsage(root)
 	if modelsOK {
 		result.Models = slices.Sorted(maps.Keys(models))
 	}
-	// Per-model output, read apart again: one mistyped figure drops them
-	// all (the log then reads as having none) without touching Models.
+	// One mistyped output figure drops them all without touching Models.
 	if modelsOK && outputOK && len(models) > 0 {
 		result.ModelOutput = models
 	}
@@ -281,10 +259,8 @@ func readTotals(root driver.Value) (t totals, ok bool) {
 }
 
 // modelUsage reads the result's modelUsage map as each model's outputTokens.
-// Like a decoded map, a repeated member adds to it and a null resets it; ok is
-// false when any member is neither object nor null. outputOK is false once any
-// member copy, even one a later copy replaces or a reset drops, had a mistyped
-// entry or figure, as with a decoded map. A null entry is a zero one.
+// Like a decoded map, a repeated member adds to it and a null resets it.
+// outputOK is false once any copy, even a replaced one, had a mistyped figure.
 func modelUsage(root driver.Value) (models map[string]int, outputOK, ok bool) {
 	outputOK = true
 	for k, v := range root.Members() {
@@ -319,8 +295,7 @@ func (d *decoder) errorEvent(line string) event.Event {
 
 // block is the union of the content-block fields the decoder reads. Input,
 // Thinking and Content stay scanned values so a stray key of another kind on
-// another block type cannot fail that block; only the type that reads one
-// decodes it.
+// a block type that does not read it cannot fail that block.
 type block struct {
 	Type, ID, Name, Text, ToolUseID string
 	IsError                         bool
@@ -367,8 +342,7 @@ type message struct {
 
 // readMessage reads an assistant or user line's parent_tool_use_id and
 // message. Like a decoded pointer field, a null message is nil and a repeated
-// message object merges into the one before it. ok is false on any mistyped
-// member, usage's included.
+// message object merges into the one before it.
 func readMessage(root driver.Value) (parent string, msg *message, ok bool) {
 	for k, v := range root.Members() {
 		switch {
@@ -417,14 +391,9 @@ func (m *message) merge(obj driver.Value) bool {
 	return true
 }
 
-// contentEvents decodes an assistant or user line of the given type: for an
-// assistant line one KindModel, then its content blocks, then one KindUsage.
-// A type error in the envelope (a mistyped usage field, say) yields no events.
-// The content is lenient: string content, or a block that fails to decode,
-// costs only that part, and an assistant line still yields its KindModel and
-// valid blocks, so one bad block does not cost the line's model, narration
-// and tool calls (issue #5454). Nothing is deduplicated; the usage reader
-// dedups by MessageID.
+// contentEvents decodes an assistant or user line: for an assistant line one
+// KindModel, then its content blocks, then one KindUsage. A mistyped envelope
+// field yields no events; a bad block costs only itself.
 func (d *decoder) contentEvents(root driver.Value, typ string, synthetic bool) []event.Event {
 	parent, msg, ok := readMessage(root)
 	if !ok || msg == nil {
@@ -508,9 +477,8 @@ func (d *decoder) contentEvents(root driver.Value, typ string, synthetic bool) [
 		if cc := u.CacheCreation; cc != nil {
 			tok.CacheWrite5m, tok.CacheWrite1h = cc.Ephemeral5mInputTokens, cc.Ephemeral1hInputTokens
 		} else {
-			// Pre-TTL-split log: only the flat total is populated. The Messages
-			// API's cache_control default TTL is 5m and 1h is opt-in, so an
-			// un-split total is almost certainly all-5m.
+			// Only the flat total is populated. The API's default cache TTL is
+			// 5m and 1h is opt-in, so it is almost certainly all-5m.
 			tok.CacheWrite5m = u.CacheCreationInputTokens
 		}
 		out = append(out, event.Event{
@@ -530,16 +498,15 @@ type tokenUsage struct {
 	CacheCreation            *cacheCreation
 }
 
-// cacheCreation splits CacheCreationInputTokens by cache TTL. It is nil when
-// the line predates the split, so callers must nil-check before dereferencing.
+// cacheCreation splits CacheCreationInputTokens by cache TTL; a line that
+// predates the split has none.
 type cacheCreation struct {
 	Ephemeral5mInputTokens int
 	Ephemeral1hInputTokens int
 }
 
-// merge reads a "usage" value into u: null changes nothing, an object adds its
-// members to those already read, and ok is false for any mistyped member. A
-// null cache_creation clears the split, an object merges into it.
+// merge reads a "usage" value into u as json.Unmarshal would: null changes
+// nothing and an object adds its members to those already read.
 func (u *tokenUsage) merge(v driver.Value) bool {
 	switch v.Kind() {
 	case driver.Null:
@@ -595,23 +562,21 @@ func (c *cacheCreation) merge(obj driver.Value) bool {
 	return true
 }
 
-// The subagent-spawn tools. "Task" is the legacy name; "Agent" is the current
-// Box claude name, confirmed in a real --output-format stream-json sample
-// (issue #2078).
+// The subagent-spawn tools. "Task" is the legacy name; "Agent" is the one the
+// Box's claude writes.
 const (
 	taskTool  = "Task"
 	agentTool = "Agent"
 )
 
-// isSubagentSpawnTool reports whether a tool-use block with this name spawns a
-// subagent. The heartbeat table's "subagent" rows mark the spawn tools.
+// isSubagentSpawnTool reports whether name is one of the heartbeat table's
+// "subagent" rows.
 func isSubagentSpawnTool(name string) bool {
 	return heartbeatTools[name].Kind == "subagent"
 }
 
 // toolTargetField names, per Claude tool, the input field that best identifies
-// what the call acted on. An unknown tool, or a missing or non-string field,
-// yields "", which the renderer shows as a bare "Name()".
+// what the call acted on.
 var toolTargetField = map[string]string{
 	taskTool:       "subagent_type",
 	agentTool:      "subagent_type",
@@ -626,10 +591,9 @@ var toolTargetField = map[string]string{
 	"WebSearch":    "query",
 }
 
-// recordSpawns records each spawn tool-use block's subagent_type into
-// taskRole, keyed by the spawn block's tool-use ID and defaulting to
-// driver.DefaultRole. The key is global rather than per-parent so that a
-// nested spawn's role resolves instead of falling back to DefaultRole.
+// recordSpawns records each spawn block's subagent_type into taskRole. The
+// tool-use ID key is global rather than per-parent so that a nested spawn's
+// role resolves.
 func (d *decoder) recordSpawns(blocks []block) {
 	for _, b := range blocks {
 		if b.Type != "tool_use" || !isSubagentSpawnTool(b.Name) || b.ID == "" {
@@ -644,8 +608,7 @@ func (d *decoder) recordSpawns(blocks []block) {
 }
 
 // subagentRole returns the role recorded for a spawn ID, or
-// driver.DefaultRole when the parent is unknown. A top-level event takes
-// topRole instead, left empty here for the readers to default (issue #2092).
+// driver.DefaultRole when the parent is unknown.
 func (d *decoder) subagentRole(parent string) string {
 	if role, ok := d.taskRole[parent]; ok {
 		return role

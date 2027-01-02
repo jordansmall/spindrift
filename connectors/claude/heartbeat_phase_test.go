@@ -19,9 +19,7 @@ func TestToolToPhase(t *testing.T) {
 		{"Agent", `{}`, "explore"},
 		{"Task", `{"subagent_type":"reviewer"}`, "review"},
 		{"Agent", `{"subagent_type":"reviewer"}`, "review"},
-		// The code-review skill's two-axis fan-out (issue #3447) is review
-		// work, not exploration -- phase telemetry must file it alongside
-		// the reviewer that spawned it.
+		// The code-review skill's axis fan-out is review work, not exploration.
 		{"Task", `{"subagent_type":"review-axis"}`, "review"},
 		{"Agent", `{"subagent_type":"review-axis"}`, "review"},
 		{"Task", `{"subagent_type":"scout"}`, "plan"},
@@ -41,7 +39,7 @@ func TestToolToPhase(t *testing.T) {
 }
 
 // Task/Agent Kind drives recordSpawns role attribution, so spawn detection must
-// survive any change to the table (issue #2078).
+// survive any change to the table.
 func TestToolKind(t *testing.T) {
 	cases := map[string]string{
 		"Read":         "read",

@@ -1,9 +1,8 @@
 package main
 
-// Every GraphQL document the Connector sends is a fixed text: the host admits
-// a POST /graphql body only when its query is byte-identical to one the Route
-// declares, so a value (a label name, an id) travels in variables, never in
-// the text. routes.nix declares the same texts and routes_test.go pins the two.
+// Every GraphQL document is a fixed text: the host admits a POST /graphql body
+// only when its query is byte-identical to one the Route declares, so values
+// travel in variables. routes_test.go pins these to routes.nix.
 const (
 	markReadyForReviewMutation = `mutation($id:ID!){markPullRequestReadyForReview(input:{pullRequestId:$id}){clientMutationId}}`
 	convertToDraftMutation     = `mutation($id:ID!){convertPullRequestToDraft(input:{pullRequestId:$id}){clientMutationId}}`

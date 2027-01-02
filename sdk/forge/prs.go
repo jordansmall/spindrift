@@ -20,9 +20,8 @@ type NewPR struct {
 // for pull requests; core derives the rest. Reading a PR stays on Reader.
 type PRs struct {
 	// Open is optional and declares CapDraftPRs. It opens a pull request and
-	// returns it. Core only ever opens drafts through it (Draft is always
-	// true), and a Connector that sets it lets the host push a branch it built
-	// itself and open the PR for it.
+	// returns it; core only ever opens drafts through it. Setting it lets the
+	// host push a branch it built itself and open the PR for it.
 	Open func(t Target, p NewPR) (PR, error)
 
 	// Behind returns how many commits the PR's base has that its head lacks.
@@ -41,9 +40,8 @@ type PRs struct {
 	Merge func(t Target, number string) error
 
 	// AutoMergeAllowed and EnqueueAutoMerge are optional and set together;
-	// they declare CapAutoMerge. AutoMergeAllowed reports whether the
-	// repository permits auto-merge and EnqueueAutoMerge asks the forge to
-	// merge the PR once its requirements are met.
+	// they declare CapAutoMerge. EnqueueAutoMerge asks the forge to merge the
+	// PR once its requirements are met.
 	AutoMergeAllowed func(t Target) (bool, error)
 	EnqueueAutoMerge func(t Target, number string) error
 
@@ -75,10 +73,9 @@ type PRs struct {
 	BranchProtected func(t Target, branch string) (bool, error)
 
 	// TokenGrant is optional and declares CapTokenGrant. It reports what the
-	// credential the host attached may do on the repository: the token under
-	// audit rides as the Connector's credential, so the Connector never sees
-	// it. tokenPrefix is the token's non-secret leading part, through its first
-	// "_" ("" when it has none), which is all the Connector may dispatch on.
+	// credential the host attached may do on the repository; the Connector
+	// never sees the token, only tokenPrefix, its non-secret leading part
+	// through the first "_".
 	TokenGrant func(t Target, tokenPrefix string) (Grant, error)
 
 	// ServerVersion is optional and declares CapServerVersion. It reports the
@@ -87,9 +84,8 @@ type PRs struct {
 	ServerVersion func(t Target) (ServerVersion, error)
 
 	// SecurityAlerts is optional and declares CapSecurityAlerts. It returns the
-	// forge's security alerts of one kind ("dependency" or "code") as canonical
-	// records; a read, so core may retry it. A forge that refuses the read
-	// returns connector.PermissionDenied or connector.NotEnabled.
+	// forge's alerts of one kind ("dependency" or "code"). A forge that refuses
+	// the read returns connector.PermissionDenied or connector.NotEnabled.
 	SecurityAlerts func(t Target, kind string) ([]SecurityAlert, error)
 }
 
@@ -104,7 +100,6 @@ func RegisterPRs(p PRs) {
 	}
 }
 
-// prHandlers builds the capability list and method table for p.
 func prHandlers(p PRs) ([]string, map[string]method) {
 	switch {
 	case p.Behind == nil:

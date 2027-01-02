@@ -168,7 +168,6 @@ func nativeDeps(t tracker.Target, number string) ([]string, error) {
 	return links(t, number, "dependencies")
 }
 
-// blocks lists the issues number blocks, the reverse of nativeDeps.
 func blocks(t tracker.Target, number string) ([]string, error) {
 	return links(t, number, "blocks")
 }
@@ -187,11 +186,9 @@ func links(t tracker.Target, number, endpoint string) ([]string, error) {
 	ids := []string{}
 	for _, r := range raw {
 		id := strconv.Itoa(r.Number)
-		// A foreign link's bare number would name an unrelated local issue, so
-		// it is reported as owner/repo#N for the host to skip; the qualified
-		// id also keeps it from deduplicating against a local issue. A nil or
-		// empty full_name cannot be told from a local entry, so it stays bare
-		// (fails open toward the Target repo).
+		// A foreign link's bare number would name an unrelated local issue, so it
+		// is reported as owner/repo#N for the host to skip. A nil or empty
+		// full_name cannot be told from a local entry, so it stays bare.
 		if r.Repository != nil && r.Repository.FullName != "" && !strings.EqualFold(r.Repository.FullName, t.Repo) {
 			id = r.Repository.FullName + "#" + id
 		}

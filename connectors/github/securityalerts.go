@@ -78,10 +78,9 @@ func (r rawAlert) alert() forge.SecurityAlert {
 	}
 }
 
-// rawCodeAlert decodes only the fields core renders. Rule prose (description,
-// full_description, help) is absent for the same reason as rawAlert's advisory
-// text. Severity comes from the rule's security_severity_level alone: the
-// rule's own `severity` (none/note/warning/error) is a different scale.
+// rawCodeAlert omits rule prose for the same reason as rawAlert. Severity
+// comes from security_severity_level alone: the rule's own `severity`
+// (none/note/warning/error) is a different scale.
 type rawCodeAlert struct {
 	Number    int    `json:"number"`
 	CreatedAt string `json:"created_at"`
@@ -182,10 +181,9 @@ func dependabotAlerts(t forge.Target) ([]rawAlert, error) {
 	return all, err
 }
 
-// codeAlerts reads every open code scanning alert on the default branch: with
-// no `ref`, GitHub answers for it. A repo with no analysis answers 404, which
-// here means the feature is not enabled; the dependency read keeps its 404 as
-// not-found.
+// codeAlerts reads every open code scanning alert on the default branch. A
+// repo with no analysis answers 404, which here means not enabled; the
+// dependency read keeps its 404 as not-found.
 func codeAlerts(t forge.Target) ([]forge.SecurityAlert, error) {
 	base := forgePath(t, "/code-scanning/alerts?state=open&per_page="+strconv.Itoa(pageSize)+"&page=")
 	var out []forge.SecurityAlert
@@ -224,9 +222,8 @@ func nextCursor(link string) string {
 }
 
 // alertWords is what a refused alert read tells the operator to fix. The host
-// prints Connector error text verbatim and names no forge product, so the
-// product wording lives here, ahead of the raw error: the host truncates long
-// text.
+// names no forge product, so the wording lives here, ahead of the raw error
+// because the host truncates long text.
 type alertWords struct{ permission, notEnabled string }
 
 var (
@@ -318,20 +315,9 @@ func versionFollows(rest, prefix string) bool {
 	return ok && v != "" && v[0] >= '0' && v[0] <= '9'
 }
 
-// fixPRFor is the highest-numbered PR among those that bump pkg for
-// manifestPath, 0 for none. A branch is
-// dependabot/<manager>/[<job dir>/]<name>-<version>, and a job's directory is
-// exact, so only the manifest's own directory matches; an Actions job at the
-// repo root also covers .github/workflows. The manager segment is not matched:
-// an alert ecosystem maps to several of them, so a same-named package of
-// another ecosystem in the same directory can match, as can a root
-// "@web/lodash" against "web/" plus "lodash".
-//
-// Known misses: grouped updates, a custom pull-request-branch-name separator, a
-// root job bumping a nested manifest (Maven child poms, Gradle subprojects, pip
-// requirements/*.txt), a target-branch job's extra segment, and any branch
-// whose version does not start with a digit right after "<name>-", such as a
-// multi-dependency security update or an Actions bump to a letter-led SHA.
+// fixPRFor is the highest-numbered PR that bumps pkg for manifestPath, 0 for
+// none. Only the manifest's own directory matches and the manager segment is
+// not matched, so a same-named package of another ecosystem there can match.
 func fixPRFor(prs []dependabotPR, manifestPath, ecosystem, pkg string) int {
 	dir := path.Dir(strings.Trim(manifestPath, "/"))
 	if dir == "." {
@@ -365,7 +351,6 @@ func branchPrefix(dir, name string) string {
 	return strings.TrimPrefix(sanitizeBranch("/"+joined), "/")
 }
 
-// fixPRChecks folds the PR's rollup into core's three states.
 func fixPRChecks(t forge.Target, number int) (string, error) {
 	r, err := checks(t, strconv.Itoa(number))
 	if err != nil {

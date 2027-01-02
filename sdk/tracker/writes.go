@@ -7,9 +7,7 @@ import (
 )
 
 // Writer is the write primitives of a Connector-backed tracker. Each func is
-// optional and declares its capability only when set. Core decides lifecycle
-// policy (fallback, refusal, claim checks, verdicts); a Writer applies the
-// mapping it is sent and performs the one write.
+// optional and declares its capability only when set.
 type Writer struct {
 	// Transition declares CapTransition. It moves the issue to the status
 	// r.Mapping names for r.State, applying that entry's resolution where the
@@ -21,10 +19,9 @@ type Writer struct {
 	EditLabels func(t Target, number string, add, remove []string) error
 
 	// EditLabelsKnown declares CapEditLabels like EditLabels and also receives
-	// known: the labels the caller already read the issue to carry (the wire's
-	// carried), taken after its own last write. nil means the caller holds no
-	// such read, so a Connector that needs the issue's labels reads them itself.
-	// Set at most one of EditLabels and EditLabelsKnown.
+	// known: the labels the caller already read the issue to carry, taken after
+	// its own last write, or nil when it holds no such read. Set at most one of
+	// EditLabels and EditLabelsKnown.
 	EditLabelsKnown func(t Target, number string, add, remove, known []string) error
 
 	// Comment declares CapComment. It posts r.Body on the issue and records the
@@ -61,7 +58,6 @@ func RegisterWrites(w Writer) {
 	}
 }
 
-// writeHandlers builds the capability list and method table for w.
 func writeHandlers(w Writer) ([]string, map[string]method) {
 	if w.CreateLabel != nil && w.ListLabels == nil {
 		panic("tracker: Writer.CreateLabel requires Writer.ListLabels")

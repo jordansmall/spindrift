@@ -1,8 +1,6 @@
-# connectorname's Driver row. No core row names it, so this is the whole row,
-# not core's plus `module`: fill in the CLI the Driver runs in the Box. The
+# connectorname's Driver row: fill in the CLI the Driver runs in the Box. The
 # closed attribute set and the argvShape rules are in lib/drivers/default.nix.
-# `module` is a function of pkgs so the host and the Box each build it with
-# their own pkgs.
+# `module` is a function of pkgs so the host and the Box each build their own.
 { core, ... }:
 {
   name = "connectorname";

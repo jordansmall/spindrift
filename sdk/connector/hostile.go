@@ -3,9 +3,8 @@ package connector
 import "strings"
 
 // HostileInputs returns a fresh corpus of hostile ids, labels and branch
-// names. A Connector's native tests run it through every method that takes
-// one under a FakeHost: each request must stay inside a declared Route, or the
-// Connector must refuse it before sending.
+// names. Under a FakeHost each request built from one must stay inside a
+// declared Route, or the Connector must refuse it before sending.
 func HostileInputs() []string {
 	return []string{
 		"", ".", "..", "/", "a/b", "../x", "a/../b", "a//b", "/a", "a/",

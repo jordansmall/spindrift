@@ -1,10 +1,7 @@
 // Command connectorname is a tracker Connector (ADR 0073): REST calls sent
-// through the host's http_request Host call, which attaches the credential.
-// The scaffold answers core's read primitives against a forgejo-shaped REST
-// backend, which is what the conformance suite's scripted backend serves. Make
-// each function below speak your tracker's API instead, and declare the routes
-// it calls in routes.nix. A tracker must register a tracker.Writer with all four
-// writes (transition, editLabels, comment, fileIssue) or core refuses to load it.
+// through the host, which attaches the credential. The scaffold reads the
+// conformance suite's forgejo-shaped API: speak your tracker's instead, list
+// its routes in routes.nix, and add the tracker.Writer core requires.
 package main
 
 import (

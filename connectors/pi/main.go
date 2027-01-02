@@ -1,8 +1,5 @@
-// Command pi is the pi Driver's host half as a Connector (ADR 0073), the only
-// pi host half. Its corpus and stream-filter goldens live in testdata,
-// replayed through the compiled Connector by the conformance check; the unit
-// tests beside the code cover exit resolution, the stream filter, transient
-// patterns, the result and the session flags.
+// Command pi is the pi Driver's host half as a Connector (ADR 0073). The
+// conformance check replays the testdata corpus through the compiled wasm.
 package main
 
 import "spindrift.dev/sdk/driver"

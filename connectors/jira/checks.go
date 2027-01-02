@@ -77,7 +77,6 @@ func (p createMetaPage) rows() []createMetaRow {
 	return append(append(append([]createMetaRow{}, p.IssueTypes...), p.Fields...), p.Values...)
 }
 
-// createMetaRows walks every page of a createmeta endpoint.
 func createMetaRows(t tracker.Target, path string) ([]createMetaRow, error) {
 	var all []createMetaRow
 	err := pages("GET "+path, maxCreateMetaPages, 0, func(startAt int) (int, bool, error) {

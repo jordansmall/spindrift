@@ -1,7 +1,6 @@
-# The connectorname Connector as data: the Connector's whole forge path. Core
-# turns this into the `spindrift.connectors.connectorname` row, confined to the
-# Route table in ./routes.nix. The row authorizes with a Bearer token (the
-# default `scheme`, so none is set).
+# The connectorname Connector as data. Core turns this into the
+# `spindrift.connectors.connectorname` row, confined to the Route table in
+# ./routes.nix. The row authorizes with a Bearer token, the default `scheme`.
 { core }:
 {
   name = "connectorname";
@@ -16,9 +15,8 @@
   # host declares a literal `https://host` origin instead.
   gitRemote = "connectornameConnectorBaseURL";
   # Dedicated knobs, not a core token: the Connector is untrusted wasm, so a
-  # core secret must never reach it (lib/flakeModule.nix refuses one). The row
-  # names no `credential`: core derives CONNECTORNAME_TOKEN from the row name,
-  # and this secret knob with that env shows as the row's `credentialKnob`.
+  # core secret must never reach it. The row names no `credential`: core
+  # derives CONNECTORNAME_TOKEN from the row name.
   knobs = {
     connectornameConnectorToken = {
       env = "CONNECTORNAME_TOKEN";
@@ -36,6 +34,6 @@
       boxEnv = false;
     };
   };
-  # The forge-axis prompt fragments (issue #6867).
+  # The forge-axis prompt fragments.
   fragments = import ./fragments.nix;
 }

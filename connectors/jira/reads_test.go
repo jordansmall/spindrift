@@ -20,7 +20,6 @@ var (
 	server = tracker.Target{API: site, Repo: "ENG", Dialect: "server"}
 )
 
-// script answers every request through the fake host with fn and records them.
 func script(t *testing.T, fn func(r connector.Request, u *url.URL) (int, string)) *[]connector.Request {
 	t.Helper()
 	return host.Serve(t, func(r connector.Request) (connector.Response, error) {
@@ -33,7 +32,6 @@ func script(t *testing.T, fn func(r connector.Request, u *url.URL) (int, string)
 	})
 }
 
-// serve answers path with a fixed 200 body and 404s everything else.
 func serve(t *testing.T, path, body string) *[]connector.Request {
 	return script(t, func(_ connector.Request, u *url.URL) (int, string) {
 		if u.Path == path {
@@ -135,11 +133,8 @@ func TestIssueKeyIsPathEscaped(t *testing.T) {
 	}
 }
 
-// A key that cannot stay one path segment is refused by the Connector before
-// any request is sent (the host would refuse "." and ".." and close the
-// Connector), and the Connector stays usable for the next call. The corpus run
-// in TestHostileInputs only requires a request to stay inside a Route; this
-// pins which keys are refused outright.
+// TestHostileInputs only requires a request to stay inside a Route; this pins
+// which keys are refused outright, and that the Connector stays usable after.
 func TestIssueKeyRefusedBeforeAnyRequest(t *testing.T) {
 	got := serve(t, "/jira/rest/api/2/issue/ENG-1", `{"key":"ENG-1"}`)
 	for _, key := range []string{"", ".", "..", "ENG-1/../../x", "a;b"} {
@@ -255,7 +250,6 @@ func TestNoLinksIsEmptyNotNil(t *testing.T) {
 	}
 }
 
-// issueJSON renders one search-result issue.
 func issueJSON(key string) string {
 	return fmt.Sprintf(`{"key":%q,"fields":{"summary":"t","description":"b","status":{"statusCategory":{"key":"new"}},"labels":["l"]}}`, key)
 }
@@ -406,7 +400,6 @@ func TestJQLSelectors(t *testing.T) {
 	}
 }
 
-// mustOpenJQL is the count query for q against project ENG.
 func mustOpenJQL(t *testing.T, q tracker.Query) string {
 	t.Helper()
 	s, err := openJQL("ENG", q)

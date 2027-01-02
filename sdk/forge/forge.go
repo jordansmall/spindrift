@@ -1,16 +1,7 @@
 // Package forge is the Connector author's side of the forge primitives. A
-// Connector declares a Reader and Register exports it over the Connector
-// protocol; it declares Branches (branch exists, branch delete, the repository
-// probe) and RegisterBranches exports those; and it declares PRs (open,
-// behind, files, draft flips, comments, merge) and RegisterPRs exports those.
-//
-// A method is in the contract only when it needs the forge's API: core does
-// every git operation itself, and derives whatever it can. The Connector
-// returns raw fields only; core makes every policy decision (which
-// conclusions fail, rendering and capping failure detail, PR URL validation).
-// Auto-merge, the CI run link, branch protection and the token grant are
-// optional primitives, each a handshake capability a Connector
-// declares by setting its funcs.
+// method is in the contract only when it needs the forge's API: core does
+// every git operation itself. The Connector returns raw fields; core makes
+// every policy decision.
 package forge
 
 import (
@@ -35,10 +26,8 @@ type Reader struct {
 	Checks func(t Target, number string) (Rollup, error)
 
 	// JobLog returns the raw log of the job a Check's JobID names. It is
-	// optional: a Connector that leaves it nil does not register
-	// forge.jobLog, and core renders failure detail without logs. The method
-	// cuts the result to the tail core asks for, so JobLog may return the
-	// whole log.
+	// optional: without it core renders failure detail without logs. It may
+	// return the whole log; the method cuts it to the tail core asks for.
 	JobLog func(t Target, jobID string) (string, error)
 }
 
@@ -80,7 +69,6 @@ func numbered(params json.RawMessage) (Target, string, error) {
 	return p.Target, p.Number, err
 }
 
-// handlers builds the capability list and method table for r.
 func handlers(r Reader) ([]string, map[string]method) {
 	switch {
 	case r.PRsForBranch == nil:
@@ -156,11 +144,10 @@ func handlers(r Reader) ([]string, map[string]method) {
 	return []string{capForge}, m
 }
 
-// tailBytes returns s's last n bytes, starting on a rune boundary; n <= 0
-// means no cut. Core asks for a tail so a long log cannot outgrow the call's
-// output cap once JSON-escaped. When it cuts, up to errBudget bytes of the
-// dropped head's whole error lines lead the tail, so a failure's cause near
-// the start of the log survives; errBudget <= 0 keeps the plain tail.
+// tailBytes returns s's last n bytes, starting on a rune boundary, so a long
+// log cannot outgrow the call's output cap. When it cuts, up to errBudget
+// bytes of the dropped head's error lines lead the tail, so a failure's cause
+// near the start of the log survives.
 func tailBytes(s string, n, errBudget int) string {
 	if n <= 0 || len(s) <= n {
 		return s

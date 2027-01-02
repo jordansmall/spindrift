@@ -7,8 +7,8 @@ import (
 	"spindrift.dev/sdk/event"
 )
 
-// A subagent's thinking decodes like its text: attributed to the child and
-// keyed by its message, so the heartbeat narrates it with the message's role.
+// A subagent's thinking decodes like its text, so the heartbeat narrates it
+// with the message's role.
 func TestDecodeAssistant_ChildThinkingIsKeptAttributed(t *testing.T) {
 	m := message{
 		Content:   json.RawMessage(`[{"type":"thinking","thinking":"Checking the config."},{"type":"toolCall","id":"c1","name":"read","arguments":{"path":"a.go"}}]`),

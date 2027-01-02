@@ -110,7 +110,6 @@ func commentNode(body, hunk string) string {
 	return `{"author":{"login":"rev"},"createdAt":"2026-01-01T00:00:00Z","body":"` + body + `","isMinimized":false,"minimizedReason":null,"authorAssociation":"MEMBER","diffHunk":"` + hunk + `"}`
 }
 
-// longThread is a thread whose first page of comments leaves a next page.
 func longThread(first string) string {
 	return `{"id":"T1","path":"a.go","line":1,"originalLine":1,"isResolved":false,"isOutdated":false,"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"CC1"},"nodes":[` + first + `]}}`
 }

@@ -103,7 +103,6 @@ func newHandle(t testing.TB, m map[string]method) uint32 {
 	return r.Decoder
 }
 
-// nowCapturing is a Strategy whose NewDecoder records the now it is handed.
 func nowCapturing() (Strategy, *time.Time) {
 	got := new(time.Time)
 	s := countingStrategy()
@@ -510,7 +509,6 @@ func TestStreamFilterErrorPropagates(t *testing.T) {
 	}
 }
 
-// failAfterWriting writes to w and then fails, as a filter that errors midway.
 type failAfterWriting struct {
 	w    io.Writer
 	fail bool
@@ -592,7 +590,6 @@ func TestDecodeBatchUnknownHandle(t *testing.T) {
 	}
 }
 
-// rawPayload frames lines as a driver.decodeRaw payload.
 func rawPayload(h uint32, lines []string) []byte {
 	p := []byte(strconv.Itoa(int(h)) + "\n")
 	for _, l := range lines {
@@ -602,7 +599,7 @@ func rawPayload(h uint32, lines []string) []byte {
 }
 
 // batchAndRaw decodes lines through decodeBatch and decodeRaw on separate
-// but equally fresh decoders and returns both encoded answers.
+// but equally fresh decoders.
 func batchAndRaw(t testing.TB, lines []string) (batch string, rawOut string) {
 	t.Helper()
 	_, m := handlers(countingStrategy())
@@ -710,8 +707,6 @@ func FuzzDecodeRaw(f *testing.F) {
 	})
 }
 
-// linesHanded runs lines through decodeRaw with a decoder that records what it
-// is handed.
 func linesHanded(t testing.TB, lines []string) []string {
 	t.Helper()
 	var seen []string
@@ -731,8 +726,6 @@ func linesHanded(t testing.TB, lines []string) []string {
 }
 
 // A JSON transport rewrites invalid UTF-8 to U+FFFD; the raw one must not.
-// This covers the input the decoder sees; the ToolInput test below, the output
-// the host receives.
 func TestDecodeRawKeepsInvalidUTF8(t *testing.T) {
 	lines := []string{"\xff\xfe", "a\xc3", "\x80", "\xed\xa0\x80"}
 	if got := linesHanded(t, lines); !slices.Equal(got, lines) {
@@ -746,7 +739,6 @@ func longLine(unit string) string {
 	return strings.Repeat(unit, (1<<20)/len(unit))
 }
 
-// panickyStrategy's decoder panics on the line "boom".
 func panickyStrategy() Strategy {
 	s := countingStrategy()
 	inner := s.NewDecoder

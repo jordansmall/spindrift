@@ -19,12 +19,9 @@ var writeScopes = map[string]bool{"repo": true, "public_repo": true}
 // response header is used.
 const viewerQuery = `{viewer{login}}`
 
-// tokenGrant reports what the token the host attached may do. The host sends
-// only the token's prefix up to its first "_", so a fine-grained PAT
-// (github_pat_...) arrives as "github_". Classic and OAuth tokens signal write
-// capability in X-OAuth-Scopes, read over the already-declared `POST /graphql`.
-// Any other shape, an App installation token (ghs_) included, is not
-// introspectable.
+// tokenGrant reads write capability from X-OAuth-Scopes, which only classic
+// and OAuth tokens send. The host passes just the prefix up to the first "_";
+// any other shape (github_, an App's ghs_) is not introspectable.
 func tokenGrant(t forge.Target, prefix string) (forge.Grant, error) {
 	switch prefix {
 	case "ghp_", "gho_":

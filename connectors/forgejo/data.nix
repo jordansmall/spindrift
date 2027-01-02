@@ -1,7 +1,6 @@
-# The forgejo Connector as data: the Connector is both the Code Forge and the
-# issue tracker (#7122), so `primary` is refused on the row. Core turns this
-# into the `spindrift.connectors.forgejo` row, confined to the Route table in
-# ./routes.nix.
+# The forgejo Connector as data: core turns it into the
+# `spindrift.connectors.forgejo` row, confined to ./routes.nix. It is both the
+# Code Forge and the issue tracker, so the row refuses `primary`.
 { core }:
 {
   name = "forgejo";
@@ -15,6 +14,6 @@
   base = "forgejoBaseURL";
   # Core derives the clone URL from the same instance URL.
   gitRemote = "forgejoBaseURL";
-  # The tracker- and forge-axis prompt fragments (issue #6867).
+  # The tracker- and forge-axis prompt fragments.
   fragments = import ./fragments.nix;
 }

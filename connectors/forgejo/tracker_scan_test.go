@@ -11,7 +11,6 @@ import (
 	"spindrift.dev/sdk/tracker"
 )
 
-// withHeaders serves the latest response's headers.
 func withHeaders(t *testing.T, h map[string]string) {
 	t.Helper()
 	old := responseHeader
@@ -408,8 +407,8 @@ func TestCountRouteIsAndedAndRechecked(t *testing.T) {
 }
 
 // With the org registry unreadable, a route label absent from the repo's is
-// still queried, and Forgejo may drop it from the filter (#7409): every route
-// label must be re-checked on every issue, not just the first or the first label.
+// still queried, and Forgejo may drop it from the filter: every route label
+// must be re-checked on every issue.
 func TestCountMultiLabelRouteUnreadableOrgRechecksEveryLabel(t *testing.T) {
 	const routed = repoAPI + "/issues?labels=ready%2Corders-api%2Cbilling&limit=100&page=1&state=open&type=issues"
 	route := []tracker.Selector{{Kind: "label", Value: "orders-api"}, {Kind: "label", Value: "billing"}}

@@ -16,7 +16,6 @@ const (
 	orgLabels = orgAPI + "/labels?limit=100&page="
 )
 
-// labelStub serves the repo label set and the org label response.
 func labelStub(t *testing.T, repo string, org connector.Response, extra map[string]connector.Response) *[]connector.Request {
 	m := map[string]connector.Response{
 		labelsURL + "1": ok(repo), labelsURL + "2": ok(`[]`),

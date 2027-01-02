@@ -35,9 +35,7 @@ func TestCommandPhase(t *testing.T) {
 func TestSpawnPhase(t *testing.T) {
 	cases := []struct{ name, input, want string }{
 		{"reviewer", `{"subagent_type":"reviewer"}`, "review"},
-		// The code-review skill's two-axis fan-out (issue #3447) is review
-		// work, not exploration -- phase telemetry must file it alongside
-		// the reviewer that spawned it.
+		// The code-review skill's axis fan-out is review work, not exploration.
 		{"review-axis", `{"subagent_type":"review-axis"}`, "review"},
 		{"scout", `{"subagent_type":"scout"}`, "plan"},
 		{"Plan is case-insensitive", `{"subagent_type":"Plan"}`, "plan"},

@@ -108,14 +108,12 @@ func TestCountFailsOnNon2xx(t *testing.T) {
 
 const countBase = "https://api.github.com/repos/o/r/issues?state=open&sort=updated&direction=desc&per_page=100"
 
-// resetCountCache empties the guest-global count cache around a test.
 func resetCountCache(t *testing.T) {
 	t.Helper()
 	countCache = map[string]countEntry{}
 	t.Cleanup(func() { countCache = map[string]countEntry{} })
 }
 
-// etagged is r with a response ETag header, as GitHub sends on a 200.
 func etagged(etag string, r connector.Response) connector.Response {
 	r.Header = map[string]string{"ETag": etag}
 	return r

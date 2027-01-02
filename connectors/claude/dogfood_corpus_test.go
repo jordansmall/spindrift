@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// dogfoodLines returns each non-empty line of every dogfood pass log, keyed by
-// case name.
+// dogfoodLines returns each non-empty line of every dogfood pass log by case.
 func dogfoodLines(t testing.TB) map[string][][]byte {
 	t.Helper()
 	paths, err := filepath.Glob(filepath.Join("testdata", "dogfood", "*", "pass.jsonl"))
@@ -40,9 +39,8 @@ func meanLen(lines [][]byte) float64 {
 	return float64(n) / float64(len(lines))
 }
 
-// TestDogfoodCorpusShape pins the corpus to dogfood shadow summaries (issue
-// #6849): a 2-8 KB mean line with a tail of single lines from ~100 KB to
-// ~800 KB.
+// TestDogfoodCorpusShape pins the corpus to the shape of real dogfood logs: a
+// 2-8 KB mean line with a tail of single lines from ~100 KB to ~800 KB.
 func TestDogfoodCorpusShape(t *testing.T) {
 	const kb = 1000
 	cases := dogfoodLines(t)

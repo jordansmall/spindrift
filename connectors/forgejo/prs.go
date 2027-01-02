@@ -112,10 +112,9 @@ func prFiles(t forge.Target, number string) ([]string, error) {
 	return out, nil
 }
 
-// setDraft flips the draft state through the title, as Forgejo has no other
-// handle. A PR already in the requested state is left untouched. A title that
-// strips to empty is refused: Forgejo silently ignores an empty-title PATCH,
-// which would leave the PR a draft.
+// setDraft flips the draft state through the title, Forgejo's only handle. A
+// title that strips to empty is refused: Forgejo silently ignores an
+// empty-title PATCH, which would leave the PR a draft.
 func setDraft(t forge.Target, number string, draft bool) error {
 	raw, err := readPR(t, number)
 	if err != nil {
@@ -140,12 +139,9 @@ func comment(t forge.Target, number, body string) error {
 	return send("POST", t.API, forgePath(t, "/issues/"+number+"/comments"), map[string]string{"body": body}, nil)
 }
 
-// postMerge always rebases: the protocol carries no method (core refuses any
-// other MERGE_METHOD, forgejo.ErrMergeMethod). A 405 or 409 is the forge
-// refusing an unmergeable PR, reported as NotMergeable: core re-reads the PR to
-// tell why only for that class, and retries only a Transient failure.
-// enqueueAutoMerge shares it, so a refused enqueue reports NotMergeable too;
-// core branches on it only for merge.
+// postMerge always rebases: the protocol carries no method. A 405 or 409 is
+// the forge refusing an unmergeable PR, reported as NotMergeable, the one class
+// core re-reads the PR for.
 func postMerge(t forge.Target, number string, extra map[string]any) error {
 	if _, err := parseNumber(number); err != nil {
 		return err
@@ -223,10 +219,9 @@ func probe(t forge.Target) (string, error) {
 	return repo.FullName, err
 }
 
-// movedTo extracts owner/name from a redirect to the repository API, behind
-// any sub-path prefix; Location may be absolute or path-only. A slug equal to
-// current is no rename (a host-level redirect), nor is one with a control,
-// format, or line-separator character.
+// movedTo extracts owner/name from a redirect to the repository API. A slug
+// equal to current is no rename (a host-level redirect), nor is one holding an
+// unsafeRune.
 func movedTo(location, current string) (string, bool) {
 	u, err := url.Parse(location)
 	if err != nil {

@@ -7,11 +7,8 @@ import (
 )
 
 // ModelFamily shortens a full model ID to its family label ("claude-opus-…"
-// becomes "opus"), returning the id unchanged when no known family matches.
-// The rank orders the final per-model table: opus, haiku, sonnet, then the
-// rest (including "unknown"). That table stays keyed by exact id, so the rank
-// only orders; within a rank, rows sort by raw id. The table lists families in
-// match order, not rank order: the first family named in the id wins.
+// becomes "opus"). The rank orders the final per-model table; the loop lists
+// families in match order instead.
 func ModelFamily(id string) (label string, rank int) {
 	for _, f := range []struct {
 		label string

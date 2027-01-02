@@ -21,7 +21,6 @@ func alertJSON(number int, pkg, ecosystem, severity, patched string) string {
 	return alertJSONAt(number, pkg, ecosystem, severity, patched, "web/package-lock.json")
 }
 
-// alertJSONAt is alertJSON with the manifest path as its last parameter.
 func alertJSONAt(number int, pkg, ecosystem, severity, patched, manifest string) string {
 	first := "null"
 	if patched != "" {

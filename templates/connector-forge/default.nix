@@ -1,7 +1,6 @@
 # Plain-Nix entry point of the connectorname Connector (ADR 0073): the forge
-# half (branch primitives, PR reads and PR writes over REST), compiled to a
-# wasip1 reactor against the SDK. `core` is handed in, so the Connector
-# evaluates against whichever core the caller holds.
+# half, compiled to a wasip1 reactor against the SDK. `core` is handed in, so
+# the Connector evaluates against whichever core the caller holds.
 {
   lib.connector =
     { core }:

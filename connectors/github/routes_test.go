@@ -11,10 +11,8 @@ import (
 	"spindrift.dev/sdk/connector"
 )
 
-// TestRoutesDeclareOnlyHeadersSent pins the table to the request helper: no
-// Route declares a request header the Connector never sends. The other
-// direction, a sent header left undeclared, is the fake host's refusal of the
-// request itself.
+// TestRoutesDeclareOnlyHeadersSent covers one direction only: a sent header
+// left undeclared is the fake host's refusal of the request itself.
 func TestRoutesDeclareOnlyHeadersSent(t *testing.T) {
 	routes, err := connector.LoadRoutes()
 	if err != nil {

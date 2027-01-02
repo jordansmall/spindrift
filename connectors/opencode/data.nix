@@ -1,7 +1,6 @@
 # The opencode Connector as data: core turns it into the
-# `spindrift.connectors.opencode` row. The Connector is opencode's only host
-# half: the row (./row.nix) is core's own row plus `module` (the wasm). The
-# Driver's in-box half, credential rules and knobs stay in core.
+# `spindrift.connectors.opencode` row. The Driver's in-box half, credential
+# rules and knobs stay in core.
 { core }:
 {
   name = "opencode";

@@ -17,10 +17,9 @@ var (
 	issuePathRE = regexp.MustCompile(`/issues/[^/]+$`)
 )
 
-// forgejoAnswer is a plausible Forgejo that carries v back wherever the
-// Connector reads a name or sha from it: labels, a PR's head and base, a status
-// sha. A hostile value therefore also reaches the requests the Connector builds
-// from what the forge said, not only from what the caller sent.
+// forgejoAnswer carries v back wherever the Connector reads a name or sha from
+// the forge, so a hostile value also reaches the requests built from what the
+// forge said, not only from what the caller sent.
 func forgejoAnswer(v string) func(connector.Request) (connector.Response, error) {
 	q := func(s string) string { return fmt.Sprintf("%q", s) }
 	return func(req connector.Request) (connector.Response, error) {
@@ -79,10 +78,8 @@ func forgejoAnswer(v string) func(connector.Request) (connector.Response, error)
 	}
 }
 
-// TestHostileInputs runs the SDK's hostile corpus through every method that
-// takes an id, PR number, label or branch name. Serve fails the test on any
-// request outside a declared Route, so a pass means each input was refused
-// before sending or stayed inside one.
+// TestHostileInputs relies on Serve failing any request outside a declared
+// Route: a pass means each input was refused before sending or stayed inside one.
 func TestHostileInputs(t *testing.T) {
 	label := func(v string) []tracker.Selector { return []tracker.Selector{{Kind: "label", Value: v}} }
 	methods := []struct {
@@ -188,8 +185,6 @@ func TestHostileInputs(t *testing.T) {
 	}
 }
 
-// TestDeclaredCapabilitiesAnswer calls every method the registered
-// capabilities require, through the SDK's dispatcher, and needs a real result.
 func TestDeclaredCapabilitiesAnswer(t *testing.T) {
 	ft := forge.Target{API: ftgt.API, Repo: ftgt.Repo}
 	tt := tracker.Target{API: ttgt.API, Repo: ttgt.Repo}

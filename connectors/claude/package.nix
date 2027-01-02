@@ -1,7 +1,6 @@
 # Builds claude.wasm, a wasip1 reactor. The SDK source comes from `core`, not a
-# path out of this directory (the escape guard); both trees are copied to
-# their repo-relative layout because go.mod replaces spindrift.dev/sdk with a
-# relative path two levels up.
+# path out of this directory (the escape guard), copied to its repo-relative
+# layout because go.mod replaces spindrift.dev/sdk with a relative path.
 { pkgs, core }:
 let
   fs = pkgs.lib.fileset;

@@ -285,7 +285,6 @@ func TestSetDraftFlipsAndIsIdempotent(t *testing.T) {
 	if r.Method != "POST" || r.URL != graphqlURL || !strings.Contains(r.Body, readyGQL) || !strings.Contains(r.Body, "PR_node") {
 		t.Fatalf("mutation = %#v", r)
 	}
-	// ready PR back to draft
 	ready := strings.Replace(prJSON, `"draft":true`, `"draft":false`, 1)
 	resp[apiRepo+"/pulls/5"] = ok(ready)
 	if err := setDraft(ftgt, "5", true); err != nil {

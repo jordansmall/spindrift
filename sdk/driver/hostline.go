@@ -4,11 +4,9 @@ import (
 	"strings"
 )
 
-// HostLine reports whether line is a host-written spindrift_op line, and, for a
-// pass_start op, the attribution role the pass starts ("" for any other op or
-// a pass with no role). The host passes these lines to a Decoder so its state
-// can follow passes; it decodes their meaning itself and discards the
-// Decoder's output for them.
+// HostLine reports whether line is a host-written spindrift_op line, and the
+// role a pass_start op starts. The host passes these lines to a Decoder so its
+// state can follow passes, and discards the Decoder's output for them.
 func HostLine(line string) (passRole string, ok bool) {
 	v, ok := Scan(strings.TrimSpace(line))
 	if !ok {
@@ -17,11 +15,8 @@ func HostLine(line string) (passRole string, ok bool) {
 	return HostLineOf(v)
 }
 
-// HostLineOf is HostLine for a line already scanned, so a Decoder that has
-// scanned its line needn't scan it again. It reads the root as encoding/json
-// would a struct{Type string; SpindriftOp *struct{Op, Role string}}: the last
-// "type" wins, a null "spindrift_op" resets the payload, an object merges into
-// the payload so far, and any mistyped field fails the line.
+// HostLineOf is HostLine for a line already scanned. It reads the root as
+// encoding/json would a struct, repeated keys and mistyped fields included.
 func HostLineOf(v Value) (passRole string, ok bool) {
 	if v.Kind() != Object { // null decodes to the zero struct, which is no host line
 		return "", false

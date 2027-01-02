@@ -582,8 +582,8 @@ func TestChecksFlagsCancelledCheckRunWithNoSteps(t *testing.T) {
 		map[string]bool{"queued": true, "midrun": false, "failed": false, "timedout": false, "startup": false, "nosteps": false, "thirdparty": false, "ci": false})
 }
 
-// Shaped like PR #7925's first head: the darwin job was cancelled before any
-// step ran, while ci-ok ran steps and failed.
+// The darwin job was cancelled before any step ran, while ci-ok ran steps and
+// failed.
 func TestChecksFlagsOnlyZeroStepCancelledAmongSkippedAndFailed(t *testing.T) {
 	assertNeverStarted(t, `
 		{"__typename":"CheckRun","name":"nix (aarch64-darwin)","status":"COMPLETED","conclusion":"CANCELLED","steps":{"totalCount":0},"detailsUrl":"https://github.com/o/r/actions/runs/1/job/11"},

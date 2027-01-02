@@ -9,10 +9,9 @@ import (
 // botTypename is the GraphQL __typename GitHub reports for a bot author.
 const botTypename = "Bot"
 
-// reviewThreadsQuery reads one page of a pull request's review threads. The
-// resolved and outdated state exists only in GraphQL. diffHunk lives on a
-// comment, not the thread, so the thread's hunk is its first comment's, the
-// anchor the thread was opened on.
+// reviewThreadsQuery reads one page of a PR's review threads; resolved and
+// outdated state exists only in GraphQL. diffHunk lives on a comment, so the
+// thread's hunk is its first comment's.
 const reviewThreadsQuery = `query($owner:String!,$repo:String!,$number:Int!,$after:String){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{id path line originalLine isResolved isOutdated comments(first:100){pageInfo{hasNextPage endCursor} nodes{author{__typename login} createdAt body isMinimized minimizedReason authorAssociation diffHunk}}}}}}}`
 
 // reviewThreadCommentsQuery reads a further page of one thread's comments, for
@@ -20,9 +19,7 @@ const reviewThreadsQuery = `query($owner:String!,$repo:String!,$number:Int!,$aft
 const reviewThreadCommentsQuery = `query($id:ID!,$after:String){node(id:$id){... on PullRequestReviewThread{comments(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{author{__typename login} createdAt body isMinimized minimizedReason authorAssociation diffHunk}}}}}`
 
 // reviewThreads returns every review thread of pull request number, resolved
-// and outdated ones included with their flags set, comments oldest first. A
-// thread list, or one thread's comment list, longer than maxPages pages fails
-// rather than truncates.
+// and outdated ones included, comments oldest first.
 func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) {
 	n, err := parseNumber(number)
 	if err != nil {
@@ -106,7 +103,6 @@ func reviewThreads(t forge.Target, number string) ([]forge.ReviewThread, error) 
 	return threads, nil
 }
 
-// threadComments is one page of a thread's comments.
 type threadComments struct {
 	PageInfo pageInfo        `json:"pageInfo"`
 	Nodes    []threadComment `json:"nodes"`

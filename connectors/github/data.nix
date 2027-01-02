@@ -1,11 +1,6 @@
-# The github Connector as data: the Connector answers github's reads and writes
-# for every Consumer (ADR 0073 point 13, amendments #6998 and #7139), confined
-# to the Route table in ./routes.nix. Core turns it into the
-# `spindrift.connectors.github` row. The row is registered unconditionally, so a
-# Consumer importing the Connector always has it; GH_TOKEN is needed on every
-# run whose CODE_FORGE or ISSUE_TRACKER is github. No native github adapter
-# remains (issue #6888), so neither `shadow` nor `primary` applies: the row
-# refuses both at evaluation (issue #7456).
+# The github Connector as data (ADR 0073): core turns it into the
+# `spindrift.connectors.github` row, confined to ./routes.nix. It is github's
+# only tracker and forge, so the row refuses `shadow` and `primary`.
 { core }:
 {
   name = "github";

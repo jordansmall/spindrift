@@ -36,7 +36,6 @@ func serveForgejo(t *testing.T, version string, review int, comments ...string) 
 	return f
 }
 
-// bad fails the test and answers 500, for a request body the fake cannot read.
 func (f *replyForge) bad(err error) (connector.Response, error) {
 	f.t.Errorf("fake forgejo: %v", err)
 	return connector.Response{Status: 500, Body: []byte("{}")}, nil
