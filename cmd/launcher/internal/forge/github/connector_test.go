@@ -327,11 +327,15 @@ func (b *restBackend) serve(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, wireIssue(i))
 			return
 		}
-		reject("no such issue")
+		// A plain 404, not reject: the single-issue GET, the blocked_by GET and
+		// the label POST are the requests the contract declares on an unknown
+		// issue, which the Connector answers. The other per-issue reads still
+		// reject: the contract makes none on an unknown issue.
+		writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 	case len(parts) == 3 && parts[1] == "dependencies" && parts[2] == "blocked_by":
 		i := b.find(parts[0])
 		if i == nil {
-			reject("no such issue")
+			writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 			return
 		}
 		if i.failNative {
@@ -1407,18 +1411,11 @@ func (h *connectorHarness) SeedNeverStartedCheck(url, name, jobID string) {
 	})
 }
 
-// connectorGaps are the contract cases the scripted backend cannot host. The
-// backend records any read or write of an unknown issue as a request outside
-// the Connector's declared work, which fails the run though the Connector
-// answers correctly; it also serves no removed-label timeline, no reverse links
-// and no search filtering. A search limit below 1 is refused by the Connector
-// before any request, so it is not a gap.
+// connectorGaps are the contract cases the scripted backend cannot host. It
+// serves no removed-label timeline, no reverse links and no closed-state search.
+// A search limit below 1 is refused by the Connector before any request, so it
+// is not a gap.
 var connectorGaps = map[string]string{
-	"Route/MatchesRouteMissingIssue":               unknownIssueRead,
-	"DepsOf/MissingIssue":                          unknownIssueRead,
-	"AddLabels/UnknownIssue":                       unknownIssueWrite,
-	"TransitionMissingIssue":                       unknownIssueWrite,
-	"CompleteVerdictMissingIssue":                  unknownIssueRead,
 	"BlocksOf/ReverseOfNativeDeps":                 "the scripted backend holds only forward dependency edges (SeedNativeDeps), so the reverse read finds none; testBlocksAndSearch seeds reverse links",
 	"PriorClaimState/ReclaimedComplete":            noRemovedLabels,
 	"PriorClaimState/ReclaimedFailed":              noRemovedLabels,
@@ -1430,10 +1427,8 @@ var connectorGaps = map[string]string{
 }
 
 const (
-	unknownIssueRead  = "the scripted backend flags a read of an unknown issue as outside the Connector's declared work"
-	unknownIssueWrite = "the scripted backend flags a label write to an unknown issue as outside the Connector's declared work"
-	noRemovedLabels   = "the scripted backend records no removed labels, so a claim leaves no timeline to read back"
-	ignoresSearch     = "the scripted backend filters a search by term and label but serves open-state searches only, and its seeded issues are always open; testBlocksAndSearch covers the route"
+	noRemovedLabels = "the scripted backend records no removed labels, so a claim leaves no timeline to read back"
+	ignoresSearch   = "the scripted backend filters a search by term and label but serves open-state searches only, and its seeded issues are always open; testBlocksAndSearch covers the route"
 )
 
 func (h *connectorHarness) KnownGaps() map[string]string { return connectorGaps }

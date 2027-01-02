@@ -141,14 +141,18 @@ func TestPlainRow_TrackerContract(t *testing.T) {
 
 	forgetest.RunTrackerContract(t, routedTrackerHarness{e})
 
-	// Ten failures are recorded: the injected native-deps read, the verdicts
-	// the contract settles on two issues that are not in progress, the
-	// negative-limit search the Connector refuses, the merged-state search
+	// Sixteen failures are recorded: the injected native-deps read, the
+	// verdicts the contract settles on two issues that are not in progress,
+	// the negative-limit search the Connector refuses, the merged-state search
 	// the tracker refuses, the Issue read of each of the three pull requests
-	// the Connector refuses, and the pull request read of a number that is an
-	// issue and of one that is neither. The lost claim race it also drives is
-	// core policy and stays out of the log.
-	e.assertSplit(t, 10,
+	// the Connector refuses, the pull request read of a number that is an
+	// issue and of one that is neither, and the six requests the contract aims at
+	// an issue that does not exist: DepsOf/MissingIssue counts twice (the
+	// dependencies read and the Issue read), and Route/MatchesRouteMissingIssue,
+	// AddLabels/UnknownIssue, TransitionMissingIssue and
+	// CompleteVerdictMissingIssue once each. The lost claim race it also drives
+	// is core policy and stays out of the log.
+	e.assertSplit(t, 16,
 		[]string{"GET /repos/" + connectorRepo + "/issues", "GET /repos/" + connectorRepo + "/issues/302/dependencies/blocked_by", "GET /repos/" + connectorRepo + "/pulls/", "POST /graphql", "POST /repos/" + connectorRepo + "/issues"})
 }
 

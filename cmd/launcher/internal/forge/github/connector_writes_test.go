@@ -199,8 +199,12 @@ func (b *restBackend) serveWrite(w http.ResponseWriter, r *http.Request, reject 
 		var in struct {
 			Labels []string `json:"labels"`
 		}
-		if i == nil || json.NewDecoder(r.Body).Decode(&in) != nil {
-			reject("labels added to no such issue, or an undecodable body")
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			reject("labels added with an undecodable body")
+			return true
+		}
+		if i == nil {
+			writeJSONStatus(w, http.StatusNotFound, map[string]string{"message": "Not Found"})
 			return true
 		}
 		for _, l := range in.Labels {
