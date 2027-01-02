@@ -1,6 +1,7 @@
 # Every Route is a subtree root (ADR 0047), so `/search` also admits Cloud's
 # `/search/jql` and `/issue` any other read under an issue. `{repo}` is the
 # project key. The approximate-count POST only counts.
+# Route rationale: docs/reference.md, "The jira Connector".
 [
   {
     method = "GET";

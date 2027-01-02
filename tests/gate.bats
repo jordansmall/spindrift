@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# nix/gate.sh streams nix-eval-jobs output into builds. The nix binaries are
-# PATH stubs, so only the script's own decisions are under test, and
-# NIX_STORE_DIR/NIX_STATE_DIR point at temp dirs so the stale-source pre-step
-# never touches the real store.
+# The nix binaries are PATH stubs, so only nix/gate.sh's own decisions are under
+# test, and NIX_STORE_DIR/NIX_STATE_DIR point at temp dirs so the stale-source
+# pre-step never touches the real store.
 
 bats_require_minimum_version 1.5.0
 

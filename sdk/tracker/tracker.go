@@ -144,10 +144,9 @@ type Reader struct {
 	// returns the zero SubIssues.
 	SubIssues func(t Target, number string) (SubIssues, error)
 
-	// PullRequest is optional: it returns the state of the pull request served
-	// under issue number, "open", "closed" or "merged", and errors when number is
-	// not a pull request. Only the state is returned, so a pull request's body
-	// never reaches core.
+	// PullRequest is optional: it returns "open", "closed" or "merged" for the
+	// pull request served under issue number, and errors when number is not
+	// one. Only the state is returned, so a body never reaches core.
 	PullRequest func(t Target, number string) (state string, err error)
 
 	// Probe is optional: one authenticated read. It returns the HTTP status

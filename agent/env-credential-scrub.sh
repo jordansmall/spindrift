@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PreToolUse hook: rewrites every Bash call through updatedInput to unset the
-# credentials first. It sets no `permissionDecision`: an explicit allow could
-# read as overriding a sibling hook's deny. Reads of /proc/<pid>/environ,
-# which the unset cannot close, are denied outright.
+# PreToolUse hook: rewrites every Bash call to unset the credentials first, and
+# denies reads of /proc/<pid>/environ, which the unset cannot close. It sets no
+# `permissionDecision`: an allow could read as overriding a sibling hook's deny.
 set -euo pipefail
 
 # A plain substring, not an enumeration of pid forms: the hook sees only

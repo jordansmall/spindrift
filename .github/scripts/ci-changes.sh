@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Classifies a PR diff for CI: reads `git diff --name-status -M` on stdin and
-# prints `docs`, `connector`, or `code`. Anything unrecognised is `code`,
-# since the other two skip CI's heavy matrix. tests/ci-changes.bats pins the
-# rules, `--connectors` included.
+# prints `docs`, `connector`, or `code`. Anything unrecognised is `code`, since
+# the other two skip CI's heavy matrix.
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

@@ -2,6 +2,7 @@
 # admits only a body whose `query` is byte-identical to a declared document
 # (routes_test.go pins them to the Go `documents` map). `DELETE /git/refs/heads`
 # stays a subtree root because a branch name spans segments.
+# Per-Route rationale: docs/reference.md, "The github Connector".
 let
   apiVersion = [ "X-GitHub-Api-Version" ];
   rateLimit = [ "X-RateLimit-Remaining" ];

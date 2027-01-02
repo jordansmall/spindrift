@@ -172,11 +172,10 @@ heredoc_read_bodies() {
   hd_recs=()
 }
 
-# Masks quoted and backslash-escaped characters with 'x' so the caller can
-# match operators like & without tripping on a quoted literal; what bash would
-# run (substitutions in double quotes, unquoted heredoc bodies) stays visible.
-# Returns 1 when a context is still open at end of input or a heredoc delimiter
-# is unreadable. Unmodeled fail-open: inside $(...) any ) closes it.
+# Masks quoted and escaped characters with 'x', leaving what bash would run
+# (substitutions in double quotes, unquoted heredoc bodies) visible. Returns 1
+# on an unclosed context or an unreadable heredoc delimiter. Unmodeled
+# fail-open: inside $(...) any ) closes it.
 mask_command() {
   local cmd="$1"
   local -i i=0
@@ -253,10 +252,9 @@ mask_command() {
     esac
 
     if [[ "$ch" == "$backslash" ]]; then
-      # Before a metacharacter the backslash neutralizes the operator, so mask
-      # both characters. Before a letter or digit it is a no-op (\setsid really
-      # invokes setsid), and masking it would hide the keyword from
-      # command_backgrounds.
+      # A backslash neutralizes a metacharacter, so both are masked. Before
+      # a letter or digit it is a no-op (\setsid really invokes setsid), and
+      # masking it would hide the keyword from command_backgrounds.
       local next="${cmd:i+1:1}"
       if [[ "$next" =~ [[:alnum:]] ]]; then
         masked+="$next"
@@ -393,10 +391,9 @@ mask_command() {
   [[ "$stack" != *[pbamv]* ]] && (( bad_delim == 0 ))
 }
 
-# The strip below removes &&, >&, <&, &> and |&, which are foreground fd
-# juggling. Accepted false positives, all failing closed: a bitwise & in
-# $((...)), an & or keyword in an unquoted heredoc body, and a redirect to a
-# file named after a keyword.
+# Accepted false positives, all failing closed: a bitwise & in $((...)), an &
+# or keyword in an unquoted heredoc body, and a redirect to a file named after
+# a keyword.
 command_backgrounds() {
   local cmd="$1"
   local masked

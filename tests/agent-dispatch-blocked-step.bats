@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
 # The Forgejo "Detect a blocked marker" step writes blockers to $GITHUB_OUTPUT
 # as a heredoc. blocked.txt has no trailing newline, so the closing `EOF` must
-# not be glued onto the last blocker, or the runner drops every output. The
-# step body is extracted from the workflow so the test tracks the real text.
+# not be glued onto the last blocker, or the runner drops every output.
 
 bats_require_minimum_version 1.5.0
 

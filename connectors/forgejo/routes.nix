@@ -2,6 +2,7 @@
 # selects tail mode for it. The repository root admits every other GET and
 # declares `X-Total-Count`. `GET /orgs` cannot be pinned to the owner, since
 # core substitutes only `{base}` and `{repo}` (lib/connector-routes.nix).
+# Per-Route rationale: docs/reference.md, "The forgejo Connector".
 [
   {
     method = "GET";

@@ -1,7 +1,6 @@
-// Prints the comment-free token stream of the Go file on stdin for
-// ci-changes.sh. Tokens, not an AST dump: some AST positions carry meaning.
-// Fails on a parse error, an import of "C", or a build constraint, which
-// moving a blank line can switch off.
+// Prints the comment-free token stream of the Go file on stdin. Tokens, not an
+// AST dump: some AST positions carry meaning. Fails on a parse error, an import
+// of "C", or a build constraint, which moving a blank line can switch off.
 package main
 
 import (

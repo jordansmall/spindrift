@@ -2,7 +2,6 @@
 # Prints the checks that realise an OCI image as installables for
 # `nix build --stdin`, by name from the flake's `checks-image-set-names` list.
 # An empty group or a name missing from checks.<system> fails the script.
-# usage: ci-image-set.sh SYSTEM [FLAKE_REF]    (default ".")
 set -euo pipefail
 
 usage() {

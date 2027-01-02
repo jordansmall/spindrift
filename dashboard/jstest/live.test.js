@@ -1,9 +1,8 @@
 "use strict";
 
-// Runs dashboard/web/static/live.js unmodified against a minimal fake DOM,
-// with Node built-ins only (ADR 0060). Every pane swap, insert and
-// localizeTimes call lands in one ordered log, so a test can pin that new
-// markup is localised before the viewer sees it.
+// Runs live.js unmodified against a minimal fake DOM, with Node built-ins only
+// (ADR 0060). Every pane swap, insert and localizeTimes call lands in one
+// ordered log, so a test can pin that new markup is localised before it shows.
 
 const test = require("node:test");
 const assert = require("node:assert");

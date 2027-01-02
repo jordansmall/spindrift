@@ -29,10 +29,9 @@ var respBuf []byte
 // answer into resp and returns the host's status<<32 | n.
 var hostCall = hostHTTPRequest
 
-// HTTPRequest sends req through the host's http_request Host call. An error
-// means the request did not complete; its text is a fixed reason. A request
-// the host refuses, or a response over MaxHTTPResponse, does not return: the
-// host closes the Connector.
+// HTTPRequest sends req through the host's http_request Host call. An error's
+// text is a fixed reason. A request the host refuses, or a response over
+// MaxHTTPResponse, does not return: the host closes the Connector.
 func HTTPRequest(req Request) (Response, error) {
 	if len(req.URL) > MaxHTTPURL {
 		return Response{}, Errorf(Permanent, "connector: url is %d bytes, over the %d-byte limit", len(req.URL), MaxHTTPURL)

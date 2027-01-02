@@ -33,10 +33,9 @@ func trackerProbe(t tracker.Target) (int, error) {
 	return 0, err
 }
 
-// allDefined reports whether every label exists on the repository or its
-// owner: Forgejo silently drops a labels= filter that resolves no name and
-// answers every issue. A label the registry cannot rule out counts as defined,
-// and the client-side re-check decides.
+// allDefined guards against Forgejo silently dropping a labels= filter that
+// resolves no name and answering every issue. A label the registry cannot rule
+// out counts as defined, and the client-side re-check decides.
 func allDefined(t tracker.Target, labels []string) bool {
 	registry, orgUnreadable, err := labelUnion(t)
 	if err != nil || orgUnreadable {

@@ -2,10 +2,9 @@ package main
 
 import "spindrift.dev/sdk/driver"
 
-// TransientPatterns is pi's ordered marker list, following the failures pi's
-// own auto-retry treats as retryable. pi writes an errorMessage as
-// "<status>: <body>", so the status markers carry the ": " to keep a bare
-// number such as a token count from matching.
+// TransientPatterns follows the failures pi's own auto-retry treats as
+// retryable. pi writes an errorMessage as "<status>: <body>", so the status
+// markers carry the ": " to keep a bare number such as a token count out.
 var TransientPatterns = []driver.Pattern{
 	{Substr: "rate_limit_error", Reason: driver.RateLimit},
 	{Substr: "429: ", Reason: driver.RateLimit},

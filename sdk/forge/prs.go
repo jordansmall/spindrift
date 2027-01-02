@@ -73,9 +73,8 @@ type PRs struct {
 	BranchProtected func(t Target, branch string) (bool, error)
 
 	// TokenGrant is optional and declares CapTokenGrant. It reports what the
-	// credential the host attached may do on the repository; the Connector
-	// never sees the token, only tokenPrefix, its non-secret leading part
-	// through the first "_".
+	// host-attached credential may do on the repository; the Connector sees
+	// only tokenPrefix, the non-secret part through the first "_".
 	TokenGrant func(t Target, tokenPrefix string) (Grant, error)
 
 	// ServerVersion is optional and declares CapServerVersion. It reports the

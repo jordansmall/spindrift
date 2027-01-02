@@ -2,7 +2,6 @@
 # Prints the image set or the main set of checks.<system> as installables for
 # `nix build --stdin`: a check is in the image set when its build-time
 # requisites include an image derivation.
-# usage: ci-partition-checks.sh SYSTEM image|main [FLAKE_REF]    (default ".")
 set -euo pipefail
 
 usage() {

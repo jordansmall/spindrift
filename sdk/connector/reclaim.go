@@ -1,10 +1,10 @@
 package connector
 
 const (
-	// reclaimBytes and reclaimCalls bound what a guest may allocate between
-	// collections. Either alone fails: bytes-only lets small requests pile up
-	// per-call garbage, calls-only lets large ones reach the host's memory cap.
-	// reclaimBytes stays well under the host's memoryCapBytes/9.
+	// reclaimBytes and reclaimCalls bound what a guest allocates between
+	// collections. Bytes-only lets small requests pile up per-call garbage;
+	// calls-only lets large ones reach the host's memory cap. reclaimBytes
+	// stays well under the host's memoryCapBytes/9.
 	reclaimBytes = 4 << 20
 	reclaimCalls = 256
 )

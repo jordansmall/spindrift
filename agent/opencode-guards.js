@@ -1,7 +1,6 @@
-// opencode plugin. The claude PreToolUse hooks never run under opencode, so
-// this runs the same baked hooks on each bash, read, edit and write call. A
-// throw here precedes opencode's permission check, so no Target-repo allow
-// rule can widen a refusal. node: builtins only: `npm install` fails offline.
+// opencode plugin: runs the baked claude hooks, which opencode never runs. A
+// throw here precedes opencode's permission check, so no Target-repo allow rule
+// can widen a refusal. node: builtins only: `npm install` fails offline.
 import { execFileSync } from "node:child_process";
 
 // Baked for every Driver by lib/image.nix's homeLayoutScript.
@@ -33,10 +32,9 @@ const CLAUDE_TOOLS = {
   write: { name: "Write", input: (args) => ({ file_path: args.filePath }) },
 };
 
-// Every tool a generated hook names must be mapped, or the handler would skip
-// it unguarded. opencode logs a plugin whose load throws and carries on
-// without it, failing every guard open, so the message is held and thrown on
-// every call instead.
+// An unmapped tool in a generated hook would be skipped unguarded. opencode
+// carries on without a plugin whose load throws, failing every guard open, so
+// the message is held and thrown on every call instead.
 const unmappedMessage = (() => {
   for (const { script, tools } of HOOKS) {
     for (const tool of tools) {

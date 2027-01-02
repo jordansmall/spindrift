@@ -144,10 +144,9 @@ func handlers(r Reader) ([]string, map[string]method) {
 	return []string{capForge}, m
 }
 
-// tailBytes returns s's last n bytes, starting on a rune boundary, so a long
-// log cannot outgrow the call's output cap. When it cuts, up to errBudget
-// bytes of the dropped head's error lines lead the tail, so a failure's cause
-// near the start of the log survives.
+// tailBytes returns s's last n bytes, from a rune boundary, so a long log
+// cannot outgrow the call's output cap. When it cuts, up to errBudget bytes of
+// the dropped head's error lines lead the tail, so an early cause survives.
 func tailBytes(s string, n, errBudget int) string {
 	if n <= 0 || len(s) <= n {
 		return s

@@ -318,6 +318,7 @@ func versionFollows(rest, prefix string) bool {
 // fixPRFor is the highest-numbered PR that bumps pkg for manifestPath, 0 for
 // none. Only the manifest's own directory matches and the manager segment is
 // not matched, so a same-named package of another ecosystem there can match.
+// Known misses: docs/reference.md, "Security kind" (Fix PR matching).
 func fixPRFor(prs []dependabotPR, manifestPath, ecosystem, pkg string) int {
 	dir := path.Dir(strings.Trim(manifestPath, "/"))
 	if dir == "." {

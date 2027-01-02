@@ -175,9 +175,8 @@ func pushItem(levels []listLevel, indent int, bullet byte) []listLevel {
 }
 
 // tableCells splits one pipe-table row into converted cells. An empty cell
-// becomes a space because Jira ends a row at a "|" followed by nothing. GFM
-// unescapes "\|" before inline parsing, so it is unescaped here and every
-// pipe re-escaped, since Jira splits on each "|".
+// becomes a space because Jira ends a row at a trailing "|". GFM's "\|" is
+// unescaped and every pipe re-escaped, since Jira splits on each "|".
 func tableCells(row string) []string {
 	row = strings.TrimSpace(row)
 	row = strings.TrimPrefix(row, "|")
@@ -286,9 +285,8 @@ func convertInline(s string) string {
 }
 
 // emphasis converts the run of n marker bytes at s[i] when it opens a valid
-// span. Openers need a non-space after and a non-word byte before; closers a
-// non-space before and a non-word, non-marker byte after, so snake_case and
-// 2*3*4 stay literal.
+// span. The word-boundary rules on openers and closers keep snake_case and
+// 2*3*4 literal.
 func emphasis(s string, i, n int) (string, int, bool) {
 	c := s[i]
 	if (c == '_' && n != 2) || n > 2 || i+n >= len(s) || s[i+n] == ' ' || (i > 0 && isWord(s[i-1])) {

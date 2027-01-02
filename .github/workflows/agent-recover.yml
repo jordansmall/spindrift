@@ -85,7 +85,8 @@ jobs:
 
       # The park step below fires on any non-zero exit: exit 1 with a
       # recover-reason means nothing to adopt, and exit 7 is a signalled stop
-      # after which the label may already have moved.
+      # after which the label may already have moved. Full table:
+      # docs/reference.md, "Recover exit codes in the Actions workflows".
       - name: Recover the issue
         id: recover
         if: steps.take.outputs.held == 'true'

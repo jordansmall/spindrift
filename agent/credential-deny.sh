@@ -4,10 +4,9 @@
 # with --dangerously-skip-permissions, which bypasses permission rules.
 set -euo pipefail
 
-# Matches anywhere in $1: a Bash command can name a credential path
-# mid-command. The .env variant suffix deliberately denies templates such as
-# .env.example too. A text match with no shell state, so a path split across
-# arguments or built from a variable escapes it.
+# Matches anywhere in $1, as a Bash command can name a credential path
+# mid-command; the .env suffix denies templates such as .env.example on purpose.
+# Text only: a path split across arguments or built from a variable escapes it.
 targets_credential_path() {
   local s="$1"
   local lead='[^[:alnum:]_.-]'

@@ -1,7 +1,6 @@
-// pi extension. The claude hooks never run under pi, so this runs the same
-// baked hooks around each bash, read, edit and write call, and restricts
-// `subagent` calls to the baked roster. node: builtins only: the Box is
-// offline and pi loads the file as is.
+// pi extension: runs the baked claude hooks, which pi never runs itself, and
+// restricts `subagent` calls to the baked roster. node: builtins only: the Box
+// is offline and pi loads the file as is.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 

@@ -11,10 +11,9 @@ permissions:
   actions: write
 
 jobs:
-  # Classifies the PR diff as `docs`, `connector` or `code`. The heavy jobs
-  # skip inside the workflow, never via `paths-ignore`: a commit with no
-  # checks reads rollup state NONE, which the launcher's CI watcher waits out
-  # until its deadline.
+  # The heavy jobs skip inside the workflow, never via `paths-ignore`: a commit
+  # with no checks reads rollup state NONE, which the launcher's CI watcher
+  # waits out until its deadline.
   changes:
     name: classify changes
     runs-on: ubuntu-latest
