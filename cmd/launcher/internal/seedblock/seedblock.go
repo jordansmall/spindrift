@@ -207,7 +207,7 @@ func Review(state runstate.RunState) string {
 		b.WriteString("new commits):\n\n")
 		fmt.Fprintf(&b, "  git diff %s..HEAD --stat                     # shape of what changed since your last pass\n", state.ReviewedCommitAnchor)
 		fmt.Fprintf(&b, "  git diff %s..HEAD > /tmp/review-delta.patch  # delta diff, written once\n", state.ReviewedCommitAnchor)
-		fmt.Fprintf(&b, "  git log %s..HEAD --oneline                   # new commits since your last pass\n\n", state.ReviewedCommitAnchor)
+		fmt.Fprintf(&b, "  git log %s..HEAD --format='%%h %%s%%n%%n%%b'      # new commits since your last pass\n\n", state.ReviewedCommitAnchor)
 		b.WriteString("Territory outside that range is assumed already covered by your last\n")
 		b.WriteString("review pass -- re-examine it only where a new commit actually touches it.\n")
 		b.WriteString("What this prompt's own Inputs section provides -- the --stat summary and\n")
