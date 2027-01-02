@@ -140,3 +140,36 @@ func validMemoryNumber(s string) bool {
 	}
 	return len(s) > 0 && dot != 0 && dot != len(s)-1
 }
+
+// OOMKill reports processes the kernel's out-of-memory killer killed inside a
+// Box's own cgroup. MemoryMax is the limit in force in bytes; 0 is uncapped.
+type OOMKill struct {
+	Kills     int
+	MemoryMax int64
+}
+
+// String renders the kill as the human reason a Box was lost, with the limit in
+// the MEMORY_LIMIT notation MemoryLimitToBytes parses.
+func (k OOMKill) String() string {
+	limit := "uncapped"
+	if k.MemoryMax > 0 {
+		limit = "memory limit " + formatMemoryLimit(k.MemoryMax)
+	}
+	noun := "processes"
+	if k.Kills == 1 {
+		noun = "process"
+	}
+	return fmt.Sprintf("%s, %d %s killed by the out-of-memory killer", limit, k.Kills, noun)
+}
+
+// formatMemoryLimit is MemoryLimitToBytes's inverse: the largest of p/t/g/m/k
+// dividing n exactly, else bare bytes.
+func formatMemoryLimit(n int64) string {
+	for _, u := range "ptgmk" {
+		size, _ := memoryUnitMultiplier(byte(u))
+		if n%size == 0 {
+			return strconv.FormatInt(n/size, 10) + string(u)
+		}
+	}
+	return strconv.FormatInt(n, 10)
+}

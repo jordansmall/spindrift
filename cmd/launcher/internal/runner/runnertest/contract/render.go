@@ -148,7 +148,8 @@ type row struct {
 
 // unrendered lists Box fields no adapter renders, each with the reason.
 var unrendered = map[string]string{
-	"Issue": "neither adapter reads it; Name carries the Box identity",
+	"Issue":     "neither adapter reads it; Name carries the Box identity",
+	"OnOOMKill": "a callback the bwrap runner invokes after the Box exits; it is not part of the launch rendering",
 }
 
 func minimal() Launch { return Launch{Box: runner.Box{Name: boxName}} }

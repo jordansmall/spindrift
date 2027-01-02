@@ -4645,3 +4645,110 @@ func TestSweepOrphanedLock_SilentWhenLockHeldAndLeavesLock(t *testing.T) {
 		t.Errorf("stdout = %q, want silence: a held lock is contention, not a failure", out)
 	}
 }
+
+// runWithFakeCgroup runs a Box whose per-Box cgroup holds the given fake
+// control files (written inside the execCommand seam, as the kernel would have
+// them by the time the Box exits), and returns the OOMKill calls and Run's error.
+func runWithFakeCgroup(t *testing.T, exit int, files map[string]string, pidsLimit, memoryLimit string) (calls []runner.OOMKill, runErr error) {
+	t.Helper()
+	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: exit})
+	origExec := execCommand
+	t.Cleanup(func() { execCommand = origExec })
+	origSelf := readSelfCgroup
+	t.Cleanup(func() { readSelfCgroup = origSelf })
+	readSelfCgroup = func() (string, error) { return "", nil }
+	origRoot := cgroupFSRoot
+	t.Cleanup(func() { cgroupFSRoot = origRoot })
+	cgroupFSRoot = t.TempDir()
+
+	wantDir := filepath.Join(cgroupFSRoot, "spindrift-oom-box")
+	execCommand = func(name string, args ...string) *exec.Cmd {
+		for f, body := range files {
+			if err := os.WriteFile(filepath.Join(wantDir, f), []byte(body), 0o644); err != nil {
+				t.Errorf("write fake %s: %v", f, err)
+			}
+		}
+		return exec.Command(script, args...)
+	}
+
+	a := &bwrapAdapter{agentFiles: "/fake/agent", agentEnv: "/fake/env", bakedPrefetch: "echo ok", network: testNet(runner.NetworkModeHost), pidsLimit: pidsLimit, memoryLimit: memoryLimit}
+	runErr = a.Run(runner.Box{Name: "oom-box", Env: map[string]string{}, OnOOMKill: func(k runner.OOMKill) { calls = append(calls, k) }})
+	if _, err := os.Stat(wantDir); !os.IsNotExist(err) {
+		t.Errorf("cgroup dir %s still exists after Run returned, want removed: %v", wantDir, err)
+	}
+	return calls, runErr
+}
+
+const oomEvents = "low 0\nhigh 0\nmax 3\noom 2\noom_kill 2\noom_group_kill 0\n"
+
+func TestBwrapRun_OOMKillReportedOnFailedExit(t *testing.T) {
+	calls, err := runWithFakeCgroup(t, 137, map[string]string{"memory.events": oomEvents}, "256", "5g")
+	if err == nil {
+		t.Fatal("Run: want a failed-exit error")
+	}
+	want := []runner.OOMKill{{Kills: 2, MemoryMax: 5368709120}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("OnOOMKill calls = %+v, want %+v", calls, want)
+	}
+}
+
+func TestBwrapRun_OOMKillReportedOnCleanExit(t *testing.T) {
+	calls, err := runWithFakeCgroup(t, 0, map[string]string{"memory.events": oomEvents}, "256", "5g")
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := []runner.OOMKill{{Kills: 2, MemoryMax: 5368709120}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("OnOOMKill calls = %+v, want %+v", calls, want)
+	}
+}
+
+func TestBwrapRun_OOMKillZeroNotReported(t *testing.T) {
+	calls, _ := runWithFakeCgroup(t, 0, map[string]string{"memory.events": "low 0\nhigh 0\nmax 3\noom 0\noom_kill 0\n"}, "256", "5g")
+	if len(calls) != 0 {
+		t.Errorf("OnOOMKill calls = %+v, want none", calls)
+	}
+}
+
+func TestBwrapRun_OOMKillMissingEventsNotReported(t *testing.T) {
+	calls, _ := runWithFakeCgroup(t, 0, nil, "256", "5g")
+	if len(calls) != 0 {
+		t.Errorf("OnOOMKill calls = %+v, want none", calls)
+	}
+}
+
+// A failed memory.max write runs the Box uncapped, so the limit is read back
+// from the file, never echoed from the configured MEMORY_LIMIT.
+func TestBwrapRun_OOMKillUncappedMemoryMaxReadsZero(t *testing.T) {
+	calls, _ := runWithFakeCgroup(t, 137, map[string]string{"memory.events": oomEvents, "memory.max": "max\n"}, "256", "5g")
+	want := []runner.OOMKill{{Kills: 2}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("OnOOMKill calls = %+v, want %+v", calls, want)
+	}
+}
+
+// A Box provisioned with no memory limit has no memory.max file at all; the
+// kill is still reported, with a zero (uncapped) limit.
+func TestBwrapRun_OOMKillNoMemoryLimitReportsZeroMax(t *testing.T) {
+	calls, _ := runWithFakeCgroup(t, 137, map[string]string{"memory.events": oomEvents}, "256", "")
+	want := []runner.OOMKill{{Kills: 2}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("OnOOMKill calls = %+v, want %+v", calls, want)
+	}
+}
+
+func TestBwrapRun_OOMKillNoCgroupNotReported(t *testing.T) {
+	script, _ := runnertest.NewFakeCLI(t, runnertest.Call{Exit: 0})
+	origExec := execCommand
+	t.Cleanup(func() { execCommand = origExec })
+	execCommand = func(name string, args ...string) *exec.Cmd { return exec.Command(script, args...) }
+
+	a := &bwrapAdapter{agentFiles: "/fake/agent", agentEnv: "/fake/env", bakedPrefetch: "echo ok", network: testNet(runner.NetworkModeHost)}
+	called := false
+	if err := a.Run(runner.Box{Name: "oom-box", Env: map[string]string{}, OnOOMKill: func(runner.OOMKill) { called = true }}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if called {
+		t.Error("OnOOMKill called for a Box with no per-Box cgroup")
+	}
+}

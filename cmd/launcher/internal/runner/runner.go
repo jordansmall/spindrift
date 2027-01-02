@@ -80,6 +80,12 @@ type Box struct {
 	// ClosureGeneration optionally names the agent-closure generation this
 	// launch binds (issue #2681); nil binds the adapter's own default.
 	ClosureGeneration *AgentGeneration
+
+	// OnOOMKill, when non-nil, is called after the Box's process exits if the
+	// kernel OOM-killed at least one process inside the Box's own cgroup, even
+	// when the Box exited cleanly. Only the bwrap runner calls it: OCI runtimes
+	// report an OOM kill only for the container's main process.
+	OnOOMKill func(OOMKill)
 }
 
 // RegistryProxyLocation describes where the launcher-side registry-credential
