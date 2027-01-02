@@ -2904,7 +2904,7 @@ func (a *awaitingSettle) Settle(d dispatch.Dispatcher, num string, gen uint64, r
 	a.started <- num
 	deadline := time.Now().Add(awaitingSettleSpinDeadline)
 	for {
-		if a.reg.Marked(num, gen) {
+		if a.reg.Marked(num) {
 			a.recordOutcome(num, "marked")
 			return a.Fake.Settle(d, num, gen, result)
 		}

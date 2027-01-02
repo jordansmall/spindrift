@@ -11,7 +11,7 @@ import (
 // routeFinished takes a finished Pass down its reclaimed, skipped, failed or
 // done arm; the wave and continuous engines both route through it.
 func routeFinished(d *dispatch.Dispatch, disp dispatch.Disposition, iss Issue, s settle.Settler, session *Session, terminated *terminate.Registry) {
-	if terminated.Marked(iss.Number, settle.RecoverGen) {
+	if terminated.Marked(iss.Number) {
 		// terminate.Reclaim (ADR 0024) already reaped the Box, moved the
 		// issue to Dispatchable, and logged, so neither a Failed transition
 		// nor a Settle belongs here.

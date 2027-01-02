@@ -107,13 +107,12 @@ func TestReclaim_ReapsTransitionsAndComments(t *testing.T) {
 func TestReclaim_MarksRegistry(t *testing.T) {
 	fc, _, factory, _ := newReclaimFixture(t)
 	reg := terminate.NewRegistry()
-	const gen = 0
 
 	if err := terminate.Reclaim(fc, fc, "agent/issue-", factory, reg, "42", terminate.SignalAbort); err != nil {
 		t.Fatalf("Reclaim: %v", err)
 	}
 
-	if !reg.Marked("42", gen) {
+	if !reg.Marked("42") {
 		t.Error("registry: want #42 marked terminated")
 	}
 }
