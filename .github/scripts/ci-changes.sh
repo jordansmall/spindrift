@@ -42,13 +42,22 @@
 # under two names (issue #7421). A path under it selects it; so does the
 # generator (nix/new-connector.{sh,nix}) and a contract path, which select
 # every such template. Plain classify mode treats all of these as code.
+#
+# `--connectors --all NEW` reads no diff and prints what a contract path
+# selects at NEW: every Connector and every template. A push to main has no
+# diff to select from, so this is its net under a selection miss (issue #7996).
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 mode=classify
+all=0
 if [ "${1:-}" = --connectors ]; then
   mode=connectors
   shift
+  if [ "${1:-}" = --all ]; then
+    all=1
+    set -- "" "${2:-}"
+  fi
 fi
 old_rev=${1:-}
 new_rev=${2:-}
@@ -202,8 +211,9 @@ is_generator_path() {
 
 if [ "$mode" = connectors ]; then
   names=()
-  contract=0
+  contract=$all
   generator=0
+  if [ "$all" -eq 1 ]; then exec </dev/null; fi
   # Connector templates at NEW, keyed by their templates/connector-<kind> path.
   declare -A templates=()
   if [ -n "$new_rev" ]; then

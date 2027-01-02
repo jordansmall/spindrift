@@ -1030,3 +1030,49 @@ M	nix/new-connector-other.sh
 '
   [ "$output" = '[]' ]
 }
+
+# A push to main has no diff to select from, so `--connectors --all NEW` lists
+# every leg at one revision: the post-merge net under the contract set's
+# misses (issue #7996).
+connector_all() {
+  run bash "$CI_CHANGES_SH" --connectors --all "$1" </dev/null
+}
+
+@test "connector all: lists what a contract diff selects for the same tree" {
+  template_repo
+  connector_names <<<'M	sdk/connector.go
+'
+  contract=$output
+  connector_all head
+  [ "$status" -eq 0 ]
+  [ "$output" = '["bar","foo","templates/connector-tracker"]' ]
+  [ "$output" = "$contract" ]
+}
+
+@test "connector all: a directory without a flake.nix is not listed" {
+  contract_repo
+  mkdir -p connectors/notyet
+  printf 'soon' >connectors/notyet/README.md
+  commit head2
+  connector_all head2
+  [ "$status" -eq 0 ]
+  [ "$output" = '["claude","github","jira"]' ]
+}
+
+# `[]` here would skip every leg on main, so neither prints it.
+@test "connector all: an unknown revision fails loudly" {
+  contract_repo
+  connector_all nosuchrev
+  [ "$status" -ne 0 ]
+  [ "$output" != '[]' ]
+}
+
+@test "connector all: a missing revision fails loudly" {
+  contract_repo
+  connector_all ''
+  [ "$status" -ne 0 ]
+  [ "$output" != '[]' ]
+  run bash "$CI_CHANGES_SH" --connectors --all </dev/null
+  [ "$status" -ne 0 ]
+  [ "$output" != '[]' ]
+}
