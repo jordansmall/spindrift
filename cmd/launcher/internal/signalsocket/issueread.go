@@ -54,6 +54,10 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request) {
 		reject(w, rec, invalidRef(refQueryReason))
 		return
 	}
+	if rej := h.spendRead(); rej != nil {
+		reject(w, rec, rej)
+		return
+	}
 	snap, rej := h.issues.ReadIssue(refs[0])
 	if rej != nil {
 		reject(w, rec, rej)

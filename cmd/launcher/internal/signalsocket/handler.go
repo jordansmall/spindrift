@@ -42,6 +42,28 @@ type handler struct {
 	// splice one stream-json line into another.
 	logMu sync.Mutex
 	logw  io.Writer
+
+	// readMu guards reads, the count of tracker reads this Pass has spent
+	// across both verbs.
+	readMu sync.Mutex
+	reads  int
+}
+
+// spendRead counts one tracker read against the Pass's budget, returning the
+// reject to send once it is spent.
+func (h *handler) spendRead() *signalwire.Reject {
+	h.readMu.Lock()
+	defer h.readMu.Unlock()
+	limit := h.buf.MaxTrackerReads()
+	if h.reads >= limit {
+		return &signalwire.Reject{
+			Status: "read_cap",
+			Reason: fmt.Sprintf("this pass accepts at most %d issue reads and searches", limit),
+			Code:   http.StatusTooManyRequests,
+		}
+	}
+	h.reads++
+	return nil
 }
 
 type opRecordKey struct{}

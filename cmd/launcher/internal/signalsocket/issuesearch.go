@@ -134,6 +134,10 @@ func (h *handler) issueSearch(w http.ResponseWriter, r *http.Request) {
 		reject(w, rec, rej)
 		return
 	}
+	if rej := h.spendRead(); rej != nil {
+		reject(w, rec, rej)
+		return
+	}
 	found, rej := h.search.SearchIssues(text, state, label, signalwire.MaxIssueSearchResults+1)
 	if rej != nil {
 		reject(w, rec, rej)

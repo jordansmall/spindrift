@@ -30,6 +30,17 @@ import (
 // leaves MaxIssueIntents zero.
 const DefaultMaxIssueIntents = 8
 
+// TrackerReadFloor and TrackerReadsPerIntent size the issue reads and
+// searches one Pass may make: the larger of the floor and the allowance
+// times the Buffer's intent cap. The allowance covers the Filer's dedup
+// fragment (six searches and three reads per finding) with retry headroom;
+// the floor covers a Pass with few intents. Both keep one Box far below the
+// launcher token's hourly budget.
+const (
+	TrackerReadFloor      = 300
+	TrackerReadsPerIntent = 12
+)
+
 // Config configures a Buffer.
 type Config struct {
 	// Consumes is the set of kinds this Dispatch will actually consume at
@@ -87,6 +98,12 @@ func New(cfg Config) *Buffer {
 		maxIntents = DefaultMaxIssueIntents
 	}
 	return &Buffer{consumes: slices.Clone(cfg.Consumes), maxIntents: maxIntents, botOnly: cfg.BotOnly}
+}
+
+// MaxTrackerReads is the issue reads and searches a Pass may make. The intent
+// cap scales it because each intent is a finding the Filer dedups.
+func (b *Buffer) MaxTrackerReads() int {
+	return max(TrackerReadFloor, TrackerReadsPerIntent*b.maxIntents)
 }
 
 // AcceptComment validates c and replaces any comment already buffered.
