@@ -13,11 +13,7 @@ import (
 )
 
 func (e *execClient) OpenPRForBranch(branch string) (forge.PR, bool, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return forge.PR{}, false, err
-	}
-	return e.openPRForBranch(row, branch)
+	return e.openPRForBranch(branch)
 }
 
 // BranchExists reports whether branch exists on the remote, independent of any
@@ -28,11 +24,7 @@ func (e *execClient) BranchExists(branch string) (bool, error) {
 	if branch == "" {
 		return false, fmt.Errorf("branch must not be empty")
 	}
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return false, err
-	}
-	return e.branchExists(row, branch)
+	return e.branchExists(branch)
 }
 
 // BranchProtected reports whether branch has protection, classic rule or
@@ -44,47 +36,27 @@ func (e *execClient) BranchProtected(branch string) (bool, error) {
 	if branch == "" {
 		return false, fmt.Errorf("branch must not be empty")
 	}
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return false, err
-	}
-	return e.branchProtected(row, branch)
+	return e.branchProtected(branch)
 }
 
 func (e *execClient) PRForBranch(branch string) (string, bool, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return "", false, err
-	}
-	return e.prForBranch(row, branch)
+	return e.prForBranch(branch)
 }
 
 func (e *execClient) PRState(url string) (forge.PRState, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return "", err
-	}
-	return e.prState(row, url)
+	return e.prState(url)
 }
 
 // MergeCommit returns the oid of the commit the merged PR at url landed as, ""
 // when GitHub reports none (an unmerged PR).
 func (e *execClient) MergeCommit(url string) (string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return "", err
-	}
-	return e.mergeCommit(row, url)
+	return e.mergeCommit(url)
 }
 
 // CheckState returns the aggregate statusCheckRollup state of the PR's head
 // commit, or StateNone when no checks are registered.
 func (e *execClient) CheckState(url string) (forge.RollupState, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return forge.StateNone, err
-	}
-	return e.checkState(row, url)
+	return e.checkState(url)
 }
 
 // CheckRun implements forge.CIRunReporter. The run URL is the first Actions run
@@ -92,47 +64,27 @@ func (e *execClient) CheckState(url string) (forge.RollupState, error) {
 // live work rather than a finished sibling workflow. Only runs under the PR's
 // own host, owner and repo count.
 func (e *execClient) CheckRun(url string) (forge.RollupState, string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return forge.StateNone, "", err
-	}
-	return e.checkRun(row, url)
+	return e.checkRun(url)
 }
 
 // RerunFailedCI implements forge.CIRerunner.
 func (e *execClient) RerunFailedCI(url string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.rerunFailedCI(row, url)
+	return e.rerunFailedCI(url)
 }
 
 // ReplyToThread implements forge.ThreadReplier.
 func (e *execClient) ReplyToThread(url, thread, body string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.replyToThread(row, url, thread, body)
+	return e.replyToThread(url, thread, body)
 }
 
 // NeverStartedChecks implements forge.CIRerunner.
 func (e *execClient) NeverStartedChecks(url string) ([]string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return nil, err
-	}
-	return e.neverStartedChecks(row, url)
+	return e.neverStartedChecks(url)
 }
 
 // HeadCommitSHA returns the PR's current head commit SHA.
 func (e *execClient) HeadCommitSHA(url string) (string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return "", err
-	}
-	return e.headCommitSHA(row, url)
+	return e.headCommitSHA(url)
 }
 
 // Mergeable returns the PR's content-mergeability state: the Connector's
@@ -141,11 +93,7 @@ func (e *execClient) HeadCommitSHA(url string) (string, error) {
 // conflict (CONFLICTING) apart from a PR merely blocked by pending or failing
 // checks (MERGEABLE).
 func (e *execClient) Mergeable(url string) (forge.MergeableState, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return forge.MergeableUnknown, err
-	}
-	return e.mergeable(row, url)
+	return e.mergeable(url)
 }
 
 // NeedsUpdate reports whether the PR's base branch has commits its head branch
@@ -154,11 +102,7 @@ func (e *execClient) Mergeable(url string) (forge.MergeableState, error) {
 // to be up to date, which this project's PAT cannot even read (issue #936).
 // A fork-sourced head 404s here; the caller logs and swallows that error.
 func (e *execClient) NeedsUpdate(prURL string) (bool, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return false, err
-	}
-	return e.needsUpdate(row, prURL)
+	return e.needsUpdate(prURL)
 }
 
 // ListPRFiles returns every path changed by the PR, added, modified, and
@@ -166,66 +110,41 @@ func (e *execClient) NeedsUpdate(prURL string) (bool, error) {
 // endpoint works under a fine-grained PAT scoped to Pull requests RW; the
 // check-runs endpoint does not.
 func (e *execClient) ListPRFiles(url string) ([]string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return nil, err
-	}
-	return e.listPRFiles(row, url)
+	return e.listPRFiles(url)
 }
 
 func (e *execClient) Merge(url string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
+	if _, err := routeRow(e.connectors); err != nil {
 		return err
 	}
-	return e.merge(row, url)
+	return e.merge(url)
 }
 
 // CanAutoMerge reports whether the repo allows GitHub's native auto-merge.
 func (e *execClient) CanAutoMerge() (bool, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return false, err
-	}
-	return e.canAutoMerge(row)
+	return e.canAutoMerge()
 }
 
 // EnqueueAutoMerge enqueues GitHub's native auto-merge for the PR, which merges
 // once every branch-protection requirement is met.
 func (e *execClient) EnqueueAutoMerge(prURL string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.enqueueAutoMerge(row, prURL)
+	return e.enqueueAutoMerge(prURL)
 }
 
 // MarkReady flips the PR out of draft. The caller may call this
 // unconditionally on every green PR.
 func (e *execClient) MarkReady(prURL string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.markReady(row, prURL)
+	return e.markReady(prURL)
 }
 
 // CommentPR posts a comment on the PR itself.
 func (e *execClient) CommentPR(prURL, body string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.commentPR(row, prURL, body)
+	return e.commentPR(prURL, body)
 }
 
 // MarkDraft flips the PR back to draft. Idempotent the same way MarkReady is.
 func (e *execClient) MarkDraft(prURL string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.markDraft(row, prURL)
+	return e.markDraft(prURL)
 }
 
 // Probe checks that the credential is accepted and the configured repository is
@@ -234,31 +153,19 @@ func (e *execClient) MarkDraft(prURL string) error {
 // the other two, so a caller checking those first does not misreport a
 // throttled operator's real cause.
 func (e *execClient) Probe() (string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return "", err
-	}
-	return e.probe(row)
+	return e.probe()
 }
 
 // ListLabels returns the names of all labels defined in the repository, read
 // through the routed Connector row.
 func (e *execClient) ListLabels() ([]string, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return nil, err
-	}
-	return e.listLabels(row)
+	return e.listLabels()
 }
 
 // CreateLabel creates a label in the repository. color is hex without the
 // leading #.
 func (e *execClient) CreateLabel(name, description, color string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.createLabel(row, name, description, color)
+	return e.createLabel(name, description, color)
 }
 
 // Rebase syncs the PR's head branch onto its base and force-pushes. With sync
@@ -269,11 +176,7 @@ func (e *execClient) CreateLabel(name, description, color string) error {
 // ErrTransientPushFailure. The head comes from a guest Connector, so an
 // unpinned Rebase is refused; RebasePRHead is the way in.
 func (e *execClient) Rebase(prURL string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.forgeWrite(row, "rebase a PR", func(cf forge.CodeForge, _ forge.Capabilities) error {
+	return e.forgeWrite("rebase a PR", func(cf forge.CodeForge, _ forge.Capabilities) error {
 		return cf.Rebase(prURL)
 	})
 }
@@ -282,11 +185,7 @@ func (e *execClient) Rebase(prURL string) error {
 // Connector core does not trust, so the composed forge refuses a head other
 // than the one the caller expects.
 func (e *execClient) RebasePRHead(prURL, head string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.rebasePRHead(row, prURL, head)
+	return e.rebasePRHead(prURL, head)
 }
 
 // syncBranch is Rebase's git half: clone with clone, sync head onto
@@ -364,22 +263,14 @@ func hasUnmergedPaths(gitIn func(args ...string) *exec.Cmd) bool {
 // SeedMirror makes dir a bare mirror of every branch of the target repo, HEAD
 // at the base, so the credential-less Box clones dir instead of the forge.
 func (e *execClient) SeedMirror(dir string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.seedMirror(row, dir)
+	return e.seedMirror(dir)
 }
 
 // PushBranch creates branch on the target repo from localRef in the git repo
 // at srcDir (issue #4071, ADR 0057); refuses if branch already exists, or is
 // base (issue #4104).
 func (e *execClient) PushBranch(srcDir, localRef, branch, base string) error {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.pushBranch(row, srcDir, localRef, branch, base)
+	return e.pushBranch(srcDir, localRef, branch, base)
 }
 
 // DeleteBranch deletes branch from the target repo (issue #4112).
@@ -387,21 +278,13 @@ func (e *execClient) DeleteBranch(branch, base string) error {
 	if err := forge.ValidateBranchDelete("github", branch, base); err != nil {
 		return err
 	}
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return err
-	}
-	return e.deleteBranch(row, branch, base)
+	return e.deleteBranch(branch, base)
 }
 
 // CreateDraftPR opens a draft PR from head onto base. head and base are
 // branch names in e.repo, never a fork's owner:branch form.
 func (e *execClient) CreateDraftPR(title, body, base, head string) (string, bool, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return "", false, err
-	}
-	return e.createDraftPR(row, title, body, base, head)
+	return e.createDraftPR(title, body, base, head)
 }
 
 var _ forge.BranchProtectionForge = (*execClient)(nil)
@@ -418,18 +301,10 @@ var _ forge.SecurityAlertReader = (*execClient)(nil)
 
 // PRReview implements forge.PRReviewReader.
 func (e *execClient) PRReview(url string) (forge.PRReview, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return forge.PRReview{}, err
-	}
-	return e.prReview(row, url)
+	return e.prReview(url)
 }
 
 // SecurityAlerts implements forge.SecurityAlertReader.
 func (e *execClient) SecurityAlerts(kind string) ([]forge.SecurityAlert, error) {
-	row, err := routeRow(e.connectors)
-	if err != nil {
-		return nil, err
-	}
-	return e.securityAlerts(row, kind)
+	return e.securityAlerts(kind)
 }

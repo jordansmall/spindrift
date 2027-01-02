@@ -52,13 +52,18 @@ func noteRouted(op string, err error) error {
 	return connectorrecord.Note(backend.GitHub.Name, op, err)
 }
 
-// connectorOp runs fn over e's session with the routed row, and records a
-// failure under a routed row. A Connector lacking what the operation needs (the
+// connectorOp resolves the routed row itself, returning ErrNoRoute unrecorded
+// when there is none, then runs fn over e's session with it and records a
+// failure. A Connector lacking what the operation needs (the
 // missing sentinel, or a capability fn names through errNoCapability) is
 // unsupported, never a reason to fall back to gh. A viaRead, or trackerOp's
 // capability check, can hold a Connector another call then kills and see
 // connectorhost.ErrUnusable from it; the next call reloads.
-func (e *execClient) connectorOp(row backendrows.Row, missing error, verb string, fn func(row backendrows.Row, spec connectorruntime.SessionSpec) error) error {
+func (e *execClient) connectorOp(missing error, verb string, fn func(row backendrows.Row, spec connectorruntime.SessionSpec) error) error {
+	row, err := routeRow(e.connectors)
+	if err != nil {
+		return err // no route is not a Connector fault, so it stays out of the record
+	}
 	routed, spec, err := e.sessionSpec(row)
 	if err == nil {
 		err = unsupportedWithout(fn(routed, spec), verb, missing, errNoCapability)
@@ -179,8 +184,8 @@ const coreTracker = ""
 // trackerOp runs fn over the tracker view, which must serve the capability
 // capName names (or coreTracker) and each of alsoCaps. A capability the
 // Connector does not serve fails with errNoCapability.
-func (e *execClient) trackerOp(row backendrows.Row, capName, verb string, fn func(forge.IssueTracker) error, alsoCaps ...string) error {
-	return e.connectorOp(row, connectortracker.ErrNotTracker, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
+func (e *execClient) trackerOp(capName, verb string, fn func(forge.IssueTracker) error, alsoCaps ...string) error {
+	return e.connectorOp(connectortracker.ErrNotTracker, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
 		if caps := slices.DeleteFunc(append([]string{capName}, alsoCaps...), func(c string) bool { return c == coreTracker }); len(caps) > 0 {
 			conn, err := e.connectors.Connector(routed, spec)
 			if err != nil {
@@ -202,8 +207,8 @@ func (e *execClient) trackerOp(row backendrows.Row, capName, verb string, fn fun
 
 // trackerCapOp is trackerOp for an operation through the optional interface T
 // that the capability capName puts on the tracker view.
-func trackerCapOp[T any](e *execClient, row backendrows.Row, capName, verb string, fn func(T) error) error {
-	return e.trackerOp(row, capName, verb, func(tr forge.IssueTracker) error {
+func trackerCapOp[T any](e *execClient, capName, verb string, fn func(T) error) error {
+	return e.trackerOp(capName, verb, func(tr forge.IssueTracker) error {
 		v, ok := forge.As[T](tr)
 		if !ok {
 			return fmt.Errorf("%w: %s", errNoCapability, capName)
@@ -215,8 +220,8 @@ func trackerCapOp[T any](e *execClient, row backendrows.Row, capName, verb strin
 // forgeRead runs fn over the read-only PR forge view, with its PR-side and
 // optional-interface handles resolved; a read the Connector does not serve
 // fails.
-func (e *execClient) forgeRead(row backendrows.Row, verb string, fn func(forge.CodeForge, forge.Capabilities) error) error {
-	return e.connectorOp(row, connectorforge.ErrNotForge, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
+func (e *execClient) forgeRead(verb string, fn func(forge.CodeForge, forge.Capabilities) error) error {
+	return e.connectorOp(connectorforge.ErrNotForge, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
 		cf, caps, err := e.readerView(routed, spec)
 		if err != nil {
 			return err
@@ -226,16 +231,16 @@ func (e *execClient) forgeRead(row backendrows.Row, verb string, fn func(forge.C
 }
 
 // prRead is forgeRead for the reads on forge.PRForge.
-func (e *execClient) prRead(row backendrows.Row, verb string, fn func(forge.PRForge) error) error {
-	return e.forgeRead(row, verb, func(_ forge.CodeForge, caps forge.Capabilities) error { return fn(caps.PRForge) })
+func (e *execClient) prRead(verb string, fn func(forge.PRForge) error) error {
+	return e.forgeRead(verb, func(_ forge.CodeForge, caps forge.Capabilities) error { return fn(caps.PRForge) })
 }
 
 // The via* helpers are the connectorOp, trackerOp, trackerCapOp, forgeRead and
 // prRead entry points for a read that returns one value; the reads that return
 // two (a PR and whether it was found) call those directly.
 
-func viaRead[R any](e *execClient, row backendrows.Row, missing error, verb string, fn func(*connectorhost.Connector, connectorforge.Target) (R, error)) (v R, err error) {
-	err = e.connectorOp(row, missing, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
+func viaRead[R any](e *execClient, missing error, verb string, fn func(*connectorhost.Connector, connectorforge.Target) (R, error)) (v R, err error) {
+	err = e.connectorOp(missing, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
 		conn, cerr := e.connectors.Connector(routed, spec)
 		if cerr != nil {
 			return cerr
@@ -247,40 +252,40 @@ func viaRead[R any](e *execClient, row backendrows.Row, missing error, verb stri
 	return v, err
 }
 
-func viaTracker[R any](e *execClient, row backendrows.Row, capName, verb string, fn func(forge.IssueTracker) (R, error)) (v R, err error) {
-	err = e.trackerOp(row, capName, verb, func(tr forge.IssueTracker) (rerr error) {
+func viaTracker[R any](e *execClient, capName, verb string, fn func(forge.IssueTracker) (R, error)) (v R, err error) {
+	err = e.trackerOp(capName, verb, func(tr forge.IssueTracker) (rerr error) {
 		v, rerr = fn(tr)
 		return rerr
 	})
 	return v, err
 }
 
-func viaTrackerCap[T, R any](e *execClient, row backendrows.Row, capName, verb string, fn func(T) (R, error)) (v R, err error) {
-	err = trackerCapOp(e, row, capName, verb, func(t T) (rerr error) {
+func viaTrackerCap[T, R any](e *execClient, capName, verb string, fn func(T) (R, error)) (v R, err error) {
+	err = trackerCapOp(e, capName, verb, func(t T) (rerr error) {
 		v, rerr = fn(t)
 		return rerr
 	})
 	return v, err
 }
 
-func viaForge[R any](e *execClient, row backendrows.Row, verb string, fn func(forge.CodeForge, forge.Capabilities) (R, error)) (v R, err error) {
-	err = e.forgeRead(row, verb, func(cf forge.CodeForge, caps forge.Capabilities) (rerr error) {
+func viaForge[R any](e *execClient, verb string, fn func(forge.CodeForge, forge.Capabilities) (R, error)) (v R, err error) {
+	err = e.forgeRead(verb, func(cf forge.CodeForge, caps forge.Capabilities) (rerr error) {
 		v, rerr = fn(cf, caps)
 		return rerr
 	})
 	return v, err
 }
 
-func viaPR[R any](e *execClient, row backendrows.Row, verb string, fn func(forge.PRForge) (R, error)) (v R, err error) {
-	err = e.prRead(row, verb, func(pf forge.PRForge) (rerr error) {
+func viaPR[R any](e *execClient, verb string, fn func(forge.PRForge) (R, error)) (v R, err error) {
+	err = e.prRead(verb, func(pf forge.PRForge) (rerr error) {
 		v, rerr = fn(pf)
 		return rerr
 	})
 	return v, err
 }
 
-func (e *execClient) probe(row backendrows.Row) (string, error) {
-	slug, err := viaRead(e, row, connectorforge.ErrNoProbe, "resolve the repository", func(conn *connectorhost.Connector, target connectorforge.Target) (string, error) {
+func (e *execClient) probe() (string, error) {
+	slug, err := viaRead(e, connectorforge.ErrNoProbe, "resolve the repository", func(conn *connectorhost.Connector, target connectorforge.Target) (string, error) {
 		return connectorforge.Probe(conn, target)
 	})
 	if err != nil {
@@ -289,26 +294,26 @@ func (e *execClient) probe(row backendrows.Row) (string, error) {
 	return slug, nil
 }
 
-func (e *execClient) branchProtected(row backendrows.Row, branch string) (bool, error) {
-	return viaRead(e, row, connectorforge.ErrNoBranchProtection, "read branch protection", func(conn *connectorhost.Connector, target connectorforge.Target) (bool, error) {
+func (e *execClient) branchProtected(branch string) (bool, error) {
+	return viaRead(e, connectorforge.ErrNoBranchProtection, "read branch protection", func(conn *connectorhost.Connector, target connectorforge.Target) (bool, error) {
 		return connectorforge.BranchProtected(conn, target, branch)
 	})
 }
 
-func (e *execClient) canAutoMerge(row backendrows.Row) (bool, error) {
-	return viaRead(e, row, connectorforge.ErrNoAutoMerge, "read the auto-merge setting", func(conn *connectorhost.Connector, target connectorforge.Target) (bool, error) {
+func (e *execClient) canAutoMerge() (bool, error) {
+	return viaRead(e, connectorforge.ErrNoAutoMerge, "read the auto-merge setting", func(conn *connectorhost.Connector, target connectorforge.Target) (bool, error) {
 		return connectorforge.AutoMergeAllowed(conn, target)
 	})
 }
 
 // countReady forwards fresh so the Connector can bypass any
 // conditional-request cache it keeps.
-func (e *execClient) countReady(row backendrows.Row, fresh bool) (int, error) {
-	return viaTrackerCap(e, row, connectortracker.CapCount, "count demand", func(dc forge.DemandCounter) (int, error) { return dc.CountReady(fresh) })
+func (e *execClient) countReady(fresh bool) (int, error) {
+	return viaTrackerCap(e, connectortracker.CapCount, "count demand", func(dc forge.DemandCounter) (int, error) { return dc.CountReady(fresh) })
 }
 
-func (e *execClient) priorClaimState(row backendrows.Row, num string) (state forge.DispatchState, found bool, err error) {
-	err = trackerCapOp(e, row, connectortracker.CapRemovedLabels, "read an issue's removed labels", func(pr forge.PriorClaimStateReader) error {
+func (e *execClient) priorClaimState(num string) (state forge.DispatchState, found bool, err error) {
+	err = trackerCapOp(e, connectortracker.CapRemovedLabels, "read an issue's removed labels", func(pr forge.PriorClaimStateReader) error {
 		var rerr error
 		state, found, rerr = pr.PriorClaimState(num)
 		return rerr
@@ -316,24 +321,24 @@ func (e *execClient) priorClaimState(row backendrows.Row, num string) (state for
 	return state, found, err
 }
 
-func (e *execClient) listIssues(row backendrows.Row, state forge.DispatchState) ([]forge.Issue, error) {
-	return viaTracker(e, row, coreTracker, "list issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(state) })
+func (e *execClient) listIssues(state forge.DispatchState) ([]forge.Issue, error) {
+	return viaTracker(e, coreTracker, "list issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListIssues(state) })
 }
 
-func (e *execClient) listDispatchablePage(row backendrows.Row) ([]forge.Issue, error) {
-	return viaTrackerCap(e, row, coreTracker, "list a page of dispatchable issues", func(p forge.DispatchablePageLister) ([]forge.Issue, error) { return p.ListDispatchablePage() })
+func (e *execClient) listDispatchablePage() ([]forge.Issue, error) {
+	return viaTrackerCap(e, coreTracker, "list a page of dispatchable issues", func(p forge.DispatchablePageLister) ([]forge.Issue, error) { return p.ListDispatchablePage() })
 }
 
-func (e *execClient) listOpenIssues(row backendrows.Row) ([]forge.Issue, error) {
-	return viaTracker(e, row, coreTracker, "list open issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListOpenIssues() })
+func (e *execClient) listOpenIssues() ([]forge.Issue, error) {
+	return viaTracker(e, coreTracker, "list open issues", func(tr forge.IssueTracker) ([]forge.Issue, error) { return tr.ListOpenIssues() })
 }
 
-func (e *execClient) issue(row backendrows.Row, num string) (forge.Issue, error) {
-	return viaTracker(e, row, coreTracker, "read an issue", func(tr forge.IssueTracker) (forge.Issue, error) { return tr.Issue(num) })
+func (e *execClient) issue(num string) (forge.Issue, error) {
+	return viaTracker(e, coreTracker, "read an issue", func(tr forge.IssueTracker) (forge.Issue, error) { return tr.Issue(num) })
 }
 
-func (e *execClient) openPRForBranch(row backendrows.Row, branch string) (pr forge.PR, found bool, err error) {
-	err = e.prRead(row, "find a branch's open PR", func(pf forge.PRForge) error {
+func (e *execClient) openPRForBranch(branch string) (pr forge.PR, found bool, err error) {
+	err = e.prRead("find a branch's open PR", func(pf forge.PRForge) error {
 		var rerr error
 		pr, found, rerr = pf.OpenPRForBranch(branch)
 		return rerr
@@ -341,8 +346,8 @@ func (e *execClient) openPRForBranch(row backendrows.Row, branch string) (pr for
 	return pr, found, err
 }
 
-func (e *execClient) prForBranch(row backendrows.Row, branch string) (url string, found bool, err error) {
-	err = e.prRead(row, "find a branch's PR", func(pf forge.PRForge) error {
+func (e *execClient) prForBranch(branch string) (url string, found bool, err error) {
+	err = e.prRead("find a branch's PR", func(pf forge.PRForge) error {
 		var rerr error
 		url, found, rerr = pf.PRForBranch(branch)
 		return rerr
@@ -350,79 +355,79 @@ func (e *execClient) prForBranch(row backendrows.Row, branch string) (url string
 	return url, found, err
 }
 
-func (e *execClient) prState(row backendrows.Row, prURL string) (forge.PRState, error) {
-	return viaPR(e, row, "read a PR's state", func(pf forge.PRForge) (forge.PRState, error) { return pf.PRState(prURL) })
+func (e *execClient) prState(prURL string) (forge.PRState, error) {
+	return viaPR(e, "read a PR's state", func(pf forge.PRForge) (forge.PRState, error) { return pf.PRState(prURL) })
 }
 
-func (e *execClient) checkState(row backendrows.Row, prURL string) (forge.RollupState, error) {
-	return viaPR(e, row, "read a PR's check state", func(pf forge.PRForge) (forge.RollupState, error) { return pf.CheckState(prURL) })
+func (e *execClient) checkState(prURL string) (forge.RollupState, error) {
+	return viaPR(e, "read a PR's check state", func(pf forge.PRForge) (forge.RollupState, error) { return pf.CheckState(prURL) })
 }
 
-func (e *execClient) failureDetail(row backendrows.Row, prURL string) (string, error) {
-	return viaPR(e, row, "read a PR's failing checks", func(pf forge.PRForge) (string, error) { return pf.FailureDetail(prURL) })
+func (e *execClient) failureDetail(prURL string) (string, error) {
+	return viaPR(e, "read a PR's failing checks", func(pf forge.PRForge) (string, error) { return pf.FailureDetail(prURL) })
 }
 
 // The tracker writes. Each fails with errNoCapability when the Connector lacks
 // the primitive behind it; a transition or verdict is the transition layer,
 // which needs the label-edit primitive for its stale-label strip.
 
-func (e *execClient) transition(row backendrows.Row, num string, from, to forge.DispatchState) error {
-	return e.trackerOp(row, connectortracker.CapTransition, "transition an issue", func(tr forge.IssueTracker) error {
+func (e *execClient) transition(num string, from, to forge.DispatchState) error {
+	return e.trackerOp(connectortracker.CapTransition, "transition an issue", func(tr forge.IssueTracker) error {
 		return tr.TransitionState(num, from, to)
 	}, connectortracker.CapEditLabels)
 }
 
-func (e *execClient) completeVerdict(row backendrows.Row, num string, verdict forge.Verdict) error {
-	return e.trackerOp(row, connectortracker.CapTransition, "settle a research verdict", func(tr forge.IssueTracker) error {
+func (e *execClient) completeVerdict(num string, verdict forge.Verdict) error {
+	return e.trackerOp(connectortracker.CapTransition, "settle a research verdict", func(tr forge.IssueTracker) error {
 		return tr.CompleteVerdict(num, verdict)
 	}, connectortracker.CapEditLabels)
 }
 
-func (e *execClient) addLabels(row backendrows.Row, num string, labels []string) error {
-	return trackerCapOp(e, row, connectortracker.CapEditLabels, "add labels to an issue", func(l forge.IssueLabeler) error {
+func (e *execClient) addLabels(num string, labels []string) error {
+	return trackerCapOp(e, connectortracker.CapEditLabels, "add labels to an issue", func(l forge.IssueLabeler) error {
 		return l.AddLabels(num, labels)
 	})
 }
 
-func (e *execClient) removeLabels(row backendrows.Row, num string, labels []string) error {
-	return trackerCapOp(e, row, connectortracker.CapEditLabels, "remove labels from an issue", func(l forge.IssueUnlabeler) error {
+func (e *execClient) removeLabels(num string, labels []string) error {
+	return trackerCapOp(e, connectortracker.CapEditLabels, "remove labels from an issue", func(l forge.IssueUnlabeler) error {
 		return l.RemoveLabels(num, labels)
 	})
 }
 
-func (e *execClient) comment(row backendrows.Row, num, body string) error {
-	return trackerCapOp(e, row, connectortracker.CapComment, "comment on an issue", func(c forge.HostPostedCommenter) error {
+func (e *execClient) comment(num, body string) error {
+	return trackerCapOp(e, connectortracker.CapComment, "comment on an issue", func(c forge.HostPostedCommenter) error {
 		return c.Comment(num, body)
 	})
 }
 
-func (e *execClient) closeMergedIssue(row backendrows.Row, num string) error {
-	return trackerCapOp(e, row, connectortracker.CapCloseIssue, "close a merged issue", func(c forge.MergeCloser) error {
+func (e *execClient) closeMergedIssue(num string) error {
+	return trackerCapOp(e, connectortracker.CapCloseIssue, "close a merged issue", func(c forge.MergeCloser) error {
 		return c.CloseMergedIssue(num)
 	})
 }
 
-func (e *execClient) fileIssue(row backendrows.Row, title, body string, labels []string) (forge.IssueRef, error) {
-	return viaTrackerCap(e, row, connectortracker.CapFileIssue, "file an issue", func(f forge.HostPostedIssueFiler) (forge.IssueRef, error) {
+func (e *execClient) fileIssue(title, body string, labels []string) (forge.IssueRef, error) {
+	return viaTrackerCap(e, connectortracker.CapFileIssue, "file an issue", func(f forge.HostPostedIssueFiler) (forge.IssueRef, error) {
 		return f.PostIssue(title, body, labels)
 	})
 }
 
-func (e *execClient) createLabel(row backendrows.Row, name, description, color string) error {
-	return e.trackerOp(row, connectortracker.CapLabels, "create a label", func(tr forge.IssueTracker) error {
+func (e *execClient) createLabel(name, description, color string) error {
+	return e.trackerOp(connectortracker.CapLabels, "create a label", func(tr forge.IssueTracker) error {
 		return tr.CreateLabel(name, description, color)
 	})
 }
 
-func (e *execClient) listLabels(row backendrows.Row) ([]string, error) {
-	return viaTracker(e, row, connectortracker.CapLabels, "list labels", func(tr forge.IssueTracker) ([]string, error) { return tr.ListLabels() })
+func (e *execClient) listLabels() ([]string, error) {
+	return viaTracker(e, connectortracker.CapLabels, "list labels", func(tr forge.IssueTracker) ([]string, error) { return tr.ListLabels() })
 }
 
 // classifyProbeErr gives a failed probe the sentinels callers match on:
-// anything but an auth failure, a rate limit or an unsupported Connector means
-// the repository is unreachable.
+// anything but an auth failure, a rate limit, an unsupported Connector or a
+// missing route means the repository is unreachable.
 func classifyProbeErr(err error, repoSlug string) error {
-	if errors.Is(err, forge.ErrAuthFailure) || errors.Is(err, forge.ErrRateLimit) || errors.Is(err, backendkit.ErrUnsupported) {
+	if errors.Is(err, forge.ErrAuthFailure) || errors.Is(err, forge.ErrRateLimit) || errors.Is(err, backendkit.ErrUnsupported) || errors.Is(err, ErrNoRoute) {
 		return err
 	}
 	return fmt.Errorf("%w: probe of %s: %w", forge.ErrRepoNotFound, repoSlug, err)
@@ -441,20 +446,20 @@ func unsupportedWithout(err error, verb string, missing ...error) error {
 	return err
 }
 
-func (e *execClient) nativeDeps(row backendrows.Row, num string) ([]string, error) {
-	return viaTrackerCap(e, row, connectortracker.CapNativeDeps, "read an issue's native dependencies", func(nr forge.NativeDepsReader) ([]string, error) { return nr.NativeDepsOf(num) })
+func (e *execClient) nativeDeps(num string) ([]string, error) {
+	return viaTrackerCap(e, connectortracker.CapNativeDeps, "read an issue's native dependencies", func(nr forge.NativeDepsReader) ([]string, error) { return nr.NativeDepsOf(num) })
 }
 
-func (e *execClient) pullRequestState(row backendrows.Row, num string) (forge.PRState, error) {
-	return viaTrackerCap(e, row, connectortracker.CapPullRequest, "read a pull request's state", func(pr forge.PullRequestReader) (forge.PRState, error) { return pr.PullRequestState(num) })
+func (e *execClient) pullRequestState(num string) (forge.PRState, error) {
+	return viaTrackerCap(e, connectortracker.CapPullRequest, "read a pull request's state", func(pr forge.PullRequestReader) (forge.PRState, error) { return pr.PullRequestState(num) })
 }
 
-func (e *execClient) branchExists(row backendrows.Row, branch string) (bool, error) {
-	return viaForge(e, row, "check a branch", func(cf forge.CodeForge, _ forge.Capabilities) (bool, error) { return cf.BranchExists(branch) })
+func (e *execClient) branchExists(branch string) (bool, error) {
+	return viaForge(e, "check a branch", func(cf forge.CodeForge, _ forge.Capabilities) (bool, error) { return cf.BranchExists(branch) })
 }
 
-func (e *execClient) mergeCommit(row backendrows.Row, prURL string) (string, error) {
-	return viaForge(e, row, "read a PR's merge commit", func(_ forge.CodeForge, caps forge.Capabilities) (string, error) { return mergeCommitFrom(caps, prURL) })
+func (e *execClient) mergeCommit(prURL string) (string, error) {
+	return viaForge(e, "read a PR's merge commit", func(_ forge.CodeForge, caps forge.Capabilities) (string, error) { return mergeCommitFrom(caps, prURL) })
 }
 
 // mergeCommitFrom reads the merge commit through the optional reader, which a
@@ -466,27 +471,27 @@ func mergeCommitFrom(caps forge.Capabilities, prURL string) (string, error) {
 	return caps.MergeCommitReader.MergeCommit(prURL)
 }
 
-func (e *execClient) headCommitSHA(row backendrows.Row, prURL string) (string, error) {
-	return viaPR(e, row, "read a PR's head commit", func(pf forge.PRForge) (string, error) { return pf.HeadCommitSHA(prURL) })
+func (e *execClient) headCommitSHA(prURL string) (string, error) {
+	return viaPR(e, "read a PR's head commit", func(pf forge.PRForge) (string, error) { return pf.HeadCommitSHA(prURL) })
 }
 
-func (e *execClient) mergeable(row backendrows.Row, prURL string) (forge.MergeableState, error) {
-	return viaPR(e, row, "read a PR's mergeability", func(pf forge.PRForge) (forge.MergeableState, error) { return pf.Mergeable(prURL) })
+func (e *execClient) mergeable(prURL string) (forge.MergeableState, error) {
+	return viaPR(e, "read a PR's mergeability", func(pf forge.PRForge) (forge.MergeableState, error) { return pf.Mergeable(prURL) })
 }
 
-func (e *execClient) needsUpdate(row backendrows.Row, prURL string) (bool, error) {
-	return viaPR(e, row, "read how far a PR is behind", func(pf forge.PRForge) (bool, error) { return pf.NeedsUpdate(prURL) })
+func (e *execClient) needsUpdate(prURL string) (bool, error) {
+	return viaPR(e, "read how far a PR is behind", func(pf forge.PRForge) (bool, error) { return pf.NeedsUpdate(prURL) })
 }
 
-func (e *execClient) listPRFiles(row backendrows.Row, prURL string) ([]string, error) {
-	return viaPR(e, row, "list a PR's files", func(pf forge.PRForge) ([]string, error) { return pf.ListPRFiles(prURL) })
+func (e *execClient) listPRFiles(prURL string) ([]string, error) {
+	return viaPR(e, "list a PR's files", func(pf forge.PRForge) ([]string, error) { return pf.ListPRFiles(prURL) })
 }
 
 // checkRun reads the rollup state and the in-flight run link in one
 // view; the forge view lacks the optional reporter when the Connector does not
 // declare forge.ciRun.
-func (e *execClient) checkRun(row backendrows.Row, prURL string) (state forge.RollupState, run string, err error) {
-	err = e.forgeRead(row, "read a PR's CI run", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) checkRun(prURL string) (state forge.RollupState, run string, err error) {
+	err = e.forgeRead("read a PR's CI run", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.CIRunReporter == nil {
 			return fmt.Errorf("%w: CI run read", errNoCapability)
 		}
@@ -497,35 +502,35 @@ func (e *execClient) checkRun(row backendrows.Row, prURL string) (state forge.Ro
 	return state, run, err
 }
 
-func (e *execClient) blocksOf(row backendrows.Row, num string) ([]forge.Dependency, error) {
-	return viaTrackerCap(e, row, connectortracker.CapBlocks, "read the issues an issue blocks", func(bl forge.BlockersLister) ([]forge.Dependency, error) { return bl.BlocksOf(num) })
+func (e *execClient) blocksOf(num string) ([]forge.Dependency, error) {
+	return viaTrackerCap(e, connectortracker.CapBlocks, "read the issues an issue blocks", func(bl forge.BlockersLister) ([]forge.Dependency, error) { return bl.BlocksOf(num) })
 }
 
-func (e *execClient) subIssuesOf(row backendrows.Row, num string) (forge.SubIssues, error) {
-	return viaTrackerCap(e, row, connectortracker.CapSubIssues, "read an issue's sub-issues", func(sr forge.SubIssueReader) (forge.SubIssues, error) { return sr.SubIssuesOf(num) })
+func (e *execClient) subIssuesOf(num string) (forge.SubIssues, error) {
+	return viaTrackerCap(e, connectortracker.CapSubIssues, "read an issue's sub-issues", func(sr forge.SubIssueReader) (forge.SubIssues, error) { return sr.SubIssuesOf(num) })
 }
 
 // matchesRoute gates on the route, not the handshake, here: an
 // unrouted client matches every issue even on a Connector that lacks
 // tracker.route, and a routed one is refused by the tracker view itself.
-func (e *execClient) matchesRoute(row backendrows.Row, num string) (bool, error) {
-	return viaTrackerCap(e, row, coreTracker, "match an issue against the route", func(rm forge.RouteMatcher) (bool, error) { return rm.MatchesRoute(num) })
+func (e *execClient) matchesRoute(num string) (bool, error) {
+	return viaTrackerCap(e, coreTracker, "match an issue against the route", func(rm forge.RouteMatcher) (bool, error) { return rm.MatchesRoute(num) })
 }
 
-func (e *execClient) searchIssues(row backendrows.Row, text string, state forge.IssueState, label string, limit int) ([]forge.Issue, error) {
-	return viaTrackerCap(e, row, connectortracker.CapSearchIssues, "search issues", func(s forge.IssueSearcher) ([]forge.Issue, error) { return s.SearchIssues(text, state, label, limit) })
+func (e *execClient) searchIssues(text string, state forge.IssueState, label string, limit int) ([]forge.Issue, error) {
+	return viaTrackerCap(e, connectortracker.CapSearchIssues, "search issues", func(s forge.IssueSearcher) ([]forge.Issue, error) { return s.SearchIssues(text, state, label, limit) })
 }
 
-func (e *execClient) listIssuesWithLabels(row backendrows.Row, state forge.IssueState, labels []string) ([]forge.Issue, error) {
-	return viaTrackerCap(e, row, connectortracker.CapLabeled, "scan labeled issues", func(l forge.LabeledBacklogLister) ([]forge.Issue, error) {
+func (e *execClient) listIssuesWithLabels(state forge.IssueState, labels []string) ([]forge.Issue, error) {
+	return viaTrackerCap(e, connectortracker.CapLabeled, "scan labeled issues", func(l forge.LabeledBacklogLister) ([]forge.Issue, error) {
 		return l.ListIssuesWithLabels(state, labels)
 	})
 }
 
 // comments keeps the Connector's attestation that each comment's
 // minimized state is faithful; the tracker view serves no comments without it.
-func (e *execClient) comments(row backendrows.Row, num string) ([]forge.Comment, error) {
-	return viaTrackerCap(e, row, connectortracker.CapComments, "read an issue's comments", func(cl forge.CommentLister) ([]forge.Comment, error) { return cl.Comments(num) })
+func (e *execClient) comments(num string) ([]forge.Comment, error) {
+	return viaTrackerCap(e, connectortracker.CapComments, "read an issue's comments", func(cl forge.CommentLister) ([]forge.Comment, error) { return cl.Comments(num) })
 }
 
 // issueURL is the Lifecycle.IssueURL template for a GitHub web host.
@@ -595,8 +600,8 @@ func (e *execClient) foreignIssue(row backendrows.Row, repo, num string) (forge.
 
 // prReview reads the PR's review threads and summaries; the forge view lacks
 // the optional reader when the Connector does not declare forge.reviewThreads.
-func (e *execClient) prReview(row backendrows.Row, prURL string) (forge.PRReview, error) {
-	return viaForge(e, row, "read PR review", func(_ forge.CodeForge, caps forge.Capabilities) (forge.PRReview, error) {
+func (e *execClient) prReview(prURL string) (forge.PRReview, error) {
+	return viaForge(e, "read PR review", func(_ forge.CodeForge, caps forge.Capabilities) (forge.PRReview, error) {
 		if caps.PRReviewReader == nil {
 			return forge.PRReview{}, fmt.Errorf("%w: forge.reviewThreads", errNoCapability)
 		}
@@ -606,8 +611,8 @@ func (e *execClient) prReview(row backendrows.Row, prURL string) (forge.PRReview
 
 // securityAlerts reads the open alerts of kind; the forge view lacks the
 // optional reader when the Connector does not declare forge.securityAlerts.
-func (e *execClient) securityAlerts(row backendrows.Row, kind string) ([]forge.SecurityAlert, error) {
-	return viaForge(e, row, "read security alerts", func(_ forge.CodeForge, caps forge.Capabilities) ([]forge.SecurityAlert, error) {
+func (e *execClient) securityAlerts(kind string) ([]forge.SecurityAlert, error) {
+	return viaForge(e, "read security alerts", func(_ forge.CodeForge, caps forge.Capabilities) ([]forge.SecurityAlert, error) {
 		if caps.SecurityAlertReader == nil {
 			return nil, fmt.Errorf("%w: forge.securityAlerts", errNoCapability)
 		}
