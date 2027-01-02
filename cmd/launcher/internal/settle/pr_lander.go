@@ -955,11 +955,12 @@ func (s prLander) respondToConflict(num string, gen uint64, pr string, d dispatc
 			return s.rewaitAfterForcePush(num, gen, pr)
 		}
 	}
-	resolved, err = s.rebaseOnConflict(num, pr, cf, conflictErr, budget, resolve)
-	if err != nil && !resolveRan && wasReady {
+	resolved, err = s.rebaseOnConflict(num, gen, pr, cf, conflictErr, budget, resolve)
+	if err != nil && !resolveRan && wasReady && !errors.Is(err, errAbandoned) {
 		// This call pushed nothing, so its demotion is its only change, and a
 		// merge-blocked hand-off must not leave a draft (issue #7224). A
 		// pre-CI caller passes false: its PR was a draft that never went green.
+		// A stop released the PR, so it must not get its ready flip back.
 		if rrErr := s.restoreReady(num, gen, pr); rrErr != nil {
 			return false, rrErr
 		}

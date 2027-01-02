@@ -115,7 +115,7 @@ func (s pushOnlyLander) merge(num string, gen uint64, branch string) error {
 	var budget rebaseBudget
 	cf := s.cfForNum(num)
 	return s.mergeLoop(num, gen, branch, cf, func(conflictErr error) error {
-		_, err := s.rebaseOnConflict(num, branch, cf, conflictErr, &budget, nil)
+		_, err := s.rebaseOnConflict(num, gen, branch, cf, conflictErr, &budget, nil)
 		return err
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,7 @@ type pushOnlyCase struct {
 	abandoned    bool // a stop or a decline left the issue untouched
 	declined     bool // DecideRecover declines (RecoverUnreviewed), so Begin never claims the issue
 	wantSteps    []Step
+	wantNoStatus []Status // statuses no progress step may carry
 	wantLabels   []string
 	wantNoLabels []string
 	wantMerged   string
@@ -262,6 +264,23 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			},
 			want: merged, wantLabels: complete, wantMerged: pushOnlyBranch, wantRebases: 2,
 			wantSteps: []Step{stepAt(pushOnlyBranch, StatusRebasePushRetry, "attempt=1/3  !! "+errTransient)},
+		},
+		{
+			name: "git stop during the rebase push-retry backoff abandons without a second rebase",
+			setup: func(e *pushOnlyEnv) {
+				e.c.MaxRebaseAttempts = 3
+				e.c.Policy = retry.Policy{Max: 3, Unit: time.Second}
+				e.fc.MergeErrs = []error{forge.ErrMergeConflict}
+				e.fc.RebaseErrs = []error{forge.ErrTransientPushFailure, nil}
+				e.c.Clock = dispatch.Clock{Now: time.Now, Sleep: func(time.Duration) {
+					if len(e.fc.RebasedURLs) > 0 {
+						e.s.Registry().Mark("1")
+					}
+				}}
+			},
+			abandoned: true, wantRebases: 1,
+			wantSteps:    []Step{stepAt(pushOnlyBranch, StatusRebasePushRetry, "attempt=1/3  !! "+errTransient)},
+			wantNoStatus: []Status{StatusRebasePushRetriesExhausted, StatusRebaseFailed},
 		},
 		{
 			name: "git rebase push retries exhausted blocks the merge",
@@ -635,6 +654,11 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			}
 			if missing := containsSteps(rec.Steps(), tc.wantSteps); len(missing) > 0 {
 				t.Errorf("progress steps = %+v, missing %+v", rec.Steps(), missing)
+			}
+			for _, st := range rec.Steps() {
+				if slices.Contains(tc.wantNoStatus, st.Status) {
+					t.Errorf("progress step %+v carries a status the row forbids", st)
+				}
 			}
 			for _, l := range tc.wantLabels {
 				if !containsLabel(iss.Labels, l) {

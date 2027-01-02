@@ -80,18 +80,16 @@ type rebaseBudget struct{ attempts, pushRetries int }
 // failure. A rebase that itself conflicts runs resolve when non-nil and
 // reports resolved. A clean rebase leaves the caller to wait out whatever the
 // force-push reset.
-func (s *Settle) rebaseOnConflict(num, ref string, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, resolve func() error) (resolved bool, err error) {
+func (s *Settle) rebaseOnConflict(num string, gen uint64, ref string, cf forge.CodeForge, conflictErr error, budget *rebaseBudget, resolve func() error) (resolved bool, err error) {
 	if budget.attempts >= s.cfg.MaxRebaseAttempts {
 		return false, conflictErr
 	}
 	budget.attempts++
 	s.cfg.Progress.Step(Step{Key: num, Landing: ref, Status: StatusRebaseRetry, Detail: fmt.Sprintf("attempt=%d/%d", budget.attempts, s.cfg.MaxRebaseAttempts)})
-	rbErr := s.rebase(cf, num, ref)
-	for rbErr != nil && errors.Is(rbErr, forge.ErrTransientPushFailure) && budget.pushRetries < s.cfg.MaxRebaseAttempts {
-		budget.pushRetries++
-		s.cfg.Progress.Step(Step{Key: num, Landing: ref, Status: StatusRebasePushRetry, Detail: fmt.Sprintf("attempt=%d/%d  !! %v", budget.pushRetries, s.cfg.MaxRebaseAttempts, rbErr)})
-		s.transientBackoff().Do(budget.pushRetries)
-		rbErr = s.rebase(cf, num, ref)
+	var rbErr error
+	budget.pushRetries, rbErr = s.rebaseRetryingPush(num, gen, ref, cf, budget.pushRetries)
+	if errors.Is(rbErr, errAbandoned) {
+		return false, rbErr
 	}
 	if rbErr != nil {
 		if errors.Is(rbErr, forge.ErrTransientPushFailure) {
@@ -108,6 +106,22 @@ func (s *Settle) rebaseOnConflict(num, ref string, cf forge.CodeForge, conflictE
 		return false, rbErr
 	}
 	return false, nil
+}
+
+// rebaseRetryingPush rebases ref through cf, retrying a transient push failure
+// with spent retries already used, and returns the retries used after. An
+// errAbandoned result still wraps forge.ErrTransientPushFailure, so callers
+// test errAbandoned first.
+func (s *Settle) rebaseRetryingPush(num string, gen uint64, ref string, cf forge.CodeForge, spent int) (spentAfter int, err error) {
+	pushes := s.newRetryLoop(num, gen)
+	pushes.maxRetries = s.cfg.MaxRebaseAttempts
+	pushes.failed = spent
+	err = pushes.run(StatusRebasePushRetry, "", ref,
+		func() error { return s.rebase(cf, num, ref) },
+		func(err error) bool { return !errors.Is(err, forge.ErrTransientPushFailure) }, nil)
+	// run counts the failure that exhausts the budget too; the budget and the
+	// exhausted line's attempts= stop at the maximum.
+	return min(pushes.failed, s.cfg.MaxRebaseAttempts), err
 }
 
 // mergeLoop merges ref through cf, the Code Forge half of an immediate merge
