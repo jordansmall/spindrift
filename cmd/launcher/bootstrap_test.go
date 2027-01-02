@@ -27,6 +27,7 @@ import (
 	"spindrift.dev/launcher/internal/lockeddir"
 	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/runner/bwrap"
+	"spindrift.dev/launcher/internal/settle"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -605,6 +606,35 @@ body
 		t.Fatalf("AcquireAccumulationLock after lc.cleanup(): %v, want the lock to have been released", err)
 	}
 	t.Cleanup(func() { _ = reacquired.Release() })
+}
+
+// Issue #3522: marks written to lc.terminated must reach the merge settler's
+// checkpoints, so bootstrap() must hand the launch context the settler's own
+// registry rather than a fresh one. TestNewSettlers_MergeSettlerSharesTheSessionRegistry
+// covers newSettlers alone; only this catches the launchContext literal's
+// terminated: being swapped for a fresh terminate.NewRegistry().
+func TestBootstrap_Success_SharesTheSessionRegistry(t *testing.T) {
+	stubPastaOnPath(t)
+	checkout := mustSeedableCheckout(t)
+	setMinimalLocalBootstrapEnv(t, filepath.Join(t.TempDir(), "accum.git"))
+	t.Chdir(checkout)
+
+	lc, err := bootstrap(driverRuntime(t), io.Discard, true, dispatchkind.Work, false)
+	if err != nil {
+		t.Fatalf("bootstrap() = %v, want a successful launch context", err)
+	}
+	if lc == nil {
+		t.Fatal("bootstrap() launch context = nil, want a non-nil *launchContext on success")
+	}
+	t.Cleanup(lc.cleanup)
+
+	s, ok := lc.merge.(*settle.Settle)
+	if !ok {
+		t.Fatalf("lc.merge = %T, want *settle.Settle", lc.merge)
+	}
+	if lc.terminated != s.Registry() {
+		t.Error("lc.terminated is not the merge settler's registry, want the one shared instance")
+	}
 }
 
 // A PATH that still resolves "git" (bootstrap's seeding shells out to it) and
