@@ -1,8 +1,6 @@
 // Package readonlyguards renders and installs the runtime read-only git-push
 // guard named by lib/prompt-contract.nix's forbiddenMarkers registry (issues
-// #2464, #2499, #2509). The hook prints a row's RuntimeMessage verbatim; the
-// row's Message field is written for promptassembly.Validate's prompt-time
-// check and reads as nonsense at runtime (issue #2509 Finding 2).
+// #2464, #2499, #2509). The hook prints a row's RuntimeMessage verbatim.
 package readonlyguards
 
 import (

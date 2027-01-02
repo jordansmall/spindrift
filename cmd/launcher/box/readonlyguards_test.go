@@ -19,7 +19,7 @@ import (
 )
 
 const guardsRegistry = `[
- {"id":"git-push","marker":"git push","kind":"substring","enforce":"git-hook","message":"m","runtimeMessage":"blocked push"}
+ {"id":"git-push","marker":"git push","kind":"substring","enforce":"git-hook","runtimeMessage":"blocked push"}
 ]`
 
 // guardsFixture is a read-only Box with a real work repo, real git and the

@@ -33,12 +33,8 @@ type ForbiddenMarkerRow struct {
 	// scan enforces the row because a runtime guard would collide with a
 	// legitimate in-box use of the same operation.
 	Enforce string `json:"enforce"`
-	// Message is pre-rendered by the nix registry with the marker already
-	// interpolated.
-	Message string `json:"message"`
 	// RuntimeMessage is the wording readonlyguards renders into the installed
-	// git-hook (issue #2509): Message is prompt-facing and reads as nonsense
-	// from a hook that rejected one command mid-run. Empty for "prompt-only".
+	// git-hook (issue #2509). Empty for "prompt-only".
 	RuntimeMessage string `json:"runtimeMessage"`
 }
 
