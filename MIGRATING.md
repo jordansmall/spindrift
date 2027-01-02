@@ -1,5 +1,14 @@
 # Migration Guide
 
+## `MERGE_METHOD` offers only `rebase` (issue #7348)
+
+Every forge that reads `MERGE_METHOD` (`github` and `forgejo`) already refused
+`merge` and `squash` at launch, so the knob offered values that could never
+work. `rebase` is now the only choice: `perSystem.spindrift.git.merge.method =
+"squash"` (or `"merge"`) fails at Nix eval, and `MERGE_METHOD=squash` or
+`--merge-method squash` fails the launcher's config validation, instead of
+failing when the forge is built. Drop the setting or set it to `rebase`.
+
 ## `MERGE_MODE=auto` is checked at startup for every run that can land a PR (issue #8664)
 
 The `MERGE_MODE=auto` check (the repo must allow the forge's native

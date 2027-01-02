@@ -1507,14 +1507,14 @@ in
         import ../../lib/mkHarness.nix {
           inherit nixpkgs system;
           defaults = {
-            mergeMethod = "squash";
+            mergeMethod = "rebase";
           };
           packages = p: [ p.hello ];
         }
       );
     in
     assert assertMsg result.success
-      "mkharness-direct-choices-guard-not-triggered: expected mkHarness to accept a direct-caller `defaults.mergeMethod = \"squash\"` (a member of lib/env-schema.nix's mergeMethod.choices), but it failed to evaluate";
+      "mkharness-direct-choices-guard-not-triggered: expected mkHarness to accept a direct-caller `defaults.mergeMethod = \"rebase\"` (a member of lib/env-schema.nix's mergeMethod.choices), but it failed to evaluate";
     pkgs.runCommand "mkharness-direct-choices-guard-not-triggered" { } "touch $out";
 
   # Regression guard (issue #2519): choiceViolations once skipped a null choice

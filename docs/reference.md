@@ -3732,8 +3732,9 @@ them evaluates unchanged.
   `SPINDRIFT_FORGEJO_CONNECTOR_TOKEN` was
   removed (issue #7500).
 - `MERGE_METHOD` must be `rebase` or unset: the Connector merges by rebase only,
-  and the launcher refuses to build the forge for `squash` or `merge` rather
-  than ignore the knob.
+  and the launcher rejects `squash` or `merge` at config validation (env or
+  flag) rather than ignore the knob; a flake Consumer's `git.merge.method`
+  fails earlier, at Nix eval. The forge build refuses it too, as a backstop.
 - There is no fallback. A Connector that fails to
   load, or a request its Route table refuses, fails the operation with the
   Connector's own error, and the native adapter never answers instead. The
@@ -3792,11 +3793,11 @@ a human retargeted. Since switch 4 (#6887) it also routes
 pr merge --delete-branch` did, `EnqueueAutoMerge` under `MERGE_MODE=auto`, and
 the close of a merged issue (`CloseMergedIssue`, over `tracker.closeIssue`),
 so every `MERGE_MODE` settles through the Connector. The Connector merges
-by rebase only: a github row refuses any other `MERGE_METHOD`
-with `ErrRoutedMergeMethod` when it builds the Code Forge, as the forgejo
-row does with `ErrMergeMethod`. A transient merge failure is retried by core's
-merge loop, and a head-branch delete that fails after the merge landed is
-recorded and warned, never a failed merge. The switches cover launcher-side
+by rebase only: config validation and Nix eval reject any other
+`MERGE_METHOD`, and a github row backstops them with `ErrRoutedMergeMethod`
+when it builds the Code Forge, as the forgejo row does with `ErrMergeMethod`.
+A transient merge failure is retried by core's merge loop, and a head-branch
+delete that fails after the merge landed is recorded and warned, never a failed merge. The switches cover launcher-side
 writes only: the CI claim and release label swaps in
 `.github/actions/agent-setup/action.yml` and
 `.github/workflows/agent-dispatch.yml` still run `gh issue edit` and are not
@@ -5679,7 +5680,7 @@ When a vault's naming isn't uniform, fall back to the per-secret
 | `FAILED_LABEL`            | `agent-failed` (baked) | label an issue gets when its Box fails or its PR can't merge |
 | `COMPLETE_LABEL`          | `agent-complete` (baked) | label the launcher swaps on when CI reaches green (agent is done; the merge is a separate step) |
 | `MERGE_MODE`              | `manual` (baked)       | post-green merge policy: `manual` (leave the green PR for a human), `immediate` (rebase-merge on green), `auto` (enqueue the forge's native auto-merge — meaningful on any `PRForge` backend, `github` or `forgejo`; on `github` the repo must have auto-merge enabled, on `forgejo` the repo must allow rebase merges). Under `CODE_FORGE=git`, `manual`/`immediate` map to remote pushes instead (leave the pushed branch / push straight to the target branch); `auto` has no meaning off a `PRForge` backend; under `auto`, the one `auto-merge` launch gate refuses at startup a `CODE_FORGE` that is not a PR forge and a repo that does not allow auto-merge, for the kinds that can land a PR (not research or Security). Under `CODE_FORGE=local`, only `immediate` relays the seam bundle into the Accumulation repo — `manual`/`auto` have no meaning under `local` and fail fast at startup. |
-| `MERGE_METHOD`            | `rebase` (baked)       | how the final integration commits land on green: `merge` (merge commit), `squash`, or `rebase`; the `github` and `forgejo` Connectors merge by rebase only and refuse `merge` or `squash` at launch (`github` and `forgejo` Code Forge merge paths only) |
+| `MERGE_METHOD`            | `rebase` (baked)       | how the final integration commits land on green: `rebase` is the only value, since the `github` and `forgejo` Connectors merge by rebase only (`github` and `forgejo` Code Forge merge paths only) |
 | `SYNC_METHOD`             | `rebase` (baked)       | how a behind branch is brought current before landing: `rebase` (linear history) or `merge` (merge the base in); governs both the preflight-stale-base proactive sync and the reactive on-conflict sync during an immediate merge (`github` Code Forge PR-landing path only; the sync commits as `GIT_USER_NAME`/`GIT_USER_EMAIL`) |
 | `MERGE_GUARD_PATHS`       | `.github/**,.forgejo/**,**/CLAUDE.md,**/AGENTS.md,.claude/**,.opencode/**,.pi/**,spindrift-connector-routes.json` (baked) | comma-separated globs; a green PR touching a matched path downgrades to manual regardless of `MERGE_MODE` (`github` and `forgejo` Code Forges only; empty disables — see [Merge guard](#merge-guard)) |
 | `MODEL`                   | (baked; see [Default models](#default-models)) | main/coordinator Claude model the in-container agent runs (worker-tier defaults are unaffected) |

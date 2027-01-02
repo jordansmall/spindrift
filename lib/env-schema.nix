@@ -146,12 +146,8 @@ withRowKnobs {
     env = "MERGE_METHOD";
     group = "git";
     default = "rebase";
-    doc = "how the final integration commits land on green: merge (merge commit), squash, or rebase; the github and forgejo Connectors merge by rebase only and refuse merge or squash at launch (github and forgejo Code Forge merge paths only)";
-    choices = [
-      "merge"
-      "squash"
-      "rebase"
-    ];
+    doc = "how the final integration commits land on green: rebase is the only value, since the github and forgejo Connectors merge by rebase only (github and forgejo Code Forge merge paths only)";
+    choices = [ "rebase" ];
     flakeOption = true;
     nixSubPath = "merge.method";
     boxEnv = false;

@@ -2486,20 +2486,20 @@ func TestValidateMergeMode_AcceptsKnown(t *testing.T) {
 }
 
 func TestValidateMergeMethod_RejectsUnknown(t *testing.T) {
-	c := minimalValidConfig()
-	c.MergeMethod = "fast-forward"
-	if err := validate(c); err == nil {
-		t.Fatal("validate() should reject unrecognised MERGE_METHOD")
+	for _, method := range []string{"fast-forward", "merge", "squash"} {
+		c := minimalValidConfig()
+		c.MergeMethod = method
+		if err := validate(c); err == nil {
+			t.Errorf("validate() should reject MERGE_METHOD %q", method)
+		}
 	}
 }
 
 func TestValidateMergeMethod_AcceptsKnown(t *testing.T) {
-	for _, method := range []string{"merge", "squash", "rebase"} {
-		c := minimalValidConfig()
-		c.MergeMethod = method
-		if err := validate(c); err != nil {
-			t.Errorf("validate() rejected valid MERGE_METHOD %q: %v", method, err)
-		}
+	c := minimalValidConfig()
+	c.MergeMethod = "rebase"
+	if err := validate(c); err != nil {
+		t.Errorf("validate() rejected valid MERGE_METHOD %q: %v", c.MergeMethod, err)
 	}
 }
 
