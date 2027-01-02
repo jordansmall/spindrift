@@ -61,7 +61,7 @@ func connectorSession(row backendrows.Row, s backendkit.Shared, k Knobs) (backen
 // failed load or compose, and each failed Connector call of the built forge,
 // is recorded in the connectorrecord .log.
 func newConnectorCodeForge(row backendrows.Row, s backendkit.Shared, k Knobs) (forge.CodeForge, error) {
-	if MergeStyle(s.MergeMethod) != "rebase" {
+	if s.MergeMethod != "" && s.MergeMethod != "rebase" {
 		return nil, fmt.Errorf("%w (got %q)", ErrMergeMethod, s.MergeMethod)
 	}
 	row, spec := connectorSession(row, s, k)
