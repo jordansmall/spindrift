@@ -41,7 +41,7 @@ const (
 )
 
 // The header sets FakeHost applies, rendered from the same description as the
-// host's; names are canonical.
+// host's; every set but fixedResponseHeaders holds canonical names.
 var fixedRequestHeaders = []string{"Accept", "Accept-Language", "Cache-Control", "Content-Type", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since"}
 
 var fixedResponseHeaders = []string{"Content-Type", "Content-Length", "Content-Range", "Date", "ETag", "Last-Modified", "Link", "Location", "Retry-After"}
