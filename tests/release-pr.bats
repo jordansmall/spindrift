@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# Issue #8130: release-pr.sh decides whether the release PR body is rewritten
-# and which manifests the check compares; a wrong branch merges a release that
-# silently skips components. gh and node are stubbed (the helper's JS is
-# covered by the release-body-test check).
+# release-pr.sh decides whether the release PR body is rewritten and which
+# manifests the check compares; a wrong branch merges a release that silently
+# skips components. gh and node are stubbed.
 
 # A PATH stub run by the interpreter running bats: a sandboxed build has no
 # /usr/bin/env for an env shebang.

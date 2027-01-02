@@ -1,20 +1,8 @@
 #!/usr/bin/env bash
-# Check partitioner (issue #7523): prints the image set or the main set of
-# checks.<system> as installables for `nix build --stdin`, so a workflow can
-# build the checks that realise an OCI image in a job of their own. The split
-# is by derivation closure, not a hand-kept list: a check is in the image set
-# when its build-time requisites include an image derivation, and every other
-# check is in the main set. A check that fails to evaluate fails the script,
-# so it can never fall out of both sets.
-#
+# Prints the image set or the main set of checks.<system> as installables for
+# `nix build --stdin`: a check is in the image set when its build-time
+# requisites include an image derivation.
 # usage: ci-partition-checks.sh SYSTEM image|main [FLAKE_REF]    (default ".")
-# env: CI_PARTITION_WORKERS sets the nix-eval-jobs worker count (default 2).
-#      CI_PARTITION_EXPECT_IMAGE names a file of installables (ci-image-set.sh's
-#      output); any difference from the closure's image set exits non-zero.
-#      CI_EVAL_CHECK_TIMES names a file to receive one `<seconds>\t<attr>` line
-#      per check but the first (default $RUNNER_TEMP/eval-check-times.tsv when
-#      set; otherwise nothing is recorded). Only recorded with one worker, and
-#      never gates.
 set -euo pipefail
 
 usage() {
@@ -34,10 +22,8 @@ trap 'rm -rf "$tmp"' EXIT
 workers=${CI_PARTITION_WORKERS:-2}
 times_out=${CI_EVAL_CHECK_TIMES:-${RUNNER_TEMP:+$RUNNER_TEMP/eval-check-times.tsv}}
 
-# nix-eval-jobs flushes a row as each check finishes. With one worker the gap
-# between consecutive rows is that check's eval cost; with more, rows overlap
-# and a gap is not any one check's. The first row's gap would be startup plus
-# the attrset load, so it is not recorded.
+# With one worker the gap between consecutive rows is that check's eval cost;
+# with more, rows overlap. The first row's gap is startup, so it is skipped.
 stamp() {
   local line
   while IFS= read -r line || [ -n "$line" ]; do
@@ -76,13 +62,9 @@ if [ -n "$errors" ]; then
   exit 1
 fi
 
-# The layered image's tarball depends on its stream script, which depends on
-# `<name>-customisation-layer` (nixpkgs dockerTools), so the layer alone marks
-# all three. `.tar.gz.drv` would also match fetched sources, and `stream` is
-# too generic a name. This assumes layered images (buildLayeredImage and
-# streamLayeredImage, the only builders in lib/image.nix and
-# lib/connector-sandbox-image.nix): a plain `dockerTools.buildImage` has no
-# customisation layer and would land in main.
+# `<name>-customisation-layer` (nixpkgs dockerTools) marks a layered image. A
+# plain `dockerTools.buildImage` has no such layer and would land in main;
+# lib/ uses only the layered builders.
 jq -r '.drvPath' "$tmp/jobs" |
   xargs -r nix-store --query --requisites |
   { grep -E -- '-customisation-layer\.drv$' || [ $? -eq 1 ]; } |

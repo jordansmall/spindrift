@@ -424,12 +424,9 @@ func TestEventsTailGapFromEmpty(t *testing.T) {
 	wantGens(t, tailGens(t, tl), "t1@1")
 }
 
-// restartPre, restartHandoff and restartPost span an in-place restart: slots 0
-// and 1 are busy when the handoff lands, and each inherited Slot keeps its
-// pre-restart child_start. Slot 1 then finishes and starts a fresh Dispatch,
-// while slot 0 stays open. The handoff's revision is the new image's tip (the
-// built row's), but a child_inherited row carries the child's own revision, so
-// the two differ. TestEventsDaemonLiveAcrossInPlaceRestart covers the pid.
+// restartPre, restartHandoff and restartPost span an in-place restart with
+// slots 0 and 1 busy. The handoff's revision is the new image's tip, but a
+// child_inherited row carries the child's own, so the two differ.
 const (
 	restartPre = `{"time":"2026-10-07T09:00:00Z","event":"child_start","kind":"work","slot":0,"issue":"42","child_log":"logs/A.log"}
 {"time":"2026-10-07T09:00:05Z","event":"box","slot":0,"phase":"initial","issue":"42","pass_log":"logs/a-initial.log"}

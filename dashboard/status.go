@@ -130,9 +130,8 @@ func (s *Status) halted() bool { return s.State == stateHalted }
 const nextDueOnTipMove = "on_tip_move"
 
 // readStatus reads path. A missing file is (nil, nil, nil); an unparseable
-// one returns the raw bytes beside the error so the page can show them. A
-// schema the Dashboard does not understand returns a *schemaError and the raw
-// bytes, undecoded.
+// one, or one at an unknown schema (*schemaError), returns its raw bytes
+// beside the error so the page can show them.
 func readStatus(path string) (*Status, []byte, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -165,9 +164,8 @@ func readStatus(path string) (*Status, []byte, error) {
 }
 
 // processAlive reports whether the daemon at pid on host is still running.
-// The checkout lock would be the truth, but probing it with a flock could
-// race the daemon's own acquire, so liveness is by pid. A pid on another host
-// cannot be probed and is taken as live.
+// Liveness is by pid because probing the checkout lock could race the
+// daemon's own acquire. A pid on another host is taken as live.
 func processAlive(pid int, host string) bool {
 	if pid <= 0 {
 		return false

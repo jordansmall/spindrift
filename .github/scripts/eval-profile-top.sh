@@ -1,12 +1,7 @@
 #!/usr/bin/env bash
-# Render a Nix eval profile as a "where did eval time go" Markdown report:
-# top self-sample locations by file:line, plus self samples per file
-# (issue #5861).
-#
-# Input is a folded-stacks file from
-#   nix eval ... --eval-profiler flamegraph --eval-profile-file <file>
-# where each line is `frame;frame;...;frame <count>` and only the leaf frame
-# takes the sample.
+# Renders a Nix eval profile as a Markdown report of the top self-sample
+# locations. Input is `nix eval --eval-profiler flamegraph` folded stacks:
+# `frame;...;frame <count>` lines where only the leaf frame takes the sample.
 set -euo pipefail
 
 if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then

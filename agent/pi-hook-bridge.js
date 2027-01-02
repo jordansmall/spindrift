@@ -1,13 +1,7 @@
-// pi extension (issue #5482). The claude hooks never run under pi, so its
-// bash, read, edit and write tools would otherwise keep the Box's credentials,
-// accept backgrounded work and reach credential files. This runs the very same baked
-// hooks around each call, so the guard logic, its messages, and the credential
-// list (credential-vars) stay single-sourced rather than re-implemented here.
-// It also blocks a `subagent` call whose agentScope is not "user", keeping the
-// roster to the baked agents, and one that spawns an agent its caller's
-// `spawns` list does not name (issue #5809).
-// Plain ESM with node: builtins only, because the Box is offline and pi loads
-// the file as is.
+// pi extension. The claude hooks never run under pi, so this runs the same
+// baked hooks around each bash, read, edit and write call, and restricts
+// `subagent` calls to the baked roster. node: builtins only: the Box is
+// offline and pi loads the file as is.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -43,12 +37,9 @@ const CLAUDE_TOOLS = {
   write: { name: "Write", input: (args) => ({ file_path: args.path }) },
 };
 
-// Every tool a generated hook names must be mapped: the handler skips unmapped
-// tools, which would leave one silently unguarded. Throwing here is safe, unlike
-// in opencode (agent/opencode-guards.js): pi records an extension's load error
-// as a startup diagnostic and exits 1 before the session starts (as read in
-// pi-coding-agent 1.1.0's loadExtension and hasRuntimeErrors; a later pi may move
-// them). TestPiHooksUnmappedToolRefusesStart, not this citation, tracks it.
+// Every tool a generated hook names must be mapped, or the handler would skip
+// it unguarded. Throwing at load is safe, unlike in opencode: pi exits 1 on
+// an extension load error (TestPiHooksUnmappedToolRefusesStart).
 for (const { script, tools } of HOOKS) {
   for (const tool of tools) {
     if (!Object.hasOwn(CLAUDE_TOOLS, tool)) {
@@ -57,15 +48,9 @@ for (const { script, tools } of HOOKS) {
   }
 }
 
-// Twin: agent/opencode-guards.js repeats the HOOKS-loop decision handling
-// (deny, in-place rewrite, the "returned no rewrite" refusal) and the fail-open
-// summary call; a fix to one belongs in the other. Within these pieces they
-// differ on purpose only in CLAUDE_TOOLS (per-host argument names), when an
-// unmapped tool throws, and the host API a decision goes through: here a
-// returned { block, reason }, and Object.assign of every updatedInput key;
-// there a throw, and a rewrite that copies only `command` into output.args. A
-// hook that rewrites any key but `command` would take effect here and be
-// dropped there.
+// Twin: agent/opencode-guards.js repeats the HOOKS-loop decision handling and
+// the fail-open summary call; a fix to one belongs in the other. Here every
+// updatedInput key is applied; there only `command` is.
 
 // Generated from agent/guard-runner.js.
 // BEGIN GENERATED GUARD RUNNER -- nix run .#regen -- DO NOT EDIT
@@ -108,10 +93,9 @@ function runHook(script, toolName, args, timeout, onFailure = "") {
 }
 // END GENERATED GUARD RUNNER
 
-// A subagent child runs as its own pi process whose argv carries the prompt
-// file the subagent extension wrote for it (prompt-<name>.md). The env cannot
-// say who this is: children inherit the parent's. A top-level session has no
-// such argument and is unrestricted.
+// A subagent child's argv carries the prompt file the subagent extension
+// wrote for it (prompt-<name>.md); the env cannot say who this is, since
+// children inherit the parent's. A top-level session is unrestricted.
 function callerAgent() {
   const i = process.argv.indexOf("--append-system-prompt");
   if (i < 0) return undefined;
@@ -163,10 +147,8 @@ export default function (pi) {
       if (blocks >= REPEAT_EXIT_AT_BLOCK) {
         console.error(`${loop}, shutting down`);
         // Not ctx.shutdown(): that is a no-op in print mode, and pi exits 0
-        // after an aborted json-mode turn, which no subagent result or run reads
-        // as failed. stderr is written synchronously, so the line is not lost.
-        // A coordinator's running subagent children are not signalled; the
-        // Box's teardown reaps them.
+        // after an aborted json-mode turn, which nothing reads as failed.
+        // Running subagent children are left for the Box's teardown to reap.
         process.exit(1);
       }
       console.error(`${loop}, blocked`);
@@ -212,10 +194,8 @@ export default function (pi) {
       }
     }
   });
-  // The summary hook owns the output bound (BASH_OUTPUT_SUMMARY_TAIL_BYTES); a
-  // short result passes through untouched. event.input is the object the
-  // tool_call handler rewrote, so it still carries the tee wrapper the summary
-  // parses.
+  // event.input is the object the tool_call handler rewrote, so it still
+  // carries the tee wrapper the summary hook parses.
   pi.on("tool_result", async (event) => {
     if (event.toolName !== "bash") return;
     try {

@@ -11,13 +11,10 @@ permissions:
   actions: write
 
 jobs:
-  # Classifies the PR diff as `docs`, `connector` (only docs and
-  # connectors/<name>/ paths changed) or `code` (issue #5155), and lists the
-  # Connectors it touches. The heavy jobs skip on `docs` and `connector` here,
-  # inside the workflow, never via `paths-ignore`: a commit with no checks
-  # reads rollup state NONE, which the launcher's CI watcher waits out until
-  # its deadline, so a docs-only agent PR would never land. Pushes to main
-  # always run the full matrix, which also keeps main's nix store cache whole.
+  # Classifies the PR diff as `docs`, `connector` or `code`. The heavy jobs
+  # skip inside the workflow, never via `paths-ignore`: a commit with no
+  # checks reads rollup state NONE, which the launcher's CI watcher waits out
+  # until its deadline.
   changes:
     name: classify changes
     runs-on: ubuntu-latest
@@ -30,11 +27,9 @@ jobs:
           fetch-depth: 0
 
       # A PR is judged by its base's CI scripts, never its own: they sit
-      # outside .github/workflows/, so a token that can't edit this workflow
-      # could otherwise rewrite the verdict. The PR's copy stands in only
-      # while the base has none, i.e. on the PR that adds the script. Kept
-      # inline (here and in ci-ok) because a composite action under
-      # .github/actions/ would be PR-editable too.
+      # outside .github/workflows/, so a token that cannot edit this workflow
+      # could otherwise rewrite the verdict. Inline because a composite action
+      # would be PR-editable too.
       - name: Use the base branch's CI scripts
         if: github.event_name == 'pull_request'
         env:
@@ -50,7 +45,7 @@ jobs:
           done
 
       # The classifier parses a modified .go or .nix file to tell a
-      # comment-only edit from a code one (issue #5158); without the tool
+      # comment-only edit from a code one; without the tool
       # it falls to `code`, so each is installed only when the diff needs it.
       - name: Diff against the PR base
         id: diff
@@ -89,7 +84,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           # A push is an empty diff: `code`. It runs every Connector leg, the
-          # net under a PR selection the contract set missed (issue #7996).
+          # net under a PR selection the contract set missed.
           diff=/dev/null
           if [ "$EVENT" = pull_request ]; then
             diff=$RUNNER_TEMP/diff
@@ -126,19 +121,10 @@ jobs:
           # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
           source-tag: v3.24.5
 
-      # Fork-friendly binary cache: /nix rides the GitHub Actions cache, so no
-      # external service or credentials. PRs (including from forks) restore
-      # from base/default-branch caches; a miss degrades to a cold build.
-      # Key on nix-system, not runner.os: both matrix arches are Linux but
-      # hold arch-incompatible store paths, so a shared key would let them
-      # evict each other.
-      # Only main saves: PR-scoped saves are unreadable by other PRs yet push
-      # the repo past GitHub's 10 GB cap, LRU-evicting the main caches every
-      # PR restores from (one arch then builds cold).
-      # Keyed per commit: an entry is immutable and a primary-key hit skips
-      # the save, so a content-hash key froze main's store at the first commit
-      # to reach each hash. The purge keeps only the newest entry per system
-      # under the 10 GB cap.
+      # Keyed on nix-system because the two Linux arches hold incompatible
+      # store paths. Only main saves: PR saves would push past the 10 GB cap
+      # and evict main's caches. Keyed per commit because an entry is
+      # immutable; the purge keeps only the newest per system.
       - name: Restore and save the nix store
         uses: nix-community/cache-nix-action@v7
         with:
@@ -151,13 +137,9 @@ jobs:
           purge-created: 0
           purge-primary-key: never
 
-      # Evaluates checks.<system> writably, so it also realises every check's
-      # import-from-derivation inputs: `nix flake check --no-build` below
-      # runs read-only and fails on any the restored store lacks. One
-      # partition worker: a worker reaches ~10 GB over the check set, and
-      # two would risk overrunning the 16 GB runner. It also checks the named
-      # image group against the closure split (imageSetCheckNames in
-      # nix/checks/default.nix).
+      # Evaluates checks.<system> writably, realising the import-from-derivation
+      # inputs the read-only `nix flake check --no-build` below cannot. One
+      # worker: each reaches ~10 GB on a 16 GB runner.
       - name: Partition the checks
         env:
           CI_PARTITION_WORKERS: "1"
@@ -167,20 +149,17 @@ jobs:
             nix shell --inputs-from . nixpkgs#nix-eval-jobs --command \
             bash .github/scripts/ci-partition-checks.sh "${{ matrix.nix-system }}" main >"$RUNNER_TEMP/main-set"
 
-      # Schema and eval validation only: the main-set step below builds this
-      # job's checks, and the parallel `image` job builds the image set.
-      # The x86_64 leg also records eval stats for the report below; Nix
-      # reads any NIX_SHOW_STATS but "0" as on, so the other leg sets "0".
+      # Schema and eval validation only; the builds happen below and in the
+      # `image` job. Nix reads any NIX_SHOW_STATS but "0" as on, so the leg
+      # that records no eval stats sets "0".
       - name: nix flake check
         env:
           NIX_SHOW_STATS: ${{ matrix.nix-system == 'x86_64-linux' && '1' || '0' }}
           NIX_SHOW_STATS_PATH: ${{ runner.temp }}/eval-stats.json
         run: nix flake check --no-build --print-build-logs
 
-      # Eval cost is reviewed, never gated (issue #5863): the report can't
-      # change the job's conclusion. A PR compares against the latest
-      # successful main run's artifact; a run that went red uploads nothing
-      # worth comparing to.
+      # Eval cost is reviewed, never gated: the report cannot change the job's
+      # conclusion. A PR compares against the latest successful main run.
       - name: Report eval stats
         if: ${{ !cancelled() && matrix.nix-system == 'x86_64-linux' }}
         continue-on-error: true
@@ -213,10 +192,8 @@ jobs:
           if-no-files-found: warn
 
       # Ubuntu 24.04's AppArmor policy denies capabilities inside an
-      # unprivileged user namespace, so bwrap and pasta both die writing
-      # uid_map and every bwrap integration test below skipped. It runs before
-      # the main set: launcher-go-seam-test's Intercept cells bring up
-      # loopback and bind 443 in a namespace of their own.
+      # unprivileged user namespace, which kills bwrap and pasta. Before the
+      # main set because launcher-go-seam-test needs it too.
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
@@ -225,46 +202,30 @@ jobs:
       - name: Build the main set of checks
         run: nix build --stdin --no-link --print-build-logs <"$RUNNER_TEMP/main-set"
 
-      # Enforcement tests (issue #576): launch a real bwrap/OCI sandbox and
-      # assert isolation holds from inside it, not just that the flags land on
-      # argv. Gated behind the `integration` build tag. The tests self-skip
-      # when no real runtime is usable, which suits a dev host or nested Box;
-      # SPINDRIFT_REQUIRE_BWRAP turns the bwrap/pasta skips into failures here
-      # so a runner that loses user namespaces goes red, not quietly green.
-      #
-      # Also covers the devShell-wrap PATH invariant (issue #798): a real
-      # `nix develop` devShell naming neither git nor gh still leaves both
-      # reachable to the wrapped command.
+      # Launches a real bwrap/OCI sandbox and asserts isolation from inside
+      # it. The tests self-skip with no usable runtime; SPINDRIFT_REQUIRE_BWRAP
+      # makes a runner that loses user namespaces go red instead.
       - name: Runner sandbox integration tests
         env:
           SPINDRIFT_REQUIRE_BWRAP: "1"
         run: nix develop -c bash -c 'cd cmd/launcher && go test -tags=integration -v ./internal/runner/... ./driver-exec/...'
 
-      # Building leaves no GC roots, so the pre-save `gc-max-store-size`
-      # collection deleted every check output and each PR rebuilt every
-      # check. Out-links under RUNNER_TEMP outlive the post-job save. Roots
-      # only the main set, already built above; the image set's outputs are
-      # built in the `image` job and never saved.
+      # Building leaves no GC roots, so without these out-links the pre-save
+      # `gc-max-store-size` collection would delete every check output. Roots
+      # only the main set; the image set's outputs are never saved.
       - name: Root the check outputs for the cache save
         if: github.ref == 'refs/heads/main'
         run: nix build --stdin --out-link "$RUNNER_TEMP/check-roots/check" <"$RUNNER_TEMP/main-set"
 
-      # agent-setup restores this x86_64-linux entry and realizes the agent
-      # image from it, so main's saved store must hold the image the `image`
-      # job builds but never saves. Main pushes only: PRs keep the image off
-      # this job.
+      # agent-setup realizes the agent image from this x86_64-linux entry, so
+      # main's saved store must hold the image the `image` job never saves.
       - name: Root the agent image for the cache save
         if: github.ref == 'refs/heads/main' && matrix.nix-system == 'x86_64-linux'
         run: nix build .#packages.${{ matrix.nix-system }}.agent-image --print-build-logs --out-link "$RUNNER_TEMP/check-roots/agent-image"
 
-      # Main pushes only (issue #7726): docs-edit-isolation guards cache
-      # reuse (a docs edit must not rebuild check derivations), not PR
-      # correctness, and re-evaluates the whole checkset twice. A regression
-      # still turns main red within one merge. One leg suffices: the check
-      # compares derivation paths on one system, arch-agnostic. It runs on
-      # aarch64-linux because x86_64-linux already carries the agent-image
-      # root above, so the extra evaluation stays off the leg main waits on
-      # (timings in issue #7866).
+      # Main pushes only: docs-edit-isolation guards cache reuse, not PR
+      # correctness, and re-evaluates the whole checkset twice. aarch64-linux
+      # keeps that off the leg that carries the agent-image root.
       - name: Docs-edit isolation (main pushes only)
         if: github.ref == 'refs/heads/main' && matrix.nix-system == 'aarch64-linux'
         run: nix build .#legacyPackages.${{ matrix.nix-system }}.docs-edit-isolation --no-link --print-build-logs
@@ -316,13 +277,9 @@ jobs:
       - name: Build the agent image
         run: nix build .#packages.${{ matrix.nix-system }}.agent-image --print-build-logs
 
-  # spindrift's product is a Linux OCI box, so the image build and the
-  # bwrap/OCI integration tests are Linux-only and stay on the Linux jobs
-  # above. This job guards the other axis: the developer/consumer surface on
-  # Apple Silicon (aarch64-darwin, a flake.nix system). It runs in parallel
-  # with `check` and `image` — no `needs:` between them.
-  # Temporarily main-only: GitHub's macOS pool queues open-source jobs for
-  # hours at peak, so PR runs failed on runners that never picked them up.
+  # Guards the developer and consumer surface on Apple Silicon. Main-only:
+  # GitHub's macOS pool queues open-source jobs for hours at peak, so PR runs
+  # fail on runners that never pick them up.
   check-macos:
     name: flake check (aarch64-darwin)
     needs: changes
@@ -337,10 +294,8 @@ jobs:
           # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
           source-tag: v3.24.5
 
-      # Separate cache from the Linux job: primary-key already keys on
-      # runner.os, so macOS and Linux never share or evict each other. Only
-      # main saves, and keys/purges per commit, for the same reasons as the
-      # Linux job.
+      # primary-key keys on runner.os, so macOS and Linux never share a cache.
+      # Saving and purging follow the Linux job.
       - name: Restore and save the nix store
         uses: nix-community/cache-nix-action@v7
         with:
@@ -353,14 +308,9 @@ jobs:
           purge-created: 0
           purge-primary-key: never
 
-      # On aarch64-darwin the OCI-image checks self-skip (the image module is
-      # optionalAttrs-gated to Linux in nix/checks/default.nix), so this runs
-      # the source-level checks — go test/vet/fmt, shellcheck,
-      # schema/equivalence/prompt eval — natively; the linuxOnly Check rows'
-      # checks (the bats shards among them) drop out, and system-independent
-      # stamps run on x86_64-linux only. The launcher commands and skillsDir
-      # build from hostPkgs (lib/mkHarness.nix), so no Linux builder is
-      # required.
+      # On aarch64-darwin the OCI-image checks, the linuxOnly Check rows and
+      # the system-independent stamps drop out, leaving the source-level
+      # checks.
       - name: nix flake check
         run: nix flake check --print-build-logs
 
@@ -377,10 +327,9 @@ jobs:
             --apply 'cs: builtins.concatStringsSep "\n" (map (n: ".#checks.aarch64-darwin.${n}") (builtins.attrNames cs))' \
             | nix build --stdin --out-link "$RUNNER_TEMP/check-roots/check"
 
-  # The docs-only lane (issue #5155): one Linux runner building the checks
-  # that read docs files, in place of the matrix above. aarch64 because its
-  # runner finishes the same work faster than the x86_64 one. A Connector-only
-  # PR runs it too, since its docs edits have no other lane.
+  # The docs-only lane: one Linux runner building the checks that read docs
+  # files. aarch64 because its runner is faster. A Connector-only PR runs it
+  # too, since its docs edits have no other lane.
   docs:
     name: docs checks (aarch64-linux)
     needs: changes
@@ -410,10 +359,9 @@ jobs:
       - name: Build the docs checks
         run: nix build .#packages.aarch64-linux.checks-docs --print-build-logs
 
-  # One leg per Connector the diff touches, checked through connector-dev
-  # against the PR's own core tree with no lock write, so a core-and-Connector
-  # contract change lands as one atomic PR (issue #6771). A push to main runs
-  # every leg (issue #7996).
+  # One leg per Connector the diff touches, against the PR's own core tree
+  # with no lock write, so a core-and-Connector contract change lands as one
+  # PR. A push to main runs every leg.
   connector:
     name: connector ${{ matrix.connector }} (x86_64-linux)
     needs: changes
@@ -449,17 +397,9 @@ jobs:
         run: |
           nix run .#connector-dev -- "$CONNECTOR" flake check --print-build-logs
 
-  # Evaluator tripwire (issue #6772, ADR 0073): the core subflake reads the
-  # source tree above core/, which holds only because of how Lix and CppNix
-  # copy flake sources today. This evaluates core via ?dir=core and the
-  # batteries root under each, so an evaluator change fails here, not in a
-  # Consumer. If it ever fires, the documented fallback is to move core's
-  # sources physically under core/ (ADR 0073, "Consequences").
-  #
-  # A CI job, not a check: two evaluators over flakes do not fit one sandboxed
-  # derivation. Each evaluator is pinned by flake.lock's nixpkgs and runs as a
-  # client of the installed daemon; how flake sources are copied is decided
-  # client-side, so the daemon's own version does not matter.
+  # Evaluator tripwire (ADR 0073): the core subflake reads the source tree
+  # above core/, which holds only because of how Lix and CppNix copy flake
+  # sources today. A CI job because two evaluators do not fit one derivation.
   evaluators:
     name: evaluator tripwire (${{ matrix.evaluator }})
     needs: changes
@@ -515,7 +455,7 @@ jobs:
           "$RUNNER_TEMP/evaluator/bin/nix" --extra-experimental-features 'nix-command flakes' \
             eval "git+file://$GITHUB_WORKSPACE#packages.x86_64-linux.spindrift.drvPath"
 
-  # The single required status check (issue #5155): branch protection names
+  # The single required status check: branch protection names
   # this job alone, so it runs whatever the change kind and passes only when
   # the lane that kind requires succeeded and nothing failed or was cancelled.
   ci-ok:

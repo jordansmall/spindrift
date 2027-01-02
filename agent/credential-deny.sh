@@ -1,27 +1,13 @@
 #!/usr/bin/env bash
-# PreToolUse hook (issue #1909, spec #1907): denies a Read/Bash/Edit/Write
-# call naming a known credential path. It is a home-wide hook, not a
-# permissions.deny rule, because the Box runs the Driver with
-# --dangerously-skip-permissions, which bypasses permission rules; hooks are
-# evaluated separately and still fire.
+# PreToolUse hook: denies a Read/Bash/Edit/Write call naming a known credential
+# path. A hook, not a permissions.deny rule, because the Box runs the Driver
+# with --dangerously-skip-permissions, which bypasses permission rules.
 set -euo pipefail
 
-# Matches $1 (a Read/Edit/Write call's file_path, or a Bash call's raw command
-# text) anywhere in the text, not just as a suffix, because a Bash command can
-# pipe, redirect, or copy a credential path mid-command, and a bare relative
-# form ("cat .env") must be caught too. The boundary classes stop a longer
-# name that merely contains the letters ("config.env").
-
-# The optional .env variant suffix also denies safe committed templates such
-# as .env.example. Deliberate (issue #1921): an allowlist of "safe" suffixes
-# would miss real conventions, and dropping back to bare .env reopens the
-# #1907 gap. Auth here is environment-based, so the Driver never needs any
-# dotenv file, and the cost of over-blocking is an occasional odd denial.
-
-# This is a text match with no shell state, so a path split across arguments
-# ("cd ~/.claude && cat .credentials.json") or built from a variable escapes
-# it, the same gap reject-background-bash.sh accepts. Matching is
-# case-sensitive because these are literal filenames the Driver writes.
+# Matches anywhere in $1: a Bash command can name a credential path
+# mid-command. The .env variant suffix deliberately denies templates such as
+# .env.example too. A text match with no shell state, so a path split across
+# arguments or built from a variable escapes it.
 targets_credential_path() {
   local s="$1"
   local lead='[^[:alnum:]_.-]'

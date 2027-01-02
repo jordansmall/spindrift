@@ -1,7 +1,6 @@
-// Behaviour test for the pi hook bridge's subagent spawns gate (issue #5809).
-// BRIDGE is the bridge staged with SPAWNS_FILE pointed at the baked policy;
-// BRIDGE_MISSING is staged with it pointed at a file that does not exist, and
-// BRIDGE_BAD at a policy whose value for the reviewer is a string, not a list.
+// Behaviour test for the pi hook bridge's subagent spawns gate. BRIDGE has
+// SPAWNS_FILE pointed at the baked policy, BRIDGE_MISSING at no file, and
+// BRIDGE_BAD at a policy whose reviewer value is a string, not a list.
 import assert from "node:assert/strict";
 
 const { BRIDGE, BRIDGE_MISSING, BRIDGE_BAD } = process.env;
@@ -50,7 +49,7 @@ await blocked(handler, { agent: "worker", task: "x" }, "scout", "none");
 asChild("worker");
 await allowed(handler, { agent: "worker", task: "x" });
 
-// A different task: the bridge blocks the third identical call in a row (issue #6384).
+// A different task: the bridge blocks the third identical call in a row.
 asTopLevel();
 await allowed(handler, { agent: "worker", task: "y" });
 await blocked(handler, { agent: "worker", agentScope: "both", task: "x" }, "agentScope");

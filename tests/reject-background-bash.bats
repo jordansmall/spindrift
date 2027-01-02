@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# PreToolUse hook (issue #1609): denies a Bash call with run_in_background: true,
-# since a headless Box run has no harness watching for a later re-invocation
-# (#1542 lost a run this way). #1620 widens it to parse tool_input.command for a
-# shell-level escape (trailing or mid-command &, nohup) the parameter never sees.
+# PreToolUse hook: denies a Bash call that backgrounds, by run_in_background or
+# a shell-level escape, since a headless Box run has nothing watching for the
+# backgrounded work.
 
 setup() {
   : "${REJECT_BACKGROUND_BASH_SCRIPT:?REJECT_BACKGROUND_BASH_SCRIPT must be set}"

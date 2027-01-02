@@ -1,13 +1,7 @@
-// opencode plugin (issue #5346). The claude PreToolUse hooks never run under
-// opencode, so its bash, read, edit and write tools would otherwise keep the
-// Box's credentials, accept backgrounded work and reach credential files. This runs
-// the very same baked hooks on each call, so the guard logic, its messages, and
-// the credential list (credential-vars) stay single-sourced rather than
-// re-implemented here; its one policy of its own is the bash timeout cap. A
-// throw here precedes opencode's permission check, so no Target-repo
-// opencode.json allow rule can widen a refusal.
-// Plain ESM with node: builtins only: opencode's background `npm install` into
-// this directory fails offline, so nothing here may import a package.
+// opencode plugin. The claude PreToolUse hooks never run under opencode, so
+// this runs the same baked hooks on each bash, read, edit and write call. A
+// throw here precedes opencode's permission check, so no Target-repo allow
+// rule can widen a refusal. node: builtins only: `npm install` fails offline.
 import { execFileSync } from "node:child_process";
 
 // Baked for every Driver by lib/image.nix's homeLayoutScript.
@@ -39,11 +33,10 @@ const CLAUDE_TOOLS = {
   write: { name: "Write", input: (args) => ({ file_path: args.filePath }) },
 };
 
-// Every tool a generated hook names must be mapped: the handler skips unmapped
-// tools, which would leave one silently unguarded. Throwing here would not help:
-// opencode logs a plugin whose load throws and carries on without it, failing
-// every guard open. So the message is held and thrown on every call instead;
-// pi-hook-bridge.js throws at load, as pi exits 1 on an extension load error.
+// Every tool a generated hook names must be mapped, or the handler would skip
+// it unguarded. opencode logs a plugin whose load throws and carries on
+// without it, failing every guard open, so the message is held and thrown on
+// every call instead.
 const unmappedMessage = (() => {
   for (const { script, tools } of HOOKS) {
     for (const tool of tools) {
@@ -55,14 +48,9 @@ const unmappedMessage = (() => {
   return null;
 })();
 
-// Twin: agent/pi-hook-bridge.js repeats the HOOKS-loop decision handling
-// (deny, in-place rewrite, the "returned no rewrite" refusal) and the fail-open
-// summary call; a fix to one belongs in the other. Within these pieces they
-// differ on purpose only in CLAUDE_TOOLS (per-host argument names), when an
-// unmapped tool throws, and the host API a decision goes through: here a throw,
-// and a rewrite that copies only `command` into output.args; there a returned
-// { block, reason }, and Object.assign of every updatedInput key. A hook that
-// rewrites any key but `command` would take effect there and be dropped here.
+// Twin: agent/pi-hook-bridge.js repeats the HOOKS-loop decision handling and
+// the fail-open summary call; a fix to one belongs in the other. Here only
+// `command` is copied from a rewrite; there every updatedInput key is.
 
 // Generated from agent/guard-runner.js.
 // BEGIN GENERATED GUARD RUNNER -- nix run .#regen -- DO NOT EDIT
@@ -105,7 +93,7 @@ function runHook(script, toolName, args, timeout, onFailure = "") {
 }
 // END GENERATED GUARD RUNNER
 
-// Ceiling-only parity with Claude Code's BASH_MAX_TIMEOUT_MS (issue #5381):
+// Ceiling-only parity with Claude Code's BASH_MAX_TIMEOUT_MS:
 // opencode lets the model's per-call timeout exceed the configured one. Read on
 // each call, digits only like the Box's own export rule; null means no cap.
 function bashTimeoutCap() {

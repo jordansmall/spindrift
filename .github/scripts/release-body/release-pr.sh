@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Usage: release-pr.sh <pr-number>
-#        release-pr.sh --failed <pr-number>
-# Env: GH_TOKEN, GH_REPO; GITHUB_SERVER_URL, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT name the
-# workflow run in comments (Actions sets them; a local run omits the link). Run from the
-# repo root with the helper's npm deps installed; --failed needs only gh and jq.
-# --failed is for the workflow's failure step: it leaves a comment when the run died
-# before the check could report, and keeps the check's own comment if it already did.
+# Usage: release-pr.sh [--failed] <pr-number>
+# Env: GH_TOKEN, GH_REPO. Run from the repo root with the helper's npm deps
+# installed. --failed needs only gh and jq: it comments when the run died
+# before the check could report.
 set -euo pipefail
 
 failed=false
@@ -85,10 +82,9 @@ if ! cmp -s "$tmp/notes.md" "$tmp/fixed.md"; then
 fi
 
 if [ "$state" = MERGED ]; then
-  # A merge-commit merge leaves the PR head an ancestor of main, so merge_base(main, head)
-  # is the head itself and the bump set empty. For a single-commit release PR the merge
-  # commit's first parent is main before the merge, whichever merge method landed it,
-  # and its tree carries the bumped manifest.
+  # A merge-commit merge leaves the PR head an ancestor of main, so the merge
+  # base is the head itself and the bump set empty. The merge commit's first
+  # parent is main before the merge, whichever merge method landed it.
   merged=true
   tip=$merge
   base=$(gh api "repos/$GH_REPO/commits/$merge" --jq '.parents[0].sha')

@@ -1,51 +1,8 @@
 #!/usr/bin/env bash
-# Classifies a PR diff for CI (issue #5155). Reads `git diff --name-status -M`
-# on stdin and prints `docs` when every path is on the docs allowlist,
-# `connector` when the rest are all Connector paths, else `code`. A `docs`
-# or `connector` verdict skips CI's heavy matrix, so anything unrecognised falls
-# to `code`.
-#
-# The allowlist is docs/**, root *.md, and the release-please manifest.
-# Prompt templates and skills are prompt inputs and never qualify. Adding,
-# deleting, renaming, or copying an ADR counts as code: checks resolve ADRs
-# by filename, outside the docs lane's reach.
-#
-# Given the diff's two revisions as `$1 $2`, a modified .go or .nix file whose
-# edit is comment-only also qualifies (issue #5158): its comment-free Go token
-# stream (ci-go-tokens.go) or `nix-instantiate --parse` output is unchanged,
-# no changed line carries a directive or marker, and no check outside the
-# docs lane reads its text (ci-comment-readers). Anything that fails to parse
-# or build is code.
-#
-# A Connector path is connectors/<name>/**, <name> matching [a-z0-9][a-z0-9_-]*,
-# and connectors/<name>/flake.nix exists at the new revision. Git's quoted form
-# of a path ("connectors/...") counts too. Without revisions nothing
-# qualifies. So a deleted or renamed-away Connector is core, and the full
-# matrix checks what still references it. A Connector path is judged before
-# the docs and comment-only exemptions, so no edit under it is ever docs: the
-# connector-escape guard reads its Nix text. Any other path under connectors/
-# is core, hence code. Connector and docs paths only give `connector`; one
-# core path gives `code`. The Connector of a connectorHosted Driver (the list
-# in lib/drivers/default.nix at the new revision) is core too: every Consumer's
-# harness evaluates it. An unreadable list makes every Connector core.
-#
-# `--connectors OLD NEW` instead prints the sorted, unique Connector names any
-# path in the diff touches (both sides of a rename or copy) as a JSON array,
-# core paths or not. The name regex makes plain quoting safe, so no jq. A path
-# matching ci-connector-contract (the SDK, canonical types, Host calls) selects
-# every Connector with a flake.nix at NEW instead, since each one depends on it.
-# A path under cmd/launcher/internal/{forge,driver}/<name>/ selects <name> too
-# (when it has a flake.nix at NEW): the subflake's conformance test runs that
-# core package. Plain classify mode still treats it as core, hence code.
-# A Connector template is selected as its path, templates/connector-<kind>
-# (when that directory exists at NEW), which connector-dev generates and checks
-# under two names (issue #7421). A path under it selects it; so does the
-# generator (nix/new-connector.{sh,nix}) and a contract path, which select
-# every such template. Plain classify mode treats all of these as code.
-#
-# `--connectors --all NEW` reads no diff and prints what a contract path
-# selects at NEW: every Connector and every template. A push to main has no
-# diff to select from, so this is its net under a selection miss (issue #7996).
+# Classifies a PR diff for CI: reads `git diff --name-status -M` on stdin and
+# prints `docs`, `connector`, or `code`. Anything unrecognised is `code`,
+# since the other two skip CI's heavy matrix. tests/ci-changes.bats pins the
+# rules, `--connectors` included.
 set -euo pipefail
 
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -101,10 +58,8 @@ connector_of() {
 }
 
 # Fills hosted from the `connectorHosted = [ ... ];` literal in
-# lib/drivers/default.nix at the new revision, either on one line or in
-# nixfmt's form (one quoted name per line, closed by a `];` line). hosted_ok
-# stays 0 (fail closed) when the list is missing, repeated, unterminated, or
-# anything but quoted names.
+# lib/drivers/default.nix at the new revision, on one line or in nixfmt's
+# one-name-per-line form. hosted_ok stays 0 (fail closed) on any other shape.
 declare -A hosted=()
 hosted_loaded=0
 hosted_ok=0

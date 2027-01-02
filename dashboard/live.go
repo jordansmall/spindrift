@@ -13,10 +13,8 @@ import (
 // change should reach the page within about a second.
 const defaultPoll = 500 * time.Millisecond
 
-// events streams the Dashboard's live view as Server-Sent Events: a status
-// frame and a history frame on connect, then a status frame whenever the
-// rendered header and cards change and an entry frame per new timeline entry.
-// Frames carry HTML from the page's own templates, so a client only inserts.
+// events streams the Dashboard's live view as Server-Sent Events. Frames
+// carry HTML from the page's own templates, so a client only inserts.
 func (s *server) events(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")

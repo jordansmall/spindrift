@@ -1,5 +1,5 @@
-// Behaviour test for the pi hook bridge's identical-tool-call loop breaker
-// (issue #6384). BRIDGE is the bridge to load, its HOOKS_DIR staged with stubs.
+// Behaviour test for the pi hook bridge's identical-tool-call loop breaker.
+// BRIDGE is the bridge to load, its HOOKS_DIR staged with stubs.
 // Most cases use an unmapped tool, which the bridge counts but never guards.
 import assert from "node:assert/strict";
 

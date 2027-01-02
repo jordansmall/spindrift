@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# PreToolUse hook (issue #1909, spec #1907): rejects a Read/Bash/Edit/Write
-# tool call targeting a known credential path, so the Driver cannot read its own secrets
-# even under --dangerously-skip-permissions. The hook runs outside the
-# permission system, the same way reject-background-bash.sh does (issue #1609).
+# PreToolUse hook: rejects a Read/Bash/Edit/Write tool call targeting a known
+# credential path, so the Driver cannot read its own secrets even under
+# --dangerously-skip-permissions.
 
 setup() {
   : "${CREDENTIAL_DENY_HOOK_SCRIPT:?CREDENTIAL_DENY_HOOK_SCRIPT must be set}"

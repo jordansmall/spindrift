@@ -29,10 +29,8 @@ type logStatus struct {
 	named, finished, superseded bool
 	// owned is set when the status was read for a Dispatch (a non-nil owner).
 	owned bool
-	// namedAt and finishedAt are the times of the events that set named and
-	// finished, second-precision; zero when unset or unparsable. finishedAt is
-	// also zero when finished is inferred (a slotless or aged-out naming),
-	// which skips the modified-after-finish check.
+	// Second-precision event times; zero when unset. finishedAt is also zero
+	// when finished is inferred, which skips the modified-after-finish check.
 	namedAt, finishedAt time.Time
 }
 
@@ -55,14 +53,9 @@ const finishSlack = time.Second
 const priorRunInfix = ".prior-run."
 
 // modifiedAfterFinish reports whether a Dispatch's tab must answer superseded
-// for the file open at info: another Dispatch named the path, or the file was
-// modified past this owner's finish. A finished owner never writes its Pass
-// log again (an orphan launcher still writing would read as superseded), so
-// such a file is a later run's whose box event has not yet reached the Events
-// file.
-//
-// Residual: a newer run writing only within finishSlack of the old finish
-// streams to the old tab until the file grows past its open size.
+// for the file open at info. A finished owner never writes its Pass log
+// again, so a later modification is another run's. A newer run writing only
+// within finishSlack streams to the old tab until the file grows.
 func (st logStatus) modifiedAfterFinish(info os.FileInfo) bool {
 	if !st.owned {
 		return false
@@ -72,12 +65,9 @@ func (st logStatus) modifiedAfterFinish(info os.FileInfo) bool {
 }
 
 // movedAside reports whether a Dispatch's tab must answer superseded for the
-// missing file at full: another Dispatch named the path, or a later launcher
-// moved the issue's Pass logs aside as <path>.prior-run.N. The rename keeps
-// mtime, so a sibling written at or after this owner named the path is its own.
-//
-// Residual: namedAt is second-truncated, so an earlier copy last written in
-// the same second also answers superseded rather than pruned.
+// missing file at full. The quarantine rename keeps mtime, so a sibling
+// written at or after this owner named the path is its own; namedAt is
+// second-truncated, so an earlier copy from that second also reads superseded.
 func (st logStatus) movedAside(full string) bool {
 	if !st.owned {
 		return false
@@ -114,18 +104,10 @@ func (st logStatus) movedAside(full string) bool {
 	return false
 }
 
-// logState reports whether the Daemon announced path (a child_start's
-// child_log or a box's pass_log), and whether its child has finished. Only an
-// announced path is served, so the query string cannot read arbitrary files.
-// The child finished once its slot saw a child_finish or a later child_start
-// (its Daemon died without a child_finish). The latest naming wins; a slotless
-// naming cannot be followed to a finish, so it counts as finished already.
-//
-// Pass log paths are fixed per issue or Chore, so later Dispatches reuse
-// them. With a non-nil owner the answers are that Dispatch's own, and
-// superseded means a different Dispatch (on any slot) named path after it, so
-// the file at path is no longer its run's. A nil owner never reports
-// superseded.
+// logState reports whether the Daemon announced path and whether its child
+// has finished. Only an announced path is served, so the query string cannot
+// read arbitrary files. Pass log paths are reused across Dispatches: with an
+// owner, superseded means a different Dispatch named path after it.
 func (s *server) logState(path string, owner *logOwner) logStatus {
 	st := logStatus{owned: owner != nil}
 	var slot *int
@@ -161,21 +143,9 @@ func (s *server) logState(path string, owner *logOwner) logStatus {
 	return st
 }
 
-// serveLog streams one Child log or Pass log as Server-Sent Events: its
-// existing bytes and then each append as log frames. A named log not yet on
-// disk while its child runs gets a waiting frame, then an opened frame and the
-// stream once it appears; one missing for good gets a single pruned frame, an
-// answer rather than an error, and so does one deleted mid-follow. An
-// unreadable log ends the stream after logging, and so does a log replaced at
-// its path (a retried Pass rotating the old one aside); either way the
-// client's reconnect opens whatever file the path names now.
-//
-// A Pass log tab also passes its Dispatch (slot, at and n, with at required),
-// because later Dispatches of the issue reuse the path. Once another Dispatch
-// has named it, the stream sends what its open file held and one superseded
-// frame, never the newer run's bytes. Superseded also covers the file moved to
-// <path>.prior-run.N, a file modified after the finish (none of it sent), and
-// a file grown past its size when a finished tab opened.
+// serveLog streams one Child log or Pass log as Server-Sent Events. A
+// replaced log ends the stream so the client reconnects. A Pass log tab names
+// its Dispatch, and gets a superseded frame, never a later Dispatch's bytes.
 func (s *server) serveLog(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", "GET")
@@ -359,11 +329,9 @@ func completeRunes(b []byte) int {
 	return len(b)
 }
 
-// logOwnerOf reads the optional Dispatch a Pass log tab names, as dispatchIDOf
-// reads one. No slot means no owner, as an old page or a Child log sends; ok is
-// false for an at or n without the slot they qualify. Unlike the dispatch page,
-// a slot must come with a concrete at, since a tab names one Dispatch, not
-// whichever ran last on the slot.
+// logOwnerOf reads the optional Dispatch a Pass log tab names. No slot means
+// no owner. Unlike the dispatch page, a slot must come with a concrete at,
+// since a tab names one Dispatch, not whichever ran last on the slot.
 func logOwnerOf(r *http.Request) (owner *logOwner, ok bool) {
 	q := r.URL.Query()
 	if !q.Has("slot") {

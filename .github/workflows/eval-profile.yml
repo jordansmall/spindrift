@@ -1,6 +1,6 @@
 name: Eval profile
 
-# Not a ci.yml job (issue #5863): a `labeled` trigger there would re-run the
+# Not a ci.yml job: a `labeled` trigger there would re-run the
 # whole matrix and rewrite ci-ok's verdict on every label change.
 on:
   workflow_dispatch:
@@ -32,10 +32,9 @@ jobs:
           # v3.25.0 adds a ValidPaths column that cache-nix-action@v7 merge.sql cannot merge
           source-tag: v3.24.5
 
-      # Single-threaded: CI's Determinate Nix otherwise evaluates in parallel,
-      # which interleaves the sampled stacks into an unreadable profile. The
-      # launcher reads every check on a PR, not just required ones, so a
-      # profiler failure must not turn the run red.
+      # Single-threaded: parallel evaluation interleaves the sampled stacks
+      # into an unreadable profile. The launcher reads every check on a PR, so
+      # a profiler failure must not turn the run red.
       - name: Profile the inbox checks' evaluation
         continue-on-error: true
         run: |

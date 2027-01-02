@@ -1,12 +1,7 @@
 #!/usr/bin/env bats
-# Issue #3940: mint_token (.github/actions/gh-token-refresher/action.yml) must
-# never overwrite the refresh token file on a failed mint. bash suspends errexit
-# for a function used as an `if` condition, so the fix is an explicit
-# `return 1` inside the function rather than relying on `set -e`.
-# Issue #1519 additions: the JWT and curl request mint_token builds, the
-# refresh loop's 45m/5m backoff, and the whole `run:` block's detachment.
-# Everything is extracted from action.yml (only the YAML indent stripped) so
-# these tests track the real body, not a hand-copied stand-in that can drift.
+# mint_token must never overwrite the refresh token file on a failed mint:
+# bash suspends errexit for a function used as an `if` condition. Everything
+# is extracted from the action.yml so the tests track the real body.
 
 bats_require_minimum_version 1.5.0
 
@@ -34,11 +29,10 @@ setup() {
   pgid_file="$BATS_TEST_TMPDIR/loop-pgid"
   export key_file token_file APP_ID INSTALLATION_ID MINT_TOKEN_SRC
 
-  # openssl is stubbed for every case since the nix build sandbox has none.
-  # `base64` mirrors real wrapping (64 columns unless -A), so a dropped -A
-  # leaks newlines into a segment. `dgst` records its argv and stdin and prints
-  # a 256-byte (RS256-sized) signature whose base64 holds `+`, `/` and `==`
-  # padding, so the b64url alphabet and padding steps are exercised.
+  # openssl is stubbed since the nix build sandbox has none. `base64` mirrors
+  # real wrapping, so a dropped -A leaks newlines into a segment. `dgst` prints
+  # a signature whose base64 holds `+`, `/` and `==` padding, so the b64url
+  # alphabet and padding steps are exercised.
   sig_file="$BATS_TEST_TMPDIR/sig.bin"
   { printf '\xfb\xef\xbe'; head -c 253 /dev/zero | tr '\0' '\377'; } > "$sig_file"
   [ "$(stat -c %s "$sig_file")" -eq 256 ]
@@ -119,10 +113,9 @@ run_mint_token() {
   '
 }
 
-# Seeds the token file, runs mint_token, and asserts it failed without
-# disturbing the token file. The `-L` check precedes the `cat`: if a failed
-# write to a /dev/full "$token_file.tmp" symlink still reached the mv, the
-# token file is that symlink and `cat` would hang on infinite zeros.
+# The `-L` check precedes the `cat`: if a failed write to a /dev/full
+# "$token_file.tmp" symlink still reached the mv, the token file is that
+# symlink and `cat` would hang on infinite zeros.
 assert_mint_fails_preserving_token() {
   printf 'pre-existing-token' > "$token_file"
 
@@ -229,10 +222,9 @@ EOF
   [ "$stderr" = "gh-token-refresher: mint attempt failed, retrying in 5m" ]
 }
 
-# Runs the whole `run:` body the way Actions does, and requires it to return
-# while the backgrounded loop is still asleep with its fds detached. Not under
-# `run`: a leaked fd would keep bats' capture pipe open and hang the suite
-# instead of failing, so output goes to a file and the fds are checked directly.
+# Requires the whole `run:` body to return while the backgrounded loop is
+# still asleep with its fds detached. Not under `run`: a leaked fd would keep
+# bats' capture pipe open and hang the suite instead of failing.
 @test "the run block returns promptly with the loop backgrounded, writing owner-only token and key files" {
   local run_src="$BATS_TEST_TMPDIR/run.sh"
   # Stops at the first line not indented like the `run:` body, so a step added

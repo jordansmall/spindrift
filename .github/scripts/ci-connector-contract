@@ -1,13 +1,7 @@
-# Paths that make up the Connector contract (ADR 0073): the SDK, the canonical
-# tracker/forge/event types, the Host calls, and the conformance kits and
-# checks that pin them. A diff touching any of them makes
-# `ci-changes.sh --connectors` select every first-party Connector, not only the
-# ones the diff names. One bash glob per line; `*` crosses `/`. Only `*` is a
-# wildcard (nix/checks/default.nix enforces it).
-# The suite's Nix inputs are listed too: `core/*` and agent-dispatch.yml are
-# reached via lib/connector-checks.nix and a backend row's goTestRepoFiles, and a
-# Driver Connector's suite reads the Driver registry (lib/drivers/*) and the
-# files its rows reference.
+# Paths that make up the Connector contract (ADR 0073), plus the conformance
+# suite's Nix inputs: a diff touching one makes `ci-changes.sh --connectors`
+# select every first-party Connector. One bash glob per line; `*` crosses `/`
+# and is the only wildcard.
 sdk/*
 core/*
 cmd/launcher/internal/connectorhost/*

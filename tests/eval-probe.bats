@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Issue #5860: eval-probe.sh reports the second harness instance's marginal
+# eval-probe.sh reports the second harness instance's marginal
 # function calls. A fake nix stands in for the two real evals, since
 # NIX_SHOW_STATS is what the runner reads back.
 

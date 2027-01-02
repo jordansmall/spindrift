@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# PostToolUse hook (issue #1988), paired with the PreToolUse hook
+# PostToolUse hook, paired with the PreToolUse hook
 # bash-output-tee.sh that writes the log: replacing a big tool result with a tail
 # keeps the full output on disk to grep instead of filling the model's context.
 
@@ -129,7 +129,7 @@ tool_input_json() {
   ! echo "$summary" | grep -q "line1"
 }
 
-# Issue #3669: this hook is why the research-verdict fragments make the Box
+# This hook is why the research-verdict fragments make the Box
 # guard its SPINDRIFT_COMMENT line's size inside the command instead of reading
 # the echoed line back — the tail keeps the wrong end of the line.
 @test "the default tail drops a marker line's head while still reading as intact base64" {

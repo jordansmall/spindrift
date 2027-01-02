@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# The Box's generated shim (ADR 0058): lib/image.nix prepends the export and
-# default preambles, and box does everything else (cmd/launcher/box/main.go).
-# The flags carry the preamble's non-exported values because exporting them
-# would change the Driver's environment.
+# The Box's generated shim (ADR 0058): lib/image.nix prepends the preambles
+# and box does everything else. The flags carry the preamble's non-exported
+# values because exporting them would change the Driver's environment.
 set -euo pipefail
 
 # The --run-state-file value below is the one source of the run-state path for
 # a Box run: box hands it to the orchestrator (writer) and the backstop (reader)
-# alike (issue #4468).
+# alike.
 exec box \
   --work-dir "${WORK_DIR:-}" \
   --outbox-dir "${OUTBOX_DIR:-}" \

@@ -1,29 +1,16 @@
 name: Agent recover
 
-# Adding the `agent-recover-trigger` label to an issue re-runs the merge gate
-# on it: `spindrift recover <n>` finds the issue's branch's open PR -- draft or
-# not -- and drives it to green (self-healing red CI up to MAX_FIX_ATTEMPTS),
-# then applies MERGE_MODE. It is the manual unstick for an issue stranded in
-# `agent-in-progress` after a killed launcher — the case `spindrift dispatch`
-# can't reconcile on its own — and the retry path for an `agent-failed` PR.
-#
-# recover owns its terminal label swaps: green -> agent-complete, exhausted red
-# -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
-# normalises the issue onto agent-in-progress before recover runs. The take
-# step below clears agent-recover-trigger first, so the label self-clears and
-# will not re-fire. agent-recover-trigger is this workflow's trigger only: the
-# daemon's recover kind reads agent-recover, and nothing on the host reads the
-# trigger. The take is still a compare-and-swap, since every claim strips both
-# recover labels (#8545): when another claim on the issue removed the trigger
-# first, this run backs off.
+# Adding the `agent-recover-trigger` label runs `spindrift recover <n>`, which
+# adopts the open PR on the issue's branch. The trigger is this workflow's
+# only (the daemon's recover kind reads agent-recover), and taking it is a
+# compare-and-swap, so a losing run backs off.
 on:
   issues:
     types: [labeled]
 
-# Serialise per issue only: two labelings of the SAME issue queue behind each
-# other (no double-recover), but different issues run concurrently. Agent boxes
-# share one Claude rate-limit window — the operator is responsible for not
-# triggering more issues than that window allows.
+# Serialise per issue only: two labelings of the same issue queue behind each
+# other, but different issues run concurrently. Boxes share one Claude
+# rate-limit window, so the operator must not trigger more than it allows.
 concurrency:
   group: agent-recover-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -41,27 +28,9 @@ jobs:
       # ./.github/actions/agent-setup from the checked-out tree.
       - uses: actions/checkout@v4
 
-      # Claim, Install Nix, and build — plus the plumbing env (RUNTIME +
-      # tokens) written to $GITHUB_ENV and the bot identity surfaced as step
-      # outputs for the recover flags below. The claim normalises onto
-      # agent-in-progress up front so recover's terminal swaps (which read from
-      # agent-in-progress)
-      # have the state they expect: it strips every other lifecycle label so
-      # the issue lands cleanly on agent-in-progress regardless of prior
-      # state. The take step already cleared agent-recover-trigger (listing it
-      # in claim-remove-labels is a no-op backstop); removing the terminal
-      # labels makes a retry-from-agent-failed /
-      # re-run-on-agent-complete start clean; removing ready-for-agent keeps a
-      # concurrent dispatch from grabbing it; removing agent-trigger drops a
-      # stale dispatch trigger that never fired. Auth is the worker GitHub App
-      # (SPINDRIFT_AGENT_WORKER_APP_*), granted Issues RW, Contents RW, Pull
-      # requests RW, Workflows RW, Checks R, Commit statuses R, Metadata R —
-      # the default GITHUB_TOKEN is not enough (the launcher merges PRs).
-      # Minting the App below yields a short-lived installation token on a
-      # per-installation rate-limit bucket, isolated from any personal PAT.
-      # The token expires ~1h after minting; the refresher step below
-      # re-mints it in the background so a run that outlives that lifetime
-      # doesn't 401 at merge (#1027).
+      # The default GITHUB_TOKEN is not enough because the launcher merges
+      # PRs. The App's installation token expires after about an hour, so the
+      # refresher step below re-mints it.
       - name: Mint worker App token
         id: app-token
         uses: actions/create-github-app-token@v1
@@ -70,10 +39,8 @@ jobs:
           private-key: ${{ secrets.SPINDRIFT_AGENT_WORKER_APP_PRIVATE_KEY }}
 
       # The label is the token. REST DELETE of a label absent from the issue
-      # returns 404 (unlike `gh issue edit --remove-label`, which succeeds
-      # either way), so a 404 means another claim on the issue stripped it
-      # first and this run skips. That claim is never the daemon's recover
-      # kind reading this label: it reads agent-recover.
+      # returns 404 (`gh issue edit --remove-label` succeeds either way), so a
+      # 404 means another claim stripped it first and this run skips.
       - name: Take the agent-recover-trigger label
         id: take
         env:
@@ -90,13 +57,9 @@ jobs:
             exit 1
           fi
 
-      # Keeps the token file current for the rest of the job: the App private
-      # key stays in this backgrounded loop's memory and a runner-temp file
-      # (umask 077) removed when the loop exits, neither reaching the launcher
-      # nor the Box; the minted short-lived tokens land on disk at the path
-      # exported as GH_APP_TOKEN_FILE below. It cannot update the GH_TOKEN
-      # agent-setup froze, so later shell gh steps re-read that file
-      # themselves.
+      # The App private key never reaches the launcher or the Box. The
+      # refresher cannot update the GH_TOKEN agent-setup froze, so later shell
+      # gh steps re-read GH_APP_TOKEN_FILE themselves.
       - name: GH token refresher
         if: steps.take.outputs.held == 'true'
         uses: ./.github/actions/gh-token-refresher
@@ -120,24 +83,9 @@ jobs:
           git-user-name: ${{ vars.AGENT_GIT_USER_NAME }}
           git-user-email: ${{ vars.AGENT_GIT_USER_EMAIL }}
 
-      # recover's exit code decides whether the park step below fires; it
-      # runs on any non-zero exit.
-      # - exit 0, labels untouched: another launcher process holds this
-      #   issue's claim for a live Box, so recover skips it (#3885).
-      # - exit 0, label already swapped: recover adopted and settled an open
-      #   PR (green->complete, red-exhausted->failed, merge-blocked->complete)
-      #   or, with no open PR, a relayed finished branch.
-      # - exit 1, labels untouched, recover-reason written: nothing to adopt
-      #   (no open PR and no relayed branch, the issue can't be fetched, or
-      #   the claim or PR lookup errors), or the logs dir can't be created.
-      #   A failure before recover starts (bad flags, a failed build) also
-      #   exits 1, but with no recover-reason.
-      #   GitHub only: if the issue was agent-complete before the claim, a
-      #   nothing-to-adopt failure restores agent-complete and exits 0
-      #   instead, when it can read and restore that state (#2477).
-      # - exit 7, no recover-reason: a signalled stop. The label may already
-      #   have moved (an abort reclaims the issue, or a settle finished
-      #   first), and the park step still fires unless the job was cancelled.
+      # The park step below fires on any non-zero exit: exit 1 with a
+      # recover-reason means nothing to adopt, and exit 7 is a signalled stop
+      # after which the label may already have moved.
       - name: Recover the issue
         id: recover
         if: steps.take.outputs.held == 'true'
@@ -149,10 +97,8 @@ jobs:
             --git-user-email "${{ steps.setup.outputs.git-user-email }}" \
             --gh-token-refresh-file "$GH_APP_TOKEN_FILE"
 
-      # Only fires when recover itself couldn't adopt (guarded on the step
-      # outcome so a failed build/install does NOT mislabel the issue). Park to
-      # agent-failed for human triage and say why — the claim already moved it
-      # off agent-recover-trigger, so without this it would sit silently on
+      # Guarded on the recover step's outcome so a failed build does not
+      # mislabel the issue. Without the park the issue would sit on
       # agent-in-progress with nothing running.
       - name: Park if nothing to recover
         if: always() && steps.recover.outcome == 'failure'

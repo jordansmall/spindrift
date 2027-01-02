@@ -1,33 +1,15 @@
 name: Agent recover
 
-# Adding the `agent-recover-trigger` label to an issue re-runs the merge gate
-# on it: `spindrift recover <n>` finds the issue's branch's open PR -- draft or
-# not -- and drives it to green (self-healing red CI up to MAX_FIX_ATTEMPTS),
-# then applies MERGE_MODE. It is the manual unstick for an issue stranded in
-# `agent-in-progress` after a killed launcher — the case `spindrift dispatch`
-# can't reconcile on its own — and the retry path for an `agent-failed` PR.
-#
-# recover owns its terminal label swaps: green -> agent-complete, exhausted red
-# -> agent-failed. Those swaps read *from* agent-in-progress, so the claim step
-# normalises the issue onto agent-in-progress before recover runs. The claim
-# also clears agent-recover-trigger, so the label self-clears and will not
-# re-fire. The check step before the claim backs off when another runner
-# already removed the label.
-#
-# This is the Forgejo Actions mirror of .github/workflows/agent-recover.yml
-# (issue #1967): a single, non-expiring `FORGEJO_TOKEN` repository secret in
-# place of the GitHub worker-App mint and gh-token-refresher, which have no
-# Forgejo analog (ADR 0038). Requires a registered self-hosted runner (the
-# `self-hosted` label) — see docs/reference.md, "Forgejo Actions dispatch
-# templates".
+# Adding the `agent-recover-trigger` label runs `spindrift recover <n>`, which
+# adopts the open PR on the issue's branch. Forgejo mirror of
+# .github/workflows/agent-recover.yml (ADR 0038).
 on:
   issues:
     types: [labeled]
 
-# Serialise per issue only: two labelings of the SAME issue queue behind each
-# other (no double-recover), but different issues run concurrently. Agent boxes
-# share one Claude rate-limit window — the operator is responsible for not
-# triggering more issues than that window allows.
+# Serialise per issue only: two labelings of the same issue queue behind each
+# other, but different issues run concurrently. Boxes share one Claude
+# rate-limit window, so the operator must not trigger more than it allows.
 concurrency:
   group: agent-recover-${{ github.event.issue.number }}
   cancel-in-progress: false
@@ -41,10 +23,8 @@ jobs:
     runs-on: self-hosted
     timeout-minutes: 180
     env:
-      # The backend and base URL reach the launcher as flags: a knob env var
-      # such as FORGEJO_BASE_URL exits 6 (ADR 0020), hence the plumbing name.
-      # The base URL falls back to Codeberg when the repo variable is unset
-      # (ADR 0038).
+      # Flags, not knob env: a knob env var such as FORGEJO_BASE_URL exits 6
+      # (ADR 0020), hence the plumbing name.
       FORGEJO_URL: ${{ vars.FORGEJO_BASE_URL || 'https://codeberg.org' }}
       FORGEJO_TOKEN: ${{ secrets.FORGEJO_TOKEN }}
     steps:
@@ -53,9 +33,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # Forgejo's label DELETE returns 204 whether or not the label was on the
-      # issue, so unlike the GitHub workflow there is no compare-and-swap: this
-      # reads the labels, then the claim edits them. Like the launcher's own
-      # claim check (#3887) it is a read-then-edit window, narrow but not closed.
+      # issue, so there is no compare-and-swap: the read-then-claim window is
+      # narrow but not closed.
       - name: Check the agent-recover-trigger label is still held
         id: held
         run: |
@@ -68,20 +47,10 @@ jobs:
             echo "held=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # Claim up front through the forgejo-label-swap composite (Forgejo REST) —
-      # the GitHub workflow does this inside agent-setup via `gh issue edit`, but
-      # `gh` cannot authenticate against a Forgejo runner. The claim normalises
-      # onto agent-in-progress so recover's terminal swaps (which read from
-      # agent-in-progress) have the state they expect: it strips every other
-      # lifecycle label so the issue lands cleanly on agent-in-progress
-      # regardless of prior state. Removing agent-recover-trigger self-clears
-      # the trigger (no re-fire); removing agent-recover drops the queue-mode
-      # label so the daemon's recover kind (which reads agent-recover, not this
-      # workflow's trigger) cannot re-adopt the issue; removing the terminal
-      # labels makes a retry-from-agent-failed / re-run-on-agent-complete
-      # start clean; removing ready-for-agent keeps a concurrent dispatch from
-      # grabbing it; removing agent-trigger drops a stale dispatch trigger that
-      # never fired.
+      # `gh` cannot authenticate to Forgejo, so the claim runs here rather than
+      # inside agent-setup. Recover's terminal swaps start from
+      # agent-in-progress, and dropping agent-recover keeps the daemon's
+      # recover kind from re-adopting the issue.
       - name: Claim the issue
         if: steps.held.outputs.held == 'true'
         uses: ./.github/actions/forgejo-label-swap
@@ -93,12 +62,9 @@ jobs:
           add-labels: agent-in-progress
           remove-labels: agent-recover agent-recover-trigger agent-failed agent-complete ready-for-agent agent-trigger agent-ambiguous-spec
 
-      # Install Nix and build — plus the plumbing env (RUNTIME + tokens) written
-      # to the job env and the bot identity surfaced as step outputs for the
-      # recover flags below. `forge: forgejo` skips agent-setup's GitHub-only
-      # rate-limit smoke and `gh` claim (that claim ran above). Auth is the
-      # single `FORGEJO_TOKEN` repository secret: Forgejo has no App-installation
-      # token to mint and its PATs do not expire (ADR 0038).
+      # `forge: forgejo` skips agent-setup's GitHub-only rate-limit smoke and
+      # `gh` claim. Forgejo tokens do not expire, so there is no App mint or
+      # gh-token-refresher here (ADR 0038).
       - name: Agent setup
         id: setup
         if: steps.held.outputs.held == 'true'
@@ -112,21 +78,9 @@ jobs:
           git-user-name: ${{ vars.AGENT_GIT_USER_NAME }}
           git-user-email: ${{ vars.AGENT_GIT_USER_EMAIL }}
 
-      # recover's exit code decides whether the park step below fires; it
-      # runs on any non-zero exit.
-      # - exit 0, labels untouched: another launcher process holds this
-      #   issue's claim for a live Box, so recover skips it (#3885).
-      # - exit 0, label already swapped: recover adopted and settled an open
-      #   PR (green->complete, red-exhausted->failed, merge-blocked->complete)
-      #   or, with no open PR, a relayed finished branch.
-      # - exit 1, labels untouched, recover-reason written: nothing to adopt
-      #   (no open PR and no relayed branch, the issue can't be fetched, or
-      #   the claim or PR lookup errors), or the logs dir can't be created.
-      #   A failure before recover starts (bad flags, a failed build) also
-      #   exits 1, but with no recover-reason.
-      # - exit 7, no recover-reason: a signalled stop. The label may already
-      #   have moved (an abort reclaims the issue, or a settle finished
-      #   first), and the park step still fires unless the job was cancelled.
+      # The park step below fires on any non-zero exit: exit 1 with a
+      # recover-reason means nothing to adopt, and exit 7 is a signalled stop
+      # after which the label may already have moved.
       - name: Recover the issue
         id: recover
         if: steps.held.outputs.held == 'true'
@@ -140,16 +94,10 @@ jobs:
             --git-user-name "${{ steps.setup.outputs.git-user-name }}" \
             --git-user-email "${{ steps.setup.outputs.git-user-email }}"
 
-      # Only fires when recover itself couldn't adopt (guarded on the step
-      # outcome so a failed build/install does NOT mislabel the issue). Park to
-      # agent-failed for human triage and say why — the claim already moved it
-      # off agent-recover-trigger, so without this it would sit silently on
-      # agent-in-progress with nothing running. The comment and label swap run
-      # through the forgejo-label-swap composite (Forgejo REST); `fj` has no
-      # label verb and is not guaranteed on the runner. Inlining the untrusted
-      # recover-reason into `comment:` is safe only because the composite hands
-      # it to its script via env (SWAP_COMMENT), never a shell expansion;
-      # nix/checks/agent-workflow-smoke.nix pins that (#4030).
+      # Guarded on the recover step's outcome so a failed build does not
+      # mislabel the issue. Inlining the untrusted recover-reason is safe only
+      # because forgejo-label-swap passes it by env (SWAP_COMMENT);
+      # nix/checks/agent-workflow-smoke.nix pins that.
       - name: Park if nothing to recover
         if: always() && steps.recover.outcome == 'failure'
         uses: ./.github/actions/forgejo-label-swap

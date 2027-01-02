@@ -675,7 +675,7 @@ func benchServer(b *testing.B) (*server, string) {
 }
 
 // BenchmarkDispatchRescan is one full findDispatch scan, which every page load
-// and every pre-#4749 stream tick paid.
+// pays.
 func BenchmarkDispatchRescan(b *testing.B) {
 	s, _ := benchServer(b)
 	b.ResetTimer()

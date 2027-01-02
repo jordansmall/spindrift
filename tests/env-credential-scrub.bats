@@ -1,9 +1,7 @@
 #!/usr/bin/env bats
 
-# Unit test for the PreToolUse hook of issue #1927 (spec #1907), driven
-# through the script's own stdin/stdout contract, not a real claude session.
-# See agent/env-credential-scrub.sh for why the hook unsets the credentials
-# instead of denylisting readers, and why it denies /proc/<pid>/environ.
+# Drives agent/env-credential-scrub.sh through its own stdin/stdout contract,
+# not a real claude session.
 
 setup() {
   : "${ENV_CREDENTIAL_SCRUB_HOOK_SCRIPT:?ENV_CREDENTIAL_SCRUB_HOOK_SCRIPT must be set}"
@@ -44,10 +42,9 @@ setup() {
   echo "$output" | jq -e '.hookSpecificOutput.permissionDecision == "deny"' >/dev/null
 }
 
-# An earlier hook matched only literal self/thread-self/pid-number forms and
-# missed this: the still-alive shell's own /proc/<pid>/environ keeps the
-# credential despite `unset`, since that memory region is fixed at exec time.
-# The hook cannot resolve $$/$BASHPID/$PPID statically, so it denies them all.
+# The still-alive shell's own /proc/<pid>/environ keeps the credential despite
+# `unset`, since that region is fixed at exec time. The hook cannot resolve
+# $$/$BASHPID/$PPID statically, so it denies them all.
 @test "denies /proc/\$\$, /proc/\$BASHPID, /proc/\$PPID, and a glob form" {
   for cmd in \
     'cat /proc/$$/environ' \
@@ -82,10 +79,8 @@ setup() {
   [ -z "$output" ]
 }
 
-# Issue #1927 AC: run the rewritten command in a real Bash subprocess so one
-# test covers both properties. The command still works and no credential
-# survives in its environment, so the two cannot trade off against each other
-# the way #1926 found them to.
+# Runs the rewritten command in a real Bash subprocess so one test covers
+# both properties: the command still works and no credential survives.
 @test "the rewritten command runs normally and never exposes the real credential" {
   run bash "$ENV_CREDENTIAL_SCRUB_HOOK_SCRIPT" <<<'{"tool_name":"Bash","tool_input":{"command":"echo start; env; echo done"}}'
   [ "$status" -eq 0 ]
@@ -115,9 +110,8 @@ setup() {
 }
 
 # `set`, `export -p`, `declare -p`, command substitution, and `&&`-chaining
-# read the shell's own variable table instead of calling `env` or `printenv`
-# by name, so this hook's first-draft denylist missed them. The unset rewrite
-# removes the variables before any of them run.
+# read the shell's own variable table without naming `env` or `printenv`, so
+# a denylist would miss them. The unset rewrite runs before any of them.
 @test "set/export -p/declare -p/command substitution/chaining never expose the credential" {
   for cmd in \
     'set' \

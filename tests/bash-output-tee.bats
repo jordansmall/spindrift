@@ -1,8 +1,7 @@
 #!/usr/bin/env bats
-# PreToolUse hook (issue #1988): rewrites every Bash tool call so its output
-# tees to a per-command file while the real exit code still propagates, so
-# PostToolUse (bash-output-summary.sh) always has a full copy to summarize
-# from, not just on overflow.
+# PreToolUse hook: rewrites every Bash tool call so its output tees to a
+# per-command file while the real exit code still propagates, so
+# bash-output-summary.sh always has a full copy to summarize from.
 
 setup() {
   : "${BASH_OUTPUT_TEE_SCRIPT:?BASH_OUTPUT_TEE_SCRIPT must be set}"

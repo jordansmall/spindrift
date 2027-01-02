@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Issue #5155: a wrong `docs` verdict skips CI's heavy matrix and lands code
+# A wrong `docs` verdict skips CI's heavy matrix and lands code
 # unchecked, so every ambiguous case must fall to `code`.
 
 bats_require_minimum_version 1.5.0
@@ -134,7 +134,7 @@ EOF
   [ "$output" = code ]
 }
 
-# Issue #5158: a comment-only .go/.nix edit takes the docs lane. Each test
+# A comment-only .go/.nix edit takes the docs lane. Each test
 # commits the old content as tag `base`, the new as tag `head`, and classifies
 # the real diff between them.
 repo_with_base() {
@@ -449,13 +449,10 @@ true
   [ "$output" = code ]
 }
 
-# Connector lane: connectors/<name>/** is its own lane, with no docs, ADR, or
-# comment-only exemption. `--connectors` names the Connectors a diff touches.
-# A path only counts when connectors/<name>/flake.nix exists at the new
-# revision, so the synthetic diffs below run against a repo whose `head` holds
-# `foo` and `bar`.
-# Classify mode also reads the connectorHosted list from lib/drivers/default.nix
-# at head and fails closed without it, so these repos carry one (none hosted).
+# Connector lane: connectors/<name>/** has no docs, ADR, or comment-only
+# exemption. A path only counts when connectors/<name>/flake.nix exists at the
+# new revision, so these repos' `head` holds `foo` and `bar`, plus the
+# connectorHosted list classify mode fails closed without.
 DRIVERS_NIX='{
   connectorHosted = [ ];
 }'
@@ -930,12 +927,9 @@ M	connectors/claude/b.go
   [ "$status" -ne 0 ]
 }
 
-# The tracker and forge scaffolds (issues #7421, #7422) are checked in the
-# connector lane as the path templates/connector-<kind>: connector-dev generates
-# each under two names. Their template files, the generator, and the Connector
-# contract all select them; plain classify mode keeps them code.
-# Stderr carries why a Go or Nix edit is code (nothing to parse at base), so
-# the verdict is read from stdout alone.
+# The tracker and forge scaffolds are checked in the connector lane as the path
+# templates/connector-<kind>; plain classify mode keeps them code. Stderr
+# carries why an edit is code, so the verdict is read from stdout alone.
 classify_code() {
   run --separate-stderr bash "$CI_CHANGES_SH" base head
   [ "$status" -eq 0 ]
@@ -1033,7 +1027,7 @@ M	nix/new-connector-other.sh
 
 # A push to main has no diff to select from, so `--connectors --all NEW` lists
 # every leg at one revision: the post-merge net under the contract set's
-# misses (issue #7996).
+# misses.
 connector_all() {
   run bash "$CI_CHANGES_SH" --connectors --all "$1" </dev/null
 }

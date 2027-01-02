@@ -1,9 +1,8 @@
 #!/usr/bin/env bats
-# Issue #7523: .github/scripts/ci-partition-checks.sh splits checks.<system>
-# into an image set and a main set by derivation closure. nix-eval-jobs and
-# nix-store are PATH stubs: the former replays a fixture of eval rows, the
-# latter walks a fixture drv graph (EDGES, one "drv dep" per line), so a check
-# that reaches an image derivation only transitively is meaningful.
+# ci-partition-checks.sh splits checks.<system> into an image set and a main
+# set by derivation closure. nix-eval-jobs replays fixture eval rows and
+# nix-store walks a fixture drv graph (EDGES, one "drv dep" per line), so a
+# check that reaches an image derivation only transitively is meaningful.
 
 bats_require_minimum_version 1.5.0
 

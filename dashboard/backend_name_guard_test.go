@@ -23,12 +23,8 @@ type backendNameHit struct {
 }
 
 // scanBackendNameComparisons reports each backend-name string literal that is
-// an operand of == or !=, a case label, or an argument to slices.Contains or
-// slices.Index in src. Walking the AST skips comments, and
-// exec.Command("git", ...) arguments or assignments are not comparisons, so
-// only a branch on a backend name is flagged. It is a tripwire, not a proof:
-// map-key lookups, a backend name held in a named constant, an aliased slices
-// import, slices.ContainsFunc and strings.Contains-style helpers escape it.
+// compared or matched in src. It is a tripwire, not a proof: map-key lookups,
+// named constants and helper functions escape it.
 func scanBackendNameComparisons(t *testing.T, filename string, src any, names map[string]bool) []backendNameHit {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -76,10 +72,8 @@ func scanBackendNameComparisons(t *testing.T, filename string, src any, names ma
 }
 
 // TestDashboardDoesNotCompareBackendNames fails when a dashboard file branches
-// on a backend name (ADR 0068), mirroring cmd/launcher's
-// TestCoreDoesNotCompareBackendNames. This module cannot import
-// backend.Registry, so the names come from backendnames_gen_test.go, rendered
-// from lib/backends.
+// on a backend name (ADR 0068). This module cannot import backend.Registry,
+// so the names come from backendnames_gen_test.go.
 func TestDashboardDoesNotCompareBackendNames(t *testing.T) {
 	if len(backendNames) == 0 {
 		t.Fatal("backendNames is empty: the guard has no names to look for")

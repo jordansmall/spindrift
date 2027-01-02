@@ -1,11 +1,7 @@
 #!/usr/bin/env bats
-# The Box entrypoint is a generated shim (issue #4302, ADR 0058): lib/image.nix
-# prepends the Driver/agent-path/default preambles, and the shim's one job is to
-# hand off to `box`. Everything box does is covered by Go (cmd/launcher/box), so
-# the only thing left to pin here is the handoff itself: the shim execs box,
-# the exported environment reaches box, and the preamble's
-# non-exported values reach it only as flags, carrying exactly the values the
-# preamble resolved.
+# The Box entrypoint is a generated shim (ADR 0058) whose one job is to hand
+# off to `box`, which Go covers. This pins the handoff: the exported
+# environment reaches box, and the non-exported values only as flags.
 
 load helper
 
@@ -28,11 +24,9 @@ FAKE
   export BOX_ARGV_LOG="$BATS_TEST_TMPDIR/box.argv"
   export BOX_ENV_LOG="$BATS_TEST_TMPDIR/box.env"
 
-  # Prepend whichever of the Driver preamble (issues #624, #433) and the baked
-  # /agent/* path defaults (issue #2531) are set, each independently guarded,
-  # in lib/image.nix's own concatenation order so the suite sees the bytes the
-  # image bakes. Outside nix none are set, the entrypoint stays unwrapped, and
-  # tests fail by design.
+  # Prepend the preambles in lib/image.nix's own concatenation order so the
+  # suite sees the bytes the image bakes. Outside nix none are set, the
+  # entrypoint stays unwrapped, and tests fail by design.
   if [ -n "${DRIVER_PREAMBLE_FILE:-}" ] || [ -n "${AGENT_PATHS_PREAMBLE_FILE:-}" ]; then
     local _wrapped="$BATS_TEST_TMPDIR/entrypoint.sh"
     {

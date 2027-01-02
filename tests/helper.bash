@@ -1,9 +1,6 @@
 # Shared bats helpers (seam-fixture vars, dispatch-env setup), loaded with
-# `load helper` by the suites that use them.
-#
-# The nix bats check derivations export the paths these helpers depend on:
-# FAKES_DIR and SPINDRIFT_SEAM_FIXTURES_DIR (the rendered contracts and
-# preambles).
+# `load helper`. The nix bats check derivations export FAKES_DIR and
+# SPINDRIFT_SEAM_FIXTURES_DIR (the rendered contracts and preambles).
 
 # The fixtures dir holds the same bytes the Go seam tests read. Each per-file
 # var only defaults from it, so an explicit export still wins.
@@ -44,9 +41,8 @@ setup_dispatch_env() {
   set_dispatch_env
   cd "$BATS_TEST_TMPDIR" || exit
   # A github read needs a Connector row the bats harness does not apply, so
-  # dispatch reads a local issue and lands through the git forge instead. The
-  # host seeds the Box's mirror from that remote (issue #6898), so it needs a
-  # main branch to clone.
+  # dispatch reads a local issue and lands through the git forge. The host
+  # seeds the Box's mirror from that remote, so it needs a main branch.
   git init -q -b main remote-work
   git -C remote-work -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m seed
   git clone -q --bare remote-work remote.git
@@ -62,13 +58,9 @@ set_dispatch_env() {
   export GH_TOKEN="fake-token"
   export CLAUDE_CODE_OAUTH_TOKEN="fake-oauth"
   # The fake runtime cannot answer the socket carrier's transport probe, so
-  # launcher-level suites pin the log carrier rather than take the schema
-  # default.
-  # Bound the merge gate's poll loop (issue #2424): a test that
-  # reaches it without its own values would inherit the production defaults
-  # (3600s timeout, 30s interval) and really sleep, as CI did on PR #2410.
-  # Interval 0 keeps iterations instant; a small nonzero timeout still lets it
-  # iterate once.
+  # launcher-level suites pin the log carrier. The merge gate's poll loop is
+  # bounded because the production defaults (3600s timeout, 30s interval)
+  # would really sleep; a small nonzero timeout still lets it iterate once.
   # shellcheck disable=SC2034 # read by the sourcing suites
   DISPATCH_FLAGS=(
     --repo-slug owner/repo

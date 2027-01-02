@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Issue #5860: eval-stats-render.sh turns two NIX_SHOW_STATS captures into the
+# eval-stats-render.sh turns two NIX_SHOW_STATS captures into the
 # Markdown table a reviewer reads. It reports eval cost and never gates on it,
 # so every content problem must still exit 0.
 
