@@ -94,7 +94,7 @@ func TestRunContinuous_RefillsFreedSlotWhileOthersRunning(t *testing.T) {
 
 	select {
 	case <-started3:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("issue #3 was never dispatched — slot did not refill while #2 was still running")
 	}
 
@@ -105,7 +105,7 @@ func TestRunContinuous_RefillsFreedSlotWhileOthersRunning(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RunContinuous: got %v, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return after #2 was released")
 	}
 
@@ -175,7 +175,7 @@ func TestRunContinuous_RefillPicksUpIssueUnblockedMidRun(t *testing.T) {
 
 	select {
 	case <-started2:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("issue #2 was never dispatched after its blocker resolved mid-run")
 	}
 
@@ -184,7 +184,7 @@ func TestRunContinuous_RefillPicksUpIssueUnblockedMidRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RunContinuous: got %v, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -249,7 +249,7 @@ func TestRunContinuous_StaleProbeStopsRefillLetsInFlightFinish(t *testing.T) {
 		if !errors.Is(err, ErrImageStale) {
 			t.Fatalf("RunContinuous: got %v, want ErrImageStale", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -329,7 +329,7 @@ func TestRunContinuous_StaleDrainWithInFlightBoxReportsHeldBack(t *testing.T) {
 	var err error
 	select {
 	case err = <-resultCh:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -426,7 +426,7 @@ func TestRunContinuous_StaleDrainDiscoverErrorReportsHeldBackUnknown(t *testing.
 		close(release1)
 		select {
 		case err = <-resultCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(hangGuard):
 			t.Fatal("RunContinuous did not return")
 		}
 	})
@@ -884,7 +884,7 @@ func TestRunContinuous_RefillCycleGuardSkipsAndReports(t *testing.T) {
 
 	select {
 	case err = <-resultCh:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return — cycle guard may have hung a refill")
 	}
 
@@ -1302,7 +1302,7 @@ func TestRunContinuous_CompletionDrainsAllFreedSlots(t *testing.T) {
 		for i := 0; i < n; i++ {
 			select {
 			case <-calls:
-			case <-time.After(3 * time.Second):
+			case <-time.After(hangGuard):
 				t.Fatalf("timed out waiting for discover call %d/%d", i+1, n)
 			}
 		}
@@ -1329,12 +1329,12 @@ func TestRunContinuous_CompletionDrainsAllFreedSlots(t *testing.T) {
 
 	select {
 	case <-started4:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("issue #4 was never dispatched after the backlog became visible")
 	}
 	select {
 	case <-started5:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("issue #5 was never dispatched -- completion refill filled only one freed slot instead of draining all of them, so the pool never climbed back to MAX_PARALLEL")
 	}
 
@@ -1346,7 +1346,7 @@ func TestRunContinuous_CompletionDrainsAllFreedSlots(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RunContinuous: got %v, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -1414,7 +1414,7 @@ func TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss(t *testing.T) {
 		for i := 0; i < n; i++ {
 			select {
 			case <-calls:
-			case <-time.After(3 * time.Second):
+			case <-time.After(hangGuard):
 				t.Fatalf("timed out waiting for discover call %d/%d", i+1, n)
 			}
 		}
@@ -1434,7 +1434,7 @@ func TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss(t *testing.T) {
 
 	select {
 	case <-started2:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("issue #2 was never dispatched by a background poll tick -- refill only fires on completion")
 	}
 
@@ -1445,7 +1445,7 @@ func TestRunContinuous_PollRefillsSlotLeftIdleByTransientMiss(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RunContinuous: got %v, want nil", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return after #1 was released")
 	}
 
@@ -1623,7 +1623,7 @@ func TestRunContinuous_ClaimedSetReachesPendingVerbatim(t *testing.T) {
 	var err error
 	select {
 	case err = <-resultCh:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 	if !errors.Is(err, ErrImageStale) {
@@ -1807,7 +1807,7 @@ func TestRunContinuous_StopClosedWhileBoxInFlight_DrainsWithoutFurtherLaunchAndP
 
 		select {
 		case <-started1:
-		case <-time.After(2 * time.Second):
+		case <-time.After(hangGuard):
 			t.Fatal("issue #1 was never dispatched")
 		}
 
@@ -1820,7 +1820,7 @@ func TestRunContinuous_StopClosedWhileBoxInFlight_DrainsWithoutFurtherLaunchAndP
 
 		select {
 		case err = <-resultCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(hangGuard):
 			t.Fatal("RunContinuous did not return after #1 was released")
 		}
 	})
@@ -1927,7 +1927,7 @@ func TestRunContinuous_StaleThenStop_ReturnsErrSignalledStopNotErrImageStale(t *
 
 	select {
 	case <-started1:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("issue #1 was never dispatched")
 	}
 
@@ -1945,7 +1945,7 @@ func TestRunContinuous_StaleThenStop_ReturnsErrSignalledStopNotErrImageStale(t *
 		if errors.Is(err, ErrImageStale) {
 			t.Fatalf("RunContinuous: got ErrImageStale wrapped in, want ErrSignalledStop only (stop must win over stale)")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 }
@@ -2151,7 +2151,7 @@ func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_PrintsPromptlyNotAf
 
 	select {
 	case <-sleeping:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("refill never reached the backoff sleep")
 	}
 
@@ -2160,7 +2160,7 @@ func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_PrintsPromptlyNotAf
 	// The sleep is held open by release, so the line proves the watcher
 	// printed without the sleep returning.
 	found := false
-	deadline := time.After(1 * time.Second)
+	deadline := time.After(hangGuard)
 	for !found {
 		select {
 		case line := <-lines:
@@ -2176,7 +2176,7 @@ func TestRunContinuous_StopClosedDuringRateLimitBackoffSleep_PrintsPromptlyNotAf
 
 	select {
 	case err = <-resultCh:
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return after the backoff sleep was released")
 	}
 	if !errors.Is(err, ErrSignalledStop) {
@@ -2218,8 +2218,12 @@ func (s *settleSignal) Settle(d dispatch.Dispatcher, num string, gen uint64, res
 	return st
 }
 
-// waitOn fails the test if ch does not receive within 2s, the same timeout
-// this file's other RunContinuous scenarios use throughout. Generic so it
+// hangGuard bounds every wait on an event a scenario expects to happen. It is
+// only a hang guard, never the claim: a passing run never waits it out, and a
+// shorter one lost to a starved scheduler on a loaded CI runner.
+const hangGuard = 10 * time.Second
+
+// waitOn fails the test if ch does not receive within hangGuard. Generic so it
 // covers both a started-signal (chan struct{}) and a killed/settled-name
 // channel (chan string).
 func waitOn[T any](t *testing.T, ch <-chan T, msg string) T {
@@ -2227,7 +2231,7 @@ func waitOn[T any](t *testing.T, ch <-chan T, msg string) T {
 	select {
 	case v := <-ch:
 		return v
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal(msg)
 		var zero T
 		return zero
@@ -2301,7 +2305,7 @@ func TestRunContinuous_AbortClosedWhileBoxInFlight_ReclaimsAndAbandons(t *testin
 
 		select {
 		case err = <-resultCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(hangGuard):
 			t.Fatal("RunContinuous did not return")
 		}
 	})
@@ -2403,7 +2407,7 @@ func TestRunContinuous_AbortClosedWithMultipleBoxesInFlight_ReclaimsEachOne(t *t
 		if !errors.Is(err, ErrSignalledStop) {
 			t.Fatalf("RunContinuous: got %v, want ErrSignalledStop", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -2493,7 +2497,7 @@ func TestRunContinuous_AbortAfterOneSettles_OnlyInFlightIssueReclaimed(t *testin
 		if !errors.Is(err, ErrSignalledStop) {
 			t.Fatalf("RunContinuous: got %v, want ErrSignalledStop", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -2634,7 +2638,7 @@ func TestRunContinuous_StopAndAbortBothClosed_ReturnsErrSignalledStopAndReclaims
 		if !errors.Is(err, ErrSignalledStop) {
 			t.Fatalf("RunContinuous: got %v, want ErrSignalledStop", err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(hangGuard):
 		t.Fatal("RunContinuous did not return")
 	}
 
@@ -2744,7 +2748,7 @@ func TestRunContinuous_AbortReclaimInFlight_HoldsReturnUntilTransitioned(t *test
 
 		select {
 		case err = <-resultCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(hangGuard):
 			t.Fatal("RunContinuous did not return after the transition was released")
 		}
 	})
@@ -2835,7 +2839,7 @@ func TestRunContinuous_AbortBeforeContainerCreated_StopsBoxAndReleasesIssue(t *t
 
 		select {
 		case err = <-resultCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(hangGuard):
 			t.Fatal("RunContinuous did not return after the reclaimed Box was released")
 		}
 	})
@@ -2887,10 +2891,10 @@ func newAwaitingSettle(reg *terminate.Registry) *awaitingSettle {
 }
 
 // awaitingSettleSpinDeadline bounds the busy-spin in Settle below well past
-// every caller's own 2s waitOn timeout, so a regression that never marks the
-// registry or closes release stops this goroutine instead of pinning a core
-// for the rest of the package run.
-const awaitingSettleSpinDeadline = 10 * time.Second
+// every caller's own hangGuard waitOn timeout, so a regression that never
+// marks the registry or closes release stops this goroutine instead of
+// pinning a core for the rest of the package run.
+const awaitingSettleSpinDeadline = 3 * hangGuard
 
 // Settle spins on reg.Marked via runtime.Gosched rather than a channel
 // receive because terminate.Registry exposes no notification seam
