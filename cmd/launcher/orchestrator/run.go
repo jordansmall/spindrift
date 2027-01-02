@@ -930,7 +930,7 @@ func seedDeltaReviewPrompt(promptFile string, state runstate.RunState, delta lan
 		b.WriteString("changed since then:\n\n")
 		fmt.Fprintf(&b, "  git diff %s..HEAD --stat                     # shape of what changed since approval\n", state.ReviewedCommitAnchor)
 		fmt.Fprintf(&b, "  git diff %s..HEAD > /tmp/review-delta.patch  # delta diff, written once\n", state.ReviewedCommitAnchor)
-		fmt.Fprintf(&b, "  git log %s..HEAD --oneline                   # new commits since approval\n\n", state.ReviewedCommitAnchor)
+		fmt.Fprintf(&b, "  git log %s..HEAD --format='%%h %%s%%n%%n%%b'      # new commits since approval\n\n", state.ReviewedCommitAnchor)
 	}
 	if state.ReviewFindings != "" {
 		b.WriteString("### The approving round's own findings\n\n")

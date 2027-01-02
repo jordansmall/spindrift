@@ -5239,7 +5239,7 @@ func TestSeedReviewPromptFromStateIncludesDeltaFocusForValidAnchor(t *testing.T)
 	}
 	wantStat := "git diff " + anchor + "..HEAD --stat"
 	wantDeltaFile := "git diff " + anchor + "..HEAD > /tmp/review-delta.patch"
-	wantLog := "git log " + anchor + "..HEAD --oneline"
+	wantLog := "git log " + anchor + "..HEAD --format='%h %s%n%n%b'"
 	if !strings.Contains(gotStr, wantStat) {
 		t.Errorf("seeded review prompt = %q, want it to name the focus range's shape %q", gotStr, wantStat)
 	}

@@ -6782,7 +6782,7 @@ artifact, not a growing transcript:
   real git commit SHA (7 to 64 lowercase hex characters, covering both a
   SHA-1 and a SHA-256 repo), the same round-N review prompt also gets a
   "### Delta focus" section naming the range since that anchor — `git diff
-  <anchor>..HEAD` and `git log <anchor>..HEAD --oneline` — as where to
+  <anchor>..HEAD` and `git log <anchor>..HEAD --format='%h %s%n%n%b'` — as where to
   concentrate the hunt (issue #2551). The full branch diff stays available
   throughout; this narrows where the reviewer spends its attention, never
   what it's allowed to see, and territory outside that range (assumed
