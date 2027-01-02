@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.10](https://github.com/jordansmall/spindrift/compare/github-v0.6.9...github-v0.6.10) (2027-01-02)
+
+
+### Code Refactoring
+
+* **connectors/github:** stop introspecting App installation tokens ([c71cc6a](https://github.com/jordansmall/spindrift/commit/c71cc6a02509e6133077facd1da32bbd94ea2f57)), closes [#7382](https://github.com/jordansmall/spindrift/issues/7382)
+
 ## [0.6.9](https://github.com/jordansmall/spindrift/compare/github-v0.6.8...github-v0.6.9) (2027-01-02)
 
 
