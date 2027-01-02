@@ -15,8 +15,6 @@ import (
 	"unsafe"
 )
 
-const nonblockStderrEnv = "DRIVER_EXEC_TEST_NONBLOCK_STDERR"
-
 // TestHelperNonblockStderrDriver is the fake Driver for
 // TestRunSurvivesDriverSettingNonblockOnSharedStderr: like libuv, it flips
 // O_NONBLOCK on its own fd 2, then streams one large line and exits.

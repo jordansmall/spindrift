@@ -19,10 +19,19 @@ import (
 	"spindrift.dev/launcher/internal/promptassembly"
 )
 
+// nonblockStderrEnv marks a re-exec'd TestHelperNonblockStderrDriver child. It
+// lives here, not in that linux-only test, so TestMain builds on every platform.
+const nonblockStderrEnv = "DRIVER_EXEC_TEST_NONBLOCK_STDERR"
+
 // TestMain points defaultHeartbeatLog off /tmp: a handoff without a
 // HeartbeatLog would otherwise write the Box's /tmp/heartbeat.log, which a
-// macOS Nix host shares across builds.
+// macOS Nix host shares across builds. A re-exec'd helper child skips the temp
+// dir, since it may never reach RemoveAll; add each new helper's env var to
+// the check below.
 func TestMain(m *testing.M) {
+	if os.Getenv(nonblockStderrEnv) != "" {
+		os.Exit(m.Run())
+	}
 	dir, err := os.MkdirTemp("", "driver-exec-test")
 	if err != nil {
 		panic(err)
