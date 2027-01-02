@@ -268,13 +268,22 @@ func withFixtureRemovedVar(t *testing.T) {
 func TestRenderPrompt(t *testing.T) {
 	env := map[string]string{"BASE_BRANCH": "main", "BRANCH": "agent/issue-9"}
 
+	directiveRaw, err := os.ReadFile(filepath.Join(repopath.PromptsDir(), "fragments", "caveman-directive.md"))
+	if err != nil {
+		t.Fatalf("read caveman directive fragment: %v", err)
+	}
+	directive := strings.TrimSpace(string(directiveRaw))
+	if directive == "" {
+		t.Fatalf("caveman directive fragment is empty; the negative check would be vacuous")
+	}
+
 	t.Run("caveman baked", func(t *testing.T) {
 		got, err := RenderPrompt(repopath.PromptsDir(), skillsDirWith(t, "x", "caveman"), testReg, lookup(env))
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, want := range []string{
-			"Default to the `/caveman` skill",
+			directive,
 			"Skills available: caveman.",
 			"onto `main`",
 			"branch `agent/issue-9`",
@@ -343,7 +352,7 @@ func TestRenderPrompt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(got, "Skills available: commit, tdd.") || strings.Contains(got, "Default to the `/caveman`") {
+		if !strings.Contains(got, "Skills available: commit, tdd.") || strings.Contains(got, directive) {
 			t.Errorf("unexpected skill rendering: %q", got[:120])
 		}
 	})
