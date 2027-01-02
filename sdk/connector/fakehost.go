@@ -49,37 +49,25 @@ const (
 	routeRepoVar  = "{repo}"
 )
 
-// httpMethods, fixedRequestHeaders, neverRequestHeader, fixedResponseHeaders
-// and neverResponseHeader mirror the host's (cmd/launcher/internal/connectorhost);
-// the SDK module cannot import them, so a change there lands here too.
+// httpMethods mirrors the host's (cmd/launcher/internal/connectorhost); the SDK
+// module cannot import it, so a change there lands here too.
 var httpMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"}
-
-var fixedRequestHeaders = []string{
-	"Accept", "Accept-Language", "Cache-Control", "Content-Type",
-	"If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since",
-}
 
 // neverRequestHeader reports a request header no Route may declare; name is
 // canonical. The host rejects such a declaration when it loads the Route table,
 // which the fake does not, so the fake refuses a declared one at request time.
 func neverRequestHeader(name string) bool {
-	switch name {
-	case "Authorization", "Cookie", "Host", "Forwarded", "Via", "X-Real-Ip":
-		return true
-	}
-	return strings.HasPrefix(name, "X-Forwarded-") || strings.HasPrefix(name, "Proxy-")
-}
-
-var fixedResponseHeaders = []string{
-	"Content-Type", "Content-Length", "Content-Range", "Date", "ETag",
-	"Last-Modified", "Link", "Location", "Retry-After",
+	return slices.Contains(neverRequestHeaders, name) ||
+		slices.ContainsFunc(neverRequestHeaderPrefixes, func(p string) bool {
+			return strings.HasPrefix(name, p)
+		})
 }
 
 // neverResponseHeader reports a response header no Route may expose; name is
 // canonical. The host rejects a declaration at load, which the fake does not, so
 // the fake withholds it even if declared.
 func neverResponseHeader(name string) bool {
-	return name == "Set-Cookie" || name == "Set-Cookie2"
+	return slices.Contains(neverResponseHeaders, name)
 }
 
 // LoadRoutes decodes the declared Route table from RoutesEnv.

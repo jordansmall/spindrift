@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"spindrift.dev/launcher/internal/connectorprotocol"
 )
 
 // stubTransport answers every request the Network admits and records it: the
@@ -125,7 +127,7 @@ func FuzzHTTPRequest(f *testing.F) {
 			for k := range r.Header {
 				switch {
 				case strings.EqualFold(r.URL.Host, "api.example.com"):
-					if !slices.Contains(fixedRequestHeaders, k) && !slices.Contains(extras, k) && k != "Authorization" {
+					if !slices.Contains(connectorprotocol.FixedRequestHeaders, k) && !slices.Contains(extras, k) && k != "Authorization" {
 						t.Fatalf("sent header %q for %q", k, raw)
 					}
 				case k != "Range":

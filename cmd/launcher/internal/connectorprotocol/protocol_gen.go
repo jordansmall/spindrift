@@ -240,6 +240,26 @@ const (
 	ResultPageLimit = 100
 )
 
+// FixedRequestHeaders is what a guest may send on any route; a route declares
+// anything else in RequestHeaders. Names are canonical.
+var FixedRequestHeaders = []string{"Accept", "Accept-Language", "Cache-Control", "Content-Type", "If-Match", "If-Modified-Since", "If-None-Match", "If-Unmodified-Since"}
+
+// FixedResponseHeaders is what a guest may read on any route; a route declares
+// anything else in ResponseHeaders.
+var FixedResponseHeaders = []string{"Content-Type", "Content-Length", "Content-Range", "Date", "ETag", "Last-Modified", "Link", "Location", "Retry-After"}
+
+// NeverRequestHeaders are request headers no route may declare: the host owns
+// the credential and the connection's identity.
+var NeverRequestHeaders = []string{"Authorization", "Cookie", "Host", "Forwarded", "Via", "X-Real-Ip"}
+
+// NeverRequestHeaderPrefixes extends NeverRequestHeaders to every header with one
+// of these prefixes.
+var NeverRequestHeaderPrefixes = []string{"X-Forwarded-", "Proxy-"}
+
+// NeverResponseHeaders are response headers no route may declare: a cookie is a
+// credential the host keeps.
+var NeverResponseHeaders = []string{"Set-Cookie", "Set-Cookie2"}
+
 // The canonical event kinds.
 const (
 	// EventStart: A model call (turn) begins. Fills Timestamp and MessageID. The classifier counts it as agent progress. A CLI with no per-call start record (claude) emits one per assistant or user turn as its progress marker, even for a line with no decodable content.

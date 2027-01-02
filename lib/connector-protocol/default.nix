@@ -88,6 +88,50 @@ let
       (entry "permanent" "Every other failure, and any answer naming no class or one core does not know.")
     ];
 
+    # The header sets the host and the fake host both enforce on an http_request,
+    # in canonical (textproto) form. A route may send or read the fixed sets with
+    # no declaration; the never sets carry the credential and the connection's
+    # identity, which the host owns, so no route may declare them.
+    headers = {
+      fixedRequest = [
+        "Accept"
+        "Accept-Language"
+        "Cache-Control"
+        "Content-Type"
+        "If-Match"
+        "If-Modified-Since"
+        "If-None-Match"
+        "If-Unmodified-Since"
+      ];
+      fixedResponse = [
+        "Content-Type"
+        "Content-Length"
+        "Content-Range"
+        "Date"
+        "ETag"
+        "Last-Modified"
+        "Link"
+        "Location"
+        "Retry-After"
+      ];
+      neverRequest = [
+        "Authorization"
+        "Cookie"
+        "Host"
+        "Forwarded"
+        "Via"
+        "X-Real-Ip"
+      ];
+      neverRequestPrefixes = [
+        "X-Forwarded-"
+        "Proxy-"
+      ];
+      neverResponse = [
+        "Set-Cookie"
+        "Set-Cookie2"
+      ];
+    };
+
     # Every ceiling that has a hand-written core constant, which the agreement test
     # pins. The unit is the name's suffix or, with none, bytes (a count where the
     # doc says so).
