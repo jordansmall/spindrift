@@ -1085,7 +1085,9 @@ func dirExists(path string) bool {
 
 // Each Pass fetches into a dir of its own under the operator's tree (a podman
 // machine on macOS shares it, unlike /tmp), and the release removes it, so
-// parallel Passes never share a mirror and none outlives its Box.
+// parallel Passes never share a mirror and none outlives its Box. The
+// pass-*.lock beside each dir is what lets the startup sweep reclaim one a
+// killed launcher left behind, so the release removes it too.
 func TestSeedMirrorHook_HostFetch_FreshDirPerPassRemovedOnRelease(t *testing.T) {
 	gitIdentity(t)
 	fx := forgetest.NewGitRepoFixture(t, "main")
@@ -1116,9 +1118,15 @@ func TestSeedMirrorHook_HostFetch_FreshDirPerPassRemovedOnRelease(t *testing.T) 
 		}
 	}
 
+	if _, err := os.Stat(lockeddir.LockPath(filepath.Dir(dir1))); err != nil {
+		t.Errorf("no lock beside the first Pass's mirror: %v", err)
+	}
 	release1()
 	if dirExists(dir1) || dirExists(filepath.Dir(dir1)) {
 		t.Errorf("first Pass's mirror survives its release: %s", dir1)
+	}
+	if _, err := os.Stat(lockeddir.LockPath(filepath.Dir(dir1))); !os.IsNotExist(err) {
+		t.Errorf("first Pass's lock survives its release: stat err = %v", err)
 	}
 	if !dirExists(dir2) {
 		t.Errorf("releasing the first Pass removed the second's mirror %s", dir2)
@@ -1246,10 +1254,9 @@ func TestNewScratchMirrorDir_LocksBesideDirAndRemoveDropsBoth(t *testing.T) {
 	}
 }
 
-func TestSweepOrphanedLockedDirs_RemovesOrphanScratchMirrorKeepsLive(t *testing.T) {
+func TestSweepOrphanedLockedDirs_RemovesOrphansKeepsLive(t *testing.T) {
 	pwd := t.TempDir()
-	root := hostpaths.ScratchMirrorRoot(pwd)
-	mk := func(name string) string {
+	mk := func(root, name string) string {
 		d := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Join(d, "repo.git"), 0o700); err != nil {
 			t.Fatal(err)
@@ -1259,26 +1266,39 @@ func TestSweepOrphanedLockedDirs_RemovesOrphanScratchMirrorKeepsLive(t *testing.
 		}
 		return d
 	}
-	orphan, live := mk("mirror-orphan"), mk("mirror-live")
-	f, err := os.Open(lockeddir.LockPath(live))
-	if err != nil {
-		t.Fatal(err)
+	roots := map[string]string{
+		scratchMirrorPrefix: hostpaths.ScratchMirrorRoot(pwd),
+		passMirrorPrefix:    hostpaths.MirrorRoot(pwd),
 	}
-	defer f.Close()
-	if err := flock.TryExclusive(f); err != nil {
-		t.Fatal(err)
+	var orphans, lives []string
+	for prefix, root := range roots {
+		orphans = append(orphans, mk(root, prefix+"orphan"))
+		live := mk(root, prefix+"live")
+		lives = append(lives, live)
+		f, err := os.Open(lockeddir.LockPath(live))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := flock.TryExclusive(f); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	sweepOrphanedLockedDirs(pwd, io.Discard)
 
-	for _, p := range []string{orphan, lockeddir.LockPath(orphan)} {
-		if _, err := os.Stat(p); !os.IsNotExist(err) {
-			t.Errorf("orphan %s survives the sweep: stat err = %v", p, err)
+	for _, orphan := range orphans {
+		for _, p := range []string{orphan, lockeddir.LockPath(orphan)} {
+			if _, err := os.Stat(p); !os.IsNotExist(err) {
+				t.Errorf("orphan %s survives the sweep: stat err = %v", p, err)
+			}
 		}
 	}
-	for _, p := range []string{live, lockeddir.LockPath(live)} {
-		if _, err := os.Stat(p); err != nil {
-			t.Errorf("live %s was swept: %v", p, err)
+	for _, live := range lives {
+		for _, p := range []string{live, lockeddir.LockPath(live)} {
+			if _, err := os.Stat(p); err != nil {
+				t.Errorf("live %s was swept: %v", p, err)
+			}
 		}
 	}
 }

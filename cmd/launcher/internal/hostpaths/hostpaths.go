@@ -15,7 +15,8 @@ func OutboxDir(pwd, key string) string {
 	return filepath.Join(OutboxRoot(pwd), key)
 }
 
-// MirrorRoot is the directory holding each Pass's host-fetched mirror.
+// MirrorRoot is the directory holding each Pass's host-fetched pass-* mirror
+// and the pass-*.lock beside it.
 func MirrorRoot(pwd string) string {
 	return filepath.Join(pwd, ".spindrift", "mirror")
 }

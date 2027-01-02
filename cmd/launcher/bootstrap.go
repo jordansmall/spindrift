@@ -295,14 +295,18 @@ func removeScratchMirrors() {
 	scratchMirrors = nil
 }
 
-const scratchMirrorPrefix = "mirror-"
+const (
+	scratchMirrorPrefix = "mirror-"
+	passMirrorPrefix    = "pass-"
+)
 
 // sweepOrphanedLockedDirs reaps the per-process scratch mirror and credentials
-// dirs a SIGKILLed launcher left behind, which only that launcher's own
-// release would have removed. Best-effort and unconditional, like
-// sweepOrphanedSandboxes.
+// dirs and the per-Pass mirror dirs a SIGKILLed launcher left behind, which
+// only that launcher's own release would have removed. Best-effort and
+// unconditional, like sweepOrphanedSandboxes.
 func sweepOrphanedLockedDirs(pwd string, stderr io.Writer) {
 	lockeddir.Sweep(hostpaths.ScratchMirrorRoot(pwd), scratchMirrorPrefix, "scratch mirror", stderr)
+	lockeddir.Sweep(hostpaths.MirrorRoot(pwd), passMirrorPrefix, "per-Pass mirror", stderr)
 	lockeddir.Sweep(hostpaths.CredentialRoot(pwd), credentialRunPrefix, "credentials dir", stderr)
 }
 
@@ -361,16 +365,16 @@ func seedMirrorHook(c config, pwd string, seeder forge.MirrorSeeder) func() (str
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			return "", nil, err
 		}
-		tmp, err := os.MkdirTemp(root, "pass-")
+		lock, tmp, err := lockeddir.Create(root, passMirrorPrefix)
 		if err != nil {
 			return "", nil, err
 		}
 		dir := filepath.Join(tmp, "repo.git")
 		if err := seeder.SeedMirror(dir); err != nil {
-			_ = os.RemoveAll(tmp)
+			lockeddir.Release(lock, tmp)
 			return "", nil, fmt.Errorf("host-side fetch of the %s Target repo: %w", c.CodeForge, err)
 		}
-		return dir, func() { _ = os.RemoveAll(tmp) }, nil
+		return dir, func() { lockeddir.Release(lock, tmp) }, nil
 	}
 }
 
