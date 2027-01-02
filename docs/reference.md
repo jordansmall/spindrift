@@ -5141,10 +5141,16 @@ description and a regen.
   Done-category warning stays silent. Within 0.4.0, giving a `forge.checks`
   check an optional `neverStarted` takes no bump either: an older Connector
   sends none, so core reads every check as started and a cancelled check gets
-  a fix pass as before. Protocol 0.4.1 gave a `forge.reviewThreads` thread
-  comment and review summary an optional `bot` flag, true when the forge
-  reports the author as an automated account; an older Connector sends none,
-  so core reads every author as non-bot. Within 0.4.1, giving a
+  a fix pass as before. Within 0.4.0, letting a `tracker.nativeDeps` or
+  `tracker.blocks` reply carry an `owner/repo#id` for an issue in another
+  repository takes no bump either: an older Connector sends bare ids only, so
+  core reads the reply as before. A spindrift release before v0.36.2 refuses
+  the qualified id with `ErrAnswer`: its `tracker.nativeDeps` lookup falls
+  back to body parsing and its `tracker.blocks` lookup fails. Protocol 0.4.1
+  gave a `forge.reviewThreads` thread comment and review summary an optional
+  `bot` flag, true when the forge reports the author as an automated account;
+  an older Connector sends none, so core reads every author as non-bot.
+  Within 0.4.1, giving a
   `forge.securityAlerts` alert its optional `code` block takes no bump either:
   an older Connector answers `kind: code` as not enabled and sends no code
   alert, and the `code` Security source reads that answer as a scanner that
