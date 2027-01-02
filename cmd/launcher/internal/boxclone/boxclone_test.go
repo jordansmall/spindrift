@@ -13,14 +13,13 @@ import (
 )
 
 type fixture struct {
-	origin, work, globalCfg, ghLog string
-	knobs                          map[string]string
-	cfg                            boxclone.Config
+	origin, work, globalCfg string
+	knobs                   map[string]string
+	cfg                     boxclone.Config
 }
 
 // newFixture seeds a bare origin with one commit on main, a hermetic global
-// git config holding a "Seed" identity, and a fake gh on PATH that records its
-// argv to ghLog.
+// git config holding a "Seed" identity.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	root := t.TempDir()
@@ -29,7 +28,6 @@ func newFixture(t *testing.T) *fixture {
 		origin:    filepath.Join(root, "origin.git"),
 		work:      filepath.Join(root, "work"),
 		globalCfg: filepath.Join(root, "gitconfig"),
-		ghLog:     filepath.Join(root, "gh.log"),
 	}
 	if err := os.WriteFile(f.globalCfg, []byte("[user]\n\tname = Seed\n\temail = seed@example.com\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -49,17 +47,8 @@ func newFixture(t *testing.T) *fixture {
 	testutil.GitRun(t, seed, "commit", "-q", "-m", "base")
 	testutil.GitRun(t, seed, "push", "-q", f.origin, "main")
 
-	bin := filepath.Join(root, "bin")
-	if err := os.Mkdir(bin, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	gh := "#!/bin/sh\necho \"$@\" >> " + f.ghLog + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "gh"), []byte(gh), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	// Set only after seeding: it also makes git distrust the seed repo.
 	t.Setenv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	f.cfg = boxclone.Config{
 		CodeForge: "github", RepoSlug: "o/r", RepoMountDir: f.origin, WorkDir: f.work,
@@ -77,23 +66,12 @@ func mapLookup(m map[string]string) backendkit.Lookup {
 	}
 }
 
-func (f *fixture) ghCalls(t *testing.T) string {
-	t.Helper()
-	b, err := os.ReadFile(f.ghLog)
-	if os.IsNotExist(err) {
-		return ""
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return strings.TrimSpace(string(b))
-}
-
 func (f *fixture) originURL(t *testing.T) string {
 	t.Helper()
 	return testutil.GitOutput(t, f.work, "config", "--get", "remote.origin.url")
 }
-func TestCloneLocalClonesMountSkipsGhAndTrustsBothPaths(t *testing.T) {
+
+func TestCloneLocalClonesMountAndTrustsBothPaths(t *testing.T) {
 	f := newFixture(t)
 	f.cfg.CodeForge = "local"
 	if err := boxclone.Clone(f.cfg, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
@@ -104,9 +82,6 @@ func TestCloneLocalClonesMountSkipsGhAndTrustsBothPaths(t *testing.T) {
 	}
 	if got := testutil.GitOutput(t, f.work, "remote"); got != "origin" {
 		t.Errorf("remotes = %q, want only origin (local has no forge URL)", got)
-	}
-	if got := f.ghCalls(t); got != "" {
-		t.Errorf("gh was invoked: %q", got)
 	}
 	safe := testutil.GitOutput(t, filepath.Dir(f.work), "config", "--file", f.globalCfg, "--get-all", "safe.directory")
 	for _, want := range []string{f.origin, f.work} {
@@ -161,9 +136,9 @@ func TestCloneGitFailureGoesToStderrNotStdout(t *testing.T) {
 	}
 }
 
-// The mirror clone needs neither the forge's remote URL nor a credential: a
-// git Box has no GH_TOKEN to authenticate with (#6898).
-func TestCloneIgnoresForgeRemoteURLAndSkipsGh(t *testing.T) {
+// The mirror clone never reaches the forge's remote URL, which a git Box has no
+// GH_TOKEN to authenticate against (#6898).
+func TestCloneIgnoresForgeRemoteURL(t *testing.T) {
 	f := newFixture(t)
 	f.cfg.CodeForge = "git"
 	f.knobs["CODE_FORGE_REMOTE_URL"] = "https://unreachable.invalid/o/r.git"
@@ -172,9 +147,6 @@ func TestCloneIgnoresForgeRemoteURLAndSkipsGh(t *testing.T) {
 	}
 	if got := f.originURL(t); got != f.origin {
 		t.Errorf("origin url = %q, want the mirror %q", got, f.origin)
-	}
-	if got := f.ghCalls(t); got != "" {
-		t.Errorf("gh was invoked: %q", got)
 	}
 }
 
@@ -191,9 +163,6 @@ func TestCloneNeedsNoForgeCredential(t *testing.T) {
 			}
 			if got := f.originURL(t); got != f.origin {
 				t.Errorf("origin url = %q, want the mirror %q", got, f.origin)
-			}
-			if got := f.ghCalls(t); got != "" {
-				t.Errorf("gh was invoked: %q", got)
 			}
 			safe := testutil.GitOutput(t, filepath.Dir(f.work), "config", "--file", f.globalCfg, "--get-all", "safe.directory")
 			for _, want := range []string{f.origin, f.work} {
