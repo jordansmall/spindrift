@@ -1,8 +1,10 @@
 package driverrows_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorsandbox"
 	"spindrift.dev/launcher/internal/connectorsandbox/connectorsandboxtest"
 	"spindrift.dev/launcher/internal/driver"
+	"spindrift.dev/launcher/internal/driver/driverkit"
 	"spindrift.dev/launcher/internal/driver/driverrows"
 )
 
@@ -55,11 +58,17 @@ var inProcess driverrows.Loader = connectorsandboxtest.InProcess().Load
 // through the in-process engine.
 func hosted(t *testing.T, raw json.RawMessage) *driver.Set {
 	t.Helper()
+	return hostedVia(t, raw, inProcess)
+}
+
+// hostedVia is hosted with load as the sandbox seam.
+func hostedVia(t *testing.T, raw json.RawMessage, load driverrows.Loader) *driver.Set {
+	t.Helper()
 	r, err := driverrows.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r.Hosted(inProcess)
+	return r.Hosted(load)
 }
 
 // parseFile reads raw back through the Box's row file.
@@ -300,5 +309,56 @@ func TestFirstPartyPreviousMinorDriverIsRefusedByName(t *testing.T) {
 	_, err := s.New("stale")
 	if !errors.Is(err, connectorhost.ErrProtocolUnsupported) || !strings.Contains(err.Error(), `driver "stale"`) {
 		t.Fatalf("New(stale) = %v, want ErrProtocolUnsupported naming the driver", err)
+	}
+}
+
+// A Driver Connector's decode failure warns once on stderr, naming the row's
+// Driver. It swaps os.Stderr, which the loader reads, so it is not parallel.
+func TestDecodeFailureWarnsOnStderrNamingTheDriver(t *testing.T) {
+	module := fixtureWasm(t, "driver.wasm")
+	var conn *connectorhost.Connector
+	s := hostedVia(t, rows(t, []map[string]any{{"name": "fixture", "module": module}}),
+		func(ctx context.Context, wasm []byte) (*connectorhost.Connector, error) {
+			c, err := inProcess(ctx, wasm)
+			conn = c
+			return c, err
+		})
+
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = pr.Close(); _ = pw.Close() }) // pw is closed once already on success
+	stderr := os.Stderr
+	os.Stderr = pw
+	t.Cleanup(func() { os.Stderr = stderr })
+	d, err := s.New("fixture")
+	os.Stderr = stderr
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.Close(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	log := filepath.Join(t.TempDir(), "log")
+	if err := os.WriteFile(log, []byte("a\nb\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.RenderTranscript(log, driverkit.RenderOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	pw.Close()
+	out, err := io.ReadAll(pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings []string
+	for _, l := range strings.Split(string(out), "\n") {
+		if strings.HasPrefix(l, "WARNING:") {
+			warnings = append(warnings, l)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], `driver "fixture"`) {
+		t.Errorf("stderr = %q, want exactly one WARNING naming driver \"fixture\"", out)
 	}
 }

@@ -98,8 +98,8 @@ func checkDriverShapes(t *testing.T, resp *response) {
 	if resp.Error != nil {
 		return
 	}
-	evs, ok := guestEvents(resp.Result)
-	if !ok && evs != nil {
+	evs, gerr := guestEvents(resp.Result)
+	if gerr != nil && evs != nil {
 		t.Fatalf("guestEvents(%q) returned events alongside a refusal", resp.Result)
 	}
 	if describeErr != nil {
