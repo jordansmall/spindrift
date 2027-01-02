@@ -903,6 +903,24 @@ func TestRetireFlatSnapshot_FailedProbeWithCompleteVersionRemovesFlatNix(t *test
 	assertExists(t, v1, true)
 }
 
+// A replaced lock file is a lost race, not a fault: skip quietly, like the
+// held-lock case, and leave the flat nix/.
+func TestRetireFlatSnapshot_ReplacedLockLeavesFlatNixSilently(t *testing.T) {
+	gen := filepath.Join(t.TempDir(), "gen")
+	flat := seedSnapshotDir(t, gen, "flat")
+	swapped := installOnceInodeSwapHook(t, SnapshotLockPath(gen))
+
+	out := runnertest.CaptureStdoutDuring(t, func() { retireFlatSnapshot(gen) })
+
+	if !*swapped {
+		t.Fatal("lockRaceWindowHook never fired")
+	}
+	assertExists(t, flat, true)
+	if out != "" {
+		t.Errorf("stdout = %q, want silence for a replaced lock", out)
+	}
+}
+
 func TestRetireFlatSnapshot_NoFlatNixCreatesNoLockFile(t *testing.T) {
 	gen := filepath.Join(t.TempDir(), "gen")
 	mkVersion(t, gen, "1", true)

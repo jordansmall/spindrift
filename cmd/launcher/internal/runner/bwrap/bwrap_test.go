@@ -3254,12 +3254,17 @@ func TestReclaimStaleSnapshots_SkipsGenerationWithLiveLock(t *testing.T) {
 	}
 	defer syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
 
-	if err := reclaimStaleSnapshots(root, t.TempDir(), "gen-a"); err != nil {
-		t.Fatalf("reclaimStaleSnapshots: %v", err)
-	}
+	out := runnertest.CaptureStdoutDuring(t, func() {
+		if err := reclaimStaleSnapshots(root, t.TempDir(), "gen-a"); err != nil {
+			t.Errorf("reclaimStaleSnapshots: %v", err)
+		}
+	})
 
 	if _, err := os.Stat(stale); err != nil {
 		t.Errorf("os.Stat(%q) after reclaim = %v, want nil (locked generation must survive)", stale, err)
+	}
+	if strings.Contains(out, "warning") {
+		t.Errorf("stdout = %q, want silence: a held lock is contention, not a failure", out)
 	}
 }
 
@@ -3423,8 +3428,9 @@ func runLockSnapshotSharedRace(dir string, openToFlockDelay time.Duration) (wins
 
 // installOnceInodeSwapHook installs a once-only lockRaceWindowHook that
 // removes lockPath and recreates it, simulating a concurrent actor swapping
-// the inode inside the window between os.OpenFile and syscall.Flock that
-// LockSnapshotShared, reclaimStaleSnapshots and sweepOrphanedLock all call it
+// the inode inside the window between os.OpenFile and the flock attempt that
+// LockSnapshotShared, sweepOrphanedLock and tryLockIdle (reached from
+// reclaimGeneration, removeSnapshotVersion and retireFlatSnapshot) all call it
 // from. It returns the "did the hook fire" flag; t.Cleanup restores the hook.
 func installOnceInodeSwapHook(t *testing.T, lockPath string) *bool {
 	t.Helper()
@@ -3532,7 +3538,7 @@ func TestReclaimStaleSnapshots_OpenLockFailureLeavesGenerationAndWarns(t *testin
 	if _, err := os.Stat(stale); err != nil {
 		t.Errorf("os.Stat(%q) after reclaim = %v, want nil (generation must survive a lock-open failure)", stale, err)
 	}
-	if !strings.Contains(out, "could not open generation lock") {
+	if !strings.Contains(out, "could not open lock") {
 		t.Errorf("reclaimStaleSnapshots output missing lock-open-failure warning: %q", out)
 	}
 }
@@ -4578,5 +4584,31 @@ func TestBwrapIsReady_AbsentConnectorHostPointsAtSpindriftBuild(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("IsReady error %q: want it to contain %q", err.Error(), want)
 		}
+	}
+}
+
+// stubTryExclusive makes every exclusive-lock attempt fail with err.
+func stubTryExclusive(t *testing.T, err error) {
+	t.Helper()
+	orig := tryExclusive
+	t.Cleanup(func() { tryExclusive = orig })
+	tryExclusive = func(*os.File) error { return err }
+}
+
+// A flock failure that is not contention (ENOLCK on a filesystem without
+// locking) is warned, not silently read as a held lock.
+func TestReclaimGeneration_WarnsWhenLockingFailsAndLeavesGeneration(t *testing.T) {
+	root := t.TempDir()
+	genDir := filepath.Join(root, "gen-old")
+	if err := os.MkdirAll(genDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stubTryExclusive(t, syscall.ENOLCK)
+
+	out := runnertest.CaptureStdoutDuring(t, func() { reclaimGeneration(root, "", "gen-old", keepLock) })
+
+	assertExists(t, genDir, true)
+	if lockPath := SnapshotLockPath(genDir); !strings.Contains(out, lockPath) {
+		t.Errorf("stdout = %q, want a warning naming %s", out, lockPath)
 	}
 }
