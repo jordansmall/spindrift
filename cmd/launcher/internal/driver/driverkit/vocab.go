@@ -3,7 +3,7 @@
 // Pass-log line into canonical Events (Event, Kind; see event.go), and the
 // readers are written once here over those events, so a reader never learns a
 // CLI's grammar: Classify (transient classification), the heartbeat writer,
-// usage (Driver.ExtractUsage and its per-model and per-agent breakdowns),
+// usage (Driver.ExtractUsageAfter and its per-model and per-agent breakdowns),
 // RenderTranscript, the result text (Driver.ResultText), and ReadPasses
 // (Dispatch Record ingestion). The low-level helpers they share live here
 // too, so no Driver strategy mirrors its own copy.

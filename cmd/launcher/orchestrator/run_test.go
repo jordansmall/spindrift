@@ -91,10 +91,10 @@ func streamJSONFinalResult(text string) string {
 }
 
 // streamJSONResultLine appends a stream-json "result" event, the shape
-// Driver.ExtractUsage scans for, so a fixture can control passReport's
+// Driver.ExtractUsageAfter scans for, so a fixture can control passReport's
 // contribution for that pass (issue #2694). The transcript reader switches on
 // decoded event kinds, so scanPassLog and scanReviewLog never see this line;
-// Driver.ExtractUsage and Driver.ResultText read it.
+// Driver.ExtractUsageAfter and Driver.ResultText read it.
 func streamJSONResultLine(inputTokens, outputTokens int, costUSD float64) string {
 	return fmt.Sprintf(`{"type":"result","total_cost_usd":%g,"usage":{"input_tokens":%d,"output_tokens":%d}}`+"\n", costUSD, inputTokens, outputTokens)
 }
@@ -110,10 +110,10 @@ func TestPassReportDegradesOnUnresolvableDriver(t *testing.T) {
 	}
 }
 
-// TestPassReportDegradesOnMissingLog verifies passReport's Driver.ExtractUsage
-// not-found path (issue #2694): a log path that was never
-// written, an ordinary outcome for a pass cut short, degrades to the zero
-// usage.Usage silently, the same as an unresolvable driver name.
+// TestPassReportDegradesOnMissingLog verifies passReport's
+// Driver.ExtractUsageAfter not-found path (issue #2694): a log path that was
+// never written, an ordinary outcome for a pass cut short, degrades to the
+// zero usage.Usage silently, the same as an unresolvable driver name.
 func TestPassReportDegradesOnMissingLog(t *testing.T) {
 	got := testPassReport(t, filepath.Join(t.TempDir(), "never-written.log"), "claude", "").Totals
 	if got != (usage.Usage{}) {

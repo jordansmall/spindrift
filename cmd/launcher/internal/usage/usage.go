@@ -1,7 +1,7 @@
 // Package usage holds Driver-agnostic usage-report types and formatting,
 // plus BudgetExceeded, the shared fix-pass budget rule.
-// Each Driver parses a Box log into a Report behind its ExtractUsage method
-// (ADR 0009); this package never reads a log itself.
+// Each Driver parses a Box log into a Report behind its ExtractUsageAfter
+// method (ADR 0009); this package never reads a log itself.
 package usage
 
 import (
