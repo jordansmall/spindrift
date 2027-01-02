@@ -75,7 +75,6 @@ func testForbiddenMarkerRows() []ForbiddenMarkerRow {
 			When:           "boxAccessReadOnly",
 			Kind:           "substring",
 			Enforce:        "git-hook",
-			Message:        "_validate_prompt_contract: read-only dispatch's rendered prompt orders a read-only Box to run 'git push' -- gated under boxAccessReadOnly, a read-only Box holds no write-capable token for this operation; the committed branch is relayed via the outbox instead, so a Box must never run 'git push' itself. Refusing to invoke the Driver.",
 			RuntimeMessage: "read-only Box: your committed branch is relayed via the outbox; do not push -- this push has been blocked locally.",
 		},
 		{
@@ -86,7 +85,6 @@ func testForbiddenMarkerRows() []ForbiddenMarkerRow {
 			When:     "boxAccessReadOnly",
 			Kind:     "substring",
 			Enforce:  "prompt-only",
-			Message:  "_validate_prompt_contract: read-only dispatch's rendered prompt orders a read-only Box to run 'git bundle create' -- gated under boxAccessReadOnly, a read-only Box holds no write-capable token for this operation. Refusing to invoke the Driver.",
 		},
 	}
 }

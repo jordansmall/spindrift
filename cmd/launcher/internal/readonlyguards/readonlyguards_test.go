@@ -23,8 +23,9 @@ func runGitCmd(t *testing.T, dir string, args ...string) string {
 	return string(out)
 }
 
-// A git-hook row's Message must reach both the pre-push and pre-receive hooks
-// verbatim, and the installed hook must exit non-zero when git runs it.
+// A git-hook row's RuntimeMessage must reach both the pre-push and
+// pre-receive hooks verbatim, and the installed hook must exit non-zero when
+// git runs it.
 func TestInstall_GitHookRow(t *testing.T) {
 	rows := []promptassembly.ForbiddenMarkerRow{
 		{
@@ -32,7 +33,6 @@ func TestInstall_GitHookRow(t *testing.T) {
 			Marker:         "git push",
 			Kind:           "substring",
 			Enforce:        "git-hook",
-			Message:        "read-only Box: do not run `git push` -- this push has been blocked locally.",
 			RuntimeMessage: "read-only Box: do not run `git push` -- this push has been blocked locally.",
 		},
 	}
@@ -56,8 +56,8 @@ func TestInstall_GitHookRow(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", hookPath, err)
 		}
-		if !bytes.Contains(content, []byte(rows[0].Message)) {
-			t.Fatalf("%s content = %q, want it to contain %q", name, content, rows[0].Message)
+		if !bytes.Contains(content, []byte(rows[0].RuntimeMessage)) {
+			t.Fatalf("%s content = %q, want it to contain %q", name, content, rows[0].RuntimeMessage)
 		}
 
 		cmd := exec.Command(hookPath)
@@ -79,8 +79,7 @@ func TestInstall_GitHookRow_ExtraRepoDirs(t *testing.T) {
 			Marker:         "git push",
 			Kind:           "substring",
 			Enforce:        "git-hook",
-			Message:        "blocked: git push (message)",
-			RuntimeMessage: "blocked: git push (runtime message)",
+			RuntimeMessage: "blocked: git push",
 		},
 	}
 
@@ -140,7 +139,6 @@ func TestInstall_GitHookRow_BareRepo(t *testing.T) {
 			Marker:         "git push",
 			Kind:           "substring",
 			Enforce:        "git-hook",
-			Message:        "read-only Box: do not run `git push` -- this push has been blocked locally.",
 			RuntimeMessage: "read-only Box: do not run `git push` -- this push has been blocked locally.",
 		},
 	}
@@ -169,8 +167,8 @@ func TestInstall_GitHookRow_BareRepo(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", hookPath, err)
 		}
-		if !bytes.Contains(content, []byte(rows[0].Message)) {
-			t.Fatalf("%s content = %q, want it to contain %q", name, content, rows[0].Message)
+		if !bytes.Contains(content, []byte(rows[0].RuntimeMessage)) {
+			t.Fatalf("%s content = %q, want it to contain %q", name, content, rows[0].RuntimeMessage)
 		}
 
 		cmd := exec.Command(hookPath)
@@ -178,8 +176,8 @@ func TestInstall_GitHookRow_BareRepo(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s exit code = 0, want non-zero; output=%q", name, out)
 		}
-		if !bytes.Contains(out, []byte(rows[0].Message)) {
-			t.Fatalf("%s output = %q, want it to contain %q", name, out, rows[0].Message)
+		if !bytes.Contains(out, []byte(rows[0].RuntimeMessage)) {
+			t.Fatalf("%s output = %q, want it to contain %q", name, out, rows[0].RuntimeMessage)
 		}
 	}
 }
@@ -191,7 +189,6 @@ func TestInstall_PromptOnlyRowProducesNoArtifact(t *testing.T) {
 			Marker:  "git bundle create",
 			Kind:    "substring",
 			Enforce: "prompt-only",
-			Message: "blocked: git bundle create",
 		},
 	}
 
@@ -253,7 +250,6 @@ func TestInstall_GitHookRowMissingRepoDir(t *testing.T) {
 			Marker:         "git push",
 			Kind:           "substring",
 			Enforce:        "git-hook",
-			Message:        "blocked: git push",
 			RuntimeMessage: "blocked: git push",
 		},
 	}
