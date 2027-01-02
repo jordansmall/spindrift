@@ -12,7 +12,27 @@ import (
 	"testing"
 
 	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/connectorprotocol"
 )
+
+// Every enforced set but FixedResponseHeaders holds canonical names; its reader
+// canonicalizes, and "ETag" is not canonical. The SDK renders from the same
+// rows, so this covers FakeHost too.
+func TestEnforcedHeaderNamesAreCanonical(t *testing.T) {
+	sets := map[string][]string{
+		"FixedRequestHeaders":        connectorprotocol.FixedRequestHeaders,
+		"NeverRequestHeaders":        connectorprotocol.NeverRequestHeaders,
+		"NeverRequestHeaderPrefixes": connectorprotocol.NeverRequestHeaderPrefixes,
+		"NeverResponseHeaders":       connectorprotocol.NeverResponseHeaders,
+	}
+	for set, names := range sets {
+		for _, name := range names {
+			if got := http.CanonicalHeaderKey(name); got != name {
+				t.Errorf("%s holds %q, want canonical %q", set, name, got)
+			}
+		}
+	}
+}
 
 func TestRouteValidationRejectsUndeclarableHeaders(t *testing.T) {
 	base := connectorhost.Route{Method: "GET", Host: "h.io", Path: "/a"}
