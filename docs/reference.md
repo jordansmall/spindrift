@@ -3493,11 +3493,8 @@ for the fix
 pass's `CI FAILURE` detail; issue #6893). The last sets `followRedirect`,
 because GitHub answers a log read with a 302 to a pre-signed blob URL on a host
 that varies; the host follows that one hop with no credential, and doctor shows
-the opt-in as `(follows redirect)` on the route. Two more read routes are not
-pinned to `{repo}`. `GET /installation/repositories` serves an App installation
-token's push permission to the Connector write gate, and it lets any
-load of the Connector list every repository the installation reaches, with its
-permissions.
+the opt-in as `(follows redirect)` on the route. One more read route is not
+pinned to `{repo}`.
 `GET /search/issues` serves the issue search; a Route restricts no query string,
 so its path cannot name `{repo}`, which is acceptable because the route is
 read-only and the Connector always adds a `repo:` qualifier, quoting the
@@ -3575,8 +3572,8 @@ for the life of the process; token introspection loads its own, with the
 candidate token as its credential. A Connector that does not declare one
 of those capabilities makes that read unsupported, which doctor reports as
 `unsupported` rather than falling back to `gh`. The label list and a classic
-token's grant ride `POST /graphql`; an App installation token's grant reads `GET
-/installation/repositories`, the one Route these checks add. Quickstart, which
+token's grant ride `POST /graphql`; an App installation token is not
+introspectable, so these checks add no other Route. Quickstart, which
 runs before any Consumer flake, bakes the github Connector into its package
 and applies it as a row whose credential is `GH_TOKEN`; a `go run` of
 quickstart bakes in nothing, so its probe and token audit fail with
@@ -3862,9 +3859,9 @@ doctor preflight) a classic token (`ghp_`, `gho_`) whose scopes lack `repo` or
 `public_repo`, naming `GH_TOKEN` and the write the
 Connector needs, and, as a connectivity failure, a token whose introspection
 itself fails outright. It only warns for the recommended fine-grained PAT,
-which cannot be introspected; for an App installation token (`ghs_`), whose
-introspection reports repository push (Contents write), not the Issues or Pull
-requests permissions; for a Connector that declares no `forge.tokenGrant`, so
+which cannot be introspected; for an App installation token (`ghs_`), which the
+Connector does not introspect, so its Issues and Pull requests permissions are
+unknown; for a Connector that declares no `forge.tokenGrant`, so
 introspection is unsupported. An unset credential passes silently (the backend
 credential check refuses it first). The gate checks the credential from the
 row's source, a `GH_TOKEN_REFRESH_FILE` included. The refusal and
