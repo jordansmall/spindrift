@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"spindrift.dev/launcher/internal/connectorhost"
 )
 
 // ErrMergeConflict is returned by Merge when the PR branch conflicts with the
@@ -94,6 +96,14 @@ var ErrBundleNotFound = errors.New("forge bundle not found")
 // ErrNotFound is the generic per-resource sentinel for any REST lookup, unlike
 // ErrRepoNotFound, which means the configured repository itself is unreachable.
 var ErrNotFound = errors.New("forge: not found")
+
+// IsNotFound reports a missing resource, whether the forge sentinel or a
+// Connector-backed tracker's NotFound class says so. A Connector's class does
+// not tell an unreachable repository from a missing resource, so, unlike
+// ErrNotFound, a true result may also be ErrRepoNotFound's case.
+func IsNotFound(err error) bool {
+	return errors.Is(err, ErrNotFound) || connectorhost.ErrorClass(err) == connectorhost.NotFound
+}
 
 // ErrRateLimit is returned when GitHub rate-limits the caller, on either the
 // primary hourly quota or the secondary abuse-detection limit. The GitHub

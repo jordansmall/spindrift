@@ -104,7 +104,7 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 		switch {
 		case err == nil:
 			closed[d.Issue] = iss.State == forge.IssueClosed
-		case isNotFound(err):
+		case forge.IsNotFound(err):
 			closed[d.Issue] = true
 		default:
 			// One unreadable finding must not fail the sweep for every Chore
@@ -128,12 +128,6 @@ func newAlertsSource(r *Runner, c chore.Chore, head string, tip ledger.Tip, clai
 	}
 	src.rendered, src.carried, src.graceEnds = rendered, carried, graceEnds
 	return src, nil
-}
-
-// isNotFound reports a finding issue the tracker no longer has, as the forge
-// or a Connector-backed tracker says it.
-func isNotFound(err error) bool {
-	return errors.Is(err, forge.ErrNotFound) || connectorhost.ErrorClass(err) == connectorhost.NotFound
 }
 
 // alertFilingLimit is how many times an alert is filed: it resurfaces once, so
