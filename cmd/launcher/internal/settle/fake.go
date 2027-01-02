@@ -14,7 +14,6 @@ import (
 // SettleCall records one Settle invocation.
 type SettleCall struct {
 	Num    string
-	Gen    uint64
 	Result dispatch.Result
 }
 
@@ -68,10 +67,10 @@ func NewFake() *Fake {
 }
 
 // Settle records the call.
-func (f *Fake) Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) Settlement {
+func (f *Fake) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.SettleCalls = append(f.SettleCalls, SettleCall{Num: num, Gen: gen, Result: result})
+	f.SettleCalls = append(f.SettleCalls, SettleCall{Num: num, Result: result})
 	return f.Settlement
 }
 

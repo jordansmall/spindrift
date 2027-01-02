@@ -39,7 +39,7 @@ func TestSettle_AmbiguousOutcome_PostsNoteAndTransitions(t *testing.T) {
 	// A github-shaped tracker has no landing recorder; the ambiguous comment
 	// must still post.
 	s := newTestSettle(baseConfig(), fc.AsNoLandingRecorder(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	// Settle posts a separate usage-report comment after the switch on every
 	// status, so the ambiguous note is the first of two, not the only one.
@@ -87,7 +87,7 @@ func TestSettle_AmbiguousOutcome_EmptyNoteSkipsComment(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsNoLandingRecorder(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	// postUsageComment still posts after the switch, so 1 comment, not 0.
 	if len(fc.CommentCalls) != 1 {
@@ -124,7 +124,7 @@ func TestSettle_AmbiguousOutcome_NoMergeMachineryRuns(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsNoLandingRecorder(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.MarkReadyCalls) != 0 || len(fc.EnqueueAutoMergeCalls) != 0 || len(fc.CloseMergedIssueCalls) != 0 {
 		t.Errorf("ambiguous outcome must never drive merge-gate machinery; MarkReadyCalls=%v EnqueueAutoMergeCalls=%v CloseMergedIssueCalls=%v",

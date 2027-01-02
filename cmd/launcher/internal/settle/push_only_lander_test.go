@@ -592,7 +592,6 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 			} else {
 				env.s = newTestSettle(env.c, tracker, cf)
 			}
-			const gen = RecoverGen
 			if tc.arm != nil {
 				tc.arm(env)
 			}
@@ -629,7 +628,7 @@ func TestSettle_PushOnlyLander(t *testing.T) {
 						t.Errorf("LandRecover err = %v, want nil", err)
 					}
 				default:
-					got = env.s.Settle(dispatch.NewFake(), "1", gen, res)
+					got = env.s.Settle(dispatch.NewFake(), "1", res)
 				}
 			}
 			if tc.wantStderr != nil || tc.wantNoStderr != nil {

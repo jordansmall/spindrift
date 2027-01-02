@@ -19,12 +19,12 @@ type retryLoop struct {
 	failed     int // non-final failures across every run on this loop
 }
 
-// newRetryLoop builds issue num's loop; an operator stop of generation gen ends it.
-func (s *Settle) newRetryLoop(num string, gen uint64) retryLoop {
+// newRetryLoop builds issue num's loop; an operator stop ends it.
+func (s *Settle) newRetryLoop(num string) retryLoop {
 	return retryLoop{
 		backoff:    s.transientBackoff(),
 		maxRetries: s.cfg.Policy.Max,
-		stopped:    func() bool { return s.terminated(num, gen) },
+		stopped:    func() bool { return s.terminated(num) },
 		num:        num,
 		progress:   s.cfg.Progress,
 	}

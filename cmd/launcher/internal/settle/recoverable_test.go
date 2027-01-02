@@ -49,7 +49,7 @@ func TestSettle_LocalPushOnly_NoOutcomeBundlePresentMarksRecoverable(t *testing.
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newLocalTrackerSettle(c, fc.AsLocalShaped(), fc.AsLocal(), backend.Local)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	found := false
 	for _, call := range fc.TransitionStateCalls {
@@ -99,7 +99,7 @@ func TestSettle_LocalPushOnly_SyntheticBlockedBundlePresentMarksRecoverable(t *t
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newLocalTrackerSettle(c, fc.AsLocalShaped(), fc.AsLocal(), backend.Local)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	found := false
 	for _, call := range fc.TransitionStateCalls {
@@ -148,7 +148,7 @@ func TestSettle_LocalPushOnly_GenuineBlockedDoesNotMarkRecoverable(t *testing.T)
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -184,7 +184,7 @@ func TestSettle_LocalPushOnly_NoOutcomeBundleMissingFallsBackToFailed(t *testing
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -220,7 +220,7 @@ func TestSettle_LocalPushOnly_NoSelfReportFallsBackToFailed(t *testing.T) {
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -257,7 +257,7 @@ func TestSettle_LocalPushOnly_KilledBySignalBundlePresentMarksRecoverable(t *tes
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newLocalTrackerSettle(c, fc.AsLocalShaped(), fc.AsLocal(), backend.Local)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	found := false
 	for _, call := range fc.TransitionStateCalls {
@@ -295,7 +295,7 @@ func TestSettle_LocalPushOnly_KilledBySignalBundleMissingFallsBackToFailed(t *te
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -329,7 +329,7 @@ func TestSettle_LocalPushOnly_CleanFailureBundlePresentFallsBackToFailed(t *test
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {
@@ -408,7 +408,7 @@ func TestSettle_PushOnly_NonLocalTrackerParksFailedNotRecoverable(t *testing.T) 
 			c.Progress = rec
 			c.OutboxDir = func(string) string { return outbox }
 			s := newTestSettle(c, fc, tc.cf(fc))
-			s.Settle(dispatch.NewFake(), issNum, 0, tc.result)
+			s.Settle(dispatch.NewFake(), issNum, tc.result)
 
 			for _, call := range fc.TransitionStateCalls {
 				if call.To == forge.Recoverable {
@@ -450,7 +450,7 @@ func TestSettle_GitPushOnly_LocalTrackerMarksRecoverable(t *testing.T) {
 	c.OutboxDir = func(string) string { return outbox }
 	it, cf := fc.AsLocalShaped(), fc.AsGit()
 	s := newLocalTrackerSettle(c, it, cf, backend.Git)
-	s.Settle(dispatch.NewFake(), issNum, 0, selfReportReady())
+	s.Settle(dispatch.NewFake(), issNum, selfReportReady())
 
 	if n := len(fc.TransitionStateCalls); n == 0 || fc.TransitionStateCalls[n-1].To != forge.Recoverable {
 		t.Errorf("want a final transition to Recoverable; calls=%+v", fc.TransitionStateCalls)
@@ -505,7 +505,7 @@ func TestSettle_LocalPushOnly_SelfReportBlockedFallsBackToFailed(t *testing.T) {
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc.AsLocal())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-failed") {

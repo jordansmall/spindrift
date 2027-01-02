@@ -80,7 +80,7 @@ func TestSettle_DispatchRecordSeam(t *testing.T) {
 				func() dispatch.Result { t.Fatal("dispatch skipped"); return dispatch.Result{} },
 				func(r dispatch.Result) dispatch.Result { return r },
 				func(r dispatch.Result) dispatch.Result { return r })
-			s.Settle(d, num, 0, res)
+			s.Settle(d, num, res)
 
 			recs := storedRecords(t, root)
 			if len(recs) != 1 {
@@ -290,7 +290,7 @@ func settleSeamComplete(t *testing.T, root, num string) (report.Record, string) 
 			func() dispatch.Result { t.Fatal("dispatch skipped"); return dispatch.Result{} },
 			func(r dispatch.Result) dispatch.Result { return r },
 			func(r dispatch.Result) dispatch.Result { return r })
-		s.Settle(d, num, 0, res)
+		s.Settle(d, num, res)
 	})
 	var settled []report.Record
 	for _, rec := range readRecords() {

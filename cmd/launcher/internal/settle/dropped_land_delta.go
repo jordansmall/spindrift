@@ -27,7 +27,7 @@ const droppedLandDeltaBodyBudget = signalwire.MaxBodyBytes - 5*1024
 // fallback. Its dedup term is scoped to the dropped findings, so a re-settle,
 // or any later run, that drops the same findings finds the first filing in the
 // backlog, while one that drops different findings files its own.
-func droppedLandDeltaIntent(num, branch string, gen uint64, landing string, passes []passmanifest.Entry) (raw string, ok bool) {
+func droppedLandDeltaIntent(num, branch, landing string, passes []passmanifest.Entry) (raw string, ok bool) {
 	var entry passmanifest.Entry
 	for _, p := range passes {
 		if p.ApprovedCommitLanded {
@@ -38,7 +38,7 @@ func droppedLandDeltaIntent(num, branch string, gen uint64, landing string, pass
 	if !ok {
 		return "", false
 	}
-	run := fmt.Sprintf("branch `%s`, generation %d", branch, gen)
+	run := fmt.Sprintf("branch `%s`", branch)
 	if landing != "" {
 		run += fmt.Sprintf(", landing `%s`", landing)
 	}

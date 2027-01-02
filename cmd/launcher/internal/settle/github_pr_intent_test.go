@@ -62,7 +62,7 @@ func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges(t *testin
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 || fc.RelayBundleCalls[0] != (forge.RelayBundleCall{OutboxDir: "/outbox/1919", Ref: branch}) {
 		t.Fatalf("RelayBundleCalls = %+v, want one call with outbox=/outbox/1919 ref=%s", fc.RelayBundleCalls, branch)
@@ -110,7 +110,7 @@ func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges_ClosesAlr
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 1 {
 		t.Fatalf("CreateDraftPRCalls = %+v, want exactly 1", fc.CreateDraftPRCalls)
@@ -151,7 +151,7 @@ func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges_LocalTrac
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsLocalShaped(), fc.AsGithub())
 	s.cfg.Capabilities.TrackerDescriptor = row(t, "local")
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 1 {
 		t.Fatalf("CreateDraftPRCalls = %+v, want exactly 1", fc.CreateDraftPRCalls)
@@ -187,7 +187,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentAndRelayFailureParksFailed(t *test
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 {
 		t.Errorf("RelayBundle must be attempted even with no PR-intent line (issue #2447), got %+v", fc.RelayBundleCalls)
@@ -230,7 +230,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits(t *testing
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 {
 		t.Fatalf("RelayBundleCalls = %+v, want exactly 1", fc.RelayBundleCalls)
@@ -287,7 +287,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_CallsCommi
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CommitSubjectsCalls) != 1 {
 		t.Fatalf("CommitSubjectsCalls = %+v, want exactly 1", fc.CommitSubjectsCalls)
@@ -328,7 +328,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_DefusesInj
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 1 {
 		t.Fatalf("CreateDraftPRCalls = %+v, want exactly 1", fc.CreateDraftPRCalls)
@@ -373,7 +373,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_PostsIssue
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	var reconstructedCalls []forge.CommentCall
 	for _, c := range fc.CommentCalls {
@@ -412,7 +412,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsButCreateDraftPRFailsP
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 1 {
 		t.Fatalf("CreateDraftPRCalls = %+v, want exactly 1 (reconstruction must have succeeded and CreateDraftPR must have been attempted)", fc.CreateDraftPRCalls)
@@ -458,7 +458,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsButAdoptsExistingPR_No
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 1 {
 		t.Fatalf("CreateDraftPRCalls = %+v, want exactly 1", fc.CreateDraftPRCalls)
@@ -509,7 +509,7 @@ func TestSettle_GithubReadOnly_ReadyRelaysThenCreatesDraftPRThenMerges_NoReconst
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	for _, c := range fc.CommentCalls {
 		if strings.Contains(c.Body, "reconstructed") {
@@ -545,7 +545,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentReconstructsFromCommits_LocalTrack
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsLocalShaped(), fc.AsGithub())
 	s.cfg.Capabilities.TrackerDescriptor = row(t, "local")
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 1 {
 		t.Fatalf("CreateDraftPRCalls = %+v, want exactly 1", fc.CreateDraftPRCalls)
@@ -580,7 +580,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentAndReconstructionFailsBlocksNotFai
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 {
 		t.Errorf("RelayBundle must have been attempted, got %+v", fc.RelayBundleCalls)
@@ -644,7 +644,7 @@ func TestSettle_GithubReadOnly_MissingPRIntentAndZeroCommitSubjectsBlocksNotFail
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 {
 		t.Errorf("RelayBundle must have been attempted, got %+v", fc.RelayBundleCalls)
@@ -719,7 +719,7 @@ func TestSettle_GithubReadOnly_CodeForgeLacksCommitSubjectsBlocksNotFails(t *tes
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), wrapper)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 {
 		t.Errorf("RelayBundle must have been attempted, got %+v", fc.RelayBundleCalls)
@@ -775,7 +775,7 @@ func TestSettle_GithubReadOnly_RelayFailureParksFailedBeforeCreatingPR(t *testin
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 0 {
 		t.Errorf("CreateDraftPR must not be called when the relay fails, got %+v", fc.CreateDraftPRCalls)
@@ -812,7 +812,7 @@ func TestSettle_GithubReadOnly_HostileLandingIgnored_UsesAgentBranch(t *testing.
 	c.OutboxDir = func(num string) string { return "/outbox/" + num }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.RelayBundleCalls) != 1 || fc.RelayBundleCalls[0].Ref != agentBranch {
 		t.Fatalf("RelayBundleCalls = %+v, want one call with ref=%s (never the hostile landing=%s)", fc.RelayBundleCalls, agentBranch, hostileLanding)
@@ -851,7 +851,7 @@ func TestSettle_GithubReadOnly_MergedStatus_HostileLandingIgnored_UsesAgentBranc
 	rec := &ProgressRecorder{}
 	c.Progress = rec
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if containsLabel(iss.Labels, "agent-failed") {
@@ -892,7 +892,7 @@ func TestSettle_GithubReadOnly_OpenWiringErrorBlocksNotFails(t *testing.T) {
 	c.BaseBranch = "main"
 	c.Progress = &ProgressRecorder{}
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	iss, _ := fc.Issue(issNum)
 	if !containsLabel(iss.Labels, "agent-in-progress") {

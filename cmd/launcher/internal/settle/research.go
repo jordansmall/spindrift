@@ -63,7 +63,7 @@ func (r *ResearchSettle) SettleBoxFailed(d dispatch.Dispatcher, num, note string
 // transitions num to Failed so crash-retry and verdict-review stay separate
 // human queues. Under the comment relay a missing SPINDRIFT_COMMENT block
 // counts as a missing outcome line.
-func (r *ResearchSettle) Settle(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) Settlement {
+func (r *ResearchSettle) Settle(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
 	RecordSettleWarnings(d, num, "", result)
 	if !result.Resolved.Found {
 		return r.fail(d, num, "no verdict outcome line")

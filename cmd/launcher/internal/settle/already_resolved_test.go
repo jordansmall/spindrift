@@ -40,7 +40,7 @@ func TestSettle_SyntheticBlockedDemotedFromAlreadyResolved_PostsCommentFailsNotC
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CloseMergedIssueCalls) != 0 {
 		t.Errorf("a demoted already-resolved claim must never close the issue; CloseMergedIssueCalls=%v", fc.CloseMergedIssueCalls)
@@ -100,7 +100,7 @@ func TestSettle_GenuineAlreadyResolvedWithBundlePresent_DemotesRelaysNotCloses(t
 	c.OutboxDir = func(num string) string { return outbox }
 	c.BaseBranch = "main"
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CloseMergedIssueCalls) != 0 {
 		t.Errorf("a demoted already-resolved claim must never close the issue; CloseMergedIssueCalls=%v", fc.CloseMergedIssueCalls)
@@ -157,7 +157,7 @@ func TestSettle_AlreadyResolvedOutboxConfiguredNoBundle_StillClosesAsComplete(t 
 	c := baseConfig()
 	c.OutboxDir = func(num string) string { return outbox }
 	s := newTestSettle(c, fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Fatalf("want 1 TransitionState call, got %d", len(fc.TransitionStateCalls))
@@ -197,7 +197,7 @@ func TestSettle_AlreadyResolvedOutcome_PostsCommentTransitionsAndCloses(t *testi
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	// Settle posts a separate usage-report comment after the switch on every
 	// status, so the closing note is the first of two, not the only one.
@@ -254,7 +254,7 @@ func TestSettle_AlreadyResolvedOutcome_EmptyNoteStillPostsClosingComment(t *test
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CommentCalls) != 2 {
 		t.Fatalf("want 2 comments posted (closing note + usage report) even with an empty note, got %d: %+v", len(fc.CommentCalls), fc.CommentCalls)
@@ -282,7 +282,7 @@ func TestSettle_AlreadyResolvedOutcome_NoMergeGateMachineryRuns(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.MarkReadyCalls) != 0 || len(fc.EnqueueAutoMergeCalls) != 0 {
 		t.Errorf("already-resolved outcome must never drive merge-gate machinery; MarkReadyCalls=%v EnqueueAutoMergeCalls=%v",
@@ -314,7 +314,7 @@ func TestSettle_AlreadyResolvedOutcome_SettledRecordStateComplete(t *testing.T) 
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	recs := readRecords()
 	if len(recs) != 1 {
@@ -380,7 +380,7 @@ func TestSettle_AlreadyResolvedOutcome_ForgejoShapeCloses(t *testing.T) {
 	tracker := orderTrackingTracker{IssueTracker: forgejoShaped, closer: closer, order: &order}
 
 	s := newTestSettle(baseConfig(), tracker, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CommentCalls) == 0 || !strings.Contains(fc.CommentCalls[0].Body, "already complete") || !strings.Contains(fc.CommentCalls[0].Body, note) {
 		t.Fatalf("first comment: got %+v, want closing sentence + note %q", fc.CommentCalls, note)
@@ -442,7 +442,7 @@ func TestSettle_AlreadyResolvedOutcome_LocalShapeCloses(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsLocalShaped(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Fatalf("want 1 TransitionState call, got %d", len(fc.TransitionStateCalls))
@@ -486,7 +486,7 @@ func TestSettle_AlreadyResolvedOutcome_IssueCloserErrorStillCompletes(t *testing
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsLocalShaped(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Fatalf("want 1 TransitionState call, got %d", len(fc.TransitionStateCalls))
@@ -531,7 +531,7 @@ func TestSettle_AlreadyResolvedOutcome_NeitherCloserShapeCompletesWithNoClose(t 
 	}
 
 	s := newTestSettle(baseConfig(), tracker, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Fatalf("want 1 TransitionState call, got %d", len(fc.TransitionStateCalls))
@@ -572,7 +572,7 @@ func TestSettle_AlreadyResolvedOutcome_BothClosersPrefersMergeCloser(t *testing.
 	}
 
 	s := newTestSettle(baseConfig(), tracker, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CloseMergedIssueCalls) != 1 || fc.CloseMergedIssueCalls[0] != issNum {
 		t.Errorf("CloseMergedIssueCalls = %v, want [%s]", fc.CloseMergedIssueCalls, issNum)
@@ -606,7 +606,7 @@ func TestSettle_GithubReadOnly_AlreadyResolvedZeroCommits_ClosesAsComplete(t *te
 
 	c := baseConfig()
 	s := newTestSettle(c, fc, fc.AsGithub())
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.CreateDraftPRCalls) != 0 {
 		t.Errorf("already-resolved with zero commits must never create a draft PR; got %+v", fc.CreateDraftPRCalls)

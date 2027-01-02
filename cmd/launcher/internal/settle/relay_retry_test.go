@@ -50,7 +50,7 @@ func stopOnRelayBackoff(sp **Settle, fc *forge.Fake, num string) (*[]time.Durati
 // every shape that reaches a relay or draft-PR create supplies one.
 func TestInternalSeam_RetryingRelay_NilInnerStaysNil(t *testing.T) {
 	_, clock := recordingClock()
-	if got := newRetrySettle(clock).retryingRelay("1", 0, nil); got != nil {
+	if got := newRetrySettle(clock).retryingRelay("1", nil); got != nil {
 		t.Errorf("retryingRelay(nil) = %v, want nil", got)
 	}
 }
@@ -58,7 +58,7 @@ func TestInternalSeam_RetryingRelay_NilInnerStaysNil(t *testing.T) {
 // Same, for the draft-PR creator.
 func TestInternalSeam_RetryingDraftPR_NilInnerStaysNil(t *testing.T) {
 	s := newRetrySettle(dispatch.Clock{})
-	if got := s.retryingDraftPR("7", 0, nil, nil, nil); got != nil {
+	if got := s.retryingDraftPR("7", nil, nil, nil); got != nil {
 		t.Errorf("retryingDraftPR(nil) = %v, want nil", got)
 	}
 }

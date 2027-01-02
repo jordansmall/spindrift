@@ -61,7 +61,7 @@ func TestSeamSettle_NonRebaseablePRRespondsToConflictOverTheGithubConnector(t *t
 		Capabilities: forge.ResolveCapabilities(h.cf, fc, backend.Descriptor{}, backend.Descriptor{}),
 	}, fc, h.cf)
 
-	got := s.Settle(d, num, 0, dispatch.Result{
+	got := s.Settle(d, num, dispatch.Result{
 		Resolved: outcome.Resolved{Found: true, Outcome: outcome.Outcome{Issue: num, Landing: branch, Status: "ready", Note: "ok"}},
 		PRIntent: "feat: add widget\n\nAdds a widget.", PRIntentFound: true,
 	})

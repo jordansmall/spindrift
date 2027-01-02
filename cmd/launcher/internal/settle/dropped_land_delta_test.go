@@ -38,7 +38,7 @@ func settleDroppedDelta(t *testing.T, fc *forge.Fake, result dispatch.Result) st
 	fc.SetCheckStates(droppedDeltaPR, []forge.RollupState{forge.StateSuccess, forge.StateSuccess})
 	fc.PostIssueURL = "https://github.com/owner/repo/issues/90"
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
-	return captureStdout(t, func() { s.Settle(dispatch.NewFake(), "2019", 0, result) })
+	return captureStdout(t, func() { s.Settle(dispatch.NewFake(), "2019", result) })
 }
 
 func TestSettle_DroppedLandDelta_FilesOneFollowUpOnFallback(t *testing.T) {
@@ -148,7 +148,7 @@ func TestSettle_DroppedLandDelta_RerunDedups(t *testing.T) {
 
 func TestDroppedLandDeltaIntent_TruncatesToFitTheBodyCap(t *testing.T) {
 	big := strings.Repeat("é", 40*1024) // 2 bytes a rune, so a byte cut can split one
-	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", 3, "", droppedDeltaPasses(true, "small folded", big))
+	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", "", droppedDeltaPasses(true, "small folded", big))
 	if !ok {
 		t.Fatal("no intent for a fallback manifest")
 	}
@@ -168,7 +168,7 @@ func TestDroppedLandDeltaIntent_TruncatesToFitTheBodyCap(t *testing.T) {
 }
 
 func TestDroppedLandDeltaIntent_EmptyFindingsAndFenceEscape(t *testing.T) {
-	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", 3, "", droppedDeltaPasses(true, "", "x ```` y"))
+	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", "", droppedDeltaPasses(true, "", "x ```` y"))
 	if !ok {
 		t.Fatal("no intent for a fallback manifest")
 	}
@@ -179,7 +179,7 @@ func TestDroppedLandDeltaIntent_EmptyFindingsAndFenceEscape(t *testing.T) {
 	if !strings.Contains(in.Body, "`````\nx ```` y\n`````") {
 		t.Errorf("body = %q, want a fence longer than the text's backtick run", in.Body)
 	}
-	if _, ok := droppedLandDeltaIntent("7", "b", 1, "", droppedDeltaPasses(false, "f", "d")); ok {
+	if _, ok := droppedLandDeltaIntent("7", "b", "", droppedDeltaPasses(false, "f", "d")); ok {
 		t.Error("an intent without the fallback flag must not be produced")
 	}
 }
@@ -210,7 +210,7 @@ func rerunDroppedDelta(t *testing.T, folded, delta string) (*forge.Fake, *combin
 	}
 	s := newTestSettle(baseConfig(), stub, second)
 	result := droppedDeltaResult("ready", droppedDeltaPasses(true, folded, delta))
-	captureStdout(t, func() { s.Settle(dispatch.NewFake(), "2019", 0, result) })
+	captureStdout(t, func() { s.Settle(dispatch.NewFake(), "2019", result) })
 	return second, stub
 }
 
@@ -245,7 +245,7 @@ func TestSettle_DroppedLandDelta_DifferentFindingsFileOwnFollowUp(t *testing.T) 
 func TestDroppedLandDeltaIntent_LongBacktickRunsStayUnderTheBodyCap(t *testing.T) {
 	run := strings.Repeat("`", 20000)
 	text := run + strings.Repeat("x", 40*1024)
-	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", 3, "", droppedDeltaPasses(true, text, text))
+	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", "", droppedDeltaPasses(true, text, text))
 	if !ok {
 		t.Fatal("no intent for a fallback manifest")
 	}
@@ -258,13 +258,13 @@ func TestDroppedLandDeltaIntent_LongBacktickRunsStayUnderTheBodyCap(t *testing.T
 	}
 }
 
-func TestDroppedLandDeltaIntent_HeaderNamesBranchGenerationAndLanding(t *testing.T) {
-	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", 3, "https://example.test/pr/9", droppedDeltaPasses(true, "f", "d"))
+func TestDroppedLandDeltaIntent_HeaderNamesBranchAndLanding(t *testing.T) {
+	raw, ok := droppedLandDeltaIntent("7", "agent/issue-7", "https://example.test/pr/9", droppedDeltaPasses(true, "f", "d"))
 	if !ok {
 		t.Fatal("no intent for a fallback manifest")
 	}
 	in, _ := parseIssueIntent(raw)
-	want := "Follow-up to #7 (branch `agent/issue-7`, generation 3, landing `https://example.test/pr/9`)."
+	want := "Follow-up to #7 (branch `agent/issue-7`, landing `https://example.test/pr/9`)."
 	if !strings.HasPrefix(in.Body, want) {
 		t.Errorf("body = %q, want prefix %q", in.Body, want)
 	}

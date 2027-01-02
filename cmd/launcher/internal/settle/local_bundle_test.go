@@ -27,7 +27,7 @@ func TestSettle_LocalForge_BlockedPostsNoteAsComment(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc, fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	var noteCalls []forge.CommentCall
 	for _, c := range fc.CommentCalls {

@@ -28,7 +28,7 @@ func TestSettle_GithubReadOnly_BlockedPostsNoteAsComment(t *testing.T) {
 
 	c := baseConfig()
 	s := newTestSettle(c, fc.AsNoLandingRecorder(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	var noteCalls []forge.CommentCall
 	for _, call := range fc.CommentCalls {

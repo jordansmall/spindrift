@@ -86,14 +86,14 @@ func (s *Settle) capsFor(num string) forge.Capabilities {
 
 // mediationFor resolves num's own Code Forge and builds the branch and
 // Mediation every host-mediated hand-off call site shares.
-func (s *Settle) mediationFor(num string, gen uint64) (branch string, m *Mediation) {
+func (s *Settle) mediationFor(num string) (branch string, m *Mediation) {
 	caps := s.capsFor(num)
 	m = NewMediation(caps, s.it, s.cfg.OutboxDir, s.cfg.BaseBranch)
 	// Wrapped here, not in NewMediation, so Open and relayBlockedWork's direct
 	// relay share one retry policy (issue #4649), as does the draft-PR create
 	// (issue #5146).
-	m.br = s.retryingRelay(num, gen, m.br)
-	m.dpc = s.retryingDraftPR(num, gen, m.dpc, caps.PRForge, func() { m.adoptedOwn = true })
+	m.br = s.retryingRelay(num, m.br)
+	m.dpc = s.retryingDraftPR(num, m.dpc, caps.PRForge, func() { m.adoptedOwn = true })
 	m.onOpen = func(url string) { s.latchPR(num, url) }
 	return s.agentBranch(num), m
 }

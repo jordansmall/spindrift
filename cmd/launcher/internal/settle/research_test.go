@@ -38,7 +38,7 @@ func TestResearchSettle_Recommend(t *testing.T) {
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result))
+		s.Settle(dispatch.NewFake(), "42", relayedVerdict(result))
 	})
 
 	if len(fc.CompleteVerdictCalls) != 1 {
@@ -68,7 +68,7 @@ func TestResearchSettle_Reject(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "7", 0, relayedVerdict(result))
+	s.Settle(dispatch.NewFake(), "7", relayedVerdict(result))
 
 	if len(fc.CompleteVerdictCalls) != 1 || fc.CompleteVerdictCalls[0].Verdict != forge.Reject {
 		t.Fatalf("want 1 CompleteVerdict(Reject) call, got %+v", fc.CompleteVerdictCalls)
@@ -88,7 +88,7 @@ func TestResearchSettle_Unclear(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "8", 0, relayedVerdict(result))
+	s.Settle(dispatch.NewFake(), "8", relayedVerdict(result))
 
 	if len(fc.CompleteVerdictCalls) != 1 || fc.CompleteVerdictCalls[0].Verdict != forge.Unclear {
 		t.Fatalf("want 1 CompleteVerdict(Unclear) call, got %+v", fc.CompleteVerdictCalls)
@@ -109,7 +109,7 @@ func TestResearchSettle_CompleteVerdictError(t *testing.T) {
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 	out := testutil.CaptureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result))
+		s.Settle(dispatch.NewFake(), "42", relayedVerdict(result))
 	})
 
 	if strings.Contains(out, "status=recommend") {
@@ -139,7 +139,7 @@ func TestResearchSettle_CompleteVerdictError_MissingInProgress(t *testing.T) {
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 	out := testutil.CaptureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result))
+		s.Settle(dispatch.NewFake(), "42", relayedVerdict(result))
 	})
 
 	if strings.Contains(out, "status=recommend") {
@@ -166,7 +166,7 @@ func TestResearchSettle_Local_PostsCommentBlockThenVerdict(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted, got %d", len(fc.CommentCalls))
@@ -192,7 +192,7 @@ func TestResearchSettle_Local_MissingCommentBlockTreatedAsBlocked(t *testing.T) 
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 0 {
 		t.Errorf("want no comment posted, got %+v", fc.CommentCalls)
@@ -224,7 +224,7 @@ func TestResearchSettle_Local_MissingCommentBlock_NotePinned(t *testing.T) {
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 	out := testutil.CaptureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, result)
+		s.Settle(dispatch.NewFake(), "42", result)
 	})
 
 	const want = "note=no verdict comment block"
@@ -257,7 +257,7 @@ func TestResearchSettle_Local_MalformedCommentBlock_NoteNamesCause(t *testing.T)
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
 	out := testutil.CaptureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, result)
+		s.Settle(dispatch.NewFake(), "42", result)
 	})
 
 	const want = "note=verdict comment block found but unreadable: malformed payload, longest base64 run 8154 chars (a payload longer than the Box's Bash output cap arrives truncated)"
@@ -293,7 +293,7 @@ func TestResearchSettle_Local_EmptyCommentBlockTreatedAsBlocked(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 0 {
 		t.Errorf("want no comment posted, got %+v", fc.CommentCalls)
@@ -316,7 +316,7 @@ func TestResearchSettle_Blocked(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "9", 0, result)
+	s.Settle(dispatch.NewFake(), "9", result)
 
 	if len(fc.CompleteVerdictCalls) != 0 {
 		t.Errorf("blocked must not apply a verdict label; got %+v", fc.CompleteVerdictCalls)
@@ -337,7 +337,7 @@ func TestResearchSettle_MissingOutcome(t *testing.T) {
 	result := dispatch.Result{}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "11", 0, result)
+	s.Settle(dispatch.NewFake(), "11", result)
 
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Fatalf("want 1 TransitionState call, got %d", len(fc.TransitionStateCalls))
@@ -368,7 +368,7 @@ func TestResearchSettle_FilesIntentsAndLinksVerdictComment(t *testing.T) {
 	}
 
 	s := NewResearchSettle(ghLike, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.PostIssueCalls) != 1 {
 		t.Fatalf("want 1 PostIssue call, got %d: %+v", len(fc.PostIssueCalls), fc.PostIssueCalls)
@@ -420,7 +420,7 @@ func TestResearchSettle_Local_FilesIntentsAndLinksVerdictComment(t *testing.T) {
 	}
 
 	s := NewResearchSettle(localLike, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.PostIssueCalls) != 1 {
 		t.Fatalf("want 1 PostIssue call, got %d: %+v", len(fc.PostIssueCalls), fc.PostIssueCalls)
@@ -467,7 +467,7 @@ func TestResearchSettle_FilingFailureDegradesInlineInComment(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted, got %d", len(fc.CommentCalls))
@@ -510,7 +510,7 @@ func TestResearchSettle_TrackerWithoutIssueFiler_DegradesFindingsInComment(t *te
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	stderr := captureStderr(t, func() { s.Settle(dispatch.NewFake(), "42", 0, result) })
+	stderr := captureStderr(t, func() { s.Settle(dispatch.NewFake(), "42", result) })
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted, got %d", len(fc.CommentCalls))
@@ -548,7 +548,7 @@ func TestResearchSettle_Local_CommentPostFailure_NeverAppliesVerdictLabel(t *tes
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment attempted, got %d", len(fc.CommentCalls))
@@ -572,7 +572,7 @@ func TestResearchSettle_Local_NoIntentsNoCommentSection(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CommentCalls) != 1 {
 		t.Fatalf("want 1 comment posted, got %d", len(fc.CommentCalls))
@@ -604,7 +604,7 @@ func TestResearchSettle_CustomVerdictSet(t *testing.T) {
 	}
 
 	s := NewResearchSettle(fc, custom, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result))
+	s.Settle(dispatch.NewFake(), "42", relayedVerdict(result))
 
 	if len(fc.CompleteVerdictCalls) != 1 {
 		t.Fatalf("want 1 CompleteVerdict call, got %d", len(fc.CompleteVerdictCalls))
@@ -634,7 +634,7 @@ func TestResearchSettle_CustomVerdictSet_DefaultTokenNotRecognized(t *testing.T)
 	}
 
 	s := NewResearchSettle(fc, custom, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.CompleteVerdictCalls) != 0 {
 		t.Errorf("want no CompleteVerdict call for a token outside the configured set, got %+v", fc.CompleteVerdictCalls)
@@ -670,7 +670,7 @@ func TestResearchSettle_ReportsFiledTally_TwoOK(t *testing.T) {
 
 	s := NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, testResearchFindingLabel)
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, result)
+		s.Settle(dispatch.NewFake(), "42", result)
 	})
 
 	if !strings.Contains(stdout, "    #42  filed=ok:2,failed:0,skipped:0,unusable:0\n") {
@@ -701,7 +701,7 @@ func TestResearchSettle_ReportsFiledTally_TwoFailed(t *testing.T) {
 
 	s := NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, testResearchFindingLabel)
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, result)
+		s.Settle(dispatch.NewFake(), "42", result)
 	})
 
 	if !strings.Contains(stdout, "    #42  filed=ok:0,failed:2,skipped:0,unusable:0\n") {
@@ -736,7 +736,7 @@ func TestResearchSettle_AllDedupedAgainstBacklog_CommentCarriesSkippedSection(t 
 	}
 
 	s := NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.PostIssueCalls) != 0 {
 		t.Fatalf("PostIssueCalls = %+v, want none (the sole intent dedups)", fc.PostIssueCalls)
@@ -787,7 +787,7 @@ func TestResearchSettle_MixedFiledAndDeduped_CommentCarriesBothSections(t *testi
 	}
 
 	s := NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, testResearchFindingLabel)
-	s.Settle(dispatch.NewFake(), "42", 0, result)
+	s.Settle(dispatch.NewFake(), "42", result)
 
 	if len(fc.PostIssueCalls) != 1 {
 		t.Fatalf("PostIssueCalls = %+v, want exactly 1 (the second dedups)", fc.PostIssueCalls)
@@ -823,7 +823,7 @@ func TestResearchSettle_RecordsWarnings(t *testing.T) {
 
 	d := dispatch.NewFake()
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel)
-	captureStdout(t, func() { s.Settle(d, "42", 0, result) })
+	captureStdout(t, func() { s.Settle(d, "42", result) })
 
 	want := [][]string{{"scan warning", "2 malformed issue-intent line(s) rejected"}}
 	if !reflect.DeepEqual(d.RecordedWarnings, want) {
@@ -847,7 +847,7 @@ func TestResearchSettle_WithProgress_RecordsInsteadOfPrinting(t *testing.T) {
 	s := NewResearchSettle(fc, researchVerdictLabels, testResearchFindingLabel).WithProgress(rec)
 
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), "42", 0, relayedVerdict(result))
+		s.Settle(dispatch.NewFake(), "42", relayedVerdict(result))
 	})
 
 	if stdout != "" {

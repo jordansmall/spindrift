@@ -449,7 +449,7 @@ func TestSettle_FilesIssueIntents_OnReadyOutcome(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	if len(fc.PostIssueCalls) != 1 || fc.PostIssueCalls[0].Title != "fix(auth): validate token expiry" {
 		t.Errorf("PostIssueCalls = %+v, want exactly the one intent filed", fc.PostIssueCalls)
@@ -484,7 +484,7 @@ func TestSettle_FilesIssueIntents_OnBlockedOutcome(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	if len(fc.PostIssueCalls) != 1 {
 		t.Errorf("PostIssueCalls = %+v, want exactly 1", fc.PostIssueCalls)
@@ -514,7 +514,7 @@ func TestSettle_NoIssueIntentsFound_NoFilingAttempted(t *testing.T) {
 	}
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
-	s.Settle(dispatch.NewFake(), issNum, 0, result)
+	s.Settle(dispatch.NewFake(), issNum, result)
 
 	if len(fc.PostIssueCalls) != 0 {
 		t.Errorf("PostIssueCalls = %+v, want none", fc.PostIssueCalls)
@@ -1046,7 +1046,7 @@ func TestSettle_IssueIntentFilingFailure_DoesNotBlockOutcome(t *testing.T) {
 	d := dispatch.NewFake()
 	d.UsageReportBody = "## Run usage\n\ncost: 0.10"
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
-	s.Settle(d, issNum, 0, result)
+	s.Settle(d, issNum, result)
 
 	if len(fc.PostIssueCalls) != 1 {
 		t.Errorf("PostIssueCalls = %+v, want the failed attempt recorded", fc.PostIssueCalls)
@@ -1076,7 +1076,7 @@ func TestSettle_ReportsFiledTally_NoIntents(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	if !strings.Contains(stdout, "    #3608  filed=ok:0,failed:0,skipped:0,unusable:0\n") {
@@ -1108,7 +1108,7 @@ func TestSettle_ReportsFiledTally_AllOK(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	if !strings.Contains(stdout, "    #3608  filed=ok:2,failed:0,skipped:0,unusable:0\n") {
@@ -1146,7 +1146,7 @@ func TestSettle_WorkPath_AllDedupedPostsSkippedComment(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
 	captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	var skipComment string
@@ -1187,7 +1187,7 @@ func TestSettle_WorkPath_AllFiledPostsNoSkippedComment(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
 	captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	for _, c := range fc.CommentCalls {
@@ -1222,7 +1222,7 @@ func TestSettle_ReportsFiledTally_AllFailed(t *testing.T) {
 
 	s := newTestSettle(baseConfig(), fc.AsIssueFiler(), fc)
 	stdout := captureStdout(t, func() {
-		s.Settle(dispatch.NewFake(), issNum, 0, result)
+		s.Settle(dispatch.NewFake(), issNum, result)
 	})
 
 	if !strings.Contains(stdout, "    #3608  filed=ok:0,failed:2,skipped:0,unusable:0\n") {
@@ -2464,7 +2464,7 @@ func TestSettle_FilesIssueIntents_UsesConfiguredFindingLabel(t *testing.T) {
 
 	cfg := baseConfig()
 	cfg.FindingLabel = "custom-finding-label"
-	newTestSettle(cfg, fc.AsIssueFiler(), fc).Settle(dispatch.NewFake(), issNum, 0, result)
+	newTestSettle(cfg, fc.AsIssueFiler(), fc).Settle(dispatch.NewFake(), issNum, result)
 
 	if len(fc.PostIssueCalls) != 1 || !slices.Equal(fc.PostIssueCalls[0].Labels, []string{"custom-finding-label"}) {
 		t.Errorf("PostIssueCalls = %+v, want one filing labelled [custom-finding-label]", fc.PostIssueCalls)
@@ -2537,7 +2537,7 @@ func TestFindingClasses_StampRouteLabel(t *testing.T) {
 		res := result
 		res.Resolved = outcome.Resolved{Found: true, Outcome: outcome.Outcome{Issue: "1", Status: "recommend"}}
 		NewResearchSettle(fc.AsIssueFiler(), researchVerdictLabels, "agent-research-finding").
-			Settle(dispatch.NewFake(), "1", 0, relayedVerdict(res))
+			Settle(dispatch.NewFake(), "1", relayedVerdict(res))
 	}
 	classes := map[string]struct {
 		file func(fc *forge.Fake)
