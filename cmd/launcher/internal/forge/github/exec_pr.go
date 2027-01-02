@@ -7,13 +7,21 @@ import (
 	"os/exec"
 	"strings"
 
+	"spindrift.dev/launcher/internal/connectorforge"
+	"spindrift.dev/launcher/internal/connectorhost"
+	"spindrift.dev/launcher/internal/connectortracker"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/gitplumbing"
 	"spindrift.dev/launcher/internal/gitexec"
 )
 
-func (e *execClient) OpenPRForBranch(branch string) (forge.PR, bool, error) {
-	return e.openPRForBranch(branch)
+func (e *execClient) OpenPRForBranch(branch string) (pr forge.PR, found bool, err error) {
+	err = e.prRead("find a branch's open PR", func(pf forge.PRForge) error {
+		var rerr error
+		pr, found, rerr = pf.OpenPRForBranch(branch)
+		return rerr
+	})
+	return pr, found, err
 }
 
 // BranchExists reports whether branch exists on the remote, independent of any
@@ -24,7 +32,7 @@ func (e *execClient) BranchExists(branch string) (bool, error) {
 	if branch == "" {
 		return false, fmt.Errorf("branch must not be empty")
 	}
-	return e.branchExists(branch)
+	return viaForge(e, "check a branch", func(cf forge.CodeForge, _ forge.Capabilities) (bool, error) { return cf.BranchExists(branch) })
 }
 
 // BranchProtected reports whether branch has protection, classic rule or
@@ -36,35 +44,51 @@ func (e *execClient) BranchProtected(branch string) (bool, error) {
 	if branch == "" {
 		return false, fmt.Errorf("branch must not be empty")
 	}
-	return e.branchProtected(branch)
+	return viaRead(e, connectorforge.ErrNoBranchProtection, "read branch protection", func(conn *connectorhost.Connector, target connectorforge.Target) (bool, error) {
+		return connectorforge.BranchProtected(conn, target, branch)
+	})
 }
 
-func (e *execClient) PRForBranch(branch string) (string, bool, error) {
-	return e.prForBranch(branch)
+func (e *execClient) PRForBranch(branch string) (url string, found bool, err error) {
+	err = e.prRead("find a branch's PR", func(pf forge.PRForge) error {
+		var rerr error
+		url, found, rerr = pf.PRForBranch(branch)
+		return rerr
+	})
+	return url, found, err
 }
 
 func (e *execClient) PRState(url string) (forge.PRState, error) {
-	return e.prState(url)
+	return viaPR(e, "read a PR's state", func(pf forge.PRForge) (forge.PRState, error) { return pf.PRState(url) })
 }
 
 // MergeCommit returns the oid of the commit the merged PR at url landed as, ""
 // when GitHub reports none (an unmerged PR).
 func (e *execClient) MergeCommit(url string) (string, error) {
-	return e.mergeCommit(url)
+	return viaForge(e, "read a PR's merge commit", func(_ forge.CodeForge, caps forge.Capabilities) (string, error) { return mergeCommitFrom(caps, url) })
 }
 
 // CheckState returns the aggregate statusCheckRollup state of the PR's head
 // commit, or StateNone when no checks are registered.
 func (e *execClient) CheckState(url string) (forge.RollupState, error) {
-	return e.checkState(url)
+	return viaPR(e, "read a PR's check state", func(pf forge.PRForge) (forge.RollupState, error) { return pf.CheckState(url) })
 }
 
 // CheckRun implements forge.CIRunReporter. The run URL is the first Actions run
 // of the head commit still in flight, else the first one, so the link follows
 // live work rather than a finished sibling workflow. Only runs under the PR's
-// own host, owner and repo count.
-func (e *execClient) CheckRun(url string) (forge.RollupState, string, error) {
-	return e.checkRun(url)
+// own host, owner and repo count. The forge view lacks the optional reporter
+// when the Connector does not declare forge.ciRun.
+func (e *execClient) CheckRun(url string) (state forge.RollupState, run string, err error) {
+	err = e.forgeRead("read a PR's CI run", func(_ forge.CodeForge, caps forge.Capabilities) error {
+		if caps.CIRunReporter == nil {
+			return fmt.Errorf("%w: forge.ciRun", errNoCapability)
+		}
+		var rerr error
+		state, run, rerr = caps.CIRunReporter.CheckRun(url)
+		return rerr
+	})
+	return state, run, err
 }
 
 // RerunFailedCI implements forge.CIRerunner.
@@ -84,7 +108,7 @@ func (e *execClient) NeverStartedChecks(url string) ([]string, error) {
 
 // HeadCommitSHA returns the PR's current head commit SHA.
 func (e *execClient) HeadCommitSHA(url string) (string, error) {
-	return e.headCommitSHA(url)
+	return viaPR(e, "read a PR's head commit", func(pf forge.PRForge) (string, error) { return pf.HeadCommitSHA(url) })
 }
 
 // Mergeable returns the PR's content-mergeability state: the Connector's
@@ -93,7 +117,7 @@ func (e *execClient) HeadCommitSHA(url string) (string, error) {
 // conflict (CONFLICTING) apart from a PR merely blocked by pending or failing
 // checks (MERGEABLE).
 func (e *execClient) Mergeable(url string) (forge.MergeableState, error) {
-	return e.mergeable(url)
+	return viaPR(e, "read a PR's mergeability", func(pf forge.PRForge) (forge.MergeableState, error) { return pf.Mergeable(url) })
 }
 
 // NeedsUpdate reports whether the PR's base branch has commits its head branch
@@ -102,7 +126,7 @@ func (e *execClient) Mergeable(url string) (forge.MergeableState, error) {
 // to be up to date, which this project's PAT cannot even read (issue #936).
 // A fork-sourced head 404s here; the caller logs and swallows that error.
 func (e *execClient) NeedsUpdate(prURL string) (bool, error) {
-	return e.needsUpdate(prURL)
+	return viaPR(e, "read how far a PR is behind", func(pf forge.PRForge) (bool, error) { return pf.NeedsUpdate(prURL) })
 }
 
 // ListPRFiles returns every path changed by the PR, added, modified, and
@@ -110,7 +134,7 @@ func (e *execClient) NeedsUpdate(prURL string) (bool, error) {
 // endpoint works under a fine-grained PAT scoped to Pull requests RW; the
 // check-runs endpoint does not.
 func (e *execClient) ListPRFiles(url string) ([]string, error) {
-	return e.listPRFiles(url)
+	return viaPR(e, "list a PR's files", func(pf forge.PRForge) ([]string, error) { return pf.ListPRFiles(url) })
 }
 
 func (e *execClient) Merge(url string) error {
@@ -122,7 +146,9 @@ func (e *execClient) Merge(url string) error {
 
 // CanAutoMerge reports whether the repo allows GitHub's native auto-merge.
 func (e *execClient) CanAutoMerge() (bool, error) {
-	return e.canAutoMerge()
+	return viaRead(e, connectorforge.ErrNoAutoMerge, "read the auto-merge setting", func(conn *connectorhost.Connector, target connectorforge.Target) (bool, error) {
+		return connectorforge.AutoMergeAllowed(conn, target)
+	})
 }
 
 // EnqueueAutoMerge enqueues GitHub's native auto-merge for the PR, which merges
@@ -153,19 +179,27 @@ func (e *execClient) MarkDraft(prURL string) error {
 // the other two, so a caller checking those first does not misreport a
 // throttled operator's real cause.
 func (e *execClient) Probe() (string, error) {
-	return e.probe()
+	slug, err := viaRead(e, connectorforge.ErrNoProbe, "resolve the repository", func(conn *connectorhost.Connector, target connectorforge.Target) (string, error) {
+		return connectorforge.Probe(conn, target)
+	})
+	if err != nil {
+		return "", classifyProbeErr(err, e.repo)
+	}
+	return slug, nil
 }
 
 // ListLabels returns the names of all labels defined in the repository, read
 // through the routed Connector row.
 func (e *execClient) ListLabels() ([]string, error) {
-	return e.listLabels()
+	return viaTracker(e, connectortracker.CapLabels, "list labels", func(tr forge.IssueTracker) ([]string, error) { return tr.ListLabels() })
 }
 
 // CreateLabel creates a label in the repository. color is hex without the
 // leading #.
 func (e *execClient) CreateLabel(name, description, color string) error {
-	return e.createLabel(name, description, color)
+	return e.trackerOp(connectortracker.CapLabels, "create a label", func(tr forge.IssueTracker) error {
+		return tr.CreateLabel(name, description, color)
+	})
 }
 
 // Rebase syncs the PR's head branch onto its base and force-pushes. With sync
@@ -299,12 +333,24 @@ var _ forge.PRReviewReader = (*execClient)(nil)
 var _ forge.MergeCommitReader = (*execClient)(nil)
 var _ forge.SecurityAlertReader = (*execClient)(nil)
 
-// PRReview implements forge.PRReviewReader.
+// PRReview implements forge.PRReviewReader; the forge view lacks the optional
+// reader when the Connector does not declare forge.reviewThreads.
 func (e *execClient) PRReview(url string) (forge.PRReview, error) {
-	return e.prReview(url)
+	return viaForge(e, "read PR review", func(_ forge.CodeForge, caps forge.Capabilities) (forge.PRReview, error) {
+		if caps.PRReviewReader == nil {
+			return forge.PRReview{}, fmt.Errorf("%w: forge.reviewThreads", errNoCapability)
+		}
+		return caps.PRReviewReader.PRReview(url)
+	})
 }
 
-// SecurityAlerts implements forge.SecurityAlertReader.
+// SecurityAlerts implements forge.SecurityAlertReader; the forge view lacks the
+// optional reader when the Connector does not declare forge.securityAlerts.
 func (e *execClient) SecurityAlerts(kind string) ([]forge.SecurityAlert, error) {
-	return e.securityAlerts(kind)
+	return viaForge(e, "read security alerts", func(_ forge.CodeForge, caps forge.Capabilities) ([]forge.SecurityAlert, error) {
+		if caps.SecurityAlertReader == nil {
+			return nil, fmt.Errorf("%w: forge.securityAlerts", errNoCapability)
+		}
+		return caps.SecurityAlertReader.SecurityAlerts(kind)
+	})
 }
