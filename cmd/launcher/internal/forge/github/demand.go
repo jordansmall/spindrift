@@ -3,6 +3,7 @@ package github
 import (
 	"time"
 
+	"spindrift.dev/launcher/internal/connectortracker"
 	"spindrift.dev/launcher/internal/forge"
 )
 
@@ -18,7 +19,7 @@ const demandProbeInterval = 60 * time.Second
 // the conditional-request cache; fresh makes it skip the validator, forcing a
 // full read after a count the child contradicted.
 func (e *execClient) CountReady(fresh bool) (int, error) {
-	return e.countReady(fresh)
+	return viaTrackerCap(e, connectortracker.CapCount, "count demand", func(dc forge.DemandCounter) (int, error) { return dc.CountReady(fresh) })
 }
 
 // ProbeInterval implements forge.DemandCounter.
