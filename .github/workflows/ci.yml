@@ -88,13 +88,18 @@ jobs:
           MERGE_BASE: ${{ steps.diff.outputs.merge-base }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # A push is an empty diff: `code`, and no Connector lane.
+          # A push is an empty diff: `code`. It runs every Connector leg, the
+          # net under a PR selection the contract set missed (issue #7996).
           diff=/dev/null
           if [ "$EVENT" = pull_request ]; then
             diff=$RUNNER_TEMP/diff
           fi
           kind=$(bash .github/scripts/ci-changes.sh "$MERGE_BASE" "$HEAD_SHA" <"$diff")
-          connectors=$(bash .github/scripts/ci-changes.sh --connectors "$MERGE_BASE" "$HEAD_SHA" <"$diff")
+          if [ "$EVENT" = pull_request ]; then
+            connectors=$(bash .github/scripts/ci-changes.sh --connectors "$MERGE_BASE" "$HEAD_SHA" <"$diff")
+          else
+            connectors=$(bash .github/scripts/ci-changes.sh --connectors --all "$GITHUB_SHA")
+          fi
           echo "kind=$kind" >>"$GITHUB_OUTPUT"
           echo "connectors=$connectors" >>"$GITHUB_OUTPUT"
           echo "change kind: $kind; Connectors: $connectors"
@@ -407,7 +412,8 @@ jobs:
 
   # One leg per Connector the diff touches, checked through connector-dev
   # against the PR's own core tree with no lock write, so a core-and-Connector
-  # contract change lands as one atomic PR (issue #6771).
+  # contract change lands as one atomic PR (issue #6771). A push to main runs
+  # every leg (issue #7996).
   connector:
     name: connector ${{ matrix.connector }} (x86_64-linux)
     needs: changes

@@ -2015,7 +2015,9 @@ Then, in this order:
    models.
 
 An edit under `connectors/<name>/` reruns that Connector's checks in CI's
-`connector` lane.
+`connector` lane. A push to main reruns every Connector's and every Connector
+template's, so a core change the PR selection missed fails at most one merge
+late.
 
 The other adapter families keep per-package Go checks. A runner-family
 (`internal/runner/<name>`) or bundled-backend (`internal/forge/<name>`) edit
