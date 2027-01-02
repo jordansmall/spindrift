@@ -19,6 +19,7 @@ let
   sdkBinding = import ../../lib/connector-protocol/sdk.nix;
   inherit (import ../../lib/driver-map.nix) placedPath exampleDriver;
   schema = import ../../lib/env-schema.nix;
+  driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };
   # Also imported by nix/checks/baked-skills.nix, so the two files never fork
   # hand-mirrored copies of the marker splice (issue #2949).
   documentedFactSplice = import ../../lib/documented-fact-splice.nix;
@@ -193,6 +194,33 @@ let
       "lib/env-schema.nix: choices is not supported on secret knobs — renderers only ever honor choices on nonSecret knobs (secrets get a --*-file flag, never a value-taking one): ${
         concatStringsSep ", " (map (e: e.env) issues.badSecret)
       }";
+    schema;
+
+  # Secret boxEnv rows naming a variable outside the Driver registry's
+  # credentialEnv. Such a row reaches the Box but is neither scrubbed before
+  # agent Bash calls (agent/credential-vars) nor kept off the bwrap runner's
+  # argv (issue #8708).
+  secretBoxEnvUnscrubbed =
+    schema:
+    let
+      inherit (pkgs.lib) elem filter;
+    in
+    map (e: e.env) (
+      filter (
+        e: (e.secret or false) && (e.boxEnv or false) && !(elem e.env driverRegistry.credentialEnv)
+      ) (builtins.attrValues schema)
+    );
+
+  # Throws when secretBoxEnvUnscrubbed is non-empty, else returns the schema
+  # unchanged.
+  assertSecretBoxEnvScrubbedOk =
+    schema:
+    let
+      inherit (pkgs.lib) assertMsg concatStringsSep;
+      missing = secretBoxEnvUnscrubbed schema;
+    in
+    assert assertMsg (missing == [ ])
+      "lib/env-schema.nix: secret boxEnv rows absent from the Driver registry's credentialEnv: ${concatStringsSep ", " missing} — add a Driver credential rule (or an envFiles/envMerges entry) in lib/drivers/ for each";
     schema;
 
   # Marker consistency for lib/env-schema.nix's intKind/hostConfig/hostDerived
@@ -1353,6 +1381,27 @@ in
   schema-choices = builtins.seq (assertSchemaChoicesOk (import ../../lib/env-schema.nix)) (
     pkgs.runCommand "schema-choices" { } "touch $out"
   );
+
+  # A secret knob forwarded into the Box (boxEnv) must be in the Driver
+  # registry's credentialEnv, or the Box's Bash scrub list and the bwrap
+  # runner's off-argv set both miss it (issue #8708). The tryEval case injects
+  # an uncovered row so the real-schema pass cannot be vacuous.
+  secret-box-env-scrubbed =
+    let
+      inherit (pkgs.lib) assertMsg;
+      badSchema = schema // {
+        fixtureUnscrubbed = schema.anthropicAPIKey // {
+          env = "SPINDRIFT_FIXTURE_UNSCRUBBED_KEY";
+        };
+      };
+    in
+    assert assertMsg (secretBoxEnvUnscrubbed badSchema == [ "SPINDRIFT_FIXTURE_UNSCRUBBED_KEY" ])
+      "secret-box-env-scrubbed: expected exactly SPINDRIFT_FIXTURE_UNSCRUBBED_KEY to be reported for the injected unscrubbed secret boxEnv fixture (issue #8708)";
+    assert assertMsg (!(builtins.tryEval (assertSecretBoxEnvScrubbedOk badSchema)).success)
+      "secret-box-env-scrubbed: expected assertSecretBoxEnvScrubbedOk to reject the injected fixture, but it evaluated successfully";
+    builtins.seq (assertSecretBoxEnvScrubbedOk schema) (
+      pkgs.runCommand "secret-box-env-scrubbed" { } "touch $out"
+    );
 
   # signalCarrier must stay out of the settings map: ChildCommand
   # (internal/daemon/command.go) strips every settings key from a child's
