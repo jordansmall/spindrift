@@ -3,13 +3,11 @@ package github
 import (
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/backendkit"
 	"spindrift.dev/launcher/internal/connectorforge"
-	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/forge/git"
@@ -127,84 +125,6 @@ func (e *execClient) prWrite(verb string, fn func(forge.PRForge) error) error {
 	})
 }
 
-func (e *execClient) markReady(prURL string) error {
-	return e.prWrite("mark a PR ready", func(pf forge.PRForge) error { return pf.MarkReady(prURL) })
-}
-
-func (e *execClient) markDraft(prURL string) error {
-	return e.prWrite("mark a PR draft", func(pf forge.PRForge) error { return pf.MarkDraft(prURL) })
-}
-
-func (e *execClient) commentPR(prURL, body string) error {
-	return e.prWrite("comment on a PR", func(pf forge.PRForge) error { return pf.CommentPR(prURL, body) })
-}
-
-func (e *execClient) deleteBranch(branch, base string) error {
-	return e.forgeWrite("delete a branch", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.BranchDeleter == nil {
-			return fmt.Errorf("%w: forge.branches", errNoCapability)
-		}
-		return caps.BranchDeleter.DeleteBranch(branch, base)
-	})
-}
-
-func (e *execClient) createDraftPR(title, body, base, head string) (url string, created bool, err error) {
-	err = e.forgeWrite("open a draft PR", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.DraftPRCreator == nil {
-			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
-		}
-		var cerr error
-		url, created, cerr = caps.DraftPRCreator.CreateDraftPR(title, body, base, head)
-		return cerr
-	})
-	return url, created, err
-}
-
-func (e *execClient) pushBranch(srcDir, localRef, branch, base string) error {
-	return e.forgeWrite("push a branch", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.BranchPusher == nil {
-			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
-		}
-		return caps.BranchPusher.PushBranch(srcDir, localRef, branch, base)
-	})
-}
-
-func (e *execClient) relayBundle(outboxDir, ref string) error {
-	return e.forgeWrite("relay a bundle", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.BundleRelay == nil {
-			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
-		}
-		return caps.BundleRelay.RelayBundle(outboxDir, ref)
-	})
-}
-
-func (e *execClient) commitSubjects(outboxDir, base, ref string) (subjects []string, err error) {
-	err = e.forgeWrite("read a bundle's commit subjects", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.BundleCommitSubjects == nil {
-			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
-		}
-		var serr error
-		subjects, serr = caps.BundleCommitSubjects.CommitSubjects(outboxDir, base, ref)
-		return serr
-	})
-	return subjects, err
-}
-
-func (e *execClient) rebasePRHead(prURL, head string) error {
-	return e.forgeWrite("rebase a PR", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.PRHeadRebaser == nil {
-			return fmt.Errorf("%w: forge.prs", errNoCapability)
-		}
-		return caps.PRHeadRebaser.RebasePRHead(prURL, head)
-	})
-}
-
-func (e *execClient) seedMirror(dir string) error {
-	return e.forgeGit("seed the mirror", func(_ forge.CodeForge, _ forge.Capabilities, g *coreGit) error {
-		return g.seedMirror(dir)
-	})
-}
-
 // ledgerSite is the butler Ledger's remote under a routed row: the
 // clone URL Compose validated and the row's credential, so the Ledger's git
 // carries no gh credential helper. The credential is a source, read by each
@@ -225,101 +145,18 @@ func (e *execClient) ledgerSite(row backendrows.Row) (backendkit.LedgerSite, err
 // knob is impossible and ignoring it would be silent.
 var ErrRoutedMergeMethod = errors.New("MERGE_METHOD must be rebase or unset: the github Connector merges by rebase only")
 
-func (e *execClient) checkRoutedMergeMethod() error { return checkRoutedMergeMethod(e.mergeMethod) }
+// requireRouteAndMergeMethod routes first, so a client with no row reports
+// ErrNoRoute, not its merge method.
+func (e *execClient) requireRouteAndMergeMethod() error {
+	if _, err := routeRow(e.connectors); err != nil {
+		return err
+	}
+	return checkRoutedMergeMethod(e.mergeMethod)
+}
 
 func checkRoutedMergeMethod(method string) error {
 	if method != "" && method != "rebase" {
 		return fmt.Errorf("%w (got %q)", ErrRoutedMergeMethod, method)
 	}
 	return nil
-}
-
-// rerunFailedCI re-runs the failed CI jobs of the PR's head commit; the
-// forge view lacks the optional re-runner when the Connector does not declare
-// forge.ciRerun.
-func (e *execClient) rerunFailedCI(prURL string) error {
-	return e.forgeWrite("re-run a PR's failed CI", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.CIRerunner == nil {
-			return fmt.Errorf("%w: forge.ciRerun", errNoCapability)
-		}
-		return caps.CIRerunner.RerunFailedCI(prURL)
-	})
-}
-
-// replyToThread posts body into one of the PR's review threads through the
-// Connector; the forge view lacks the optional replier when the Connector does
-// not declare forge.threadReply.
-func (e *execClient) replyToThread(prURL, thread, body string) error {
-	return e.forgeWrite("reply in a PR review thread", func(_ forge.CodeForge, caps forge.Capabilities) error {
-		if caps.ThreadReplier == nil {
-			return fmt.Errorf("%w: forge.threadReply", errNoCapability)
-		}
-		return caps.ThreadReplier.ReplyToThread(prURL, thread, body)
-	})
-}
-
-// neverStartedChecks names the failing checks the Connector flagged as
-// cancelled before any step ran; the read is only actionable where a re-run is
-// served, so it needs the same forge.ciRerun capability.
-func (e *execClient) neverStartedChecks(prURL string) (names []string, err error) {
-	err = e.forgeRead("read a PR's never-started checks", func(_ forge.CodeForge, caps forge.Capabilities) (rerr error) {
-		if caps.CIRerunner == nil {
-			return fmt.Errorf("%w: forge.ciRerun", errNoCapability)
-		}
-		names, rerr = caps.CIRerunner.NeverStartedChecks(prURL)
-		return rerr
-	})
-	return names, err
-}
-
-// merge merges the PR, then deletes its head branch as gh's
-// --delete-branch does. The delete is best effort: the PR has landed by then,
-// and failing the merge would turn it into a failed settle. A head already gone
-// (a repository that deletes merged heads itself) is done, not a fault, so it
-// stays out of the Connector log; any other failure is recorded there and warned.
-func (e *execClient) merge(prURL string) error {
-	if err := e.checkRoutedMergeMethod(); err != nil {
-		return err
-	}
-	err := e.forgeWrite("merge a PR", func(cf forge.CodeForge, caps forge.Capabilities) error {
-		// A push-only Connector composes without a PR forge; its Merge must
-		// not be reachable.
-		if caps.PRForge == nil {
-			return fmt.Errorf("%w: forge.prs", errNoCapability)
-		}
-		return cf.Merge(prURL)
-	})
-	if err != nil {
-		return err
-	}
-	err = e.forgeWrite("delete a merged PR's head branch", func(cf forge.CodeForge, caps forge.Capabilities) error {
-		head, crossRepo, herr := connectorforge.HeadOf(cf, prURL)
-		if herr != nil {
-			return herr
-		}
-		// `gh pr merge --delete-branch` leaves a cross-repository PR's head
-		// alone; deleting by name here would hit a same-named base-repo
-		// branch instead.
-		if crossRepo {
-			return nil
-		}
-		if caps.BranchDeleter == nil {
-			return fmt.Errorf("%w: forge.branches", errNoCapability)
-		}
-		if derr := caps.BranchDeleter.DeleteBranch(head, e.baseBranch); connectorhost.ErrorClass(derr) != connectorhost.NotFound {
-			return derr
-		}
-		return nil
-	})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "merged %s but did not delete its head branch: %v\n", prURL, err)
-	}
-	return nil
-}
-
-func (e *execClient) enqueueAutoMerge(prURL string) error {
-	if err := e.checkRoutedMergeMethod(); err != nil {
-		return err
-	}
-	return e.prWrite("enqueue auto-merge", func(pf forge.PRForge) error { return pf.EnqueueAutoMerge(prURL) })
 }

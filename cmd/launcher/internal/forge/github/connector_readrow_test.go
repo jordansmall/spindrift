@@ -159,3 +159,32 @@ func TestProbe_NoRouteIsNotRepoNotFound(t *testing.T) {
 		})
 	}
 }
+
+// A client with no route row and a non-rebase MERGE_METHOD is missing its
+// route, not misconfigured: NewCodeForge checks the method only when a row exists.
+func TestMergeCalls_NoRowNamesNoRouteBeforeMergeMethod(t *testing.T) {
+	for _, call := range []struct {
+		name string
+		do   func(c *execClient) error
+	}{
+		{"Merge", func(c *execClient) error { return c.Merge("https://github.com/o/r/pull/9") }},
+		{"EnqueueAutoMerge", func(c *execClient) error { return c.EnqueueAutoMerge("https://github.com/o/r/pull/9") }},
+	} {
+		t.Run(call.name, func(t *testing.T) {
+			t.Setenv("GH_HOST", "")
+			t.Chdir(t.TempDir())
+			rt := connectorruntime.New(backendrows.Set{}, nil, testSandbox())
+			t.Cleanup(func() { _ = rt.Close() })
+			c := NewExecClient(connectorRepo, testLabels, WithConnectors(rt), WithMergeMethod("squash"))
+
+			err := call.do(c)
+
+			if !errors.Is(err, ErrNoRoute) {
+				t.Errorf("%s error = %v, want ErrNoRoute", call.name, err)
+			}
+			if errors.Is(err, ErrRoutedMergeMethod) {
+				t.Errorf("%s error = %v, must not be ErrRoutedMergeMethod", call.name, err)
+			}
+		})
+	}
+}
