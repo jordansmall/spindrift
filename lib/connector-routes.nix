@@ -84,26 +84,13 @@ let
   headerNameOk = n: builtins.match "[A-Za-z0-9!#$%&'*+.^_`|~-]+" n != null;
 
   # connectorhost.neverRequestHeader / neverResponseHeader, on a lowercased
-  # name: the host owns the credential and the connection's identity, and
-  # keeps cookies.
+  # name: lib/connector-protocol's declared header sets, lowercased.
+  declared = (import ./connector-protocol).headers;
   neverRequest =
     n:
-    builtins.elem n [
-      "authorization"
-      "cookie"
-      "host"
-      "forwarded"
-      "via"
-      "x-real-ip"
-    ]
-    || hasPrefix "x-forwarded-" n
-    || hasPrefix "proxy-" n;
-  neverResponse =
-    n:
-    builtins.elem n [
-      "set-cookie"
-      "set-cookie2"
-    ];
+    builtins.elem n (map lower declared.neverRequest)
+    || builtins.any (p: hasPrefix (lower p) n) declared.neverRequestPrefixes;
+  neverResponse = n: builtins.elem n (map lower declared.neverResponse);
 
   # The first problem in one route's declared header names, or null
   # (connectorhost.checkDeclaredHeaders).
