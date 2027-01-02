@@ -30,7 +30,7 @@ func TestFake_SettleBoxFailedRecordsCall(t *testing.T) {
 	f := NewFake()
 	f.Settlement = Settlement{Note: "n"}
 
-	got := f.SettleBoxFailed(dispatch.NewFake(), "42", "boom")
+	got := f.SettleBoxFailed(dispatch.NewFake(), "42", dispatch.Result{Err: errors.New("boom")})
 
 	if got.Note != "n" || len(f.BoxFailedCalls) != 1 || f.BoxFailedCalls[0] != (BoxFailedCall{Num: "42", Note: "boom"}) {
 		t.Errorf("got %+v, calls %+v", got, f.BoxFailedCalls)

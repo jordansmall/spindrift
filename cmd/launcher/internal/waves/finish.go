@@ -28,7 +28,7 @@ func routeFinished(d *dispatch.Dispatch, disp dispatch.Disposition, iss Issue, s
 		func(result dispatch.Result) struct{} {
 			fmt.Printf("    !! #%s FAILED (.spindrift/logs/issue-%s.log)\n", iss.Number, iss.Number)
 			result.ReportFailureReason(iss.Number)
-			session.record(iss.Number, s.SettleBoxFailed(d, iss.Number, result.FailureNote()))
+			session.record(iss.Number, s.SettleBoxFailed(d, iss.Number, result))
 			return struct{}{}
 		},
 		func(result dispatch.Result) struct{} {

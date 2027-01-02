@@ -2,6 +2,7 @@ package settle
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/hostop"
 	"spindrift.dev/launcher/internal/report"
+	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/testutil"
 )
 
@@ -76,7 +78,7 @@ func TestSettleBoxFailed_NoteReportedAndStateMoved(t *testing.T) {
 		fc.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-in-progress"}})
 		stampDispatchStart(t, path)
 
-		st := s.SettleBoxFailed(d, "42", "box never launched: boom")
+		st := s.SettleBoxFailed(d, "42", dispatch.Result{Err: errors.New("box never launched: boom")})
 
 		if st.Reason() != dispatchrecord.ReasonBoxFailed || st.State() != forge.Failed || st.Note != "box never launched: boom" {
 			t.Errorf("settlement = %+v, want failed/box-failed with the note", st)
@@ -103,6 +105,43 @@ func TestSettleBoxFailed_NoteReportedAndStateMoved(t *testing.T) {
 	})
 }
 
+// A Box whose final attempt failed after the out-of-memory killer fired
+// settles as oom-killed, its note naming the limit (or uncapped) and the kill
+// count.
+func TestSettleBoxFailed_OOMKilledSettlesAsOOMKilled(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		kill     runner.OOMKill
+		err      error
+		wantNote string
+	}{
+		{"capped", runner.OOMKill{Kills: 2, MemoryMax: 5 << 30}, nil, "memory limit 5g, 2 processes killed by the out-of-memory killer"},
+		{"uncapped", runner.OOMKill{Kills: 1}, nil, "uncapped, 1 process killed by the out-of-memory killer"},
+		{"with failure note", runner.OOMKill{Kills: 1}, errors.New("exit status 137"), "uncapped, 1 process killed by the out-of-memory killer; exit status 137"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := inProgressFake("42")
+			d, path := boxFailedDispatcher(t)
+			boxFailedAdapters(t, fc, nil, func(t *testing.T, s Settler) {
+				testutil.InstallPipeReporter(t)
+				fc.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-in-progress"}})
+				stampDispatchStart(t, path)
+
+				kill := tc.kill
+				st := s.SettleBoxFailed(d, "42", dispatch.Result{Err: tc.err, OOMKill: &kill})
+
+				if st.Reason() != dispatchrecord.ReasonOOMKilled || st.State() != forge.Failed || st.Note != tc.wantNote {
+					t.Errorf("settlement = %+v, want failed/oom-killed with note %q", st, tc.wantNote)
+				}
+				ops := settledOps(t, path)
+				if len(ops) != 1 || ops[0].State != "failed" || ops[0].Reason != dispatchrecord.ReasonOOMKilled {
+					t.Errorf("settled ops = %+v, want one failed/oom-killed", ops)
+				}
+			})
+		})
+	}
+}
+
 // The record is what the host decided, not whether the tracker write landed
 // (issue #3627); the warning names the tracker's error (issue #6067).
 func TestSettleBoxFailed_RecordsAndWarnsOnFailedWrite(t *testing.T) {
@@ -115,7 +154,7 @@ func TestSettleBoxFailed_RecordsAndWarnsOnFailedWrite(t *testing.T) {
 		stampDispatchStart(t, path)
 
 		var st Settlement
-		got := testutil.CaptureStderr(t, func() { st = s.SettleBoxFailed(d, "42", "box crashed") })
+		got := testutil.CaptureStderr(t, func() { st = s.SettleBoxFailed(d, "42", dispatch.Result{Err: errors.New("box crashed")}) })
 
 		if want := "    ?? #42: could not transition to state failed: boom\n"; !strings.Contains(got, want) {
 			t.Errorf("stderr = %q, want it to contain %q", got, want)
@@ -145,7 +184,7 @@ func TestSettleBoxFailed_RefusedCommentsAndSettlesDistinctReason(t *testing.T) {
 		stampDispatchStart(t, path)
 
 		var st Settlement
-		testutil.CaptureStderr(t, func() { st = s.SettleBoxFailed(d, "42", "box crashed") })
+		testutil.CaptureStderr(t, func() { st = s.SettleBoxFailed(d, "42", dispatch.Result{Err: errors.New("box crashed")}) })
 
 		if len(fc.CommentCalls) != 1 || fc.CommentCalls[0].Num != "42" || !strings.Contains(fc.CommentCalls[0].Body, `"Blocked"`) {
 			t.Fatalf("comments = %+v, want one naming the target status on issue 42", fc.CommentCalls)
@@ -185,7 +224,7 @@ func TestSettleBoxFailed_ClearsReleaseRecordAfterLandedWrite(t *testing.T) {
 			boxFailedAdapters(t, fc, clearFn, func(t *testing.T, s Settler) {
 				cleared = nil
 				fc.SetIssue(forge.Issue{Number: "42", Labels: []string{"agent-in-progress"}})
-				testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "42", "") })
+				testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "42", dispatch.Result{}) })
 				if !slices.Equal(cleared, tc.wantClears) {
 					t.Errorf("ClearReleaseRecord calls = %v, want %v", cleared, tc.wantClears)
 				}
@@ -203,7 +242,7 @@ func TestSettleBoxFailed_IgnoresUnclaimed(t *testing.T) {
 	c.Unclaimed = true
 	s := newTestSettle(c, fc, fc)
 
-	testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "42", "x") })
+	testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "42", dispatch.Result{Err: errors.New("x")}) })
 
 	if len(fc.TransitionStateCalls) != 1 {
 		t.Errorf("TransitionState calls = %v, want 1", fc.TransitionStateCalls)

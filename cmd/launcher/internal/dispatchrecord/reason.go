@@ -37,6 +37,7 @@ const (
 	ReasonMergeUnverified    = "merge-unverified"
 	ReasonNoPR               = "no-pr"
 	ReasonBoxFailed          = "box-failed"
+	ReasonOOMKilled          = "oom-killed"
 	ReasonResearchFailed     = "research-failed"
 	ReasonChoreFailed        = "chore-failed"
 	ReasonLedgerFinishFailed = "ledger-finish-failed"
@@ -144,6 +145,7 @@ var reasons = []ReasonRow{
 	{Name: ReasonMergeUnverified, State: StateFailed, Gloss: "verifyMerged's successful reads contradicted the merge"},
 	{Name: ReasonNoPR, State: StateFailed, Gloss: "status=merged named a branch with no PR to verify"},
 	{Name: ReasonBoxFailed, State: StateFailed, Gloss: "the Box failed before settle"},
+	{Name: ReasonOOMKilled, State: StateFailed, Gloss: "the Box failed after the out-of-memory killer fired in its cgroup"},
 	{Name: ReasonResearchFailed, State: StateFailed, Gloss: "research produced no verdict"},
 	{Name: ReasonChoreFailed, State: StateFailed, Gloss: "a butler Chore failed"},
 	{Name: ReasonLedgerFinishFailed, State: StateFailed, Gloss: "the butler ledger's finish write failed"},

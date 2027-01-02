@@ -76,10 +76,10 @@ func (f *Fake) Settle(d dispatch.Dispatcher, num string, gen uint64, result disp
 }
 
 // SettleBoxFailed records the call.
-func (f *Fake) SettleBoxFailed(_ dispatch.Dispatcher, num, note string) Settlement {
+func (f *Fake) SettleBoxFailed(_ dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.BoxFailedCalls = append(f.BoxFailedCalls, BoxFailedCall{Num: num, Note: note})
+	f.BoxFailedCalls = append(f.BoxFailedCalls, BoxFailedCall{Num: num, Note: boxFailedNote(result)})
 	return f.Settlement
 }
 
