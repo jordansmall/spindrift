@@ -179,7 +179,6 @@ rec {
       when = "boxAccessReadOnly";
       kind = "substring";
       enforce = "git-hook";
-      message = "_validate_prompt_contract: read-only dispatch's rendered prompt orders a read-only Box to run 'git push' -- gated under boxAccessReadOnly, a read-only Box holds no write-capable token for this operation; the committed branch is relayed via the outbox instead, so a Box must never run 'git push' itself. Refusing to invoke the Driver.";
       runtimeMessage = "read-only Box: your committed branch is relayed via the outbox; do not push -- this push has been blocked locally.";
     }
     {
@@ -194,7 +193,6 @@ rec {
       # work out of a read-only Box, so a hook here would block that
       # too. Only the rendered prompt ordering it is rejected.
       enforce = "prompt-only";
-      message = "_validate_prompt_contract: read-only dispatch's rendered prompt orders a read-only Box to run 'git bundle create' -- gated under boxAccessReadOnly, a read-only Box holds no write-capable token for this operation. Refusing to invoke the Driver.";
     }
   ];
 
