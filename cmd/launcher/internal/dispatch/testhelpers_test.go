@@ -141,10 +141,6 @@ func (d fakeDriver) NewStreamFilter(w io.Writer) driverkit.StreamFilter {
 	return d.base().NewStreamFilter(w)
 }
 
-func (d fakeDriver) ExtractUsage(logPath string) (usage.Report, error) {
-	return d.base().ExtractUsage(logPath)
-}
-
 func (d fakeDriver) ExtractUsageAfter(logPath string, base driverkit.SessionBaselines) (usage.Report, driverkit.SessionBaselines, error) {
 	return d.base().ExtractUsageAfter(logPath, base)
 }

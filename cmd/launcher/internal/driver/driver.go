@@ -39,13 +39,11 @@ type Driver interface {
 	// forwards every byte unchanged.
 	NewStreamFilter(w io.Writer) driverkit.StreamFilter
 
-	// ExtractUsage returns aggregate and per-model usage from the box log.
-	ExtractUsage(logPath string) (usage.Report, error)
-
-	// ExtractUsageAfter is ExtractUsage for a log whose sessions may have
-	// reported in earlier logs: base seeds each session's previous cumulative
-	// result, so a resumed session counts only its increment. It returns the
-	// baselines after this log, to seed the next one.
+	// ExtractUsageAfter returns aggregate, per-model and per-agent usage from
+	// the box log, whose sessions may have reported in earlier logs: base seeds
+	// each session's previous cumulative result, so a resumed session counts
+	// only its increment. It returns the baselines after this log, to seed the
+	// next one.
 	ExtractUsageAfter(logPath string, base driverkit.SessionBaselines) (usage.Report, driverkit.SessionBaselines, error)
 
 	// RenderTranscript renders the box log's assistant turns and tool calls.

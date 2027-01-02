@@ -235,9 +235,9 @@ func runCase(t *testing.T, r replay, dir string, sc scope) {
 	}
 	check("classification.golden.json", marshal(t, class))
 
-	report, err := d.ExtractUsage(logPath)
+	report, _, err := d.ExtractUsageAfter(logPath, nil)
 	if err != nil {
-		t.Fatalf("ExtractUsage: %v", err)
+		t.Fatalf("ExtractUsageAfter: %v", err)
 	}
 	check("usage.golden.json", marshal(t, report))
 

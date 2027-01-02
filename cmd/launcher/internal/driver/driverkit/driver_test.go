@@ -227,7 +227,7 @@ func TestStrategyDriverHeartbeatAppliesTracking(t *testing.T) {
 	}
 }
 
-func TestStrategyDriverExtractUsage(t *testing.T) {
+func TestStrategyDriverExtractUsageAfter(t *testing.T) {
 	log := writeFakeLog(t,
 		"usage\tm1\tmodel-a\t10\t1",
 		"usage\tm2\tmodel-b\t20\t2",
@@ -237,9 +237,9 @@ func TestStrategyDriverExtractUsage(t *testing.T) {
 	t.Run("SessionTotals take the result event", func(t *testing.T) {
 		s := fakeStrategy()
 		s.Totals = SessionTotals
-		report, err := New(s).ExtractUsage(log)
+		report, _, err := New(s).ExtractUsageAfter(log, nil)
 		if err != nil {
-			t.Fatalf("ExtractUsage: %v", err)
+			t.Fatalf("ExtractUsageAfter: %v", err)
 		}
 		if !report.Found || report.Totals.OutputTokens != 50 {
 			t.Errorf("report = %+v, want output 50 from the result event", report)
@@ -250,9 +250,9 @@ func TestStrategyDriverExtractUsage(t *testing.T) {
 	})
 
 	t.Run("PerCallTotals sum the usage events", func(t *testing.T) {
-		report, err := New(fakeStrategy()).ExtractUsage(log)
+		report, _, err := New(fakeStrategy()).ExtractUsageAfter(log, nil)
 		if err != nil {
-			t.Fatalf("ExtractUsage: %v", err)
+			t.Fatalf("ExtractUsageAfter: %v", err)
 		}
 		if report.Totals.OutputTokens != 3 || report.Totals.InputTokens != 30 {
 			t.Errorf("report = %+v, want 30 in / 3 out summed per call", report)
@@ -267,9 +267,9 @@ func TestStrategyDriverExtractUsage(t *testing.T) {
 			}
 			return "a", 1
 		}
-		report, err := New(s).ExtractUsage(log)
+		report, _, err := New(s).ExtractUsageAfter(log, nil)
 		if err != nil {
-			t.Fatalf("ExtractUsage: %v", err)
+			t.Fatalf("ExtractUsageAfter: %v", err)
 		}
 		if len(report.SummedByModel) != 2 || report.SummedByModel[0].Model != "model-b" {
 			t.Errorf("SummedByModel = %+v, want model-b first by family rank", report.SummedByModel)
@@ -318,12 +318,12 @@ func TestStrategyDriverExtractUsage(t *testing.T) {
 				s.Totals = totals.src
 				var report usage.Report
 				var err error
-				stderr := testutil.CaptureStderr(t, func() { report, err = New(s).ExtractUsage(log) })
+				stderr := testutil.CaptureStderr(t, func() { report, _, err = New(s).ExtractUsageAfter(log, nil) })
 				if !strings.Contains(stderr, log) || !strings.Contains(stderr, "simulated I/O error") {
 					t.Errorf("stderr = %q, want it to mention the log path and the error", stderr)
 				}
 				if err != nil {
-					t.Fatalf("ExtractUsage: %v", err)
+					t.Fatalf("ExtractUsageAfter: %v", err)
 				}
 				if !report.Found || !seam.kept(report) {
 					t.Errorf("report = %+v, want %s", report, seam.want)

@@ -61,14 +61,10 @@ func (d Driver) NewStreamFilter(w io.Writer) StreamFilter {
 	return d.s.NewStreamFilter(w)
 }
 
-func (d Driver) ExtractUsage(logPath string) (usage.Report, error) {
-	r, _, err := d.ExtractUsageAfter(logPath, nil)
-	return r, err
-}
-
-// ExtractUsageAfter is ExtractUsage with each session's previous cumulative
-// result seeded from base (earlier logs of a resumed session). It also returns
-// the baselines after this log, to seed the next one.
+// ExtractUsageAfter returns aggregate, per-model and per-agent usage from the
+// box log, with each session's previous cumulative result seeded from base
+// (earlier logs of a resumed session). It also returns the baselines after
+// this log, to seed the next one.
 func (d Driver) ExtractUsageAfter(logPath string, base SessionBaselines) (usage.Report, SessionBaselines, error) {
 	p, err := d.Decode(logPath)
 	if err != nil {
