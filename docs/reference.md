@@ -9929,7 +9929,10 @@ A Box does not clone the forge at all. Before every Pass the Launcher fetches
 the Target repo host-side with its own credential (the clone the bundle relay
 already uses) into a fresh per-Pass `.spindrift/mirror/pass-*/repo.git`,
 mounts it read-only at `/repo` on both runners, and removes it once that
-Pass's Box exits. The Box clones `/repo`, so the clone takes
+Pass's Box exits. Each per-Pass directory holds a lock on a `pass-*.lock`
+file beside it, so the next launcher start removes one that a killed or
+crashed launcher left behind, and notes one with no lock file instead.
+The Box clones `/repo`, so the clone takes
 no forge URL, and a private repo works. The clone keeps
 a credential-free `forge` remote beside `origin` (the mount), made the push
 default, and the read-only guard points its pushurl at a decoy. The mirror
