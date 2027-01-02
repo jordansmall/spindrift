@@ -282,8 +282,6 @@ func goldenCells() []goldenCell {
 			c.export("FIX_PASS", "1")
 			c.export("CI_FAILURE_SUMMARY", "- build (x86_64-linux): failure")
 		}},
-		{name: "github-read-only", mode: modeInitial, setup: func(c *cellInputs) {
-		}},
 		{name: "git-forge", mode: modeInitial, setup: func(c *cellInputs) {
 			c.gitForge()
 		}, check: func(t *testing.T, prompt string) {
@@ -330,20 +328,16 @@ func goldenCells() []goldenCell {
 			c.forgejoTracker()
 		}},
 		{name: "jira-tracker", mode: modeInitial, setup: func(c *cellInputs) {
-			// jira has its own read folder but selects the same arms as github here.
-			c.export("ISSUE_TRACKER", "jira")
-		}},
-		{name: "jira-tracker-read-only", mode: modeInitial, setup: func(c *cellInputs) {
-			// A read-only Box never holds a Jira token, so the blocked-comment
-			// relay step comes from jira's own folder, not the shared root body
-			// that names ${FORGE_DISPLAY_NAME}'s token (issue #6857).
+			// The Box never holds a Jira token, so the blocked-comment relay
+			// step comes from jira's own folder, not the shared root body that
+			// names ${FORGE_DISPLAY_NAME}'s token (issue #6857).
 			c.export("ISSUE_TRACKER", "jira")
 		}, check: func(t *testing.T, prompt string) {
 			if !strings.Contains(prompt, "You have no client that can post a comment to this tracker") {
-				t.Error("jira read-only prompt lacks the no-comment-client blocked step")
+				t.Error("jira prompt lacks the no-comment-client blocked step")
 			}
 			if strings.Contains(prompt, "token is read-only here") {
-				t.Error("jira read-only prompt claims a Jira token the Box never holds")
+				t.Error("jira prompt claims a Jira token the Box never holds")
 			}
 		}},
 		{name: "jira-tracker-filer", mode: modeInitial, review: true, setup: func(c *cellInputs) {
@@ -404,6 +398,13 @@ func goldenCells() []goldenCell {
 		}},
 		{name: "orchestrator-filer-on", fullText: "the work Filer relay under the log carrier on github, the most common production path", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.filerOn()
+		}, check: func(t *testing.T, prompt string) {
+			// Guards the cell's reason to exist against an update-mode
+			// regeneration silently flipping it to the socket fragment.
+			const logCarrier = "`SPINDRIFT_ISSUE_INTENT` lines instead, and the launcher files"
+			if !strings.Contains(prompt, logCarrier) {
+				t.Errorf("prompt lacks the log-carrier text %q", logCarrier)
+			}
 		}},
 		{name: "orchestrator-filer-off", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.provisionAgents(roster)
@@ -469,16 +470,6 @@ func goldenCells() []goldenCell {
 			c.export("BOX_SIGNAL_CARRIER", "socket")
 			c.hostIssueVerbs()
 		}},
-		{name: "orchestrator-filer-on-read-only", mode: modeInitial, review: true, setup: func(c *cellInputs) {
-			c.filerOn()
-		}, check: func(t *testing.T, prompt string) {
-			// Guards the cell's reason to exist against an update-mode
-			// regeneration silently flipping it to the socket fragment.
-			const logCarrier = "`SPINDRIFT_ISSUE_INTENT` lines instead, and the launcher files"
-			if !strings.Contains(prompt, logCarrier) {
-				t.Errorf("prompt lacks the log-carrier text %q", logCarrier)
-			}
-		}},
 		{name: "orchestrator-filer-on-signal-socket", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.filerOn()
 			c.export("BOX_SIGNAL_CARRIER", "socket")
@@ -520,6 +511,8 @@ func goldenCells() []goldenCell {
 			c.export("BOX_FILER_ENABLED", "1")
 		}},
 		{name: "forgejo-orchestrator-filer-on", mode: modeInitial, review: true, setup: func(c *cellInputs) {
+			// A relay Filer reads through the tracker too; under the log
+			// carrier this cell renders the no-search dedup arm.
 			c.forgejoForge()
 			c.forgejoTracker()
 			c.filerOn()
@@ -532,13 +525,6 @@ func goldenCells() []goldenCell {
 			c.filerOn()
 			c.export("BOX_SIGNAL_CARRIER", "socket")
 			c.hostIssueVerbs()
-		}},
-		{name: "forgejo-readonly-orchestrator-filer-on", mode: modeInitial, review: true, setup: func(c *cellInputs) {
-			// A relay Filer reads through the tracker too; under the log
-			// carrier this cell renders the no-search dedup arm.
-			c.forgejoForge()
-			c.forgejoTracker()
-			c.filerOn()
 		}},
 		{name: "local-tracker-orchestrator-filer-on", mode: modeInitial, review: true, setup: func(c *cellInputs) {
 			c.localTracker()
