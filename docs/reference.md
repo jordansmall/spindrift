@@ -8118,10 +8118,10 @@ A third-party Connector is offered the same way through `-connector`; see
   is GitHub or the forge is tokenless. Label pre-checks also resolve labels
   defined on the repo's owning org, not just the repo itself, which needs
   the token's `read:organization` scope; without it, org-only labels go
-  unseen and the launcher warns once per client. Quickstart installs no
-  Connector sandbox, so for forgejo it probes the token against the tracker
-  alone and defers its finish-line checks to `spindrift doctor`, as for
-  `github`.
+  unseen without a warning (issue #7280 tracks restoring a host-side
+  warning). Quickstart installs no Connector sandbox, so for forgejo it
+  probes the token against the tracker alone and defers its finish-line
+  checks to `spindrift doctor`, as for `github`.
 
   Dispatch state uses the same label lifecycle as `github` (`ready-for-agent`
   / `agent-in-progress` / `agent-complete` / `agent-failed`, same
