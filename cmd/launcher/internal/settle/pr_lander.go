@@ -1078,11 +1078,9 @@ func (s prLander) preflightStaleBase(num string, gen uint64, pr string, d dispat
 	}
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusStaleBaseRebase, Detail: fmt.Sprintf("attempt=1/%d", s.cfg.MaxRebaseAttempts)})
 	cf := s.cfForNum(num)
-	rbErr := s.rebase(cf, num, pr)
-	for pushRetries := 0; rbErr != nil && errors.Is(rbErr, forge.ErrTransientPushFailure) && pushRetries < s.cfg.MaxRebaseAttempts; pushRetries++ {
-		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusRebasePushRetry, Detail: fmt.Sprintf("attempt=%d/%d  !! %v", pushRetries+1, s.cfg.MaxRebaseAttempts, rbErr)})
-		s.transientBackoff().Do(pushRetries + 1)
-		rbErr = s.rebase(cf, num, pr)
+	_, rbErr := s.rebaseRetryingPush(num, gen, pr, cf, 0)
+	if errors.Is(rbErr, errAbandoned) {
+		return rbErr
 	}
 	if rbErr != nil {
 		isConflict := errors.Is(rbErr, forge.ErrMergeConflict)

@@ -231,6 +231,15 @@ func terminateCases() []prCase {
 			midCall:      stopOn("Rebase"), wantAbandoned: true, wantCalls: flip, wantRebases: 1,
 		},
 		{
+			name: "a stop during the stale-base push-retry backoff abandons before the re-wait", maxRebase: 3,
+			wantStatuses: []Status{detailOnly, StatusStaleBaseRebase, StatusRebasePushRetry},
+			setup: func(t *testing.T, fc *forge.Fake, c *Config) {
+				stale(t, fc, c)
+				fc.RebaseErrs = []error{forge.ErrTransientPushFailure, nil}
+			},
+			midCall: stopOn("Rebase"), wantAbandoned: true, wantCalls: flip, wantRebases: 1,
+		},
+		{
 			name:         "a stop during a plain rebase abandons the re-wait, not never-green",
 			wantStatuses: []Status{detailOnly, StatusRebaseRetry, StatusPostForcePushWait},
 			maxRebase:    5, mergeErrs: []error{errConflict},

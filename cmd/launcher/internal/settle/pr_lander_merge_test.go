@@ -497,7 +497,7 @@ func mergeCases() []prCase {
 			check: func(t *testing.T, fc *forge.Fake, d *dispatch.Fake) {
 				noDraft(t, fc, d)
 				// The confirm polls around the retries sleep through the same clock.
-				sleptThrough(&retrySleeps, pollSleep, 3*time.Second, 5*time.Second, pollSleep)(t, fc, d)
+				sleptThrough(&retrySleeps, slices.Repeat([]time.Duration{pollSleep}, 1+3+5+1)...)(t, fc, d)
 			},
 		},
 		{
