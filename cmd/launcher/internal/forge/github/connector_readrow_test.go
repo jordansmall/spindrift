@@ -8,6 +8,7 @@ import (
 	"spindrift.dev/launcher/internal/backend/backendrows"
 	"spindrift.dev/launcher/internal/connectorruntime"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/hostpaths"
 )
 
 const readPRURL = "https://github.com/owner/repo/pull/1"
@@ -100,6 +101,8 @@ func TestCalls_WithoutARoutedRowFailNamed(t *testing.T) {
 	} {
 		for _, rd := range callsNeedingARow {
 			t.Run(tc.name+"/"+rd.name, func(t *testing.T) {
+				dir := t.TempDir()
+				t.Chdir(dir)
 				c := tc.setup(t)
 
 				err := rd.read(c)
@@ -109,6 +112,9 @@ func TestCalls_WithoutARoutedRowFailNamed(t *testing.T) {
 				}
 				if !strings.Contains(err.Error(), tc.want) {
 					t.Errorf("%s error = %q, want it to name %q", rd.name, err, tc.want)
+				}
+				if logs := connectorFiles(t, hostpaths.LogDir(dir), ".log"); len(logs) != 0 {
+					t.Errorf("%s with no route wrote Connector logs %v", rd.name, logs)
 				}
 			})
 		}
