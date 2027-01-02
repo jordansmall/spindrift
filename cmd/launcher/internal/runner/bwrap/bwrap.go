@@ -930,7 +930,7 @@ func cgroupParentDir(want []string) (string, error) {
 // removes are no-ops on a real cgroupfs; they only matter on the plain
 // directory tests use, where those files would make rmdir ENOTEMPTY.
 func removeCgroupDir(dir string) error {
-	for _, f := range []string{"pids.max", "memory.max", "cgroup.procs", "cgroup.events"} {
+	for _, f := range []string{"pids.max", "memory.max", "memory.events", "cgroup.procs", "cgroup.events"} {
 		_ = os.Remove(filepath.Join(dir, f))
 	}
 	return os.Remove(dir)
@@ -1277,6 +1277,9 @@ func (a *bwrapAdapter) Run(box runner.Box) error {
 		waitErr = waitPasta(cmd, box.Name)
 	} else {
 		waitErr = cmd.Wait()
+	}
+	if cgroupDir != "" && box.OnOOMKill != nil {
+		reportOOMKill(cgroupDir, box.OnOOMKill)
 	}
 	select {
 	case <-provisioningCancelled:
@@ -2369,4 +2372,32 @@ func clearPrebuildLinks(genDir string) error {
 		}
 	}
 	return nil
+}
+
+// reportOOMKill calls report when the kernel OOM-killed a process inside the
+// cgroup at dir. A missing memory.events counts as no kills: an uncapped Box
+// gets one only when its anchor happens to enable the memory controller. The
+// limit is read back from memory.max because a failed write leaves the Box
+// running uncapped.
+func reportOOMKill(dir string, report func(runner.OOMKill)) {
+	events, err := os.ReadFile(filepath.Join(dir, "memory.events"))
+	if err != nil {
+		return
+	}
+	kills := 0
+	for _, line := range strings.Split(string(events), "\n") {
+		if v, ok := strings.CutPrefix(line, "oom_kill "); ok {
+			kills, _ = strconv.Atoi(strings.TrimSpace(v))
+		}
+	}
+	if kills <= 0 {
+		return
+	}
+	var memoryMax int64
+	if raw, err := os.ReadFile(filepath.Join(dir, "memory.max")); err == nil {
+		if n, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64); err == nil && n > 0 {
+			memoryMax = n
+		}
+	}
+	report(runner.OOMKill{Kills: kills, MemoryMax: memoryMax})
 }
