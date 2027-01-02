@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 
 	"spindrift.dev/launcher/internal/connectorhost"
@@ -157,6 +158,13 @@ func refusal(name string) func() (driverkit.Strategy, error) {
 	}
 }
 
+// decodeWarn is the sink for Driver name's decode failures: one line to w.
+func decodeWarn(w io.Writer, name string) func(error) {
+	return func(err error) {
+		fmt.Fprintf(w, "WARNING: driver %q decode failed, lines fall back to unparsed: %v\n", name, err)
+	}
+}
+
 // loader returns the function that loads the Connector at module as the Driver
 // name. The Connector stays open for the life of the process, as the Strategy
 // borrows its instance.
@@ -170,6 +178,7 @@ func loader(name, module string, p loadPolicy, host Loader) func() (driverkit.St
 		if err != nil {
 			return driverkit.Strategy{}, fmt.Errorf("load module %s for driver %q: %w", module, name, err)
 		}
+		c.DecodeWarn = decodeWarn(os.Stderr, name)
 		s, err := c.DriverStrategy()
 		if err != nil {
 			return driverkit.Strategy{}, fmt.Errorf("driver strategy: %w", err)
