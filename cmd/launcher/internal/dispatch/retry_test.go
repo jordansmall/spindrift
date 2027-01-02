@@ -1539,3 +1539,191 @@ func TestDispatchWithRetry_PreDispatchErrno(t *testing.T) {
 		})
 	}
 }
+
+const oomLine = "==> spindrift: memory limit 5g, 2 processes killed by the out-of-memory killer\n"
+
+func oomKill() runner.OOMKill { return runner.OOMKill{Kills: 2, MemoryMax: 5 << 30} }
+
+func terminalDriver() fakeDriver {
+	return fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Terminal, Reason: driver.TaskFailed}, nil
+	}}
+}
+
+// A Box that fails after the kernel OOM-killed a process records the kill on
+// the Failed Result and in its Pass log, without changing the error.
+func TestDispatchWithRetry_OOMKilledFailedExitSetsResultOOMKill(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		box.OnOOMKill(oomKill())
+		return &runner.RunError{ExitCode: 137, Msg: "box died"}
+	}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, terminalDriver(), fakeClock(time.Time{}, &sleeps))
+
+	result := d.Run()
+
+	if result.ok() {
+		t.Fatal("want failed")
+	}
+	got := result.result.OOMKill
+	if got == nil || *got != oomKill() {
+		t.Errorf("Result.OOMKill: got %v, want %+v", got, oomKill())
+	}
+	if !result.result.KilledBySignal {
+		t.Error("KilledBySignal: want true (exit 137 unchanged)")
+	}
+	log, err := os.ReadFile(d.logPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(log), oomLine); n != 1 {
+		t.Errorf("Pass log has the OOM line %d times, want 1; log:\n%s", n, log)
+	}
+}
+
+// A clean exit with a genuine outcome settles as it would without the kill;
+// the kill shows only in the Pass log.
+func TestDispatchWithRetry_OOMKilledCleanExitWithOutcomeStillSucceeds(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		box.OnOOMKill(oomKill())
+		return nil
+	}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, terminalDriver(), fakeClock(time.Time{}, &sleeps))
+	fr.WriteToOutput = nonceLine(d, "SPINDRIFT_OUTCOME issue=1 landing=agent/issue-1 status=ready note=done")
+
+	result := d.Run()
+
+	if !result.ok() || !result.result.Resolved.Found {
+		t.Fatalf("want succeeded with the printed outcome, got ok=%v found=%v", result.ok(), result.result.Resolved.Found)
+	}
+	if result.result.OOMKill != nil {
+		t.Errorf("Result.OOMKill: got %+v, want nil on a Succeeded result", result.result.OOMKill)
+	}
+	log, err := os.ReadFile(d.logPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(log), oomLine); n != 1 {
+		t.Errorf("Pass log has the OOM line %d times, want 1; log:\n%s", n, log)
+	}
+}
+
+// A failed exit that printed a genuine outcome settles on it despite a kill.
+func TestDispatchWithRetry_OOMKilledFailedExitWithOutcomeStillSucceeds(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		box.OnOOMKill(oomKill())
+		return boxErr
+	}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, terminalDriver(), fakeClock(time.Time{}, &sleeps))
+	fr.WriteToOutput = nonceLine(d, "SPINDRIFT_OUTCOME issue=1 landing=agent/issue-1 status=ready note=done")
+
+	result := d.Run()
+
+	if !result.ok() || !result.result.Resolved.Found {
+		t.Fatalf("want succeeded with the printed outcome, got ok=%v found=%v", result.ok(), result.result.Resolved.Found)
+	}
+	if result.result.OOMKill != nil {
+		t.Errorf("Result.OOMKill: got %+v, want nil on a Succeeded result", result.result.OOMKill)
+	}
+}
+
+// A Box that was never OOM-killed leaves no line and no Result.OOMKill.
+func TestDispatchWithRetry_NoOOMKillLeavesNoTrace(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunFunc = func(runner.Box) error { return &runner.RunError{ExitCode: 1} }
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, terminalDriver(), fakeClock(time.Time{}, &sleeps))
+
+	result := d.Run()
+
+	if result.ok() {
+		t.Fatal("want failed")
+	}
+	if result.result.OOMKill != nil {
+		t.Errorf("Result.OOMKill: got %+v, want nil", result.result.OOMKill)
+	}
+	log, _ := os.ReadFile(d.logPath())
+	if strings.Contains(string(log), "out-of-memory") {
+		t.Errorf("Pass log mentions an OOM kill without one:\n%s", log)
+	}
+}
+
+// A classify error after a kill still records the kill.
+func TestDispatchWithRetry_OOMKilledClassifyErrorSetsResultOOMKill(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		box.OnOOMKill(oomKill())
+		return &runner.RunError{ExitCode: 137}
+	}
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{}, errors.New("unreadable log")
+	}}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, drv, fakeClock(time.Time{}, &sleeps))
+
+	result := d.Run()
+
+	if result.ok() {
+		t.Fatal("want failed")
+	}
+	if got := result.result.OOMKill; got == nil || *got != oomKill() {
+		t.Errorf("Result.OOMKill: got %v, want %+v", got, oomKill())
+	}
+}
+
+// A runner error that is not a *runner.RunError (a lost pasta exit status) still
+// carries the kill onto the Failed Result.
+func TestDispatchWithRetry_OOMKilledPlainErrorSetsResultOOMKill(t *testing.T) {
+	fr := runner.NewFake()
+	fr.RunFunc = func(box runner.Box) error {
+		box.OnOOMKill(oomKill())
+		return errors.New("pasta lost its exit status")
+	}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(3, 0, 0), fr, terminalDriver(), fakeClock(time.Time{}, &sleeps))
+
+	result := d.Run()
+
+	if result.ok() {
+		t.Fatal("want failed")
+	}
+	if got := result.result.OOMKill; got == nil || *got != oomKill() {
+		t.Errorf("Result.OOMKill: got %v, want %+v", got, oomKill())
+	}
+}
+
+// Exhausting the transient retry cap settles on the last attempt, so its kill
+// survives even though its log classified as transient.
+func TestDispatchWithRetry_OOMKilledTransientCapExhaustedSetsResultOOMKill(t *testing.T) {
+	fr := runner.NewFake()
+	calls := 0
+	fr.RunFunc = func(box runner.Box) error {
+		calls++
+		if calls == 2 {
+			box.OnOOMKill(oomKill())
+		}
+		return &runner.RunError{ExitCode: 137}
+	}
+	drv := fakeDriver{ClassifyFn: func(string) (driver.Classification, error) {
+		return driver.Classification{Class: driver.Transient, Reason: driver.Overloaded}, nil
+	}}
+	var sleeps []time.Duration
+	d := newTestDispatch(t, retryConfig(1, 0, 0), fr, drv, fakeClock(time.Time{}, &sleeps))
+
+	result := d.Run()
+
+	if result.ok() {
+		t.Fatal("want failed (cap exhausted)")
+	}
+	if calls != 2 {
+		t.Fatalf("Run calls = %d, want 2", calls)
+	}
+	if got := result.result.OOMKill; got == nil || *got != oomKill() {
+		t.Errorf("Result.OOMKill: got %v, want %+v", got, oomKill())
+	}
+}

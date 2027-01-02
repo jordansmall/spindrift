@@ -9,6 +9,7 @@ import (
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/passmanifest"
+	"spindrift.dev/launcher/internal/runner"
 	"spindrift.dev/launcher/internal/signalwire"
 	"spindrift.dev/launcher/internal/usage"
 )
@@ -95,6 +96,10 @@ type Result struct {
 	// #2378); settle reads it as recoverable evidence alongside a bundle
 	// sitting in the outbox.
 	KilledBySignal bool
+
+	// OOMKill is set only on a Failed result whose Box's final attempt failed
+	// after the kernel OOM-killed at least one process in its cgroup.
+	OOMKill *runner.OOMKill
 
 	// Passes is the pass manifest the Box wrote to its outbox (issue #2983),
 	// advisory only: Resolved's tier selection and settle never consult it.

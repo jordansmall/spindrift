@@ -111,11 +111,11 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 			cls, clsErr = d.classify(attemptLogPath)
 			if clsErr != nil {
 				fmt.Fprintf(os.Stderr, "    ?? #%s: classify error: %v\n", d.number, clsErr)
-				return Failed(Result{KilledBySignal: runner.KilledBySignal(err)})
+				return Failed(Result{KilledBySignal: runner.KilledBySignal(err), OOMKill: oomKillOf(err)})
 			}
 
 			if cls.Class == driver.Terminal {
-				result := Result{KilledBySignal: runner.KilledBySignal(err)}
+				result := Result{KilledBySignal: runner.KilledBySignal(err), OOMKill: oomKillOf(err)}
 				if logIsEmpty(attemptLogPath, d.attemptStampLen) {
 					// A box that ran leaves something in its log, so an empty
 					// log means it never launched (a pre-Box registry-proxy or
@@ -161,7 +161,7 @@ func (d *Dispatch) dispatchWithRetry(logPath string, once func(resumeAfterHold b
 		if transientCount > d.cfg.Policy.Max {
 			fmt.Fprintf(os.Stdout, "    !! #%s: transient retry cap exhausted (%d)\n",
 				d.number, d.cfg.Policy.Max)
-			return Failed(Result{})
+			return Failed(Result{OOMKill: oomKillOf(err)})
 		}
 		backoff := d.cfg.Policy.Backoff(d.clock).Duration(transientCount)
 		fmt.Fprintf(os.Stdout, "    .. #%s: transient (%s); retry %d/%d in %s\n",

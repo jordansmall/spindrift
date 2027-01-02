@@ -686,7 +686,39 @@ func (d *Dispatch) runOnce(logPath string, env map[string]string, driverCacheDir
 		SignalSocket:      signalSocketLocation,
 		ClosureGeneration: d.agentGeneration,
 	}
-	return d.runner.Run(box)
+	var oom *runner.OOMKill
+	box.OnOOMKill = func(k runner.OOMKill) { oom = &k }
+	runErr := d.runner.Run(box)
+	if oom == nil {
+		return runErr
+	}
+	_, _ = fmt.Fprintf(boxLog.mirror(), "==> spindrift: %s\n", oom)
+	// A partial stream line holds the mirror write back; flush so it lands
+	// before retry reads the log.
+	_ = boxLog.flush()
+	if runErr != nil {
+		return oomKilledErr{error: runErr, kill: *oom}
+	}
+	return nil
+}
+
+// oomKilledErr marks a failed Box run that followed an out-of-memory kill. It
+// leaves the wrapped error's text and chain untouched, so errors.Is/As,
+// KilledBySignal and every message built from it read as before.
+type oomKilledErr struct {
+	error
+	kill runner.OOMKill
+}
+
+func (e oomKilledErr) Unwrap() error { return e.error }
+
+// oomKillOf returns the kill err carries, or nil.
+func oomKillOf(err error) *runner.OOMKill {
+	var e oomKilledErr
+	if errors.As(err, &e) {
+		return &e.kill
+	}
+	return nil
 }
 
 // interceptCALifetime bounds a Box CA's validity. No per-Box maximum run time
