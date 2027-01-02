@@ -19,6 +19,14 @@ let
   removedKnobFlake = import ./removed-knob-hits.nix { inherit lib; } removedKnobs;
   names = import ./connector-names.nix;
   connectorData = import ./connector-data.nix;
+  headerSets = (import ./connector-protocol).headers;
+  # "A, B or C"
+  orList =
+    xs:
+    if builtins.length xs < 2 then
+      lib.concatStrings xs
+    else
+      "${lib.concatStringsSep ", " (lib.init xs)} or ${lib.last xs}";
   backends = import ./backends/default.nix;
   resolveNixPath = import ./nixpath.nix;
   inherit (import ./renderers.nix) flagKind;
@@ -752,12 +760,14 @@ in
                           requestHeaders = mkOption {
                             type = types.nullOr (types.listOf types.str);
                             default = null;
-                            description = "Request headers a guest may send beyond the fixed set. Never Authorization, Cookie, Host, Forwarded, Via, X-Real-Ip, X-Forwarded-* or Proxy-*.";
+                            description = "Request headers a guest may send beyond the fixed set. Never ${
+                              orList (headerSets.neverRequest ++ map (p: "${p}*") headerSets.neverRequestPrefixes)
+                            }.";
                           };
                           responseHeaders = mkOption {
                             type = types.nullOr (types.listOf types.str);
                             default = null;
-                            description = "Response headers a guest may read beyond the fixed set. Never Set-Cookie or Set-Cookie2.";
+                            description = "Response headers a guest may read beyond the fixed set. Never ${orList headerSets.neverResponse}.";
                           };
                           documents = mkOption {
                             type = types.nullOr (types.attrsOf types.str);
