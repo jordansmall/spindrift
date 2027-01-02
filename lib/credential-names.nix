@@ -1,8 +1,7 @@
 # The credential names a Harness reads, from one exported `mkHarness` argument
 # set; pure, it never forces a Harness. It does not re-run mkHarness's
 # backend-row checks, so a refused set can yield names for a Harness that never
-# builds. Any one name in a `driver.credentials` entry's `anyOf` satisfies it;
-# `envMerges` lists `env` names only, as `into` is no credential.
+# builds. `envMerges` lists `env` names only, as `into` is no credential.
 args:
 let
   lib = args.nixpkgs.lib;

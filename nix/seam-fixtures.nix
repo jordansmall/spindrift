@@ -1,8 +1,7 @@
 # The rendered artifacts the Go seam tests read as fixtures: a pure copy of what
 # the bats harness renders, plus the nix-checks skill and each Driver's baked
-# agent-files tree. Store paths the fixtures name but do not carry are rewritten
-# to the zero-hash sentinel: a Box sees the whole store and CI's sandbox does
-# not, so a real path would pass in one and break in the other.
+# agent-files tree. Store paths the fixtures name but do not carry become the
+# zero-hash sentinel: a Box sees the whole store and CI's sandbox does not.
 {
   pkgs,
   batsHarness,

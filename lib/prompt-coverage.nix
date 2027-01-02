@@ -1,8 +1,7 @@
 # Caveman-coverage registry: one row per top-level template under
 # templates/default/prompts/, so a prompt kind added later cannot silently
-# default to uncovered; nix/checks/prompts.nix keeps it in sync with that
-# directory. cavemanVar is set only when coverage is "covered", reason only when
-# "exempt". Pure builtins, so a bare `nix eval` can test it.
+# default to uncovered; nix/checks/prompts.nix keeps it in sync. cavemanVar is
+# set only when coverage is "covered", reason only when "exempt".
 let
   noSkillTool = "a roster subagent: under the claude Driver its tool list carries no Skill tool, so it cannot load /caveman";
 in
@@ -34,10 +33,9 @@ in
   {
     promptFile = "fix-prompt.md";
     coverage = "covered";
-    # The on-disk template carries no directive. lib/prompt-contract.nix
-    # injects issue-prompt.md's "# COMMS" section, which carries
-    # CAVEMAN_STEP, at build time (injectBlocks id "comms"), so only the
-    # assembled prompt satisfies this row.
+    # The on-disk template carries no directive: lib/prompt-contract.nix injects
+    # issue-prompt.md's "# COMMS" section, which carries CAVEMAN_STEP, at build
+    # time (injectBlocks id "comms"), so only the assembled prompt satisfies it.
     cavemanVar = "CAVEMAN_STEP";
     reason = null;
   }

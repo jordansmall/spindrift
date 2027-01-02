@@ -1,8 +1,7 @@
 # Marginal-cost eval probe: `one` forces a single mkHarness instance and `two`
 # two independent ones, each in its own process (.github/scripts/eval-probe.sh)
 # because NIX_SHOW_STATS is cumulative; lost Harness-core sharing shows as
-# growth in two minus one. `nixpkgs` must be the shared instance
-# (lib/nixpkgs-shared.nix). `expiredSurfaces` is report-only.
+# growth in two minus one. `nixpkgs` must be the shared instance.
 { nixpkgs, system }:
 let
   # A function only so each application is a separate, unshared evaluation (a

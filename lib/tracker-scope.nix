@@ -12,8 +12,7 @@
 
   # On a `bareRefClosesIssues` row the tracker is the repo's own issue list, so
   # a scope other than the repo slug would let a bare `Closes #N` close another
-  # repo's same-numbered issue. Returns true so mkHarness can `assert` it, even
-  # where no scope knob exists yet.
+  # repo's same-numbered issue. Returns true so mkHarness can `assert` it.
   sameRepoOk =
     {
       row,

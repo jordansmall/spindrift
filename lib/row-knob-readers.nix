@@ -1,8 +1,6 @@
 # Which packages get a generated typed knob reader (ADR 0068 decision 3).
-# `present` lists a reader per registry row that declares knobs, `fixture` is
-# the test-only target, and `generated` is both. `absent` lists the reader paths
-# of rows that declare none, which regen deletes so a row losing its knobs
-# leaves no stale file.
+# `absent` lists the reader paths of rows that declare no knobs, which regen
+# deletes so a row losing its knobs leaves no stale file.
 let
   registries = import ./row-knob-registries.nix;
   readerFile = "knobs_gen.go";

@@ -1,8 +1,7 @@
 # opencode spawns formatters and LSP servers with its full env, credentials
 # included, and a Target repo's opencode.json can enable them. The Driver pins
 # both off through OPENCODE_CONFIG_CONTENT, which opencode merges after project
-# config. The control run without the pin must leak, so a pass is not vacuous.
-# Formatters are proven only through the resolved config.
+# config. Formatters are proven only through the resolved config.
 { pkgs, ... }:
 let
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };

@@ -1,7 +1,7 @@
-# The marker-shape contract: documentedFactRow (nix/regen-artifacts.nix) runs
-# every row through checkRow, and nix/checks/regen-clean.nix drives its reject
-# cases through the same function. nix/regen.nix matches awk records, which
-# carry no trailing newline, so a wrong shape truncates the doc to EOF.
+# The marker-shape contract, shared by documentedFactRow
+# (nix/regen-artifacts.nix) and nix/checks/regen-clean.nix's reject cases.
+# nix/regen.nix matches awk records, which carry no trailing newline, so a wrong
+# shape truncates the doc to EOF.
 let
   hasSuffix =
     suffix: s:

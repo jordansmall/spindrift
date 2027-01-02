@@ -12,10 +12,9 @@ let
 
   hasPointerInWindow = import ./helpers/scout-rationale-pointer-window.nix { inherit (pkgs) lib; };
 
-  # Line-by-line rather than a whole-file hasInfix: lib.hasInfix's regex engine
-  # (".*infix.*" via builtins.match) stack-overflows on cmd/launcher/main_test.go,
-  # the one file among these sites large enough to trip it; every line on its
-  # own is short.
+  # Line-by-line, not a whole-file hasInfix: lib.hasInfix's regex
+  # (".*infix.*" via builtins.match) stack-overflows on
+  # cmd/launcher/main_test.go, the one site file large enough to trip it.
   linesOf = path: builtins.filter builtins.isString (builtins.split "\n" (builtins.readFile path));
 
   # The anchor is the first code line below a site's comment block. Requiring
@@ -125,10 +124,9 @@ let
   canonicalLines = commentBlock canonicalSite;
   canonicalText = concatStringsSep "\n" canonicalLines;
 
-  # Derived from pointerSites so it cannot go stale, and by distinct file
-  # rather than per-site label: the five labels spelled out ran to ~380
-  # characters inside a single-line assert message, and the file list is what a
-  # reader follows anyway.
+  # Derived from pointerSites so it cannot go stale, and by distinct file, not
+  # per-site label: the labels spelled out ran to ~380 characters in a
+  # single-line assert message.
   pointerSiteCount = toString (builtins.length pointerSites);
   dependentFiles = concatStringsSep ", " (
     builtins.attrNames (

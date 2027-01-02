@@ -983,10 +983,9 @@ in
     ) "the pi Driver's image must be named spindrift-pi";
     pkgs.runCommand "flakemodule-driver-map-pi" { } "touch $out";
 
-  # The per-Driver argument sets the module publishes: called through mkHarness
-  # they give the module's own launcher and image, and reading them never
-  # forces a Harness. `lib.credentialNames` is checked against the rendered
-  # Launcher input.
+  # The per-Driver argument sets the module publishes: through mkHarness they
+  # give the module's own launcher and image, and reading them never forces a
+  # Harness. `lib.credentialNames` must match the rendered Launcher input.
   flakemodule-harness-arguments =
     let
       isLinux = pkgs.stdenv.hostPlatform.isLinux;

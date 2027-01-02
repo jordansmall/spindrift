@@ -1,8 +1,7 @@
 # The first-party Connectors' own knob declarations, read from their registered
 # data so a generated artifact never restates a Connector's env name or doc.
-# Only Connectors that declare a `backend` row are kept. The reader never
-# applies `module` or forces a function `driver`, so it works against the stub
-# `{ }` core.
+# The reader never applies `module` or forces a function `driver`, so it works
+# against the stub `{ }` core.
 { lib }:
 let
   stubCore = { };

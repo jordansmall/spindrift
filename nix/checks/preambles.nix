@@ -171,9 +171,8 @@ runArtifactsRowChecks allRows
     pkgs.runCommand "preambles-defaults-shape" { } "touch $out";
 
   # Bool knobs reach the Box set-but-empty for explicit off, so the baked
-  # default must use the colon-less `${VAR-<baked>}`; `:-` re-defaults the empty
-  # to on. A non-bool knob keeps `:-`, so its empty value re-defaults.
-  # mergedDefaults carries a real bool, as in lib/mkHarness.nix.
+  # default must use the colon-less `${VAR-<baked>}`; `:-` would re-default the
+  # empty to on. A non-bool knob keeps `:-`.
   preambles-defaults-bool-empty-is-off =
     let
       out = preambles.renderDefaultsPreamble {
@@ -224,10 +223,9 @@ runArtifactsRowChecks allRows
         touch $out
       '';
 
-  # A baked default spliced raw into `VAR="${VAR:-<baked>}"` broke out of the
-  # quoting when it held a double quote (SC2140), so the renderer uses
-  # escapeShellArg. The fixture value carries both quote kinds to exercise the
-  # `'\''` path.
+  # A baked default holding a double quote broke out of `VAR="${VAR:-<baked>}"`
+  # when spliced raw, so the renderer uses escapeShellArg. The fixture carries
+  # both quote kinds to exercise the `'\''` path.
   preambles-defaults-quote-containing =
     let
       verdicts = builtins.toJSON [
@@ -375,10 +373,8 @@ runArtifactsRowChecks allRows
         touch $out
       '';
 
-  # Covers the real bindings (lib/agent-paths.nix), which lib/image.nix and
-  # lib/mkHarness.nix consume directly (issue #2531, commit 895a1fdc). The
-  # expected list is built from the imported attrset rather than hand-typed,
-  # so a 9th path added later cannot escape this check.
+  # The expected list is built from the imported lib/agent-paths.nix attrset,
+  # not hand-typed, so a path added later cannot escape this check.
   preambles-agent-paths-real-bindings-render =
     let
       inherit (pkgs.lib) mapAttrsToList removeSuffix;
@@ -531,10 +527,9 @@ runArtifactsRowChecks allRows
       "runArtifacts (bwrap) must render NIX_STORE_WRITABLE as the literal string \"false\" when nixStoreWritable is false, got: ${builtins.toJSON out}";
     pkgs.runCommand "preambles-run-artifacts-bwrap-store-not-writable" { } "touch $out";
 
-  # nixConfigPath is optional, the shape mkHarness.nix relies on when the
-  # Consumer has nixInBox off. The key must still be present, just empty. The
-  # OCI branch omitting the key entirely is a different case, asserted in
-  # preambles-run-artifacts-oci below.
+  # With nixInBox off mkHarness.nix passes no nixConfigPath: the key must still
+  # be present, just empty. The OCI branch omits the key entirely
+  # (preambles-run-artifacts-oci below).
   preambles-run-artifacts-bwrap-nix-config-omitted =
     let
       # nixConfigPath is omitted on purpose: it pins the nixInBox-off default

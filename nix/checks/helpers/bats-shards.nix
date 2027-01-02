@@ -1,8 +1,6 @@
-# Shard partition for the `tests/*.bats` suite (issue #2648, slices 1 and 4).
-# Needs only `pkgs.lib`, not the `common` bundle the other nix/checks/*.nix
-# modules take. Returns the shard assignment bats.nix wires into the per-shard
-# `bats-shard-N` derivations, plus the inputs of the coverage guard in
-# bats-shard-partition.nix.
+# Shard partition for the `tests/*.bats` suite: the assignment bats.nix wires
+# into `bats-shard-N`, plus the inputs of the bats-shard-partition.nix guard.
+# Takes only `pkgs.lib`, not the `common` bundle.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;
@@ -39,11 +37,9 @@ let
     in
     builtins.length (builtins.filter isTestLine lines);
 
-  # Round-robin by file index balances file counts but not test counts: one
-  # file can carry far more @test cases than the 1-20 range of most, so a
-  # shard holding it plus a few mid-size files dominates build time. Bin-pack
-  # with greedy LPT instead: heaviest file first, ties broken by filename,
-  # into the shard with the smallest total.
+  # Greedy LPT bin-packing by @test count (heaviest file first, ties by
+  # filename, into the lightest shard): round-robin by file index balances file
+  # counts, not build time.
   fileCounts = map (file: {
     inherit file;
     count = countTests file;

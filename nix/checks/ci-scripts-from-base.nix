@@ -1,8 +1,6 @@
 # Pins ci.yml's `changes` and `ci-ok` jobs to the PR base's copy of the CI
-# scripts: they sit outside .github/workflows/, so a PR running its own copy
-# could rewrite the required check's verdict. Every script use goes through
-# `bash` because a swapped-in script has no executable bit. Each fixture trips
-# exactly the rules it names.
+# scripts, which a PR could otherwise edit to rewrite the required check's
+# verdict. They run through `bash`: a swapped-in script has no executable bit.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

@@ -1,8 +1,6 @@
-# Pure-data registry of the harness-owned shared prompt blocks (issue #2245).
-# lib/mkHarness.nix and the marker-parity checks under nix/checks/ derive from
-# it (issue #2246), so the row shape below is the single place the
-# block-to-prompt-kind mapping is written down. Pure builtins only (no
-# `pkgs.lib`), so a bare `nix eval` can unit-test it (issue #512, issue #402).
+# Pure-data registry of the harness-owned shared prompt blocks; mkHarness.nix
+# and the marker-parity checks under nix/checks/ derive from it. Pure builtins
+# only (no `pkgs.lib`), so a bare `nix eval` can unit-test it.
 let
   promptInject = import ./prompt-inject.nix;
   researchVerdicts = import ./research-verdicts.nix;
@@ -10,11 +8,10 @@ let
 
   inherit (builtinsCompat) hasInfix;
 
-  # A sliceBetween slice normally ends with the blank line that separated the
-  # block from the next heading, but issue #2462's COMMIT_PUSH_* placeholder
-  # sits directly on issue-prompt.md's "# REVIEW" endMarker with no blank line
-  # (the fragment loop already appends "\n\n", and a template-level blank line
-  # would double it), so that one slice needs the invariant restored here.
+  # A sliceBetween slice normally ends with the blank line before the next
+  # heading, but the COMMIT_PUSH_* placeholder sits right on issue-prompt.md's
+  # "# REVIEW" endMarker (a template-level blank line would double the fragment
+  # loop's "\n\n"), so that slice needs the blank line restored here.
   ensureTrailingBlankLine =
     s: if builtinsCompat.hasSuffix "\n\n" s then s else builtinsCompat.removeSuffix "\n" s + "\n\n";
 
@@ -32,10 +29,9 @@ let
       ensureTrailingBlankLine (promptInject.sliceBetween row.startMarker row.endMarker sourceText);
 in
 rec {
-  # Row fields: `source` is the default prompt the text is sliced from (see
-  # sliceRow). `marker` is what injectSection scans a target prompt for to skip
-  # an already-present block; `startMarker` is inclusive, `endMarker` exclusive
-  # or `null` for the end.
+  # `source` is the default prompt the text is sliced from (see sliceRow).
+  # injectSection scans a target prompt for `marker` to skip an already-present
+  # block; `startMarker` is inclusive, `endMarker` exclusive or `null` for end.
   injectBlocks = [
     {
       id = "outcome";
@@ -87,11 +83,10 @@ rec {
     }
   ];
 
-  # Markers a Box's prompt output must emit (issue #2245, parent #2244),
-  # consumed by promptassembly.Validate (issue #2405) via lib/mkHarness.nix's
-  # promptContractRegistryJson. `when` names a gate validate.go resolves.
-  # severity "warn" is a standing choice, not an unfinished promotion to
-  # "reject": each warn row's message names the fallback (issue #2996).
+  # Markers a Box's prompt output must emit, consumed by promptassembly.Validate
+  # via lib/mkHarness.nix's promptContractRegistryJson. `when` names a gate
+  # validate.go resolves. Severity "warn" is a standing choice, not a pending
+  # promotion to "reject": each warn row's message names the fallback.
   validateMarkers = [
     {
       id = "verdict-comment-relay";
@@ -165,10 +160,9 @@ rec {
   # Shared with lib/mkHarness.nix instead of re-declared there (issue #2246).
   byId = id: builtins.head (builtins.filter (r: r.id == id) injectBlocks);
 
-  # The inverse of validateMarkers (issue #2464): every write-capable git
-  # operation a read-only Box's rendered prompt must never name, since such a
-  # Box holds no write-capable token for it. Presence is a bare substring
-  # scan, so a negation ("never run git push") counts too (issue #2513).
+  # The inverse of validateMarkers: every write-capable git operation a
+  # read-only Box's rendered prompt must never name, as it holds no token for
+  # it. A bare substring scan, so a negation ("never run git push") counts too.
   # `enforce` names the readonlyguards.go runtime backstop, if any.
   forbiddenMarkers = [
     {
@@ -188,19 +182,16 @@ rec {
       severity = "reject";
       when = "boxAccessReadOnly";
       kind = "substring";
-      # prompt-only: box's bundle-out phase (internal/bundleout) runs
-      # `git bundle create` in-box as the legitimate way to relay committed
-      # work out of a read-only Box, so a hook here would block that
-      # too. Only the rendered prompt ordering it is rejected.
+      # prompt-only: the bundle-out phase (internal/bundleout) legitimately runs
+      # `git bundle create` to relay committed work out of a read-only Box, so a
+      # hook here would block that too.
       enforce = "prompt-only";
     }
   ];
 
-  # The worker role (lib/roster.nix's `name = "worker"`) must never carry the
-  # outcome or verdict markers in its rendered prompt (issue #2491), so a
-  # stray marker cannot terminate the run. Role-scoped, so it is a separate
-  # list from forbiddenMarkers. Nothing enforces it at runtime: the worker
-  # path is quarantined (issue #2059) and Go tests in markers_test.go pin it.
+  # The worker role's rendered prompt must never carry the outcome or verdict
+  # markers, so a stray one cannot terminate the run. Not enforced at runtime:
+  # the worker path is quarantined and markers_test.go pins it.
   workerForbiddenMarkers = [
     {
       id = "worker-role-forbids-outcome";
@@ -222,11 +213,10 @@ rec {
     }
   ];
 
-  # Resolves each validateMarkers "reject" row into ok/reject/advise from
-  # whatever a caller can supply at build time (issue #2250, parent #2244). A
-  # `when` or `id` absent from the arguments is unresolved, never false. A
-  # present marker always wins; only available content that is missing the
-  # marker under a provably-true gate rejects, everything else advises.
+  # Resolves each validateMarkers "reject" row into ok/reject/advise from what a
+  # caller can supply at build time. A `when` or `id` absent from the arguments
+  # is unresolved, never false. A present marker always wins; only content
+  # missing the marker under a provably-true gate rejects.
   buildTimeRejectVerdicts =
     {
       staticGates,
@@ -272,9 +262,8 @@ rec {
   forbiddenMarkersIn =
     text: builtins.filter (row: row.kind == "substring" && hasInfix row.marker text) forbiddenMarkers;
 
-  # The inverse of buildTimeRejectVerdicts: reports every forbiddenMarkers row a
-  # caller found in a file. Unconditional, with no advise branch, because a
-  # forbidden marker in the corpus breaks any Consumer that configures
+  # The inverse of buildTimeRejectVerdicts. Unconditional, with no advise
+  # branch: a forbidden marker in the corpus breaks any Consumer that configures
   # boxAccessReadOnly. Callers pre-filter the fragments.
   buildTimeForbiddenMarkerViolations =
     {
@@ -298,8 +287,6 @@ rec {
   # Asserts every _LOG/_SOCKET fragment fork instructs the verb its carrier
   # requires: "driver-exec signal <channel>" for _SOCKET, the channel's
   # markerChannels token for _LOG. Rows without a `signalChannel` are skipped.
-  # Takes rows and a content map, so a check can prove it fails on synthetic
-  # content.
   buildTimeSignalFragmentViolations =
     { fragmentRows, fragmentContentByFile }:
     let
@@ -342,10 +329,9 @@ rec {
     ) fragmentRows;
 
   # Asserts every signalChannel row still has its _LOG/_SOCKET partner. Pairing
-  # is by row identity (fragment + gate + channel): several pairs share a gate
-  # base and channel, so a coarser key would let one pair's lost half hide
-  # behind its siblings. Deleting both halves together is invisible to this
-  # check.
+  # is by row identity (fragment + gate + channel): a coarser key would let one
+  # pair's lost half hide behind siblings sharing its gate base and channel.
+  # Deleting both halves together is invisible to this check.
   buildTimeSignalFragmentPairViolations =
     { fragmentRows }:
     let
@@ -403,9 +389,8 @@ rec {
     ) fragmentRows;
 
   # One fixture per (validateMarkers row) x gate x markerPresent, driving
-  # promptassembly's TestValidatorMatchesParityFixtures against the real
-  # runtime validator (issue #2320, widened to every row by issue #2356). A
-  # warn row's verdict is "advise" by construction rather than by calling
+  # promptassembly's TestValidatorMatchesParityFixtures against the runtime
+  # validator. A warn row's verdict is "advise" by construction, not from
   # buildTimeRejectVerdicts, since its runtime validator never blocks.
   parityFixtures =
     let
@@ -459,10 +444,8 @@ rec {
     builtins.concatMap fixturesFor validateMarkers;
 
   # The single source of truth for the status= words a Box may print per
-  # dispatch kind; regen renders it into Go constants, the lib/dispatch-kinds
-  # rows' statuses and every prompt spelling. Host-side dispositions (ADR 0039)
-  # and `merged` are deliberately absent: no prompt instructs a Box to print
-  # them.
+  # dispatch kind. Host-side dispositions (ADR 0039) and `merged` are
+  # deliberately absent: no prompt instructs a Box to print them.
   outcomeStatusSets = [
     {
       kind = "work";
@@ -475,10 +458,9 @@ rec {
     }
     {
       kind = "research";
-      # Derived from lib/research-verdicts.nix's defaultVerdicts rather than
-      # hand-typed, keeping the research vocabulary in one place (issue
-      # #2524). Only the default set: RESEARCH_VERDICTS overrides it at
-      # runtime, so read forge/verdict.go before treating this as closed.
+      # Derived from lib/research-verdicts.nix's defaultVerdicts. Only the
+      # default set: RESEARCH_VERDICTS overrides it at runtime, so read
+      # forge/verdict.go before treating this as closed.
       statuses = (map (v: v.verdict) researchVerdicts.defaultVerdicts) ++ [ "blocked" ];
     }
   ];
@@ -492,10 +474,9 @@ rec {
   # by lib/renderers.nix's renderResearchMarkerGo.
   researchMarker = "<!-- spindrift-research -->";
 
-  # The marker channels a Box's output can carry, rendered into Go by
-  # renderMarkerChannelsGo. `defense` is what stops a corpus echoing a token
-  # back: a structurally scoped extractor (ADR 0055) or RUN_NONCE; on the
-  # `socket` carrier (ADR 0052) it is the launcher-owned listener.
+  # The marker channels a Box's output can carry. `defense` is what stops a
+  # corpus echoing a token back: a structurally scoped extractor (ADR 0055) or
+  # RUN_NONCE; on the `socket` carrier (ADR 0052), the launcher-owned listener.
   # markergate.substituteFieldShape parses `fieldShape`'s key=value layout.
   markerChannels = [
     {

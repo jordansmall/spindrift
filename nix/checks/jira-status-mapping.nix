@@ -8,10 +8,9 @@ let
   inherit (pkgs.lib) assertMsg splitString;
 
   # The key list is hand-mirrored from jira.go, the runtime source of truth.
-  # Extraction scans spans, not lines, so a gofmt reflow of the map literal does
-  # not break it. A missing marker yields [ ] rather than indexing past the
-  # split: builtins.elemAt out of bounds is not catchable by tryEval and would
-  # abort the whole checks-inbox aggregate.
+  # Extraction scans spans, not lines, so a gofmt reflow does not break it. A
+  # missing marker yields [ ]: an out-of-bounds builtins.elemAt escapes tryEval
+  # and would abort the whole checks-inbox aggregate.
   jiraGoSrc = builtins.readFile ../../cmd/launcher/internal/forge/jira/jira.go;
 
   mapMarker = "statusMappingKeys = map[string]forge.DispatchState{";

@@ -1,7 +1,6 @@
-# Pure-builtins primitives shared by the "Pure builtins only" lib files
-# (issue #2535). Pure builtins only (no `pkgs.lib`, no imports of other
-# lib/*.nix files) so a bare `nix eval` can evaluate and unit-test this file
-# without a locked nixpkgs (mirrors lib/renderers.nix, issue #402).
+# Primitives shared by the "Pure builtins only" lib files. Pure builtins only
+# (no `pkgs.lib`, no imports of other lib/*.nix files) so a bare `nix eval` can
+# unit-test this file without a locked nixpkgs.
 rec {
   # Marker-splitting callers pass a literal string to builtins.split or
   # builtins.match, so this escapes its regex metacharacters first.
@@ -41,9 +40,8 @@ rec {
       ];
 
   # Literal substring test. Not lib.hasInfix: its `.*X.*` regex overflows the
-  # stack of CI's std::regex Nix on long text, which this split never builds.
-  # A needle with a brace throws: escapeRegex emits `\{`/`\}`, which Nix's ERE
-  # engine rejects.
+  # stack of CI's std::regex Nix on long text. A needle with a brace throws:
+  # Nix's ERE engine rejects escapeRegex's `\{`/`\}`.
   hasInfix = needle: text: builtins.length (builtins.split (escapeRegex needle) text) > 1;
 
   hasSuffix =

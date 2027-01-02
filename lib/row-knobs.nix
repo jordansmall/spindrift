@@ -1,8 +1,7 @@
 # Folds the knobs that registry rows own into the env schema (ADR 0068 decision
 # 2). Builtins only: lib/env-schema.nix has no `lib` in scope. Two declarations
-# of one env name or one key are a collision, reported with both sources.
-# `collisions` is a pure list because builtins.tryEval cannot see thrown text;
-# `fold` throws them.
+# of one env name or one key collide; `collisions` is a pure list because
+# builtins.tryEval cannot see thrown text, and `fold` throws them.
 let
   claimsOf =
     {

@@ -1,8 +1,6 @@
 # Fails when core code compares a backend-name literal or binds a named list
-# of them (ADR 0068): behavior varies through the row's facts, never a name
-# test. The two Go modules have their own AST tests; only the Go outside them
-# (.github/scripts) is line-scanned here. Regex matching makes it a tripwire,
-# not a proof: the fixture cases marked "a known miss" pin what it lets through.
+# of them (ADR 0068). Go inside the two modules has its own AST tests. A regex
+# tripwire, not a proof: cases marked "a known miss" pin what it lets through.
 { pkgs, ... }:
 let
   inherit (pkgs) lib;

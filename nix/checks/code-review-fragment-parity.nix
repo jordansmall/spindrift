@@ -82,9 +82,8 @@ let
 in
 parity.checks
 // {
-  # Pins the substitution seam end to end, so an edit that
-  # drops or misspells any link in it cannot silently regress to the skill's
-  # ungoverned `general-purpose` default.
+  # Pins the substitution seam end to end: a dropped or misspelled link would
+  # silently regress to the skill's ungoverned `general-purpose` default.
   code-review-fragment-parity-baked-anchor-agent-type-is-rostered =
     assert assertMsg (anchorAgentType != null)
       "templates/default/prompts/fragments/code-review-baked.md names no agent type (expected a `spawning ... as agent type \\`<name>\\`` clause) -- without an explicit override the /code-review skill's fan-out silently falls back to its own `general-purpose` default, which defaultRoster does not govern.";

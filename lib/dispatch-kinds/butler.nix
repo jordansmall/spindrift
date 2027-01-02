@@ -1,17 +1,15 @@
-# The one-shot butler run (ADR 0056, #3870): it carries one Ledger Chore,
-# never a tracker issue, and files findings advise-only like research. Its
-# only doctor-visible label is the agent-butler-finding provenance one.
-# PriorityIdle: a slot picks it only once dispatch and research both report
-# no work, and a running butler child is never preempted.
+# The one-shot butler run (ADR 0056): it carries one Ledger Chore, never a
+# tracker issue, and files findings advise-only like research. PriorityIdle: a
+# slot picks it only once dispatch and research both report no work, and a
+# running butler child is never preempted.
 rec {
   name = "butler";
   verb = "butler";
   keying = "ByChore";
-  # The Ledger lives under ledgerRefNamespace; patchRef is the scratch ref a
-  # patch is staged at, in the same repo. keyPrefix keeps a Ledger-keyed
-  # Dispatch key distinct from an issue key (digits only). The renderer
-  # requires these values prefix-free across ByChore rows.
-  # defaultLedger: the Ledger a backend or Tree with no explicit kind serves.
+  # patchRef is the scratch ref a patch is staged at, in the Ledger repo.
+  # keyPrefix keeps a Ledger-keyed Dispatch key distinct from an issue key
+  # (digits only); the renderer requires these values prefix-free across ByChore
+  # rows. defaultLedger: what a backend or Tree with no explicit kind serves.
   defaultLedger = true;
   ledgerRefNamespace = "refs/spindrift/butler/";
   patchRef = "refs/butler/patch";

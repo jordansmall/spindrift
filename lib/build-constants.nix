@@ -1,8 +1,7 @@
 # Single root for values duplicated across nix build sites with no drift guard.
-# The six vendorHash values differ because each site's fileset vendors a
-# different tree off identical go.mod/go.sum (issue #784). nixBuilderImage is
-# pinned by digest for supply-chain safety; docs/reference.md cannot import
-# nix, so update this file first, then its "Bumping the pin" section.
+# The vendorHash values differ because each site's fileset vendors a different
+# tree off identical go.mod/go.sum. nixBuilderImage is pinned by digest; update
+# this file first, then docs/reference.md's "Bumping the pin" section.
 {
   launcherVendorHash = "sha256-NKs16IMPgutW4b454RXZhoch/qbQmA8W1PadS+zImaM=";
   driverExecVendorHash = "sha256-7ygqvavy25lU++PKbnpkZ0n4VXlCCKc4CS9BFxkw6ps=";
@@ -14,9 +13,8 @@
   # the two filesets drift independently.
   boxVendorHash = "sha256-7ygqvavy25lU++PKbnpkZ0n4VXlCCKc4CS9BFxkw6ps=";
   # launcher-currency's narrower fileset (lib/harness-core.nix's
-  # launcherCurrencyFileset, issue #2677) can vendor differently off identical
-  # go.mod/go.sum (#784); equal to launcherVendorHash today, but the two
-  # filesets drift independently.
+  # launcherCurrencyFileset) can vendor differently: equal to launcherVendorHash
+  # today, but the two drift independently.
   launcherCurrencyVendorHash = "sha256-NKs16IMPgutW4b454RXZhoch/qbQmA8W1PadS+zImaM=";
   # nix/checks/go.nix's vendorFor tree: cmd/launcher without the Drivers,
   # runner families, Ecosystem packages, bundled backends, bundle and binaries.

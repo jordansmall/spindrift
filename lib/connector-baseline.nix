@@ -1,8 +1,7 @@
-# One entry of the Consumer's accepted baseline (`spindrift-connector-routes.json`,
-# keyed by Connector name) as backend row fields. The flake module and the
-# dogfood's direct mkHarness rows both read the file through this, so the
-# equivalence check holds. A list entry is Routes only; an object entry also
-# records the Connector's whole grant, which doctor diffs beside the Routes.
+# One entry of the Consumer's accepted baseline
+# (`spindrift-connector-routes.json`, keyed by Connector name) as backend row
+# fields. A list entry is Routes only; an object entry also records the
+# Connector's whole grant, which doctor diffs beside the Routes.
 let
   # Header names are ASCII and case-insensitive on the wire.
   chars = s: builtins.genList (i: builtins.substring i 1 s) (builtins.stringLength s);
@@ -82,11 +81,9 @@ rec {
     else
       null;
 
-  # Why a third-party backend `row` (as mkHarness's checkBackendRow returns it)
-  # may not run, or null. Mirrors doctor's `Widening` and `GrantChanges`
-  # (backendrows.go), but stricter on the grant: a Routes-only entry has none,
-  # so every part the row declares counts as added. A part the row declares
-  # absent is a narrowing and stays silent.
+  # Why a third-party backend `row` may not run, or null. Stricter on the grant
+  # than doctor's `Widening` and `GrantChanges`: a Routes-only entry has none,
+  # so every part the row declares counts as added. A narrowing stays silent.
   refusal =
     { name, row }:
     let

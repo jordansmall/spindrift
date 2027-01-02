@@ -1,7 +1,6 @@
-# Linux-only: flake.nix only exposes apps.regen-goldens under isLinux, because
-# it pulls in fixtures.seamFixtures, rendered off the Linux-only batsHarness. On
-# darwin it is absent from config.apps, so the wiring check's existence assert
-# would throw (its Check row's linuxOnly).
+# Linux-only: flake.nix exposes apps.regen-goldens only under isLinux (it pulls
+# in fixtures.seamFixtures, rendered off the Linux-only batsHarness), so on
+# darwin the wiring check's existence assert would throw.
 {
   pkgs,
   fixtures,
@@ -15,11 +14,9 @@ let
   regenGoldensApp = import ../regen-goldens.nix { inherit pkgs fixtures; };
 in
 {
-  # Wiring guard: flake.nix's apps.regen-goldens must resolve to the same
-  # derivation this check builds from nix/regen-goldens.nix, not a lookalike a
-  # fixtures refactor swapped in. The build script references regenGoldensApp's
-  # own output path so the app really gets built, including
-  # writeShellApplication's shellcheck pass.
+  # flake.nix's apps.regen-goldens must resolve to the derivation built from
+  # nix/regen-goldens.nix, not a lookalike. The check references the app's
+  # output path so it is built, shellcheck pass included.
   regen-goldens-app-wiring = mkAppWiringCheck {
     name = "regen-goldens";
     apps = config.apps;
@@ -28,10 +25,9 @@ in
     sameEnvReason = "flake.nix's top-level apps.regen-goldens must be built from nix/regen-goldens.nix with the SAME pkgs/fixtures this check uses (issue #2951) -- otherwise `nix run .#regen-goldens` silently regenerates goldens against a foreign env";
   };
 
-  # Run guard: the app was only ever built, never run, so it rotted silently
-  # three times. Run it against a git-initialised copy of the repo (it writes
-  # through symlinks into its checkout) and fail on a non-zero exit or any file
-  # it leaves different from the committed copy, i.e. a stale golden.
+  # The app was only ever built, never run, so it rotted silently. It runs on a
+  # git-initialised copy of the repo (it writes through symlinks into its
+  # checkout); a file left different from the committed copy is a stale golden.
   regen-goldens-runs-clean =
     pkgs.runCommand "regen-goldens-runs-clean"
       {

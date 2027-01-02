@@ -1,7 +1,6 @@
-# The one registry of seam fixture names (issue #8574). `nix run .#regen`
-# renders the names into cmd/launcher/internal/seamtest/fixtures.json. Regen
-# calls this with a throwing scope and reads only builtins.attrNames, so keys
-# must stay literal: a key computed from the scope fails regen.
+# The one registry of seam fixture names, which regen renders into
+# cmd/launcher/internal/seamtest/fixtures.json. Regen calls this with a throwing
+# scope and reads only builtins.attrNames, so keys must stay literal.
 scope:
 let
   inherit (scope)

@@ -1,8 +1,6 @@
-# Pins the hand-maintained GitHub and Forgejo control-plane workflow sets: each
-# reaches the image build through the agent-setup composite and claims the
-# issue first. agent-research-close.yml does neither, so it is in no set.
-# The .forgejo workflows feed untrusted step outputs into forgejo-label-swap's
-# `comment:` input, safe only while it reaches `jq --arg` through the env.
+# Pins the hand-maintained control-plane workflow sets (agent-research-close.yml
+# neither builds the image nor claims, so it is in none) and that .forgejo
+# `comment:` inputs, fed untrusted step outputs, reach `jq --arg` via the env.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

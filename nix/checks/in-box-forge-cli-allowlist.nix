@@ -1,7 +1,6 @@
 # Pins, as a shrink-only allowlist, every shipped prompt/skill template that
-# instructs the in-Box agent to use a forge CLI (issue #6892, parent #6757):
-# the Box holds no forge credential, so a new one fails the check. The
-# allowlist is empty (issue #6901 removed the last read-write fragments).
+# instructs the in-Box agent to use a forge CLI: the Box holds no forge
+# credential, so a new one fails the check. The allowlist is empty.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -109,8 +108,6 @@ let
 
   # Every marker in a clause is tested: the clause instructs unless each one is
   # negated, directly or as a continuation of the previous marker's negation.
-  # "Run `gh pr view`, do not merge" and "Do not edit labels: run `gh x`" both
-  # instruct.
   instructs =
     clause:
     let
@@ -150,9 +147,7 @@ let
     };
 
   # The page's inventory table and the allowlist are two lists of the same
-  # files; this ties them. Rows are the "| " lines under "## Inventory" up to
-  # the next heading, minus the header and the `| ---` separator; the fragment
-  # paths are the backticked *.md tokens in the second column.
+  # files; this ties them, reading the backticked *.md tokens in column two.
   pageFragments =
     docText:
     let

@@ -1,7 +1,6 @@
-# Eval-level pins for lib/row-knobs.nix, the fold that gives registry rows their
-# own knobs in the env schema (ADR 0068 decision 2). tryEval exposes only
-# success or failure, never the thrown text, so the "message names both sources"
-# pins read the helper's pure `collisions` list.
+# Eval-level pins for lib/row-knobs.nix, the fold that gives registry rows
+# their own knobs in the env schema (ADR 0068 decision 2). tryEval never
+# exposes the thrown text, so the message pins read the pure `collisions` list.
 { pkgs, ... }:
 let
   inherit (pkgs.lib) assertMsg hasInfix;
@@ -164,10 +163,9 @@ let
         }) registry.rows
       ) registries
     )).${name} or { };
-  # Pinned regression list of the knobs moved onto rows, not a general rule.
-  # Two GitHub-named knobs stay shared because the core launcher reads
-  # them ungated: GH_TOKEN (Box env guard, bootstrap, and git's gh credential
-  # helper) and GH_TOKEN_REFRESH_FILE (the refresh-file credential source in the launcher and daemon).
+  # A regression list of the knobs moved onto rows, not a general rule. GH_TOKEN
+  # and GH_TOKEN_REFRESH_FILE stay shared because the core launcher reads them
+  # ungated.
   owners = {
     git.codeForgeRemoteURL = "CODE_FORGE_REMOTE_URL";
     oci.podmanNetwork = "PODMAN_NETWORK";

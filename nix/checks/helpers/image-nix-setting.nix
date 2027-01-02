@@ -1,8 +1,6 @@
-# The Box's baked nix.conf bounds are single-sourced in lib/image.nix's
-# nixConfigFile. The lore-parity and go-check-env checks need the actual
-# baked values, so this parses one "<key> = N" line for them. Requiring
-# exactly one whole-line match keeps the scan honest about which line
-# nixConfigFile bakes; a second one would win or lose by position alone.
+# Parses one "<key> = N" line out of lib/image.nix's nixConfigFile for the
+# lore-parity and go-check-env checks. Exactly one whole-line match is
+# required: a second would win or lose by position alone.
 key:
 let
   imageNixText = builtins.readFile ../../../lib/image.nix;

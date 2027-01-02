@@ -1,8 +1,8 @@
 # How the SDK spells the Connector protocol's values in Go. It holds no protocol
-# value: every key names one in default.nix, and render.nix's renderSDK throws
-# on a missing, extra or unknown one. An unlisted name is derived and
-# unexported; only what a Connector imports is listed, because the SDK's
-# exported names must not change.
+# value: every key names one in default.nix, and renderSDK throws on a missing,
+# extra or unknown one. Only what a Connector imports is listed, because the
+# SDK's exported names must not change; the rest is derived and unexported.
+# Binding keys: docs/reference.md "Connector protocol SDK bindings".
 let
   field = json: extra: { inherit json; } // extra;
   omit = json: field json { omitempty = true; };

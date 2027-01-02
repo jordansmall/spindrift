@@ -1,8 +1,7 @@
 # The documentedFact registry: one row per generated marker-delimited span that
-# must stay byte-identical to its source of truth. regen splices each span,
-# nix/checks/regen-clean.nix guards it with the same renderer, and
-# baked-skills.nix looks rows up by name, so a name must stay stable.
-# beginMarker carries a trailing "\n" and endMarker does not.
+# must stay byte-identical to its source of truth. baked-skills.nix looks rows
+# up by name, so names must stay stable. Only beginMarker carries a trailing
+# "\n".
 { lib }:
 let
   renderers = import ./renderers.nix;

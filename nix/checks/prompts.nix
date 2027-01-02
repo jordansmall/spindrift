@@ -57,8 +57,7 @@ let
   # retyping the caveman-default*.md paths.
   fragmentsRegistry = import ../../lib/fragments.nix;
 
-  # Derived, not hand-typed: a marker row added to either registry later is
-  # picked up automatically, so a marker no caveman fragment names fails the
+  # Derived, not hand-typed, so a marker no caveman fragment names fails the
   # check below. SPINDRIFT_ISSUE_INTENT stays in the union: caveman-covered
   # issue-prompt.md injects file-issues-relay.md, whose text names it.
   requiredMarkerNames =
@@ -74,10 +73,8 @@ let
   # so lib/image.nix never bakes it.
   nixChecksSkill = ../../skills/nix-checks/SKILL.md;
 
-  # Issue #3419 (worker-prompt.md), extended by #3505 to the three
-  # coordinator prompts: the skill body every inlined copy is pinned
-  # against, so a reworded skill fails the inline-copy check below instead
-  # of silently drifting from it.
+  # The skill body every inlined copy is pinned against, so a reworded skill
+  # fails the inline-copy check below.
   codeCommentsSkillSource = ../../templates/default/skills/code-comments/SKILL.md;
 
   # The harness-owned auto-lint skill, so auto-lint-skill-keeps-nix-wording can
@@ -149,11 +146,9 @@ let
         cp "$exemptBodyPath" $out/open-pr-create-outbox.md
       '';
 
-  # Clean placeholder carrying none of the forbiddenMarkers substrings. The
-  # forbidden-marker checks below override `prompt`/`filerPrompt` with it
-  # wherever the check isn't exercising that param, so a check over the fragment
-  # scan stays isolated from the real templates and a future template edit can't
-  # silently confound it.
+  # Carries none of the forbiddenMarkers substrings. The forbidden-marker checks
+  # below pass it for whichever of `prompt`/`filerPrompt` they do not exercise,
+  # so a template edit cannot confound the fragment scan.
   cleanForbiddenMarkerPlaceholder = "a clean placeholder prompt with no forbidden operations mentioned";
 
   # Expected content of the default-verdicts-rendered VERDICT..POST THE
@@ -174,10 +169,8 @@ let
 
   '';
 
-  # Same, for the self-contained sub-mode prompt (ADR 0022): keeps the
-  # template's own "Judge relevance..." sentence ahead of the registry-rendered
-  # bullets, for
-  # mkharness-prompt-research-self-contained-verdicts-default-rendered below.
+  # Same, for the self-contained sub-mode prompt (ADR 0022), which keeps the
+  # template's "Judge relevance..." sentence ahead of the rendered bullets.
   researchVerdictSelfContainedFixture = pkgs.writeText "research-verdict-self-contained-rendered.txt" ''
     # VERDICT
 
@@ -194,11 +187,9 @@ let
 
   '';
 
-  # Several pinned review-prompt clauses wrap across source lines, which a raw
-  # `grep -qF` cannot see past. Match against a whitespace-normalized copy
-  # instead, the same treatment normalizeWhitespace gives these clauses in
-  # review_prompt_content_test.go: where the prose happens to wrap is not the
-  # contract.
+  # Pinned review-prompt clauses wrap across source lines, which a raw
+  # `grep -qF` cannot see past, so match a whitespace-normalized copy, as
+  # normalizeWhitespace does in review_prompt_content_test.go.
   normalizedGrep = ''
     normalized_grep() {
       tr -s '[:space:]' ' ' <"$1" | grep -qF -- "$2"
@@ -209,11 +200,9 @@ let
   # BASH_MAX_OUTPUT_LENGTH rather than per check, so the fragment check and the
   # docs check below read the same arithmetic.
   outputCaps = import ../../lib/output-caps.nix;
-  # outcome_test.go's bakedCap restates outputCaps.bashMaxOutputLength by
-  # hand (Go can't read the Nix value); parse it out and throw if it's
-  # drifted, so the two checks below that quote the cap in fragments/docs
-  # force this and fail loudly instead of the Go test silently asserting
-  # against a stale number.
+  # outcome_test.go's bakedCap restates outputCaps.bashMaxOutputLength by hand
+  # (Go can't read the Nix value). Parse it out and throw on drift, so the Go
+  # test cannot silently assert against a stale number.
   outcomeTestSrc = builtins.readFile ../../cmd/launcher/internal/outcome/outcome_test.go;
   bakedCapMatch = builtins.match ".*bakedCap = ([0-9]+).*" outcomeTestSrc;
   bakedCapInGoTest =
@@ -227,9 +216,8 @@ let
     else
       outputCaps.bashMaxOutputLength;
   # newNonce's hex width, parsed out of the Go test that pins it
-  # (TestNewNonce_LengthIsNonceHexWidth) rather than retyped here, the
-  # same way tailBytes below is parsed out of the hook; the trailing + 1
-  # is the space between the nonce and the payload.
+  # (TestNewNonce_LengthIsNonceHexWidth); the trailing + 1 is the space between
+  # the nonce and the payload.
   goTestSrc = builtins.readFile ../../cmd/launcher/internal/dispatch/factory_test.go;
   nonceWidthMatch = builtins.match ".*nonceHexWidth = ([0-9]+).*" goTestSrc;
   nonceWidth =
@@ -239,10 +227,9 @@ let
       builtins.fromJSON (builtins.elemAt nonceWidthMatch 0);
   markerPrefixLength = builtins.stringLength "SPINDRIFT_COMMENT " + nonceWidth + 1;
   rawPayloadBudget = pinnedBashMaxOutputLength - markerPrefixLength;
-  # outcome.go's strict base64 decoder accepts only multiple-of-4 lengths, so
-  # a cut landing anywhere else never decodes. Asserted against the actual
-  # cap, so a cap change landing the cut on a multiple of 4 fails the build
-  # rather than letting a truncated verdict post as a whole one.
+  # outcome.go's strict base64 decoder accepts only multiple-of-4 lengths, so a
+  # cut landing elsewhere never decodes. A cap change that lands the cut on a
+  # multiple of 4 must fail the build, or a truncated verdict posts as whole.
   payloadBudget =
     if pkgs.lib.mod rawPayloadBudget 4 == 0 then
       throw "research-verdict budget check: payloadBudget (${toString rawPayloadBudget}) is a multiple of 4 -- base64.StdEncoding.Strict() decodes exactly those lengths, so a cap whose cut payload lands 0 mod 4 would let a truncated verdict decode and post as a whole one. Pick a different lib/output-caps.nix bashMaxOutputLength."
@@ -259,11 +246,10 @@ let
   # A soft target below the zero-margin ceiling for the fragments to name,
   # derived so it moves with the cap.
   targetBudget = bodyBudget * 4 / 5;
-  # A Bash result longer than this comes back to the Box as its last
-  # tailBytes bytes, so a marker line emitted before a long command's
-  # output is unreadable to the Box that emitted it. Parsed out of the
-  # hook rather than retyped; Nix's regex is POSIX extended, where `.`
-  # spans newlines, so the anchored `.*` wrappers reach into the file.
+  # A Bash result longer than this comes back to the Box as its last tailBytes
+  # bytes, so a marker line emitted before a long command's output is lost.
+  # Nix's regex is POSIX extended, where `.` spans newlines, so the anchored
+  # `.*` wrappers reach into the file.
   hookSrc = builtins.readFile ../../agent/bash-output-summary.sh;
   tailBytesMatch = builtins.match ".*BASH_OUTPUT_SUMMARY_TAIL_BYTES:-([0-9]+).*" hookSrc;
   tailBytes =
@@ -272,11 +258,9 @@ let
     else
       builtins.elemAt tailBytesMatch 0;
 
-  # Shared by the two research-prompt advise-only enumeration dedup checks
-  # below. Pins each prohibition phrase to exactly one occurrence, in the
-  # byte-shared POST THE VERDICT trailer, which a Consumer with no section of
-  # its own still receives; TASK keeps only the posture, which the Clause
-  # contract table pins.
+  # Pins each prohibition phrase to exactly one occurrence, in the byte-shared
+  # POST THE VERDICT trailer, which a Consumer with no section of its own still
+  # receives; TASK keeps only the posture.
   mkAdviseOnlyEnumerationDedupCheck =
     { name, file }:
     pkgs.runCommand name { } ''
@@ -308,10 +292,9 @@ let
     }
   '';
 
-  # A grep pin body asserting one awk section slice is defined exactly once
-  # in this file. The pattern arrives in two halves joined at eval time, or
-  # the pin would count itself. Counts occurrences, not lines: two long
-  # definitions could share one physical line. Each user derivation must
+  # A grep pin body asserting one awk section slice is defined exactly once in
+  # this file. The pattern arrives in two halves joined at eval time, or the pin
+  # would count itself. Counts occurrences, not lines. Each user derivation must
   # define sliceDefinedOnce first.
   mkSliceDefinedOncePin =
     {
@@ -346,10 +329,8 @@ let
   };
 in
 {
-  # The configured `prompt` is rendered to a store-path directory baked into
-  # the image by default (agentFiles in lib/image.nix); `run` bind-mounts a
-  # prompt dir only under the SPINDRIFT_PROMPT_DIR override. Eval/native
-  # only, as the rendered dir is a host store path: prompt-baked-into-image
+  # The configured `prompt` is baked into the image as a store-path directory
+  # (agentFiles in lib/image.nix). Eval/native only: prompt-baked-into-image
   # (nix/checks/image.nix) checks the bake Linux-side.
   mkharness-prompt = pkgs.runCommand "mkharness-prompt" { } ''
     # The Consumer's prompt text is what lands in the rendered file.
@@ -401,10 +382,9 @@ in
     touch $out
   '';
 
-  # fix-prompt.md's default template carries only its fix-specific preamble: the
-  # rendered prompt must still gain the COMMS, CHECK/COMMIT, and
-  # outcome-contract blocks, each exactly once, mirroring the issue prompt's own
-  # guard above.
+  # fix-prompt.md's default template carries only its fix-specific preamble, so
+  # the rendered prompt must gain the COMMS, CHECK/COMMIT and outcome-contract
+  # blocks, each exactly once.
   mkharness-prompt-fix-comms-injected = pkgs.runCommand "mkharness-prompt-fix-comms-injected" { } ''
     count=$(grep -c '# COMMS' ${batsHarness.internals.promptDir}/fix-prompt.md)
     [ "$count" -eq 1 ] || {
@@ -493,9 +473,8 @@ in
     touch $out
   '';
 
-  # Issues #3419, #3505: every prompt inlines the code-comments policy
-  # verbatim. Compares whitespace-normalized text after the second `---` with
-  # a literal `grep -F`, so a reworded skill fails here rather than drifting.
+  # Every prompt inlines the code-comments policy verbatim. Compares the
+  # whitespace-normalized text after the second `---` with a literal `grep -F`.
   # The absent /code-comments and # CODE COMMENTS anchors are promptassembly
   # clauseContracts.
   prompt-code-comments-inlined = pkgs.runCommand "prompt-code-comments-inlined" { } ''
@@ -524,18 +503,16 @@ in
   '';
 
   # The agent must not regrow the manual output-routing advice the bash-output
-  # interceptor now handles, and must keep the explicit no-cat-a-whole-log rule.
-  # Issue #3220 moved that rule into the check-hygiene skill body; its
-  # scoped-check-target sibling below moved into the nix-checks skill instead.
+  # interceptor handles, and must keep the no-cat-a-whole-log rule, which lives
+  # in the check-hygiene skill body.
   check-hygiene-skill-no-cat-log = pkgs.runCommand "check-hygiene-skill-no-cat-log" { } ''
     grep -qi 'never `cat`' ${checkHygieneSkill}
     touch $out
   '';
 
-  # A check that fails intermittently or on time is diagnosed under CPU
-  # contention on one core, never with parallel copies (those can exhaust the
-  # Box's pids/memory), and fixed by removing work or waiting on the real event
-  # before any bound is widened. Retries are never the fix.
+  # Pins the skill's rule for an intermittent or timing failure: diagnose on one
+  # core, never with parallel copies (they can exhaust the Box's pids/memory),
+  # and never fix by retrying.
   check-hygiene-skill-timing-failure = pkgs.runCommand "check-hygiene-skill-timing-failure" { } ''
     grep -qF 'pinned to one core' ${checkHygieneSkill}
     grep -qF 'Never run parallel copies' ${checkHygieneSkill}
@@ -627,10 +604,9 @@ in
         touch $out
       '';
 
-  # The research dispatch kind's own outcome contract: a Consumer researchPrompt
-  # that drops "# POST THE VERDICT" must still ship an agent that posts the
-  # verdict comment and emits the outcome line. The harness appends the
-  # canonical contract exactly once.
+  # A Consumer researchPrompt that drops "# POST THE VERDICT" must still ship an
+  # agent that posts the verdict and emits the outcome line: the harness appends
+  # the canonical contract exactly once.
   mkharness-prompt-research-outcome-injected =
     pkgs.runCommand "mkharness-prompt-research-outcome-injected" { }
       ''
@@ -655,11 +631,9 @@ in
         touch $out
       '';
 
-  # lib/research-verdicts.nix's `render` always rewrites the VERDICT section
-  # from the configured verdict set, so there is no byte-identical-to-template
-  # no-op case left. A byte diff rather than presence greps, so prose deleted,
-  # duplicated or reordered by a rendering regression fails loudly instead of
-  # slipping past.
+  # `render` always rewrites the VERDICT section from the configured verdict
+  # set. A byte diff, not presence greps, so prose deleted, duplicated or
+  # reordered by a rendering regression fails.
   mkharness-prompt-research-verdicts-default-rendered =
     pkgs.runCommand "mkharness-prompt-research-verdicts-default-rendered" { }
       ''
@@ -670,10 +644,9 @@ in
         touch $out
       '';
 
-  # Companion for the self-contained sub-mode prompt (ADR 0022): pins that its
-  # "Judge relevance..." sentence, the one line distinguishing the sub-mode,
-  # survives rendering ahead of the generated bullets (a render-time deletion of
-  # it once went uncaught).
+  # The self-contained sub-mode (ADR 0022): its "Judge relevance..." sentence,
+  # the one line distinguishing the sub-mode, must survive rendering ahead of
+  # the generated bullets.
   mkharness-prompt-research-self-contained-verdicts-default-rendered =
     pkgs.runCommand "mkharness-prompt-research-self-contained-verdicts-default-rendered" { }
       ''
@@ -684,11 +657,9 @@ in
         touch $out
       '';
 
-  # The two checks above inspect only the VERDICT..POST THE VERDICT span, so
-  # an unresolved enumMarker, which sits after the `# POST THE VERDICT`
-  # heading, would stay invisible to them. Scan the whole baked file for both
-  # markers, neither of which may survive rendering; the resolved default
-  # enumeration is pinned in the Clause contract table.
+  # The two checks above inspect only the VERDICT..POST THE VERDICT span, and
+  # enumMarker sits after the `# POST THE VERDICT` heading. Scan the whole baked
+  # file: neither marker may survive rendering.
   mkharness-prompt-research-verdicts-markers-resolved =
     pkgs.runCommand "mkharness-prompt-research-verdicts-markers-resolved" { }
       ''
@@ -721,11 +692,9 @@ in
         touch $out
       '';
 
-  # A custom RESEARCH_VERDICTS set renders the baked research prompt's VERDICT
-  # bullets, enumeration and status alternation, with no default verdict token
-  # surviving. Raw grep -qF, not normalized_grep: every pinned span is
-  # machine-rendered, and the raw grep also pins each bullet to one line, which
-  # whitespace normalization would erase.
+  # A custom RESEARCH_VERDICTS set must leave no default verdict token. Raw
+  # grep -qF, not normalized_grep: every pinned span is machine-rendered, and
+  # the raw grep also pins each bullet to one line.
   mkharness-prompt-research-verdicts-custom-rendered =
     pkgs.runCommand "mkharness-prompt-research-verdicts-custom-rendered" { }
       ''
@@ -749,9 +718,8 @@ in
       '';
 
   # The block injected into a research prompt lacking the contract must be
-  # byte-identical to the default research prompt's own contract section,
-  # both sliced from the same marker in the same source file (issue #640,
-  # mirrors mkharness-prompt-outcome-no-drift).
+  # byte-identical to the default research prompt's own contract section, as in
+  # mkharness-prompt-outcome-no-drift.
   mkharness-prompt-research-outcome-no-drift =
     pkgs.runCommand "mkharness-prompt-research-outcome-no-drift" { }
       ''
@@ -778,9 +746,8 @@ in
       '';
 
   # The after-rebase block is duplicated in commit-push-outbox.md and
-  # commit-push-host-mediated.md, differing only in the host-mediated copy's
-  # missing CI clause (its host-side landing re-runs no checks); nothing
-  # structural ties the copies, so diff them.
+  # commit-push-host-mediated.md, which omits the CI clause (its host-side
+  # landing re-runs no checks). Nothing structural ties the two, so diff them.
   commit-push-after-rebase-rule-parity = pkgs.runCommand "commit-push-after-rebase-rule-parity" { } ''
     slice() {
       end="$3" awk 'prev=="```" && $0=="git fetch origin"{f=1; print prev} f{print} f && $0 ~ ENVIRON["end"]{exit} {prev=$0}' "$1" > "$2"
@@ -799,11 +766,10 @@ in
     touch $out
   '';
 
-  # A Consumer researchPrompt carrying only a research-specific preamble, with
-  # no "# POST THE VERDICT" marker at all, must still gain the contract and
-  # survive the round trip byte-identical to what a SPINDRIFT_PROMPT_DIR
-  # override receives. The Box's own runtime injection is covered by
-  # promptassembly's TestAssembleResearchOverrideVerdictBlock.
+  # A Consumer researchPrompt with no "# POST THE VERDICT" marker must gain the
+  # contract and match byte for byte what a SPINDRIFT_PROMPT_DIR override
+  # receives. The Box's runtime injection is covered by promptassembly's
+  # TestAssembleResearchOverrideVerdictBlock.
   mkharness-prompt-research-consumer-override-injected =
     pkgs.runCommand "mkharness-prompt-research-consumer-override-injected" { }
       ''
@@ -834,9 +800,8 @@ in
       '';
 
   # The golden filer prompts are verified against a real assembly by the
-  # promptassembly Go test, so asserting on them is asserting on the render:
-  # neither the Forgejo nor the local-tracker filer prompt may carry a `gh
-  # issue` command.
+  # promptassembly Go test, so asserting on them asserts on the render: neither
+  # the Forgejo nor the local-tracker filer prompt may carry `gh issue`.
   filer-prompt-rendered-dedup-per-tracker =
     pkgs.runCommand "filer-prompt-rendered-dedup-per-tracker"
       {
@@ -879,9 +844,8 @@ in
 
   # The Box hard-cuts the echoed Bash result at the baked BASH_MAX_OUTPUT_LENGTH
   # with no notice, so an over-budget payload arrives undecodable. Every verdict
-  # fragment carrying a SPINDRIFT_COMMENT line must state the payload budget
-  # with numbers from the derived bindings above, so a cap change fails here.
-  # The number-free phrases live in the Clause contract table.
+  # fragment carrying a SPINDRIFT_COMMENT line must state the budget with
+  # numbers from the derived bindings above, so a cap change fails here.
   research-verdict-comment-line-fragments-state-carrier-and-payload-budget =
     let
       inherit (pkgs.lib)
@@ -975,9 +939,8 @@ in
       '';
 
   # The post-green MERGE_MODE clause is stated once, in issue-prompt.md's OPEN A
-  # PULL REQUEST paragraph; other fragments point at it. Only land-git-stop
-  # names MERGE_MODE, for CODE_FORGE=git's push-mode clause. The scan covers
-  # fragments/ subdirectories too, but a copy worded without the token still
+  # PULL REQUEST paragraph. Only land-git-stop names MERGE_MODE, for
+  # CODE_FORGE=git's push-mode clause. A copy worded without the token still
   # slips past.
   merge-mode-clause-stated-once = pkgs.runCommand "merge-mode-clause-stated-once" { } ''
     ${mergeModeScan}
@@ -1024,8 +987,7 @@ in
 
   # A prompt override still writing a removed fragment variable would ship the
   # literal token, so mkHarness.nix rejects it. The table is a fixture injected
-  # through the `removedFragmentVars` seam, so the check holds however the live
-  # table is pruned. The control appends pass-through text and must evaluate.
+  # through `removedFragmentVars`, so the check survives pruning the live table.
   build-time-reject-removed-fragment-var =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1136,10 +1098,9 @@ in
     ) "mkHarness.nix must throw when a chore file references a removed var";
     pkgs.runCommand "build-time-reject-removed-fragment-var" { } "touch $out";
 
-  # The deprecated counterpart: a prompt override still naming a deprecated var
-  # must keep evaluating and warn, naming the replacement. The table is a
-  # fixture injected through mkHarness's `removedFragmentVars` seam. The warning
-  # is read back from internals, so no stderr capture.
+  # A prompt override naming a deprecated var must keep evaluating and warn,
+  # naming the replacement. The warning is read back from internals, so no
+  # stderr capture.
   build-time-warn-deprecated-fragment-var =
     let
       inherit (pkgs.lib) assertMsg hasInfix;
@@ -1193,10 +1154,8 @@ in
     ) "the default build must raise no deprecation warning";
     pkgs.runCommand "build-time-warn-deprecated-fragment-var" { } "touch $out";
 
-  # The `verdict-comment-relay` counterpart (issue #2250, parent #2244):
-  # brokenResearchVerdictFragmentsDir swaps in a
-  # research-verdict-relay.md missing the required
-  # SPINDRIFT_COMMENT marker, shared by both checks below.
+  # The `verdict-comment-relay` counterpart: brokenResearchVerdictFragmentsDir
+  # swaps in a research-verdict-relay.md missing the SPINDRIFT_COMMENT marker.
   build-time-reject-research-verdict-comment-relay-missing =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1226,10 +1185,9 @@ in
           inherit nixpkgs system;
           packages = p: [ p.hello ];
           fragmentsDir = brokenForbiddenMarkerFragmentsDir;
-          # Isolates this check to the fragment scan: the real
-          # filer-prompt.md and issue-prompt.md already carry an unrelated
-          # template violation that would pass this assertion for the wrong
-          # reason.
+          # Isolates this check to the fragment scan: the real filer-prompt.md
+          # and issue-prompt.md carry an unrelated template violation that would
+          # pass this assertion for the wrong reason.
           prompt = cleanForbiddenMarkerPlaceholder;
           filerPrompt = cleanForbiddenMarkerPlaceholder;
         }).spindrift
@@ -1320,10 +1278,9 @@ in
       "mkHarness.nix must throw when the shared `filerPrompt` template carries a forbidden marker ('git bundle create') as literal text";
     pkgs.runCommand "build-time-reject-forbidden-marker-filer-template" { } "touch $out";
 
-  # Anti-drift registry check: a prompt kind added later must not silently
-  # default to caveman-uncovered. Guards only the registry's completeness
-  # against the templates directory, both directions; the checks below cover
-  # content.
+  # A prompt kind added later must not silently default to caveman-uncovered.
+  # Guards the registry's completeness against the templates directory, both
+  # directions; the checks below cover content.
   caveman-coverage-registry-matches-templates-dir =
     let
       inherit (pkgs.lib) concatMapStringsSep;
@@ -1367,9 +1324,7 @@ in
 
   # Row-shape guards: coverage is "covered" or "exempt", cavemanVar required iff
   # covered, reason iff exempt. A typo'd `"Covered"` would drop the row from
-  # every filter above and the content checks would pass vacuously. Eval-time
-  # asserts, as nix/checks/prompt-contract.nix does for this typo class; `touch
-  # $out` only forces them.
+  # every filter above and the content checks would pass vacuously.
   caveman-coverage-registry-coverage-is-known-value =
     let
       inherit (pkgs.lib) assertMsg concatMapStringsSep filter;
@@ -1403,11 +1358,9 @@ in
       } ]";
     pkgs.runCommand "caveman-coverage-registry-reason-required-iff-exempt" { } "touch $out";
 
-  # Structural tie from cavemanVar to lib/fragments.nix (blocking code-review
-  # finding on issue #2709): the sibling check below only greps for the
-  # literal "${cavemanVar}" text, so a typo'd var could pass by coincidence
-  # and still render with no caveman skill baked in. This compares against
-  # fragmentsRegistry's CAVEMAN_BAKED rows as data, so the tie is structural.
+  # The sibling check below only greps for the literal "${cavemanVar}" text, so
+  # a typo'd var could pass by coincidence and render with no caveman skill
+  # baked in. This compares against fragmentsRegistry's CAVEMAN_BAKED rows.
   caveman-coverage-covered-templates-caveman-var-known-to-fragments-registry =
     let
       inherit (pkgs.lib) assertMsg concatMapStringsSep filter;
@@ -1423,11 +1376,9 @@ in
     pkgs.runCommand "caveman-coverage-covered-templates-caveman-var-known-to-fragments-registry" { }
       "touch $out";
 
-  # Per-row directive check (issue #2709, slice 2): for every "covered" row,
-  # assert the assembled prompt carries the literal, unsubstituted envsubst
-  # placeholder for its cavemanVar; envsubst runs at container runtime, so
-  # the literal ${VAR} text is what is on disk. Reads the assembled dir for
-  # every row, since fix-prompt.md's directive exists only post-injection.
+  # Every "covered" row's assembled prompt must carry the literal ${VAR}
+  # placeholder for its cavemanVar, since envsubst runs at container runtime.
+  # The assembled dir is read: fix-prompt.md's directive exists only there.
   caveman-coverage-covered-templates-carry-directive =
     let
       inherit (pkgs.lib) concatMapStringsSep filter;
@@ -1455,10 +1406,8 @@ in
       touch $out
     '';
 
-  # Exempt-row check (issue #2709, slice 2): every "exempt" row's assembled
-  # prompt must carry no case-insensitive "caveman" at all. Each row's
-  # `reason` in lib/prompt-coverage.nix says why; the file list derives from
-  # the registry's exempt rows, so a future exempt row needs no second list.
+  # Every "exempt" row's assembled prompt must carry no case-insensitive
+  # "caveman"; each row's `reason` in lib/prompt-coverage.nix says why.
   caveman-coverage-exempt-templates-carry-no-caveman-mention =
     let
       inherit (pkgs.lib) concatMapStringsSep filter;
@@ -1533,9 +1482,8 @@ in
 
   # The image and promptDir bake whatever prompts the dispatch kind rows
   # declare, so a row added with a prompt file needs no mkHarness edit. A stub
-  # row, its prompt resolved from a fixture directory (no Consumer parameter
-  # binds it), proves the row is baked and scanned; each of the six Consumer
-  # *Prompt parameters must reach its own row's baked file.
+  # row with a fixture prompt proves that; each of the six Consumer *Prompt
+  # parameters must also reach its own row's baked file.
   mkharness-kind-row-prompts-baked-and-wired =
     let
       inherit (pkgs.lib) assertMsg hasInfix;

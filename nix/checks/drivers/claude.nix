@@ -20,11 +20,9 @@ let
     ;
 in
 {
-  # A Box Driver session must never see the harness's re-invocation-promising
-  # tools, because the headless runner will not keep that promise (a
-  # backgrounded gate plus ScheduleWakeup on #1542 lost a run outright). Checked
-  # against the real claude entry, since flagsCommon is shared verbatim across
-  # the main, conflict-resolve, and fix passes (AC4).
+  # The headless runner never re-invokes a session, so a Box Driver must not see
+  # the tools that promise it. Checked on the real entry: flagsCommon is shared
+  # by the main, conflict-resolve and fix passes.
   drivers-claude-blocks-loop-background-affordances =
     let
       disallowed = [
@@ -35,11 +33,9 @@ in
         "RemoteTrigger"
         "Monitor"
       ];
-      # driver-exec word-splits DRIVER_FLAGS_COMMON on whitespace
-      # (driver-exec/args.go's strings.Fields), so the --disallowedTools
-      # value is the single word right after the flag.
-      # Match tokens exactly rather than by substring, so a typo'd sibling
-      # like "ScheduleWakeupX" can't slip a false pass by.
+      # driver-exec word-splits DRIVER_FLAGS_COMMON on whitespace, so the value
+      # is the single word after the flag. Tokens match exactly, so a sibling
+      # like "ScheduleWakeupX" cannot pass.
       words = splitString " " entry.flagsCommon;
       indexedWords = imap0 (i: w: { inherit i w; }) words;
       flagMatches = filter (iw: iw.w == "--disallowedTools") indexedWords;
@@ -55,11 +51,9 @@ in
       "claude Driver's flagsCommon --disallowedTools must deny ${concatStringsSep ", " missing}, got: ${entry.flagsCommon}";
     pkgs.runCommand "drivers-claude-blocks-loop-background-affordances" { } "touch $out";
 
-  # A Box has no operator to approve a tool call, so claude runs headless with
-  # --dangerously-skip-permissions, and under `--print` only stream-json (which
-  # needs --verbose) emits events live; text mode prints nothing until the end
-  # and the box looks dead under `podman logs -f`. box hands flagsCommon to
-  # driver-exec verbatim, so this pins the bytes it forwards.
+  # A Box has no operator to approve a tool call. Under `--print` only
+  # stream-json (which needs --verbose) emits events live; text mode prints
+  # nothing until the end, so the box looks dead under `podman logs -f`.
   drivers-claude-runs-headless-and-streaming =
     let
       words = splitString " " entry.flagsCommon;
@@ -75,11 +69,9 @@ in
     ) "claude Driver's flagsCommon must run --output-format stream-json, got: ${toString format}";
     pkgs.runCommand "drivers-claude-runs-headless-and-streaming" { } "touch $out";
 
-  # Issue #2011: --disallowedTools can't strip run_in_background, a parameter
-  # of the Bash/Agent/Task/PowerShell calls rather than a tool name, and
-  # agent/reject-background-bash.sh covers only Bash. claude honors
-  # CLAUDE_CODE_DISABLE_BACKGROUND_TASKS by omitting run_in_background from
-  # every one of those schemas, closing them all at once.
+  # --disallowedTools can't strip run_in_background, a parameter rather than a
+  # tool name, and agent/reject-background-bash.sh covers only Bash. This env
+  # makes claude omit it from every tool schema.
   drivers-claude-disables-background-tasks =
     assert assertMsg ((entry.envCommon or { }).CLAUDE_CODE_DISABLE_BACKGROUND_TASKS or null == "1")
       "claude Driver's envCommon must set CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1, got: ${
@@ -110,11 +102,8 @@ in
     ) "claude agentsJsonTemplate must render identically when an entry carries spawns";
     pkgs.runCommand "drivers-claude-agents-json-ignores-spawns" { } "touch $out";
 
-  # claude's agentsJsonTemplate takes a roster list rather than four fixed
-  # model-knob args, so a custom agent ("auditor") must render into the --agents
-  # JSON like any built-in entry. That JSON must never gain a `mode` key:
-  # claude's --agents schema has none, and only opencode's agentFilesTemplate
-  # emits mode.
+  # A custom agent must render like a built-in one, and the JSON must never gain
+  # a `mode` key: claude's --agents schema has none.
   drivers-claude-agents-json-roster =
     let
       rendered = entry.agentsJsonTemplate {
@@ -233,10 +222,9 @@ in
       "claude agentsJsonTemplate must omit the effort key entirely when a roster entry sets effort to the empty string, got: ${builtins.toJSON parsed.filer}";
     pkgs.runCommand "drivers-claude-agents-json-effort-absent" { } "touch $out";
 
-  # renderPreamble must bake DRIVER_SESSION_CACHE_DIR from the real claude
-  # entry's sessionCacheDirRelative so box sees the session-cache path inside
-  # the box. runArtifacts in lib/preambles.nix carries the same-named var into
-  # the Launcher input document for the host-side launcher, a separate consumer.
+  # box reads the in-box session-cache path from DRIVER_SESSION_CACHE_DIR. The
+  # same-named var runArtifacts puts in the Launcher input document is for the
+  # host-side launcher, a separate consumer.
   drivers-render-preamble-session-cache-dir =
     let
       out = driverRegistry.renderPreamble entry;
@@ -245,11 +233,8 @@ in
       "renderPreamble must bake DRIVER_SESSION_CACHE_DIR from the claude Driver entry's sessionCacheDirRelative under /home/agent, got: ${out}";
     pkgs.runCommand "drivers-render-preamble-session-cache-dir" { } "touch $out";
 
-  # claude's agentsJsonTemplate builds an attrset and returns builtins.toJSON
-  # over the whole thing, so every scalar is encoded, not just description. A
-  # payload with an embedded quote and newline must round-trip exactly; a
-  # string-concatenation template would corrupt the JSON structure or mangle the
-  # payload.
+  # A payload with a quote and a newline must round-trip through every scalar; a
+  # string-concatenation template would corrupt the JSON.
   drivers-claude-agents-json-escapes-every-scalar =
     let
       payload = "x\"y\nz";
@@ -280,11 +265,9 @@ in
       }";
     pkgs.runCommand "drivers-claude-agents-json-escapes-every-scalar" { } "touch $out";
 
-  # defaultRoster ships a fixed default `effort` per agent, looked up per name
-  # from rosterDefaults rather than written on each entry. Assert those defaults
-  # render end to end through claude's --agents JSON for the four legacy
-  # built-in agents, not just that the plumbing exists; review-axis's effort is
-  # pinned in nix/checks/image.nix.
+  # rosterDefaults' per-agent `effort` must render end to end through --agents
+  # JSON for the four legacy built-in agents; review-axis's is pinned in
+  # nix/checks/image.nix.
   drivers-claude-agents-json-default-roster-effort =
     let
       roster = defaultRosterFixture;

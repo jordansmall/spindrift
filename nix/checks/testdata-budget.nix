@@ -1,7 +1,6 @@
 # Caps the total bytes of tracked files under any testdata/ directory, ADR
 # 0077's second ratchet count. A git flake's source copy holds only tracked
-# files, so the build-time sum counts tracked bytes; a symlink counts its link
-# size, as git counts its blob.
+# files; a symlink counts its link size, as git counts its blob.
 { pkgs, ... }:
 let
   budget = 6185067;

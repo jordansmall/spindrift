@@ -87,10 +87,9 @@ let
     (import ../lib/connector-baseline.nix).rowFields "spindrift-connector-routes.json" name (
       (builtins.fromJSON (builtins.readFile ../spindrift-connector-routes.json)).${name}
     );
-  # Bound once and shared verbatim by every dogfood mkHarness call below, so a
-  # future nix/dogfood-defaults.nix key threaded into only one call site can't
-  # turn the podman/bwrap A/B into a comparison of diverging configs instead of
-  # a runtime-only one (issue #2672).
+  # Bound once and shared by every dogfood mkHarness call below, so a
+  # nix/dogfood-defaults.nix key threaded into only one call site cannot turn
+  # the podman/bwrap A/B into a comparison of diverging configs.
   dogfoodHarnessArgs = {
     inherit nixpkgs system revision;
     inherit (dogfoodDefaults)
@@ -148,10 +147,9 @@ let
   harness = import ../lib/mkHarness.nix dogfoodHarnessArgs;
 
   # The A/B twin of `harness` above, differing only in `runtime`, `daemonApp`
-  # and `daemonSelfApp`, so the bwrap loop cannot drift from the podman one.
-  # daemonSelfApp names the attribute flake.nix exposes this harness's daemon
-  # under, or the self-check would evaluate the podman daemon and see a
-  # permanent mismatch.
+  # and `daemonSelfApp`. daemonSelfApp names the attribute flake.nix exposes
+  # this harness's daemon under, or the self-check would evaluate the podman
+  # daemon and see a permanent mismatch.
   dogfoodBwrapHarness = import ../lib/mkHarness.nix (
     dogfoodHarnessArgs
     // {
@@ -163,11 +161,10 @@ let
     }
   );
 
-  # The opencode Driver's Harness as the module's otherHarness renders it, so
-  # the equivalence check can pin its content. A non-default Driver never
-  # inherits the default entry's Driver-valued env keys. The key list is
-  # hand-written on purpose, independent of driver-map.nix's driverValued.env,
-  # so a new top-level Driver-valued default must join it.
+  # The opencode Driver's Harness as the module's otherHarness renders it, for
+  # the equivalence check. A non-default Driver never inherits the default
+  # entry's Driver-valued env keys; the key list is hand-written on purpose, so
+  # a new top-level Driver-valued default must join it.
   dogfoodOpencodeHarnessArgs = dogfoodHarnessArgs // {
     driver = "opencode";
     roster = dogfoodDefaults.opencode.roster;
@@ -205,8 +202,7 @@ let
 
   # The pi Driver's Harness, mirroring dogfoodOpencodeHarness. flake.nix sets
   # no bashTimeoutMs for pi (its row declares no timeout variable), so nothing
-  # is re-added. The args are shared with dogfoodBwrapPiHarness, which differs
-  # only in runner, imageAttrName and daemon app names (issue #6064).
+  # is re-added. dogfoodBwrapPiHarness shares these args.
   dogfoodPiHarnessArgs = dogfoodHarnessArgs // {
     driver = "pi";
     roster = dogfoodDefaults.pi.roster;
@@ -224,10 +220,9 @@ let
   };
   dogfoodPiHarness = import ../lib/mkHarness.nix dogfoodPiHarnessArgs;
 
-  # The pi Driver in a bwrap Box (issue #6064), the pi twin of
-  # dogfoodBwrapHarness. A bwrap harness publishes its closure under
-  # imageAttrName, so the inherited "agent-image-pi" would collide with the
-  # podman pi image and FLAKE_IMAGE_ATTR would name the wrong closure.
+  # The pi twin of dogfoodBwrapHarness. A bwrap harness publishes its closure
+  # under imageAttrName, so the inherited "agent-image-pi" would collide with
+  # the podman pi image and FLAKE_IMAGE_ATTR would name the wrong closure.
   dogfoodBwrapPiHarness = import ../lib/mkHarness.nix (
     dogfoodPiHarnessArgs
     // {
@@ -296,10 +291,9 @@ let
   };
 
   # Proves mkHarness bakes each subagent into `--agents` independently rather
-  # than as an all-or-nothing pair. Eval-only, consumed by agents-json-baked.
-  # Every single-agent fixture below pins workerModel to empty because its
-  # schema default is non-empty, so leaving it unset bakes a worker entry
-  # alongside the one under test.
+  # than as an all-or-nothing pair. Every single-agent fixture below pins
+  # workerModel to empty: its schema default is non-empty, so leaving it unset
+  # bakes a worker entry alongside the one under test.
   scoutOnlyHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
     defaults = {
@@ -321,10 +315,9 @@ let
     packages = p: [ p.hello ];
   };
 
-  # review-axis (issue #3447, ADR 0049) has no model knob of its own: it tracks
-  # whatever the reviewer entry resolves to. This fixture pins the reviewer
-  # through the recommended `byName` knob, leaving the deprecated positional
-  # reviewModel unset. Eval-only, consumed by agents-json-baked.
+  # review-axis (ADR 0049) has no model knob of its own: it tracks whatever the
+  # reviewer entry resolves to. The reviewer is pinned through the recommended
+  # `byName` knob, leaving the deprecated positional reviewModel unset.
   reviewAxisTracksReviewerHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
     defaults = {
@@ -336,9 +329,9 @@ let
   };
 
   # The opt-out mirror of reviewAxisTracksReviewerHarness: the reviewer opts
-  # out through the #392 "" sentinel, so review-axis must go with it.
-  # scoutModel stays set, or the absence assertions pass vacuously against an
-  # empty AGENTS_JSON_TEMPLATE. Eval-only, consumed by agents-json-baked.
+  # out through the "" sentinel, so review-axis must go with it. scoutModel
+  # stays set, or the absence assertions pass vacuously against an empty
+  # AGENTS_JSON_TEMPLATE.
   reviewAxisOptOutHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
     defaults = {
@@ -350,10 +343,9 @@ let
   };
 
   # The historical four entries, reviewer present and review-axis absent, so
-  # the /code-review fan-out falls back to the Driver's ungoverned default
-  # (issue #3447). Filters defaultRoster rather than hand-writing the entries,
-  # so it keeps the real shape normalizeRoster contracts for. Eval-only,
-  # consumed by the roster-explicit-roster-* warning checks.
+  # the /code-review fan-out falls back to the Driver's ungoverned default.
+  # Filters defaultRoster rather than hand-writing the entries, so it keeps the
+  # real shape normalizeRoster contracts for.
   legacyFourEntryRosterHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
     roster = builtins.filter (e: e.name != "review-axis") (rosterLib.defaultRoster { });
@@ -458,10 +450,9 @@ let
     packages = p: [ p.hello ];
   };
 
-  # Proves the worker model composes on its own (issue #2054). Unlike filer,
-  # WORKER_MODEL's schema default is non-empty, so scout/reviewer/filer are
-  # pinned empty here to leave the worker the only baked entry. Eval-only,
-  # consumed by agents-json-baked.
+  # Proves the worker model composes on its own. WORKER_MODEL's schema default
+  # is non-empty, so scout/reviewer/filer are pinned empty here to leave the
+  # worker the only baked entry.
   workerOnlyHarness = import ../lib/mkHarness.nix {
     inherit nixpkgs system;
     defaults = {
@@ -670,10 +661,9 @@ let
     packages = p: [ p.hello ];
   };
 
-  # Proves the `skills` argument bakes skill files into the image's skills path
-  # (#119). A { name; src; } content entry (issue #597) rather than a pre-built
-  # pkgs.writeText derivation, so the fixture carries no host-tagged skill into
-  # either harness below.
+  # Proves the `skills` argument bakes skill files into the image's skills path.
+  # A { name; src; } content entry, not a pre-built pkgs.writeText derivation,
+  # so the fixture carries no host-tagged skill into either harness below.
   bakedSkillFixture = {
     name = "baked-skill";
     src = ''
@@ -743,10 +733,9 @@ let
   fails = v: !(builtins.tryEval (builtins.deepSeq v true)).success;
   hasAll = msg: builtins.all (s: pkgs.lib.hasInfix s msg);
   # A hand-written row as the data core builds it back into the same row, for
-  # checks that probe a row's contents: a Connector registers as data only
-  # (issue #7562). The backend row's fields sit flat beside the row's own. A
-  # row declaring axes ships the fragments serving them, as a real third-party
-  # Connector must (issue #7647), unless the row brings its own `fragments`.
+  # checks that probe a row's contents: a Connector registers as data only. The
+  # backend row's fields sit flat beside the row's own. A row declaring axes
+  # ships the fragments serving them, unless it brings its own `fragments`.
   rowAsData = name: row: {
     spindrift.connectorData = [
       (
@@ -792,10 +781,9 @@ let
     name = "spindrift-connector-sandbox-escapeprobe";
   };
 
-  # Issue #6796: a Consumer importing the fixture Driver Connector, and the
-  # input document and rows file its row renders, which the Go tests read
-  # instead of hand-written rows. `module.wasm` keeps the Connector's wasm in
-  # the closure the tests run against.
+  # A Consumer importing the fixture Driver Connector, and the input document
+  # and rows file its row renders, which the Go tests read instead of
+  # hand-written rows. `module.wasm` keeps the Connector's wasm in the closure.
   driverConnectorConsumer = connectorConsumerVia [
     ../lib/flakeModule.nix
     (registerData ((import ./fixtures/connector).lib.connector { core = import ../core; }).data)
@@ -814,9 +802,8 @@ let
         driverRows.fixture = row;
       };
       # A Consumer that registers no Driver Connector: its rows file still
-      # carries the batteries claude row, always on (issue #6799) and the one
-      # first-party Driver row, so driver-exec's Box-side rows file must carry
-      # the mark for it to apply.
+      # carries the always-on batteries claude row, so driver-exec's Box-side
+      # rows file must carry the mark for it to apply.
       claudeBoxHarness = import ../lib/mkHarness.nix {
         inherit nixpkgs system;
         packages = p: [ p.hello ];
@@ -831,11 +818,10 @@ let
       ln -s "$(jq -r '.drivers[0].module' "$doc")" $out/module.wasm
     '';
 
-  # Issue #6806: a Consumer importing the fixture network Connector from a
-  # source tree holding an accepted Route baseline, one tree per relation of
-  # the baseline to the Connector's live table (GET api.fixture.test /repos):
-  # `widened` (live broader than accepted), `accepted` (equal) and `narrowed`
-  # (live narrower). Their input documents, side by side for the Go doctor test.
+  # A Consumer importing the fixture network Connector from a source tree
+  # holding an accepted Route baseline, one tree per relation of the baseline
+  # to the Connector's live table (GET api.fixture.test /repos): `widened`,
+  # `accepted` and `narrowed`. The Go doctor test reads their input documents.
   baselineConsumerAt =
     dir:
     consumerAtVia dir { debug = true; } [
@@ -865,11 +851,10 @@ let
   consumerPkgs = moduleConsumer.packages.${system};
   consumerFormatter = moduleConsumer.formatter.${system};
 
-  # The `templates.default` starter (#6): call its real `outputs` directly, no
-  # `nix flake init` and no network, wiring `spindrift` to this checkout
-  # instead of the github input. The podman builder verifies the full Linux
-  # image realize out of band; here the checks assert eval and the image store
-  # path resolving into the launcher commands.
+  # The `templates.default` starter: call its real `outputs` directly, no
+  # `nix flake init` and no network, wiring `spindrift` to this checkout. The
+  # checks assert eval and the image store path resolving into the launcher
+  # commands; the podman builder realizes the full image out of band.
   templateOutputs = (import ../templates/default/flake.nix).outputs {
     inherit nixpkgs flake-parts;
     self = {

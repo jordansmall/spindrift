@@ -1,8 +1,6 @@
-# Exactly-one-on fragment-pair declarations for lib/fragments.nix (issue #3219).
-# `inverseOf` lets a row declare on the registry side that it is the off-member
-# of a pair, so a broken pair fails at eval time instead of surfacing later as a
-# rendering bug. Pure builtins only, no `pkgs`: lib/fragments.nix imports this
-# with no arguments and must stay argument-free.
+# Exactly-one-on fragment-pair declarations: `inverseOf` marks a row the
+# off-member of a pair, so a broken pair fails at eval time, not as a rendering
+# bug. Pure builtins only: lib/fragments.nix imports this with no arguments.
 let
   # builtins has no dedup primitive and this file cannot reach `lib.unique`, so
   # this fold appends a value unless `key` was already seen, preserving order.
@@ -73,8 +71,7 @@ in
           ok;
     in
     # Seeding the fold with `rowsOk` orders the two phases: foldl' is strict in
-    # its accumulator, so every per-row throw fires before any off-gate throw.
-    # A registry with both kinds of defect reports the row-level message, which
-    # names the one bad row.
+    # its accumulator, so every per-row throw fires before any off-gate throw
+    # and a registry with both defects names the one bad row.
     builtins.foldl' checkOffGate rowsOk offGates;
 }

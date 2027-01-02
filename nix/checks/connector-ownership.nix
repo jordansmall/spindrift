@@ -1,7 +1,6 @@
-# Every Connector subflake is its own release-please package with its own
-# CODEOWNERS entry. Regen writes both files; this covers what it cannot: that
-# nix/connector-dirs.nix registers every directory, that the manifest versions
-# each one, and that the renderers wire a new Connector.
+# Every Connector subflake is its own release-please package with a CODEOWNERS
+# entry. Regen writes both files; this covers what it cannot: that every
+# directory is registered and versioned, and that the renderers wire a new one.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)

@@ -1,8 +1,7 @@
 # Rejects a quoted runner family or runtime name in any *.nix outside
 # lib/runners/ (ADR 0069), so adding a runner stays a one-row change. Only a
 # double-quoted exact name on a non-comment line matches. An exemption covers
-# its whole file or prefix, so keep an exempt file down to the one site that
-# needs the names.
+# its whole file or prefix, so keep an exempt file down to the one site.
 { pkgs, ... }:
 let
   rows = import ../../lib/runners;

@@ -1,7 +1,6 @@
-# Eval-level pin for nix/eval-probe.nix. The probe lives under legacyPackages,
-# which `nix flake check` never evaluates, so a rename of an attr it forces
-# would break it silently. Every element of `one` and `expiredSurfaces` is
-# forced because the lists are lazy.
+# Pins nix/eval-probe.nix, which lives under legacyPackages where `nix flake
+# check` never evaluates it, so a rename of an attr it forces would break it
+# silently. `one` and `expiredSurfaces` are forced per element: lists are lazy.
 {
   pkgs,
   nixpkgs,

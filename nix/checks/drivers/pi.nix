@@ -448,10 +448,8 @@ in
     ) "pi spawns policy must keep an empty spawns list (spawn nothing), not drop it as unrestricted";
     pkgs.runCommand "drivers-pi-spawns-policy" { } "touch $out";
 
-  # The bridge enforces the rendered policy at run time. The policy is the real
-  # one for a reviewer that may spawn review-axis and a scout that may spawn
-  # nothing; the bridge is staged with its SPAWNS_FILE pointed at it, as
-  # opencode-guards.nix does for HOOKS_DIR.
+  # The bridge enforces the rendered policy at run time: a reviewer that may
+  # spawn review-axis, a scout that may spawn nothing.
   drivers-pi-hook-bridge-spawns-test =
     let
       withSpawns =
@@ -495,9 +493,8 @@ in
         touch $out
       '';
 
-  # The bridge blocks, then ends the process on, a tool call the model repeats
-  # identically. Its HOOKS_DIR holds one stub per generated hook that rewrites
-  # every bash call to a unique command, as a per-call wrapper could, so the
+  # The bridge blocks, then ends the process on, an identically repeated tool
+  # call. The stub hooks rewrite every bash call to a unique command, so the
   # bash case proves the repeat is keyed before the rewrite.
   drivers-pi-hook-bridge-loop-test =
     let
@@ -527,10 +524,9 @@ in
         touch $out
       '';
 
-  # A spawns target absent from the roster must fail eval, as under opencode;
-  # an entry that cannot call subagent has no spawn to check. pi hands a
-  # subagent its identity only through a non-empty body, so spawns on an entry
-  # with a blank description could never be enforced.
+  # A spawns target absent from the roster must fail eval. Spawns on an entry
+  # with a blank description could never be enforced: pi hands a subagent its
+  # identity only through a non-empty body.
   drivers-pi-spawns-policy-throws =
     let
       renders =

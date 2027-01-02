@@ -140,9 +140,8 @@ let
   ];
 
   # The Box gate's set: no imageOnly checks, and no bats shards, which push a
-  # cold build past Claude Code's stock 10-minute Bash cap. exposedSourceChecks
-  # drops the linuxOnly rows on darwin; default's guards would otherwise run
-  # only in CI.
+  # cold build past Claude Code's stock 10-minute Bash cap. defaultGuards are
+  # added because they would otherwise run only in CI.
   checksInboxSet =
     removeAttrs exposedSourceChecks (imageOnlyNames ++ batsShardNames) // defaultGuards;
 
@@ -302,11 +301,9 @@ let
     ]) "scannedModules must hold one record per file in nix/checks/drivers and nix/checks/helpers";
     mods;
 
-  # Text scan for system-independent stamps: a literal
-  # `runCommand "<name>" { } "touch $out"` whose module takes only these
-  # arguments (no `@`), uses `pkgs` for nothing but lib and runCommand, and
-  # names no platform. Scanning text keeps a non-home system from forcing any
-  # check; systemFreeChecks proves the scan.
+  # System-independent stamps are found by text scan (a literal `touch $out`
+  # runCommand in a module taking only these arguments), so a non-home system
+  # forces no check; systemFreeChecks proves the scan.
   systemFreeArgs = [
     "pkgs"
     "batsShards"
@@ -1177,9 +1174,8 @@ in
   checks-image-set-names = imageSetCheckNames;
 
   # CI's docs-only lane: the checks whose modules read docs files, plus the
-  # guards that keep that membership complete.
-  # ci-connector-contract-covers-reads reads file text, comments included, so a
-  # comment-only edit must still run it.
+  # guards keeping that membership complete, plus
+  # ci-connector-contract-covers-reads, which reads comments too.
   checks-docs = pkgs.runCommand "checks-docs" { } ''
     ${pkgs.lib.concatMapStringsSep "\n" (p: ": ${p}") (
       builtins.attrValues checksDocsSet

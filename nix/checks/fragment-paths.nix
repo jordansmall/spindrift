@@ -1,7 +1,6 @@
 # lib/fragment-paths.nix declares the shipped per-backend fragment files
-# independent of disk, so a deleted or renamed one fails the shipped-tree checks
-# instead of silently shrinking the expected set. Eval-level except the two
-# fallback checks at the bottom, which diff the built prompt dir.
+# independent of disk, so a deleted or renamed one fails these checks instead
+# of silently shrinking the expected set.
 {
   pkgs,
   nixpkgs,

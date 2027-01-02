@@ -1,8 +1,7 @@
 # Schema and registry guards that are not render-and-diff: row-shape and
 # cross-reference checks on the schema sources, renderer-output shape checks
-# (completion, man page, flake-options doc) and the reject cases that prove each
-# guard fires. Whether each generated artifact matches the committed file is
-# nix/checks/regen-clean.nix's job.
+# and the reject cases that prove each guard fires. Whether a generated
+# artifact matches its committed file is nix/checks/regen-clean.nix's job.
 {
   pkgs,
   fixtures,
@@ -35,11 +34,10 @@ let
     inherit (pkgs) lib;
   };
   rosterLib = import ../../lib/roster.nix { inherit (pkgs) lib; };
-  # Parses an example's rendered `lines` back as Nix. That rendered text is
-  # what a Consumer pastes, and a renderer bug can desync it from the backing
-  # `.example` value. builtins.toFile writes at eval time with no derivation
-  # build, so this is not import-from-derivation. Gotcha: a genuine syntax
-  # error in `lines` crashes eval before tryEval below can catch it.
+  # Parses an example's rendered `lines` back as Nix: that text is what a
+  # Consumer pastes, and a renderer bug can desync it from the `.example` value.
+  # builtins.toFile writes at eval time, so this is not import-from-derivation.
+  # Gotcha: a syntax error in `lines` crashes eval before tryEval can catch it.
   evalExampleLines =
     entry:
     let
@@ -115,10 +113,9 @@ let
     };
 
   # Env names of Advanced tuning rows whose stated default disagrees with the
-  # knob's schema default, or that name no knob. The doc renders false or ""
-  # as empty backticks, no default as an em dash, and a whole float as an int.
-  # BWRAP_UNSHARE_NET is irregular: its false default is an unset escape hatch,
-  # dashed like PODMAN_NETWORK.
+  # knob's schema default, or that name no knob. The doc renders false or "" as
+  # empty backticks, no default as an em dash, and a whole float as an int.
+  # BWRAP_UNSHARE_NET's false default is dashed, like PODMAN_NETWORK's.
   advancedTuningDefaultMismatches =
     docSrc: schema:
     let
@@ -162,10 +159,9 @@ let
       ) table.rowLines
     );
 
-  # Throws on a bad schema, else returns it unchanged. The guards below run
-  # this exact path, so dropping the badSecret or missingDefault assert here
-  # turns schema-secret-choices-guard or schema-choices-default-guard red
-  # rather than leaving it silently green.
+  # Throws on a bad schema, else returns it unchanged. The guards below run this
+  # exact path, so dropping an assert here turns schema-secret-choices-guard or
+  # schema-choices-default-guard red.
   assertSchemaChoicesOk =
     schema:
     let
@@ -191,9 +187,8 @@ let
     schema;
 
   # Secret boxEnv rows naming a variable outside the Driver registry's
-  # credentialEnv. Such a row reaches the Box but is neither scrubbed before
-  # agent Bash calls (agent/credential-vars) nor kept off the bwrap runner's
-  # argv.
+  # credentialEnv. Such a row reaches the Box unscrubbed before agent Bash calls
+  # (agent/credential-vars) and is not kept off the bwrap runner's argv.
   secretBoxEnvUnscrubbed =
     schema:
     let
@@ -218,9 +213,8 @@ let
     schema;
 
   # Marker consistency for lib/env-schema.nix's intKind/hostConfig/hostDerived
-  # fields. Factored out so the guard can exercise this exact predicate against
-  # an injected schema. "Int member" means an int-typed knob (flagKind) carrying
-  # neither of the schema's two non-membership signals, secret and boxEnvOnly.
+  # fields, factored out so the guard can run it on an injected schema. An "int
+  # member" is an int-typed knob (flagKind), neither secret nor boxEnvOnly.
   markerConsistencyIssues =
     schema:
     let
@@ -347,11 +341,10 @@ let
   # knob list living only in this check.
   preFreezeFlakeOptionNames = import ../../lib/pre-freeze-flake-options.nix;
 
-  # Every flakeOption knob needs a lib/legacy-settings-section.nix row or an
-  # explicit legacySettingsExempt (a knob added after the ADR 0037 Pass 2
-  # freeze, which never had a settings.<section> alias to preserve), and every
-  # row must still name a live flakeOption knob: checking key existence alone
-  # would miss a knob demoted to flakeOption = false;.
+  # Every flakeOption knob needs a lib/legacy-settings-section.nix row or a
+  # legacySettingsExempt (for a knob added after the ADR 0037 Pass 2 freeze),
+  # and every row must name a live flakeOption knob: key existence alone would
+  # miss a knob demoted to flakeOption = false.
   legacySettingsSectionIssues =
     { legacySettingsSection, schema }:
     let
@@ -450,10 +443,9 @@ let
     pkgs.runCommand name { } "touch $out";
 
   # Anti-vacuity check for lib/default-model-fixture.nix: a schema default bump
-  # with the fixture left un-updated must fail here. The other direction matters
-  # too, so every model-shaped schema key (named "model" or ending in "Model")
-  # must be present in the fixture, or the fixture-side filterAttrs would
-  # silently never look at a new one.
+  # with a stale fixture must fail here. Every model-shaped schema key (named
+  # "model" or ending in "Model") must also be in the fixture, or the
+  # fixture-side filterAttrs would never look at a new one.
   assertFixtureMatchesSchemaOk =
     { schema, fixtureSchemaDefaults }:
     let
@@ -480,9 +472,8 @@ let
     fixtureSchemaDefaults;
 
   # Every key in `keys` must appear in `generated` as a line whose left-hand
-  # path is exactly placedPath's output. The expected path is re-derived
-  # through placedPath rather than by calling the renderer again, so this
-  # catches a renderer reverting to a hand-typed literal (issue #2557 review).
+  # path is placedPath's output. The path is re-derived through placedPath, not
+  # the renderer, so a renderer reverting to a hand-typed literal is caught.
   assertRendererPathsResolveOk =
     { generated, keys }:
     let
@@ -709,10 +700,9 @@ in
       "dispatch-kinds-default-count (issue #8311): renderDispatchKindsGo must reject an issue-keyed row setting knobs";
     pkgs.runCommand "dispatch-kinds-default-count" { } "touch $out";
 
-  # The renderers validate the description, so each rejection needs a real
-  # description that renders first, else a negative is vacuous. deepSeq forces
-  # both rendered strings inside tryEval: a throw hidden in a lazy part would
-  # otherwise escape it.
+  # The renderers validate the description, so each rejection needs a real one
+  # that renders first, else the negative is vacuous. deepSeq forces both
+  # rendered strings inside tryEval, so a lazy throw cannot escape it.
   connector-protocol-rows =
     let
       inherit (pkgs.lib) assertMsg imap0 splitString;
@@ -1017,9 +1007,8 @@ in
     pkgs.runCommand "dispatch-kinds-filer-relay-gate" { } "touch $out";
 
   # checkRow must reject an explicit "" on each forbidden string field, yet
-  # still accept one on trackerAxisWrite. It iterates the renderer's own list,
-  # so it proves the guard fires for every listed field but does not pin which
-  # fields are listed.
+  # accept one on trackerAxisWrite. It iterates the renderer's own list, so it
+  # does not pin which fields are listed.
   backend-registry-explicit-empty-guard =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1093,8 +1082,7 @@ in
 
   # checkRow must reject a malformed `quickstart` block (ADR 0068 decision 8):
   # empty hosts or axes, an unknown axis, no "tracker" axis, an axis the row
-  # cannot serve. The valid row is the control that keeps the rejections
-  # from being vacuous.
+  # cannot serve. The valid row is the control.
   backend-registry-quickstart-guard =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1229,8 +1217,7 @@ in
 
   # A knob's launcherIgnores axis and its doc's "the launcher itself ignores
   # it" clause must agree both ways, or the generated flag table desyncs from
-  # its prose. Such a knob must also set flakeOption and not be secret. The
-  # rest pins docs/reference.md's `### Advanced tuning` table to the axis.
+  # its prose. Such a knob must also set flakeOption and not be secret.
   launcher-ignores-doc-consistency =
     let
       schema = import ../../lib/env-schema.nix;
@@ -1299,8 +1286,7 @@ in
 
   # Every `### Advanced tuning` row's stated default must match its knob's
   # schema default, so a default change in lib/env-schema.nix cannot leave the
-  # table stale. The reject case flips PIDS_LIMIT's row to prove the predicate
-  # fires, so it cannot go vacuous.
+  # table stale. The reject case flips PIDS_LIMIT's row.
   advanced-tuning-defaults-doc-consistency =
     let
       inherit (pkgs.lib)
@@ -1358,8 +1344,7 @@ in
 
   # A secret knob forwarded into the Box (boxEnv) must be in the Driver
   # registry's credentialEnv, or the Box's Bash scrub list and the bwrap
-  # runner's off-argv set both miss it. The tryEval case injects an uncovered
-  # row so the real-schema pass cannot be vacuous.
+  # runner's off-argv set both miss it. The tryEval case injects one uncovered.
   secret-box-env-scrubbed =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1407,10 +1392,9 @@ in
       "cmd/launcher/internal/daemon/command.go no longer spells `${schema.signalCarrier.env}` and `${carrierFlag}` as string literals matching lib/env-schema.nix signalCarrier (issue #6623) — the daemon lifts the env knob into that flag by hand";
     pkgs.runCommand "signal-carrier-env-only" { } "touch $out";
 
-  # Regression guard: the completion renderers scope `choices` to nonSecret
-  # knobs, since a secret gets only a `--*-file` flag, so `choices` on a secret
-  # knob is a silent no-op. Injecting one into the real schema keeps the
-  # badSecret assert non-vacuous.
+  # The completion renderers scope `choices` to nonSecret knobs (a secret gets
+  # only a `--*-file` flag), so `choices` on a secret knob is a silent no-op.
+  # Injecting one into the real schema keeps the badSecret assert non-vacuous.
   schema-secret-choices-guard =
     let
       schema = import ../../lib/env-schema.nix;
@@ -1446,9 +1430,8 @@ in
       "schema-choices-default-guard: expected assertSchemaChoicesOk to reject the injected default-less choices fixture (mergeMethod), but it evaluated successfully";
     pkgs.runCommand "schema-choices-default-guard" { } "touch $out";
 
-  # Regression guard: lib/flakeModule.nix's types.enum only protects Consumers
-  # going through the flake module. A Consumer calling mkHarness directly
-  # bypasses it, so prove lib/mkHarness.nix itself rejects an invalid
+  # lib/flakeModule.nix's types.enum only protects Consumers going through the
+  # flake module, so lib/mkHarness.nix itself must reject an invalid
   # `mergeMethod`.
   mkharness-direct-choices-guard =
     let
@@ -1467,10 +1450,9 @@ in
       "mkharness-direct-choices-guard: expected mkHarness to reject a direct-caller `defaults.mergeMethod = \"bogus-merge-method\"` (not a member of lib/env-schema.nix's mergeMethod.choices), but it evaluated successfully";
     pkgs.runCommand "mkharness-direct-choices-guard" { } "touch $out";
 
-  # The gate-not-triggered counterpart: without it, an unrelated eval failure
-  # in the mkHarness call above (a new required argument, say) would make the
-  # guard pass vacuously. The same call shape must still evaluate cleanly for
-  # an in-choice value, so the guard's failure comes from the choices assert.
+  # Without this, an unrelated eval failure in the mkHarness call above (a new
+  # required argument, say) would make the guard pass vacuously: the same call
+  # shape must evaluate cleanly for an in-choice value.
   mkharness-direct-choices-guard-not-triggered =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1508,10 +1490,9 @@ in
       "mkharness-direct-choices-guard-null: expected mkHarness to reject a direct-caller `defaults.mergeMethod = null` (not a member of lib/env-schema.nix's mergeMethod.choices), but it evaluated successfully";
     pkgs.runCommand "mkharness-direct-choices-guard-null" { } "touch $out";
 
-  # JIRA_LIFECYCLE rides the same jira-row validateKnobs seam: status mode
-  # without every work state mapped, and an unknown mode, fail the build under
-  # ISSUE_TRACKER=jira; a fully mapped status mode builds, and a stale value is
-  # dead config under another tracker.
+  # JIRA_LIFECYCLE rides the same jira-row validateKnobs seam: an unknown mode,
+  # or status mode without every work state mapped, fails the build under
+  # ISSUE_TRACKER=jira; under another tracker a stale value is dead config.
   mkharness-jira-lifecycle-guard =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1668,10 +1649,9 @@ in
     pkgs.runCommand "flake-options-doc-default-literal-guard" { } "touch $out";
 
   # lib/structural-template-examples.nix only regex-matches each example's
-  # rendered text, never the values, so an unusable example could ship. Each
-  # entry must survive normalizeRoster, match its defaultRoster counterpart on
-  # every field but `model` (the one a Consumer is expected to customize), and
-  # name a promptFile that exists.
+  # rendered text, so an unusable example could ship. Each entry must survive
+  # normalizeRoster, match its defaultRoster counterpart on every field but
+  # `model`, and name a promptFile that exists.
   structural-template-examples-roster-valid =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1743,10 +1723,9 @@ in
       }";
     pkgs.runCommand "structural-template-examples-roster-valid" { } "touch $out";
 
-  # The byName example has no normalize function of its own, so it goes
-  # through rosterLib.defaultRoster's byName argument as a proxy for
-  # flakeModule.nix's byNameOption: types.attrsOf does not constrain key names
-  # the way defaultRoster's runtime checks do (issue #2572 round 2).
+  # The byName example has no normalize function of its own, so it goes through
+  # rosterLib.defaultRoster's byName argument: flakeModule.nix's types.attrsOf
+  # does not constrain key names the way defaultRoster's runtime checks do.
   structural-template-examples-byname-valid =
     let
       inherit (pkgs.lib) assertMsg;
@@ -1870,8 +1849,7 @@ in
       "renderZshCompletion must complete a --*-file flag's argument via _files, got: ${out}";
     # An `_arguments -C ... '*::arg:->args'` state machine with no `args)` case
     # arm silently swallows every word after the subcommand, so flags never
-    # complete there even though the flags array looks complete. Pin an
-    # unconditional _describe on the flags array instead.
+    # complete there. Pin an unconditional _describe on the flags array instead.
     assert assertMsg (hasInfix ''if [[ "$cur" == -* ]]'' out)
       "renderZshCompletion must branch on a literal cur/prev flag-prefix check, not an _arguments state machine, got: ${out}";
     assert assertMsg (hasInfix "_describe -t options 'spindrift flag' flags" out)
@@ -1881,8 +1859,7 @@ in
     pkgs.runCommand "renderer-zsh-completion-shape" { } "touch $out";
 
   # A knob carrying both `alias` and `choices` must complete its value list for
-  # either flag form. No real schema knob combines the two, and the issue's
-  # research verdict kept the fixture off the production schema, so this uses a
+  # either flag form. No real schema knob combines the two, so this uses a
   # synthetic one.
   renderer-choices-alias-shape =
     let
@@ -1921,9 +1898,8 @@ in
     pkgs.runCommand "renderer-choices-alias-shape" { } "touch $out";
 
   # A schema alias already renders through secondaryFlagNames, so re-listing it
-  # by hand in a renderer's extraFlags emits the flag twice. Parses only the
-  # flag-name lists, not whole scripts: bash's prev-word case arms legitimately
-  # repeat flag names.
+  # in a renderer's extraFlags emits the flag twice. Parses only the flag-name
+  # lists: bash's prev-word case arms legitimately repeat flag names.
   renderer-completion-no-duplicate-flags =
     let
       subcommandRegistry = import ../../lib/subcommands.nix;
@@ -2106,10 +2082,9 @@ in
         "grep -qF -- 'compgen -W \"${concatStringsSep " " e.choices}\"' \"$completion\" "
         + "|| { echo 'bash completion missing choices for --${renderers.toKebab e.env}' >&2; exit 1; }\n"
       ) choicesKnobs;
-      # Dynamic issue-number completion gates on the registry's
-      # dynamicIssueCompletion entries, not the full subcommand set (build and
-      # doctor take no issue argument). Derived the same way the renderer
-      # derives it, so the two cannot drift.
+      # Gates on the registry's dynamicIssueCompletion entries, not the full
+      # subcommand set (build and doctor take no issue argument), derived as the
+      # renderer derives it so the two cannot drift.
       issueCaseLine = concatStringsSep "|" (renderers.issueCompletionSubcommands subcommandRegistry);
     in
     pkgs.runCommand "launcher-bash-completion"
@@ -2212,9 +2187,8 @@ in
       '';
 
   # zsh equivalent of launcher-bash-completion. renderZshCompletion emits each
-  # entry as `'--flag:description'`, so the name followed by `:` inside its
-  # opening quote is already a token boundary and a substring check suffices:
-  # the colon only ever follows the exact name.
+  # entry as `'--flag:description'`, so a substring check suffices: the colon
+  # only ever follows the exact name.
   launcher-zsh-completion =
     let
       schema = import ../../lib/env-schema.nix;
@@ -2276,10 +2250,9 @@ in
       '';
 
   # ADR 0037 Pass 2: the flake path is derived, not stored. Every flakeOption
-  # knob must declare a non-empty `group`, which resolveNixPath combines with
-  # the optional `nixSubPath` (defaulting to the schema key) into a dotted leaf.
-  # Folded with the structural paths, those leaves must be unique and
-  # prefix-disjoint so none nests inside another.
+  # knob must declare a non-empty `group`, which resolveNixPath joins with
+  # `nixSubPath` (default: the schema key) into a dotted leaf. With the
+  # structural paths, those leaves must be unique and prefix-disjoint.
   flake-nixpath-exhaustive-disjoint =
     let
       inherit (pkgs.lib)
@@ -2305,9 +2278,8 @@ in
     pkgs.runCommand "flake-nixpath-exhaustive-disjoint" { } "touch $out";
 
   # The fixture's schemaDefaults must restate lib/env-schema.nix's own .default
-  # values. It is the anti-vacuity root that nix/checks/image.nix and
-  # nix/checks/equivalence.nix import instead of re-typing the literals, so a
-  # bump with a stale fixture must fail here.
+  # values: nix/checks/image.nix and nix/checks/equivalence.nix import it
+  # instead of re-typing the literals, so a stale fixture must fail here.
   default-model-fixture-schema-sync =
     let
       schema = import ../../lib/env-schema.nix;
@@ -2360,10 +2332,9 @@ in
       "default-model-fixture-schema-sync-completeness-guard: expected assertFixtureMatchesSchemaOk to reject a synthetic schema with a model-shaped key missing from the fixture, but it evaluated successfully";
     pkgs.runCommand "default-model-fixture-schema-sync-completeness-guard" { } "touch $out";
 
-  # renderOptionSurfaceTableDoc must throw when a
-  # structuralPaths/extraOptionPaths key has no matching table row, rather than
-  # letting it vanish from the generated block. deepSeq forces the throw inside
-  # tryEval instead of it escaping as a lazy thunk. Only the added-key direction
+  # renderOptionSurfaceTableDoc must throw when a structuralPaths or
+  # extraOptionPaths key has no table row, not let it vanish from the generated
+  # block. deepSeq forces the throw inside tryEval. Only the added-key direction
   # is testable here; a deleted row is caught by the row-count pin.
   option-surface-doc-paths-exhaustive-guard =
     let
@@ -2415,10 +2386,9 @@ in
       "option-surface-doc-row-anchor-guard (issue #3067): renderOptionSurfaceTableDoc must throw for a synthetic key (\"allowUnfree\") that appears only inside the config row's prose, never as a first-column row name -- it did not throw, so the match is no longer anchored to the first column";
     pkgs.runCommand "option-surface-doc-row-anchor-guard" { } "touch $out";
 
-  # The five editorial rows carry a literal em dash in their domain-path cell
-  # rather than a real path, so a registry key whose name collides with one
-  # (`settings` here) would render a silently wrong domain path unless that
-  # row's cell is checked by value against the registry path.
+  # The five editorial rows carry an em dash in their domain-path cell, so a
+  # registry key colliding with one (`settings` here) would render a wrong
+  # domain path unless that row's cell is checked against the registry path.
   option-surface-doc-editorial-name-guard =
     let
       inherit (pkgs.lib) assertMsg;
@@ -2442,10 +2412,9 @@ in
       "option-surface-doc-editorial-name-guard (issues #3067, #3387): renderOptionSurfaceTableDoc must throw for a synthetic key (\"settings\") whose name matches an editorial row -- that row's domain-path cell is a literal em dash, not a path, so treating it as the key's row would render a silently wrong domain path";
     pkgs.runCommand "option-surface-doc-editorial-name-guard" { } "touch $out";
 
-  # The editorial rows have no registry key by design, so a forward-only
-  # registry-to-row check cannot notice one disappearing or a stray row
-  # appearing. Rows are read back through the renderer's own
-  # optionSurfaceRowNamePaths so the two cannot disagree about what a row is.
+  # The editorial rows have no registry key by design, so a registry-to-row
+  # check cannot notice one disappearing or a stray row appearing. Rows are read
+  # back through the renderer's own optionSurfaceRowNamePaths.
   option-surface-doc-editorial-rows-pin =
     let
       inherit (pkgs.lib) assertMsg;
@@ -2481,8 +2450,7 @@ in
     pkgs.runCommand "option-surface-doc-editorial-rows-pin" { } "touch $out";
 
   # The renderer's table is inline, so a registry override cannot cross-wire a
-  # row: expected and rendered paths move together. Rendering the real table
-  # already proves it clean (the renderer throws on a mismatch), so feed the
+  # row, and rendering the real table already proves it clean. So feed the
   # exported comparison a copy with overlays's cell swapped for nixpkgs's path.
   option-surface-doc-domain-path-value-guard =
     let
@@ -2511,9 +2479,8 @@ in
     pkgs.runCommand "option-surface-doc-domain-path-value-guard" { } "touch $out";
 
   # regen-clean renders the byName row from the same source it diffs against, so
-  # it cannot catch a path renderStructuralOptionsDoc hardcodes. Feeding
-  # synthetic extra option paths proves the renderer derives the path from its
-  # argument.
+  # it cannot catch a path renderStructuralOptionsDoc hardcodes. Synthetic extra
+  # option paths prove the renderer derives the path from its argument.
   structural-options-doc-byname-path-derived-guard =
     let
       inherit (pkgs.lib) assertMsg hasInfix;
@@ -2588,11 +2555,10 @@ in
         touch $out
       '';
 
-  # write_between's mktemp'd content file must not survive a failed splice: its
-  # own `rm -f` sits after the splice, so the EXIT trap is the only cleanup
-  # there. The harness must be a standalone script, because bash fires a
-  # subshell's EXIT trap with the function frame still live, and a reintroduced
-  # `local` would pass there.
+  # write_between's mktemp'd content file must not survive a failed splice: the
+  # EXIT trap is the only cleanup there. The harness must be a standalone
+  # script: bash fires a subshell's EXIT trap with the function frame still
+  # live, so a reintroduced `local` would pass there.
   regen-write-between-cleans-up-temp-on-failure =
     pkgs.runCommand "regen-write-between-cleans-up-temp-on-failure"
       {
@@ -2650,11 +2616,10 @@ in
       "duplicate-names-finds-duplicate-guard: expected duplicateNames to return the offending duplicate name(s) rather than throwing or missing them, got: ${builtins.toJSON result}";
     pkgs.runCommand "duplicate-names-finds-duplicate-guard" { } "touch $out";
 
-  # The settings-example renderers must derive each line's left-hand path
-  # through resolveNixPath, never a hand-typed literal: otherwise a
-  # `group`/`nixSubPath` rename leaves them emitting a stale path while
-  # settings-example-*-doc stays green, since that check only compares a
-  # renderer against its own committed output.
+  # The settings-example renderers must derive each left-hand path through
+  # resolveNixPath. A hand-typed literal would go stale on a `group` or
+  # `nixSubPath` rename while settings-example-*-doc stays green, since that
+  # check only compares a renderer against its own committed output.
   settings-example-paths-resolve-nix-path =
     let
       modelsOk = assertRendererPathsResolveOk {
@@ -2698,19 +2663,16 @@ in
       "settings-example-paths-resolve-nix-path-guard: expected assertRendererPathsResolveOk to reject a synthetic generated string whose path has reverted to a hand-typed literal, but it evaluated successfully";
     pkgs.runCommand "settings-example-paths-resolve-nix-path-guard" { } "touch $out";
 
-  # The disjointness assertion must cover the structural domain-tree paths too,
-  # not just the flakeOption nixPaths: a prefix collision between the two
-  # otherwise appears as an opaque buildTree throw at flake eval.
-  # "agents.driver" is a real structural leaf (ADR 0037).
+  # Disjointness must cover the structural domain-tree paths too: a prefix
+  # collision with a flakeOption nixPath otherwise appears as an opaque
+  # buildTree throw at flake eval. "agents.driver" is a real structural leaf.
   flake-nixpath-disjointness-collision-guard = mkNixPathCollisionGuard {
     name = "flake-nixpath-disjointness-collision-guard";
     leaf = "agents.driver";
   };
 
-  # The same for the byName leaf: it fails if allNixPaths ever stops folding in
-  # the byName paths, or assertNixPathsOk ever stops rejecting a collision under
-  # them. Such a collision would otherwise appear as an opaque buildTree throw
-  # at flake eval.
+  # The same for the byName leaf: it fails if allNixPaths stops folding in the
+  # byName paths, or assertNixPathsOk stops rejecting a collision under them.
   flake-nixpath-byname-collision-guard = mkNixPathCollisionGuard {
     name = "flake-nixpath-byname-collision-guard";
     leaf = builtins.concatStringsSep "." byNamePaths.byName;
@@ -2778,9 +2740,8 @@ in
         };
       };
       # label is a real string-defaulted member, so an injected kind = "int"
-      # must be caught by kindDefaultMismatch. kind = "int" also makes label a
-      # host-config int member, so it carries intKind to keep missingIntKind
-      # quiet.
+      # must be caught by kindDefaultMismatch. It carries intKind to keep
+      # missingIntKind quiet: kind = "int" makes it a host-config int member.
       kindIntOnStringSchema = schema // {
         label = schema.label // {
           kind = "int";
@@ -2869,10 +2830,9 @@ in
           legacySettingsExempt = true;
         };
       };
-      # mergeMode is a real pre-freeze knob that already has a row, so an
-      # injected legacySettingsExempt reproduces the mergeMethod bug. That bug
-      # lacked a row entirely; keeping mergeMode's row proves wronglyExempt
-      # fires either way.
+      # mergeMode is a real pre-freeze knob with a row, so an injected
+      # legacySettingsExempt reproduces the mergeMethod bug. That bug lacked a
+      # row entirely; keeping mergeMode's row proves wronglyExempt fires anyway.
       wronglyExemptSchema = schema // {
         mergeMode = schema.mergeMode // {
           legacySettingsExempt = true;

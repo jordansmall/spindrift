@@ -1,8 +1,8 @@
 # The Security kind (ADR 0083): an issue-less dispatch whose Box only advises,
-# triaging one Security source's forge alerts and settling to its own Ledger as
-# the Butler does. The unit is a source, not a Chore. It has a promotion rung
-# off its own knobs but no patch rung. A source's prompt is
-# prompts/security/<source>.md, never chores/, so BUTLER_CHORES cannot sweep it.
+# triaging one Security source's forge alerts and settling to its own Ledger
+# like the Butler. It has a promotion rung but no patch rung. A source's prompt
+# is prompts/security/<source>.md, never chores/, so BUTLER_CHORES cannot sweep
+# it.
 rec {
   name = "security";
   verb = "security";

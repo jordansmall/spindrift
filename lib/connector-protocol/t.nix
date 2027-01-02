@@ -1,7 +1,6 @@
-# The type DSL of the Connector protocol description (default.nix). A type is an
-# attrset with a `kind` that render.nix turns into a JSON Schema (draft 2020-12)
-# node; nothing here evaluates a schema itself. Plain `let`, not `rec`, because
-# the `null` entry would shadow the builtin inside a recursive set.
+# The type DSL of the Connector protocol description: a type is an attrset with
+# a `kind` that render.nix turns into a JSON Schema (draft 2020-12) node. Plain
+# `let`, not `rec`, because the `null` entry would shadow the builtin.
 let
   mk = kind: extra: { inherit kind; } // extra;
 in

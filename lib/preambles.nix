@@ -1,8 +1,6 @@
-# Nix to bash preamble marshalling (issue #513): turns lib/env-schema.nix and
-# driver-registry data into what the Go launcher and the wrapper scripts read;
-# nix/checks/preambles.nix pins each renderer's output shape. Pure builtins
-# only (no `pkgs.lib`) so a bare `nix eval` can test this file without a
-# locked nixpkgs (mirrors lib/renderers.nix, issue #402).
+# Nix to bash preamble marshalling: turns lib/env-schema.nix and driver-registry
+# data into what the Go launcher and the wrapper scripts read. Pure builtins
+# only (no `pkgs.lib`) so a bare `nix eval` can test it with no locked nixpkgs.
 let
   builtinsCompat = import ./builtins-compat.nix;
   inherit (builtinsCompat) concatStrings mapAttrsToList escapeShellArg;
@@ -13,8 +11,7 @@ let
   connectorSandboxImageName = import ./connector-sandbox-image-name.nix;
 in
 rec {
-  # Shell-escapes each baked default so a value containing quotes neither trips
-  # SC2140 nor corrupts at runtime. Bool knobs use the colon-less `-`:
+  # Shell-escapes each baked default. Bool knobs use the colon-less `-`:
   # set-but-empty is their explicit-off encoding, and `:-` would re-default it
   # to on.
   renderDefaultsPreamble =
@@ -46,22 +43,19 @@ rec {
       map (e: e.env) (builtins.filter (e: e.boxEnv or false) (builtins.attrValues schema))
     );
 
-  # The baked /agent/* path fallbacks (lib/agent-paths.nix), rendered the
-  # fallback-preserving `VAR=${VAR:-<baked>}` way rather than as an
-  # unconditional overwrite: these vars must stay overridable by an
-  # already-exported env var, because bats fixtures override a subset of them
-  # and a path relocation should not need a nix edit.
+  # The baked /agent/* path fallbacks (lib/agent-paths.nix), rendered as
+  # `VAR=${VAR:-<baked>}` and not an overwrite: bats fixtures override a subset
+  # of them through the environment.
   renderAgentPathsPreamble =
     agentPaths:
     concatStrings (
       mapAttrsToList (var: path: "${var}=\${${var}:-${escapeShellArg path}}\n") agentPaths
     );
 
-  # The Launcher input document's `artifacts` section of the run input
-  # (ADR 0020, issue #625). The keys only one runner family renders come from
-  # that family's row (lib/runners, `runArtifacts`, ADR 0069 decision 7), so
-  # this function names no family; `...` carries the row-only inputs through,
-  # so callers use `runArtifacts` below, which rejects the unknown names.
+  # The Launcher input document's `artifacts` section (ADR 0020). A runner
+  # family's own keys come from its row (`runArtifacts`, ADR 0069 decision 7);
+  # `...` carries those, so call `runArtifacts` below, which rejects unknown
+  # names.
   renderRunArtifacts =
     {
       # The runner row (lib/runners): its name and artifact (which Box artifact
@@ -76,19 +70,16 @@ rec {
       # the FLAKE_LAUNCHER_ATTR comment below for why the two fields diverge.
       systems,
       boxEnvVars,
-      # Capability signals resolved by lib/mkHarness.nix from the backend
-      # descriptor registry for the active CODE_FORGE/ISSUE_TRACKER pairing
-      # (issue #2527 slice 1). Rendered below as the literal strings
-      # "true"/"false": the document carries every artifact as a string, and
-      # the generated inputdoc Flag accessor (artifacts_gen.go) reads "true".
+      # Capability signals lib/mkHarness.nix resolves from the backend
+      # descriptor registry for the active pairing. Rendered as the strings
+      # "true"/"false", which the generated inputdoc Flag accessor reads.
       hostMediatedRemote,
       outboxRelayCapable,
       inBoxUnreachableTracker,
       fullyLocal,
-      # Facts resolved by lib/mkHarness.nix from mergedDefaults/finalRoster. The
-      # launcher reads them from the document's artifacts and forwards them as
-      # BOX_* env, which promptassembly.EnvFromEnviron reads in the Box instead
-      # of re-deriving them.
+      # Facts lib/mkHarness.nix resolves from mergedDefaults/finalRoster. The
+      # launcher forwards them as BOX_* env, which promptassembly.EnvFromEnviron
+      # reads in the Box instead of re-deriving them.
       trackerAxisRead,
       trackerAxisWrite,
       trackerAxisFiler,
@@ -129,10 +120,8 @@ rec {
         else
           "";
       BOX_ENV_VARS = boxEnvVars;
-      # Unlike the rows' FLAKE_IMAGE_ATTR, rendered against systems.linux for
-      # Linux-bound OCI artifacts, the launcher is a per-host-system Go binary
-      # that runs on every platform including bwrap/darwin, so this renders
-      # against systems.host.
+      # Rendered against systems.host, unlike the rows' FLAKE_IMAGE_ATTR: the
+      # launcher is a per-host-system Go binary that also runs on bwrap/darwin.
       FLAKE_LAUNCHER_ATTR = ".#packages.${systems.host}.launcher-currency";
       LAUNCHER_CURRENCY_HASH = launcherCurrencyHash;
       HOST_MEDIATED_REMOTE = if hostMediatedRemote then "true" else "false";
@@ -151,8 +140,7 @@ rec {
       DRIVER_VERSION = driverVersion;
     };
 
-  # Restores the unknown-argument error that `...` above would swallow: every
-  # name must be a formal of the trailer or of some row's `runArtifacts`.
+  # Restores the unknown-argument error that `...` above would swallow.
   # `flakeImageAttr` and `connectorSandboxFlakeAttr` are row formals but derived
   # above, so a caller-passed one would be silently overwritten.
   runArtifacts =
@@ -244,10 +232,9 @@ rec {
   # trailer), for checks that compare a row against the whole document.
   rowArtifactKeys = row: builtins.attrNames (rowArtifactsStub row);
 
-  # One row's own artifacts rendered against dummyRunArtifactArgs: key to
-  # placeholder value. Every string arg is "dummy" and every bool arg false, so
-  # a stub value of "true"/"false" marks a boolean artifact, which
-  # lib/renderers.nix's renderLauncherArtifactsGo types as a Flag.
+  # One row's artifacts rendered against dummyRunArtifactArgs. A stub value of
+  # "true"/"false" marks a boolean artifact, which lib/renderers.nix's
+  # renderLauncherArtifactsGo types as a Flag.
   rowArtifactsStub =
     row:
     row.runArtifacts (
@@ -281,10 +268,9 @@ rec {
     }) runnerRows;
   };
 
-  # The Launcher input document (ADR 0020): a `settings` section of resolved
-  # knob values keyed by env var name, and an `artifacts` section of
-  # nix-computed plumbing. mkHarness.nix writes it to a store path and the
-  # generated wrapper passes it via a single `--input` flag.
+  # The Launcher input document (ADR 0020): `settings` holds resolved knob
+  # values keyed by env var name, `artifacts` the nix-computed plumbing. The
+  # generated wrapper passes its store path via a single `--input` flag.
   renderInputDocumentJSON =
     {
       settings,

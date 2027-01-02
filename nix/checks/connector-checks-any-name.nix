@@ -1,7 +1,6 @@
 # core.lib.connectorChecks runs a Driver Connector named after no core Driver:
-# the `echo` fixture, and the Driver scaffold, which must start green and fail
-# on a drifted golden. The templates' wasm build and the forge template's Go
-# test live here too, out of the docs-lane connector-scaffold checks.
+# the `echo` fixture and the Driver scaffold. The templates' wasm build and the
+# forge template's Go test live here too, out of the docs-lane scaffold checks.
 {
   nixpkgs,
   system,

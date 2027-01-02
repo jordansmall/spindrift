@@ -1,7 +1,6 @@
 # Eval-level parse of DAEMON_AWAKE_WINDOW. It must agree with ParseWindow in
 # cmd/launcher/internal/daemon/awake.go; nix/checks/awake-window.nix runs both
-# over one case file. Pure builtins, so a bare `nix eval` tests it without a
-# locked nixpkgs.
+# over one case file. Pure builtins, so a bare `nix eval` tests it.
 let
   trimSpace = import ./trim-space.nix;
 
@@ -44,11 +43,9 @@ let
       h * 60 + m;
 in
 {
-  # An empty or whitespace-only string (the empty string is the schema
-  # default) means no window (always awake), mirroring ParseWindow's
-  # (nil, nil). Nix cannot load the IANA zone database, so this only validates
-  # the zone token's shape (non-empty, no whitespace, not the literal
-  # "Local"); the runtime ParseWindow proves it resolves.
+  # Empty or whitespace-only means no window (always awake). Nix cannot load the
+  # IANA zone database, so this only validates the zone token's shape; the
+  # runtime ParseWindow proves it resolves.
   parse =
     raw:
     let

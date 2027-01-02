@@ -1,8 +1,7 @@
-# Worked examples for the two agents.models knobs that have no representable
-# schema default (issue #2572): byName and roster, whose real default is a Nix
-# function call in lib/roster.nix, not a literal. renderTemplateSettingsBlock
-# splices them into the generated templates/default/flake.nix. Each `lines`
-# entry is one line of bare Nix source; the renderer adds the `# ` and indent.
+# Worked examples for byName and roster, the agents.models knobs whose real
+# default is a function call in lib/roster.nix, not a literal.
+# renderTemplateSettingsBlock splices them into templates/default/flake.nix:
+# each `lines` entry is bare Nix source, and the renderer adds `# ` and indent.
 { lib }:
 let
   defaultModelFixture = import ./default-model-fixture.nix;

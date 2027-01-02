@@ -2,8 +2,7 @@
 # Scaffold a Connector from templates/connector-<kind>: `new-connector <kind>
 # <name> [<dir>]`. <dir> defaults to the current directory and must be empty.
 # The template is itself a valid Connector named by the token below, so
-# generation is substitution and nothing else. The Nix wrapper exports the
-# NEW_CONNECTOR_* inputs.
+# generation is substitution and nothing else.
 set -euo pipefail
 
 token=connectorname

@@ -1,7 +1,6 @@
-# The Check row helper (ADR 0077). `rows` is the table, keyed by a check file's
-# path under nix/checks without `.nix`; `files` lists the same keys for every
-# check file on disk. The table is validated whenever `checked`, `extraArgsOf`
-# or `merge` yields attrs, so a bad table fails evaluation naming the file.
+# The Check row helper (ADR 0077). `rows` is keyed by a check file's path under
+# nix/checks without `.nix`; `files` lists the same keys for every check file
+# on disk. A bad table fails evaluation naming the file.
 { lib }:
 { rows, files }:
 let

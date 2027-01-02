@@ -1,7 +1,6 @@
-# Source rows for renderPromptAssemblyBoxEnvGo, which renders
-# promptassembly/boxenv_gen.go's EnvFromEnviron. Most rows are per-dispatch
-# facts and precomputed gate values the launcher forwards into the Box, so they
-# stay out of lib/env-schema.nix. AgentsPromptFiles has no row:
+# Source rows for promptassembly/boxenv_gen.go's EnvFromEnviron: mostly
+# per-dispatch facts and gate values the launcher forwards into the Box, so they
+# stay out of lib/env-schema.nix. AgentsPromptFiles has no row, as
 # AGENTS_PROMPT_FILES is an unexported bash local in lib/image.nix.
 [
   {

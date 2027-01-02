@@ -1,7 +1,6 @@
-# The Connector scaffolds must keep the skeleton file set and per-file shape
-# of a first-party Connector of their kind, so `nix run .#new-connector` hands
-# out what one looks like. Compared at evaluation by attr names (no IFD), with
-# the template's `connectorname` token mapped to the reference's name.
+# The Connector scaffolds must keep the file set and per-file shape of a
+# first-party Connector of their kind. Compared at evaluation by attr names
+# (no IFD), mapping the template's `connectorname` token to the reference's.
 {
   pkgs,
   nixpkgs,
@@ -405,10 +404,9 @@ let
     extra = driverExtra;
   };
 
-  # A scaffold's data and fragments through mkHarness's own validation, which
-  # fires as the image's prompt dir is derived, so forcing every image's
-  # derivation path is the whole test. The comparison above cannot see a
-  # fragment folder mkHarness would refuse.
+  # mkHarness validates a scaffold's data and fragments as it derives the
+  # image's prompt dir, so forcing every image's derivation path is the whole
+  # test. The comparison above cannot see a fragment folder it would refuse.
   harnessAccepts =
     baseline: data:
     let

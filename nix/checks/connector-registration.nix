@@ -1,7 +1,6 @@
 # A Connector registers only as data (`spindrift.connectorData`), and core
-# refuses a second registration of a name however it is expressed. Each hostile
-# registration below must fail evaluation of the full flake module; its message
-# is pinned on the pure function that words it, as tryEval cannot read a throw.
+# refuses a second registration of a name however it is expressed. Messages are
+# pinned on the pure function that words them: tryEval cannot read a throw.
 {
   pkgs,
   fixtures,

@@ -25,9 +25,8 @@ pkgs.buildGoModule {
       --set SPINDRIFT_BACKEND_CONNECTOR_WASM ${connector.package pkgs}/github.wasm \
       --set SPINDRIFT_BACKEND_CONNECTOR_ROUTES ${pkgs.lib.escapeShellArg (builtins.toJSON connector.routes)}
   '';
-  # The launcher-binaries-go-test check (nix/checks/go.nix) already runs go
-  # test over the same source, and running it here would fail on a
-  # docs/-relative path one test resolves: this derivation's src has no docs/
+  # launcher-binaries-go-test (nix/checks/go.nix) already tests this source, and
+  # a test here would fail on a docs/-relative path: this src has no docs/
   # sibling.
   doCheck = false;
   meta.license = pkgs.lib.licenses.mit;

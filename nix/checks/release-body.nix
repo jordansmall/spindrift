@@ -23,11 +23,10 @@ let
     inherit (pkgs) nodejs;
   };
 
-  # googleapis/release-please-action tag -> the release-please and node-html-parser
-  # versions its package-lock resolves. package.json pins node-html-parser directly
-  # because release-please declares it as a range, and the parser version decides how
-  # `<name>` is read. Bumping the action means looking up that lock's versions and
-  # updating this row plus package.json.
+  # release-please-action tag -> the release-please and node-html-parser
+  # versions its package-lock resolves. package.json pins node-html-parser
+  # directly because the parser version decides how `<name>` is read. Bumping
+  # the action means updating this row plus package.json.
   actionBundles = {
     "v4.4.1" = {
       release-please = "17.3.0";

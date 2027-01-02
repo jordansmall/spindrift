@@ -48,10 +48,9 @@
       forgejoConnectorData = connectorDataOf ./connectors/forgejo;
 
       # Every mkHarness call handed this wrapped input shares one lazy nixpkgs
-      # instantiation per system instead of paying its own fixed-point evaluation
-      # (lib/nixpkgs-shared.nix); the checkset alone makes ~100 such calls per
-      # `nix flake check`. Overriding `inputs.nixpkgs` for mkFlake extends the
-      # sharing to lib/flakeModule.nix, which falls back to `inputs.nixpkgs`.
+      # instantiation per system (lib/nixpkgs-shared.nix); the checkset alone
+      # makes ~100 such calls. Overriding `inputs.nixpkgs` for mkFlake extends
+      # the sharing to lib/flakeModule.nix, which falls back to it.
       nixpkgsShared = (import ./lib/nixpkgs-shared.nix).withSharedInstances nixpkgs;
 
       # One list for mkFlake and for the checkset, which proves its
@@ -173,10 +172,9 @@
             # The same leaf values feed fixtures.nix's direct mirror
             # (nix/dogfood-defaults.nix, issue #459), so the two stay in sync.
             spindrift = {
-              # ADR 0037 Pass 1 (issue #2179): the dogfood sets every knob at its
-              # domain-tree path, off the deprecated `settings.*` and flat
-              # structural paths, so spindrift's own flake never trips the
-              # eval-time deprecation warnings it emits for consumers.
+              # ADR 0037 Pass 1: the dogfood sets every knob at its domain-tree
+              # path, so spindrift's own flake never trips the deprecation
+              # warnings it emits for consumers.
               infra.image.prefetch = dogfoodDefaults.prefetch;
               infra.image.packages = dogfoodDefaults.packages;
               infra.image.extraClosures = dogfoodDefaults.extraClosures;
@@ -257,10 +255,10 @@
               seam-fixtures = fixtures.seamFixtures;
               # The fixture Connector .wasm files core's fake Driver loads (issue #6794).
               connector-wasm-fixtures = fixtures.connectorWasm;
-              # The compiled connectorHosted Drivers' Connectors, <name>.wasm at the
-              # root: the Go tests' TestMain registers them
-              # (fixturebuild.HostedConnectorWasm builds <name>-connector when
-              # SPINDRIFT_<NAME>_CONNECTOR_WASM is unset).
+              # The compiled connectorHosted Drivers' Connectors, <name>.wasm at
+              # the root, which fixturebuild.HostedConnectorWasm builds for the
+              # Go tests' TestMain when SPINDRIFT_<NAME>_CONNECTOR_WASM is
+              # unset.
               claude-connector = ((import ./connectors/claude).lib.connector { inherit core; }).package pkgs;
               pi-connector = ((import ./connectors/pi).lib.connector { inherit core; }).package pkgs;
               opencode-connector = ((import ./connectors/opencode).lib.connector { inherit core; }).package pkgs;
@@ -281,9 +279,9 @@
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapHarness.packages ? agent-closure) {
               agent-closure = fixtures.dogfoodBwrapHarness.packages.agent-closure;
             }
-            # The pi twin's closure (issue #6064). Its FLAKE_IMAGE_ATTR names
-            # agent-closure-pi, not the claude closure above, so freshness
-            # needs its own top-level entry; same guard as agent-closure.
+            # The pi twin's closure. Its FLAKE_IMAGE_ATTR names
+            # agent-closure-pi, so freshness needs its own top-level entry; same
+            # guard as agent-closure.
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapPiHarness.packages ? agent-closure-pi) {
               agent-closure-pi = fixtures.dogfoodBwrapPiHarness.packages.agent-closure-pi;
             }
@@ -351,30 +349,29 @@
                 program = "${import ./nix/dashboard.nix { inherit pkgs; }}/bin/dashboard";
               };
             }
-            # regen-goldens runs the prompt-assembly golden test in update mode
-            # (issue #2951); nix/checks/promptassembly-linux.nix pins it to the
-            # derivation built here. Its fixtures.seamFixtures come off
-            # batsHarness, which builds only on Linux, hence the isLinux guard.
+            # regen-goldens runs the prompt-assembly golden test in update mode;
+            # nix/checks/promptassembly-linux.nix pins it to the derivation
+            # built here. Its fixtures come off batsHarness, which builds only
+            # on Linux.
             // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
               regen-goldens = {
                 type = "app";
                 program = "${import ./nix/regen-goldens.nix { inherit pkgs fixtures; }}/bin/regen-goldens";
               };
             }
-            # dogfood-bwrap is the CLI built off fixtures.dogfoodBwrapHarness,
-            # so DAEMON_APP can drive a bwrap Box without touching apps.default.
-            # Without the guard it resolves on aarch64-darwin and fails opaquely
-            # once the launcher realizes agent-closure.
+            # The CLI built off fixtures.dogfoodBwrapHarness, so DAEMON_APP can
+            # drive a bwrap Box without touching apps.default. Unguarded it
+            # resolves on aarch64-darwin and fails opaquely once the launcher
+            # realizes agent-closure.
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapHarness.packages ? agent-closure) {
               dogfood-bwrap = fixtures.dogfoodBwrapHarness.apps.default;
               # Its daemon (issue #3538) points back at `.#dogfood-bwrap`, so it
               # drives a bwrap Box rather than apps.daemon's podman one.
               dogfood-bwrap-daemon = fixtures.dogfoodBwrapHarness.apps.daemon;
             }
-            # The pi Driver in a bwrap Box (issue #6064): the bwrap twin above
-            # with only Driver, model/Roster, image attr and daemon app names
-            # changed. Guarded on its own closure, which builds only where
-            # dogfoodBwrapHarness's does.
+            # The pi Driver in a bwrap Box: the bwrap twin above with only
+            # Driver, model/Roster, image attr and daemon app names changed.
+            # Guarded on its own closure.
             // pkgs.lib.optionalAttrs (fixtures.dogfoodBwrapPiHarness.packages ? agent-closure-pi) {
               dogfood-bwrap-pi = fixtures.dogfoodBwrapPiHarness.apps.default;
               dogfood-bwrap-pi-daemon = fixtures.dogfoodBwrapPiHarness.apps.daemon;
@@ -399,10 +396,9 @@
                   pkgs.go
                   config.packages.spindrift
                 ]
-                # Linux-only tools the runner integration tests need
-                # (bubblewrap, pasta, ip, sqlite3, socat). Without them those
-                # tests skip, unless SPINDRIFT_REQUIRE_BWRAP is set, as CI sets
-                # it.
+                # Linux-only tools the runner integration tests need. Without
+                # them those tests skip, unless SPINDRIFT_REQUIRE_BWRAP is set,
+                # as CI sets it.
                 ++ pkgs.lib.optionals pkgs.stdenv.isLinux [
                   pkgs.bubblewrap
                   passt

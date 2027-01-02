@@ -25,17 +25,15 @@
   trackerScopeKnob = "jiraProjectKey";
   doctorSlugHint = "--jira-base-url / issues.jira.baseURL and --jira-project-key / issues.jira.projectKey";
   # The Box has no Jira client and JIRA_TOKEN is host-only, so the research
-  # verdict (issue #5245) and a work run's IF BLOCKED comment (issue #5263)
-  # relay through the host; its linked-issue reads in prompts key off this too
-  # (issue #6344).
+  # verdict and a work run's IF BLOCKED comment relay through the host;
+  # linked-issue reads in prompts key off this too.
   inBoxUnwritableTracker = true;
   # Comments and issue filing (#6352) both post host-side, so the Box needs no
   # Jira client under read-only.
   hostPostingCapable = true;
-  # jira reads through its own tracker folder (issue #6857). It declares a write
-  # axis only because the registry requires one beside a read axis: GITHUB
-  # still drives its write-side gates, and inBoxUnwritableTracker keeps it off
-  # the direct write path.
+  # jira reads through its own tracker folder. The write axis exists only
+  # because the registry requires one beside a read axis: GITHUB still drives
+  # its write-side gates, and inBoxUnwritableTracker keeps it off direct writes.
   trackerAxisRead = "JIRA";
   trackerAxisWrite = "GITHUB";
   # Issues carry applied labels though there is no registry (see
@@ -47,10 +45,9 @@
     "label"
     "component"
   ];
-  # Build-time check of the merged defaults, run by lib/mkHarness.nix when this
-  # row is the selected tracker (issue #2539): an unknown-key JIRA_STATUS_MAPPING
-  # or an unmet JIRA_LIFECYCLE fails the build here, and stays dead config on
-  # every other tracker.
+  # Build-time check of the merged defaults, run only when this row is the
+  # selected tracker: an unknown-key JIRA_STATUS_MAPPING or an unmet
+  # JIRA_LIFECYCLE fails the build, and is dead config on any other tracker.
   validateKnobs =
     defaults:
     let

@@ -1,8 +1,7 @@
 # The `flakeOption = true` knob names in lib/env-schema.nix at the ADR 0037 Pass
-# 2 freeze commit (`git show b2602019~1:lib/env-schema.nix`), less any whose
-# removed-knob row has been purged. Never add to it. A knob here had a real
-# `settings.<section>` alias and can never be legacySettingsExempt;
-# nix/checks/schema-drift.nix checks that flag against it.
+# 2 freeze (`git show b2602019~1:lib/env-schema.nix`), less any whose
+# removed-knob row has been purged. Never add to it: a knob here had a real
+# `settings.<section>` alias and can never be legacySettingsExempt.
 [
   "autoFormat"
   "autoLint"

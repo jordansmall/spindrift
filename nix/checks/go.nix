@@ -17,10 +17,9 @@ let
   launcherDir = ../../cmd/launcher;
   # The Connector under connectors/<name>, built from the batteries core.
   connectorFor = dir: (import dir).lib.connector { core = import ../../core; };
-  # Everything that links the Driver bundle. The root's *.go files are listed
-  # one by one because internal/ lies beneath it. They run in
-  # launcher-binaries-go-test, so the core go test compiles without any Driver
-  # (ADR 0066 decision 8).
+  # Everything that links the Driver bundle, run in launcher-binaries-go-test
+  # so the core go test compiles without any Driver (ADR 0066 decision 8). The
+  # root's *.go files are listed one by one because internal/ lies beneath it.
   bundleMains = [
     "box"
     "daemon"
@@ -35,10 +34,9 @@ let
       )
     )
     ++ map (d: launcherDir + "/${d}") ([ "testdata" ] ++ bundleMains);
-  # The backends core keeps (ADR 0068, decision 7): the rows marked `core`.
-  # Mirrors coreBackends in internal/driver/bundle_guard_test.go
-  # (bundle-binaries-match-guard pins them). Every other backend row is
-  # stripped from the core run.
+  # The backends core keeps (ADR 0068, decision 7); every other row is stripped
+  # from the core run. Mirrors coreBackends in bundle_guard_test.go
+  # (bundle-binaries-match-guard pins them).
   coreBackendNames = map (row: row.name) (builtins.filter (row: row.core or false) backendRowList);
   bundledBackendNames = builtins.filter (n: !builtins.elem n coreBackendNames) backendNames;
   bundledBackendDirs = map (n: launcherDir + "/internal/forge/${n}") bundledBackendNames;
@@ -48,10 +46,8 @@ let
   bundleDir = launcherDir + "/internal/driver/bundle";
   allRunnerDirs = map runnerDir runnerNames;
   # One Ecosystem package per directory beneath internal/ecosystem, so a new
-  # ecosystem yields its go test derivation with no hand-pinned attr. The kit
-  # (ecosystemkit) is shared library code, not an ecosystem; the testdata
-  # exclusion stays so a corpus dir restored under the core package is never
-  # mistaken for an ecosystem package.
+  # one yields its go test derivation with no hand-pinned attr. The kit is
+  # shared code, and testdata is excluded in case a corpus dir is restored here.
   ecosystemDir = launcherDir + "/internal/ecosystem";
   ecosystemKitDir = "ecosystemkit";
   ecosystemNamesIn =
@@ -84,8 +80,7 @@ let
   # The vendor tree is re-derived from a source with no adapter, bundle or
   # binary, so editing one never moves another's drvPath. It cannot share
   # launcherVendorHash: the narrowed tree vendors without charmbracelet/x/term.
-  # `go mod vendor -e` hides download failures, so go-vendor-errors.sh fails on
-  # any unexpected stderr line.
+  # `go mod vendor -e` hides download failures, hence go-vendor-errors.sh.
   vendorFor =
     files:
     launcherGoModules.overrideAttrs (_: {
@@ -143,9 +138,8 @@ let
   '';
   # One go test derivation per adapter of any registry (ADR 0066 decision 5,
   # ADR 0068 decision 7) or Ecosystem package directory, so a new row yields
-  # `${prefix}-${name}-go-test` with no hand-pinned attr. Each gofmts and vets
-  # its own package. Gotcha: the independence checks read only
-  # `passthru.fileset`, so a dependency through `setupFor` is unguarded.
+  # `${prefix}-${name}-go-test` with no hand-pinned attr. The independence
+  # checks read only `passthru.fileset`: a `setupFor` dependency is unguarded.
   adapterGoTests =
     {
       files,
@@ -316,17 +310,15 @@ let
       nativeBuildInputs = goTestInputs;
     };
   # Bundled rows only: the core run (launcher-go-test) already runs the core
-  # rows' packages, carries the SPINDRIFT_CONNECTOR_HOST their tests need, which
-  # setupFor above lacks, and is cut from coreFiles, so a bundled edit never
-  # moves it. A per-row derivation would run them twice.
+  # rows' packages, with the SPINDRIFT_CONNECTOR_HOST their tests need and
+  # setupFor lacks. A per-row derivation would run them twice.
   backendGoTests = backendGoTestsFor {
     files = launcherDir;
     names = bundledBackendNames;
   };
   # Packages the runner families' tests reach (go list -test -deps), one union
-  # list for all; a stale list fails the build loudly. Never a family's
-  # directory. The runner and driver roots are listed file by file because
-  # family and Driver directories lie beneath them.
+  # list for all, never a family's directory; a stale list fails the build. The
+  # runner and driver roots go file by file: family and Driver dirs lie beneath.
   runnerGoTestShared =
     map (p: internalDir + "/${p}") [
       "agentpaths"
@@ -415,11 +407,9 @@ let
     files = launcherDir;
     names = runnerNames;
   };
-  # Packages an ecosystem's tests reach (go list -deps -test over every
-  # ecosystem package): hand-listed like backendGoTestShared, and a stale list
-  # fails the build loudly. The kit and the core ecosystem package's non-test
-  # files, never another ecosystem's directory, so one ecosystem's edit leaves
-  # every other's derivation alone while a kit edit reruns them all.
+  # Packages an ecosystem's tests reach (go list -deps -test); a stale list
+  # fails the build. Never another ecosystem's directory, so one ecosystem's
+  # edit leaves the others' derivations alone while a kit edit reruns them all.
   ecosystemGoTestShared =
     map (p: internalDir + "/${p}") [
       "bindregistry"
@@ -457,10 +447,8 @@ let
     names = ecosystemNames;
   };
   # Directories under internal/ecosystem holding Go files, the kit apart: each
-  # is a package and needs its go test derivation. Filtered separately from
-  # ecosystemNames, though both read the same listing: on the real tree the
-  # every-directory check fails only if a package directory is excluded from
-  # ecosystemNames; the stub case proves the check can fail at all.
+  # needs its go test derivation. Filtered separately from ecosystemNames so
+  # the every-directory check can catch a package directory excluded from it.
   ecosystemPackageDirs = builtins.attrNames (
     pkgs.lib.filterAttrs (
       n: t:
@@ -474,10 +462,9 @@ let
   ecosystemsLackingDerivation =
     dirs: set: builtins.filter (d: !(set ? ${adapterGoTestAttr "ecosystems" d})) dirs;
   # The two registry-row checks every adapter registry shares. Only attr names
-  # are forced: building the stub's derivation would fail on its missing
-  # package directory. `independence` asserts no other adapter's go test source
-  # holds an adapter's directory, on file sets rather than drvPaths, and plants
-  # a foreign directory so no assert passes vacuously.
+  # are forced: the stub's derivation would fail on its missing package
+  # directory. `independence` compares file sets, not drvPaths, and plants a
+  # foreign directory so no assert passes vacuously.
   adapterRegistryChecks =
     {
       prefix,
@@ -618,10 +605,9 @@ let
   # launcher-binaries-go-test.
   corePkgs = ''$(go list ./... | grep -vxF "$(go list -m)/internal/driver")'';
   # The core packages (dirs under internal/) whose tests read the fixture
-  # Connectors or the connector-host binary. Measured, not derived from
-  # imports: `go list -deps` overcounts, since every forge importer reaches
-  # fixturebuild but most never load the Fake. A reader missing here fails
-  # launcher-go-test, so add it.
+  # Connectors or the connector-host binary. Measured, not derived: `go list
+  # -deps` overcounts, since most forge importers reach fixturebuild but never
+  # load the Fake. A reader missing here fails launcher-go-test.
   connectorFixtureReaders = [
     "backend/backendrows"
     "butler"
@@ -648,9 +634,7 @@ let
     "waves"
   ];
   # Writes $TMPDIR/reader-pkgs (the readers) and $TMPDIR/free-pkgs (the rest of
-  # corePkgs); a reader that is no longer a core package is a stale list.
-  # Spliced into both core runs, each using one list, so the stale check runs
-  # twice; it is cheap.
+  # corePkgs), failing on a reader that is no longer a core package.
   splitCorePkgs = ''
     mod=$(go list -m)
     printf '%s\n' ${corePkgs} >"$TMPDIR/core-pkgs"
@@ -663,11 +647,9 @@ let
     fi
     grep -vxFf "$TMPDIR/reader-pkgs" "$TMPDIR/core-pkgs" >"$TMPDIR/free-pkgs"
   '';
-  # The core runs: every package that needs no Driver, bundle or main. They cut
-  # their source from coreFiles, so a Driver edit never reaches these
-  # derivations; the assert fails if the copied tree still holds one. The corpus
-  # find is defence in depth, for a corpus landing under internal/driver
-  # outside a Driver directory.
+  # The core runs: every package that needs no Driver, bundle or main, cut from
+  # coreFiles so a Driver edit never reaches these derivations. The corpus find
+  # is defence in depth, for one under internal/driver outside a Driver dir.
   coreGoTestFor =
     name: src: vendor: goTestCmd:
     pkgs.runCommand name { nativeBuildInputs = goTestInputs; } ''
@@ -729,10 +711,9 @@ let
       # derivation. cgo off, like the shipped binary.
       CGO_ENABLED=0 go build -o "$TMPDIR/connector-host" ./connector-host
       export SPINDRIFT_CONNECTOR_HOST="$TMPDIR/connector-host"
-      # -timeout bounds each package binary, not the whole run.
+      # -timeout bounds each package binary, not the whole run:
       # internal/connectorhost runs up to 569s green on aarch64-darwin and past
-      # Go's 10m default on slow runners; 30m clears that and still backstops a
-      # real hang.
+      # Go's 10m default on slow runners.
       go test -timeout 30m $(cat "$TMPDIR/reader-pkgs")
     '';
   # Copies the core source and its vendor tree; ends with src as the working
@@ -960,10 +941,8 @@ backendGoTests
       "nix-fmt's source no longer covers every tracked .nix file; missing: ${concatStringsSep ", " missing}";
     pkgs.runCommand "nix-fmt-covers-tracked" { } "touch $out";
 
-  # helpers/go-check-env.nix's GOMAXPROCS bound, and its unset/0 fallback
-  # against lib/image.nix's baked nix.conf `cores`, and its HOME redirect under
-  # $TMPDIR, and its pin of nix's configuration against whatever the builder's
-  # /etc/nix holds.
+  # Pins helpers/go-check-env.nix: its GOMAXPROCS bound and fallback (against
+  # lib/image.nix's baked `cores`), HOME redirect, and nix configuration pin.
   go-check-env =
     let
       # Spliced inside shell double quotes: without the \\` escapes a
@@ -1056,10 +1035,9 @@ backendGoTests
       "launcher-go-test-fixtures no longer depends on connector-wasm-fixtures, so the fixture-free pin is inert";
     pkgs.runCommand "launcher-go-test-fixture-free" { } "touch $out";
 
-  # The packages that link every native Driver through the bundle, the bundle's
-  # own tests, and the full-tree guards, gofmt and vet included. The whole tree
-  # is copied, so a Driver edit reruns this. Each guard must print its PASS
-  # line: go test exits 0 with "[no tests to run]" when -run matches nothing.
+  # The packages that link every native Driver through the bundle, plus the
+  # full-tree guards; the whole tree is copied, so a Driver edit reruns this.
+  # Guards must print PASS: go test exits 0 when -run matches nothing.
   launcher-binaries-go-test =
     let
       binaryPkgs = ". ${
@@ -1159,9 +1137,8 @@ backendGoTests
     pkgs.runCommand "bundle-binaries-match-guard" { } "touch $out";
 
   # Stands in for adapterRegistryChecks' independence half, which cannot hold
-  # for backends: the core backends live in the core checks. No backend's go
-  # test source holds another's directory, bar git's for the bundled backends
-  # built on it, and none holds a runner family. Asserted on filesets.
+  # for backends since the core ones live in the core checks. The bundled
+  # backends built on git may hold git's directory.
   backends-go-test-independent =
     let
       inherit (pkgs.lib) assertMsg concatStringsSep;
@@ -1355,9 +1332,8 @@ backendGoTests
 }
 // {
   # Host-side, github goes through its wasm Connector only, so the launcher
-  # wrapper must not pin `gh`. The Box image keeps its own gh for the in-box
-  # PR path. Matches store-path names, not `pkgs.gh`, because the harness
-  # fixture's hostPkgs need not be this check's pkgs.
+  # wrapper must not pin `gh`. Matches store-path names, not `pkgs.gh`, because
+  # the harness fixture's hostPkgs need not be this check's pkgs.
   launcher-host-closure-no-gh =
     let
       closure = pkgs.closureInfo { rootPaths = [ fixtures.harness.spindrift ]; };

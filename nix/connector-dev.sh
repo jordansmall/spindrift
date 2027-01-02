@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Build or check a Connector subflake against the LOCAL core tree:
 # `connector-dev <connector> <nix-args...>`. The lock is never written, so the
-# Connector's pinned core is never fetched. A bare <connector> resolves to
-# connectors/<name>, never a cwd-relative directory. The override flags must
-# precede the first `--`/`-c`/`--command`: nix hands the rest to the program.
+# Connector's pinned core is never fetched. The override flags must precede the
+# first `--`/`-c`/`--command`: nix hands the rest to the program.
 set -euo pipefail
 
 if [ "$#" -lt 2 ]; then
@@ -49,10 +48,9 @@ for a in "$@"; do
 done
 [ -n "$injected" ] || args+=("${override[@]}")
 
-# A Connector template is checked under generated names so that more than its
-# placeholder name is exercised: it is generated under two distinct non-core
-# names and the same nix args run in each; both always run so one CI log shows
-# both failures.
+# A Connector template is generated under two distinct non-core names, so more
+# than its placeholder name is exercised, and the same nix args run in each;
+# both always run so one CI log shows both failures.
 case "$dir" in
   "$root"/templates/connector-*)
     kind="${dir##*/connector-}"

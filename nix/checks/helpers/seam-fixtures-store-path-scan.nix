@@ -1,7 +1,6 @@
 # Usage: seam-fixtures-store-path-scan <dir> <closure store-paths file>.
 # Store names are [0-9a-zA-Z+._?=-], so JSON quotes, commas and backslashes
-# end a match. Shared by seam-fixtures-store-paths.nix and
-# seam-fixtures-store-paths-linux.nix.
+# end a match.
 { pkgs, fixtures }:
 let
   inherit (fixtures.seamFixtures) sentinelHash storePathRegex;

@@ -1,5 +1,4 @@
-# Eval-level pins for lib/research-verdicts.nix. The parse cases live in
-# cmd/launcher/internal/forge/testdata/research-verdict-cases.json, shared
+# Eval-level pins for lib/research-verdicts.nix. The parse cases are shared
 # with the Go test TestParseResearchVerdicts_Corpus (see
 # helpers/mk-corpus-parity.nix); the malformed-JSON row is goOnly.
 { pkgs, corpusParity, ... }:
@@ -53,10 +52,9 @@ in
       "research-self-contained-prompt.md must carry enumMarker";
     pkgs.runCommand "research-verdicts-templates-carry-both-markers" { } "touch $out";
 
-  # The empty (default) knob renders through the same machinery as a custom set,
-  # with no byte-identical-to-template no-op special case, so the output must
-  # carry content synthesized from defaultVerdicts rather than the raw template
-  # text.
+  # The default knob renders through the same machinery as a custom set, with no
+  # byte-identical no-op special case, so the output must carry content
+  # synthesized from defaultVerdicts, not the raw template text.
   research-verdicts-render-default-renders-registry-content =
     assert assertMsg
       (hasInfix "- `recommend` — true and worth its cost, now enriched with real context; promote it." defaultRendered)
@@ -112,11 +110,9 @@ in
     ) "re-rendering the custom-rendered prompt with the same custom knob must be a no-op";
     pkgs.runCommand "research-verdicts-render-is-idempotent" { } "touch $out";
 
-  # Regression pin (issue #2525 review): renderPrompt must never derive
-  # correctness from the template bytes matching what defaultVerdicts renders
-  # to. A byte-matching design would rewrite the enumeration and status
-  # alternation but leave the reflowed bullets below in place, contradicting
-  # each other; the two markers are all-or-nothing, so this design cannot.
+  # renderPrompt must never derive correctness from the template bytes matching
+  # what defaultVerdicts renders to: that would rewrite the enumeration and
+  # status alternation but leave the reflowed bullets below contradicting them.
   research-verdicts-render-reflowed-prose-is-not-load-bearing =
     let
       reflowed = ''

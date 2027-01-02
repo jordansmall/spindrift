@@ -1,8 +1,7 @@
-# Fragment variables the prompt assembler has stopped substituting (severity
-# "removed", the default) or is retiring ("deprecated", which only warns). An
-# unknown ${...} token passes through verbatim, so a stale override would ship
-# the literal token to the model. A targeted list on purpose: legitimate
-# pass-through text must keep rendering.
+# Fragment variables the prompt assembler no longer substitutes (severity
+# "removed", the default) or is retiring ("deprecated", which only warns): a
+# stale override's unknown ${...} token would ship verbatim to the model. A
+# targeted list on purpose, as legitimate pass-through text must keep rendering.
 {
   ISSUE_READ_GITHUB_STEP = {
     issue = 5646;

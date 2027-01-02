@@ -105,18 +105,10 @@ in
         	"spindrift.dev/launcher/internal/testutil/repopath"
         )
 
-        // TestBakedSkillsAddRowGuard is spliced into a reconstructed, compiled
-        // copy of the real launcher tree by nix/checks/baked-skills.nix's
-        // baked-skills-add-row-guard check (issue #2532 AC2). It proves a
-        // synthetic seventh lib/baked-skills.nix row (test-skill /
-        // --test-skill-skill-baked / TestSkillSkillBaked / TEST_SKILL_BAKED),
-        // spliced into the real FLAGS/ENV/FIELDS/GATES generated spans and
-        // compiled for real, actually reaches promptassembly.Assemble's
-        // fragment-inclusion chain end to end: CLI flag ->
-        // *testSkillSkillBaked -> Env.TestSkillSkillBaked ->
-        // Gates()["TEST_SKILL_BAKED"] -> registry gate lookup -> fragment
-        // rendered into the assembled prompt -- not a string comparison
-        // against a renderer's raw output.
+        // TestBakedSkillsAddRowGuard proves a synthetic lib/baked-skills.nix
+        // row, spliced into the generated spans and compiled for real, reaches
+        // the assembled prompt from its CLI flag. Comparing a renderer's raw
+        // output would not show that.
         func TestBakedSkillsAddRowGuard(t *testing.T) {
         	// The registry is only the injected row, so the sentinel can come from
         	// nowhere else. It borrows a real fragment/var pair so its effect is

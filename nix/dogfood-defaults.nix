@@ -1,7 +1,6 @@
 # The dogfood's tuned leaf values, defined once for both flake.nix's
 # `spindrift` module config and nix/fixtures.nix's direct mkHarness mirror, so
-# the equivalence checks (flakemodule-equivalence, flakemodule-dogfood-drivers)
-# compare two wiring paths rather than two hand-copied value sets (issue #459).
+# the equivalence checks compare two wiring paths, not two copied value sets.
 { system, lib }:
 let
   isLinux = builtins.match ".*-linux" system != null;
@@ -9,8 +8,7 @@ let
   # The self-hosted GLM tiers, shared by the pi and opencodeLocal entries.
   # Each role pins only low or high effort (riding the model id as
   # `<model>:<level>` for pi): GLM's chat template treats any other as max.
-  # review-axis stays unpinned: it follows the reviewer's model and inherits
-  # its effort from rosterDefaults.
+  # review-axis stays unpinned: it follows the reviewer's model.
   selfHostedGlm = {
     model = "wadsworth/glm-5.3-flash";
     roster = rosterLib.defaultRoster {
@@ -59,9 +57,7 @@ in
   # round-tripping CI for nix feedback.
   nixStoreWritable = true;
   # Bake the rest of the nix/checks/ dependency closure so in-box checks don't
-  # cold-substitute it. The packages above and the ones every mkHarness image
-  # bakes already cover most checks; `mandoc` is the remaining gap
-  # (issue #470).
+  # cold-substitute it; `mandoc` is the one gap the baked packages leave.
   extraClosures = p: [
     p.mandoc
   ];
@@ -130,10 +126,9 @@ in
       # mirrors the pins (issue #4974).
       "nix/dogfood-defaults.nix"
       "lib/default-model-fixture.nix"
-      # First-party Connectors' grant-bearing declarations: Route table
-      # (routes.nix), backend row and credential knob (data.nix),
-      # Driver row (row.nix) (ADR 0073, issue #7465). module.nix stays guarded
-      # so a reintroduced one cannot land unreviewed.
+      # First-party Connectors' grant-bearing declarations (ADR 0073): Route
+      # table, backend row and credential knob, Driver row. module.nix stays
+      # guarded so a reintroduced one cannot land unreviewed.
       "connectors/*/routes.nix"
       "connectors/*/data.nix"
       "connectors/*/module.nix"

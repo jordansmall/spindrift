@@ -1,15 +1,12 @@
-# The Bash hook table, the one place the hook list is named: lib/image.nix,
-# lib/agent-hooks.nix and `nix run .#regen` render every Driver's hooks from it.
-# Row order is the run order, and each hook sees the args the earlier ones
-# rewrote, so the tee must stay last. An `opencode` or `pi` attr runs the row in
-# that Driver's guard plugin, before any permission check.
+# The one Bash hook table; every Driver's hooks render from it. Row order is the
+# run order and each hook sees the args the earlier ones rewrote, so the tee
+# must stay last. An `opencode` or `pi` attr runs the row in that Driver's guard
+# plugin, before any permission check.
 rec {
   hooks = [
-    # reject-background-bash.sh (issue #1609): --disallowedTools strips whole
-    # tools, but run_in_background is a parameter of the Bash tool, not a tool
-    # name, so only a PreToolUse hook can reject it. Home-wide rather than gated
-    # behind a Driver attribute, because the restriction applies to every pass
-    # sharing this $HOME, not to one Driver invocation's flags.
+    # run_in_background is a parameter of the Bash tool, not a tool name, so
+    # --disallowedTools cannot strip it and only a PreToolUse hook can reject
+    # it. Home-wide: it covers every pass sharing this $HOME.
     {
       script = "reject-background-bash.sh";
       event = "PreToolUse";
@@ -17,10 +14,9 @@ rec {
       opencode.rewrites = false;
       pi.rewrites = false;
     }
-    # credential-deny.sh rejects a Read, Bash, Edit or Write call targeting a
-    # known credential path; the PreToolUse matcher is per-tool, so each needs
-    # its own entry. On opencode a Target repo's opencode.json can override the
-    # baked deny floor, so only this hook holds there.
+    # The PreToolUse matcher is per-tool, so each tool needs its own entry. On
+    # opencode a Target repo's opencode.json can override the baked deny floor,
+    # so only this hook holds there.
     {
       script = "credential-deny.sh";
       event = "PreToolUse";
@@ -33,11 +29,10 @@ rec {
       opencode.rewrites = false;
       pi.rewrites = false;
     }
-    # env-credential-scrub.sh (issue #1927, spec #1907) unsets every variable
-    # agent/credential-vars names for every Bash call and denies any reference to
-    # /proc/<pid>/environ. Claude Code's own CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
-    # cannot do this job: it forces the Driver's permission mode to `default` and
-    # nests a bwrap sandbox that cannot mount /proc inside the Box's own (#1926).
+    # Unsets every variable agent/credential-vars names on each Bash call and
+    # denies /proc/<pid>/environ. Claude Code's CLAUDE_CODE_SUBPROCESS_ENV_SCRUB
+    # cannot: it forces permission mode `default` and nests a bwrap sandbox that
+    # cannot mount /proc inside the Box's own.
     {
       script = "env-credential-scrub.sh";
       event = "PreToolUse";
@@ -45,11 +40,9 @@ rec {
       opencode.rewrites = true;
       pi.rewrites = true;
     }
-    # bash-output-tee.sh and bash-output-summary.sh (issue #1988) tee every Bash
-    # call's combined output to a log file and replace the tool result with a
-    # bounded tail, so full output lands on disk and only the tail enters the
-    # model's context. This covers every call, not just the overflow case
-    # BASH_MAX_OUTPUT_LENGTH already handles (issue #1987).
+    # Tees every Bash call's output to a log file and replaces the tool result
+    # with a bounded tail, on every call and not just the overflow case
+    # BASH_MAX_OUTPUT_LENGTH handles.
     {
       script = "bash-output-tee.sh";
       event = "PreToolUse";

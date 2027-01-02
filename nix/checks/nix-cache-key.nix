@@ -1,7 +1,6 @@
 # Pins agent-setup's restore-only nix cache key to ci.yml's x86_64-linux save
-# key: a mismatch never errors, it silently degrades every agent run to a cold
-# build. Also pins what keeps ci.yml's saved store worth restoring, since each
-# of those failures degrades silently too.
+# key, and what keeps ci.yml's saved store worth restoring: each failure never
+# errors, it silently degrades every agent run to a cold build.
 { pkgs, ... }:
 let
   inherit (pkgs.lib)
@@ -65,9 +64,8 @@ in
 
   ci-nix-cache-keeps-check-outputs =
     # Neither `nix flake check` nor a `--no-link` build registers GC roots, so
-    # cache-nix-action's pre-save `nix store gc --max` deleted every check
-    # output and each PR rebuilt ~900 derivations from a store holding only
-    # toolchains.
+    # cache-nix-action's pre-save `nix store gc --max` would delete every check
+    # output and each PR rebuild them all.
     assert assertMsg (occurrences checkRoot == savingJobs)
       "ci.yml no longer roots the check outputs in both saving jobs before the cache save — the pre-save GC deletes them and every PR rebuilds every check.";
     # The Linux main job roots only its own partition: rooting all of

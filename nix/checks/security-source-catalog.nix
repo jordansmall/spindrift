@@ -24,9 +24,8 @@ in
 {
   # The Go loader reads these names, kinds and classes verbatim. A no-patch
   # finding has nothing for a worker to bump, so the allow-list may never name
-  # one (ADR 0083 decision 4). The host never dismisses a code alert, so a
-  # false-positive may never be allow-listed and no code class promotes by
-  # default.
+  # one (ADR 0083 decision 4); the host never dismisses a code alert, so a
+  # false-positive is never allow-listed and no code class promotes by default.
   security-source-catalog-rows =
     assert assertMsg
       (

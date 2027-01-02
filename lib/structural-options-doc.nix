@@ -1,8 +1,7 @@
 # Doc metadata for the structural knobs plus byNameOption, keyed by the flat
 # mkHarness arg names. Plain data, because lib/renderers.nix must evaluate with
 # no pkgs and so cannot read flakeModule.nix's real options. docDefault is the
-# effective runtime default mkHarness fills in, not the mkOption's literal null;
-# byName is the exception, where null really is unset.
+# effective runtime default, not the mkOption's literal null, except for byName.
 let
   deprecationNote = import ./driver-deprecation-note.nix;
   skillNamePattern = (import ./skills.nix).namePattern;

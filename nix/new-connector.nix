@@ -1,8 +1,7 @@
 # Scaffold app: `nix run .#new-connector -- <tracker|driver|forge> <name>
-# [<dir>]` writes templates/connector-<kind> with the name substituted. The
-# templates and the core backend and Driver row names are baked in, so it runs
-# with no checkout. `self`'s commit becomes the pseudo-version the generated
-# go.mod pins the SDK at; an uncommitted tree has none.
+# [<dir>]`. The templates and the core row names are baked in, so it runs with
+# no checkout. `self`'s commit becomes the pseudo-version the generated go.mod
+# pins the SDK at; an uncommitted tree has none.
 {
   pkgs,
   self ? { },

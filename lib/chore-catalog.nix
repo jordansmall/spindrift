@@ -1,14 +1,10 @@
-# Single declaration of the built-in butler Chores (ADR 0056): the
-# butlerChoreClasses default, the generated Go builtins and the docs derive from
-# it. List order is load-bearing: it fixes classesDefault's byte layout, which
-# the docs and flag table render verbatim. A row with knobs must live in
-# lib/chores/<name>.nix (nix/checks/row-knobs.nix).
+# The built-in butler Chores (ADR 0056). List order is load-bearing: it fixes
+# classesDefault's byte layout, which the docs and flag table render verbatim. A
+# row with knobs must live in lib/chores/<name>.nix (nix/checks/row-knobs.nix).
+# Row fields: docs/reference.md "Chore catalog rows".
 let
-  # Throws on a row that breaks the catalog's rules: an unknown scopeSource, a
-  # promotion or patch class off its classList, a records-scoped chore that
-  # promotes or patches (ADR 0062) or whose minRecordsKnob is not its own, or a
-  # mergeByHand chore with no findingLabel (ADR 0070). Exported so
-  # nix/checks/chore-catalog.nix can feed it broken catalogs.
+  # Throws on a row that breaks the catalog's rules (ADR 0062, ADR 0070).
+  # Exported so nix/checks/chore-catalog.nix can feed it broken catalogs.
   checkClassLists =
     cs:
     let

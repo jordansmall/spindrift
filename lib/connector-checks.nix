@@ -1,7 +1,5 @@
-# A Connector's conformance suite, built from core so its own subflake runs it
-# (`nix run .#connector-dev -- <name> flake check`): the Connector's Go fmt,
-# wasip1 vet and unit tests, plus core's tests against its wasm. A Driver or
-# backend Connector named after no core row has no core tests or corpus, so the
+# A Connector's conformance suite, built from core so its own subflake runs it.
+# A Connector named after no core row has no core tests or corpus, so the
 # conformance kit runs over its own corpus or declared Routes.
 {
   nixpkgs,
@@ -9,10 +7,9 @@
   name,
   # The Connector's own directory.
   src,
-  # The subflake's `entry.lib.connector { inherit core; }`. A backend
-  # Connector adds `routes`; on the generic path its optional `script` (a list
-  # of {method, path, status, body}) is answered ahead of the scripted
-  # backend's own model.
+  # The subflake's `entry.lib.connector { inherit core; }`. On the generic path
+  # a backend Connector's optional `script` (a list of {method, path, status,
+  # body}) is answered ahead of the scripted backend's own model.
   connector,
 }:
 let
@@ -27,10 +24,8 @@ let
       coreDriver = pkgs.lib.hasAttr name drivers.entries;
 
       # Both trees sit at src/sdk and src/connectors/<name>; mk points go.mod's
-      # SDK replace at ../../sdk, since a Connector outside connectors/ (the
-      # fixtures) replaces it with a different relative path.
-      # The Connector's own tests read testdata beside them (jira's goldens,
-      # claude's corpus and dogfood logs); a Connector without one has none.
+      # SDK replace at ../../sdk, since a Connector outside connectors/ replaces
+      # it with a different relative path. testdata is optional.
       connectorSrc = fs.toSource {
         root = src;
         fileset = fs.unions [

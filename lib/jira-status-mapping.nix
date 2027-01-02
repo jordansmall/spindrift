@@ -2,7 +2,6 @@
 # ParseStatusMapping in cmd/launcher/internal/forge/jira/jira.go;
 # nix/checks/jira-status-mapping.nix runs their shared corpus against `error`.
 # Malformed JSON is the one difference: builtins.fromJSON aborts uncatchably.
-# Pure builtins, so a bare `nix eval` tests it without a locked nixpkgs.
 let
   # Must match jira.go's statusMappingKeys keys, in lowerCamelCase;
   # nix/checks/jira-status-mapping.nix's jira-status-mapping-keys-match-go-source

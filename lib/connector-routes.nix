@@ -1,8 +1,7 @@
 # A network Connector's Route table, validated at evaluation with the rules the
 # Go host applies at load (connectorhost.Route.validate,
-# registryvocab.CheckPathPattern), so a bad table fails the build instead of a
-# live run. Builtins only. `problems` is a pure list because builtins.tryEval
-# cannot see thrown text; `check` throws them.
+# registryvocab.CheckPathPattern). `problems` is a pure list because
+# builtins.tryEval cannot see thrown text; `check` throws them.
 let
   # The fixed set the Go host admits (connectorhost.httpMethods).
   httpMethods = [

@@ -46,10 +46,9 @@ in
     assert assertMsg (
       result.entryName == "Bad_Name"
     ) "normalizeRosterResult must name the offending entry, got: ${builtins.toJSON result.entryName}";
-    # normalizeRoster throws this exact .message unmodified, so pinning the
-    # message here is the only way to pin that the throwing path names the entry
-    # and the problem (AC1). The message asserts in the other rejects-* checks
-    # below rest on the same reasoning.
+    # normalizeRoster throws this exact .message unmodified, so pinning it here
+    # is the only way to pin that the throwing path names the entry and the
+    # problem. The other rejects-* checks' message asserts rest on the same.
     assert assertMsg (hasInfix "Bad_Name" result.message)
       "normalizeRosterResult's message must name the offending entry \"Bad_Name\", got: ${builtins.toJSON result.message}";
     assert assertMsg (hasInfix "invalid name" result.message)
@@ -58,8 +57,7 @@ in
 
   # The rejects-* checks pin normalizeRosterResult's structured output, never
   # that normalizeRoster, the throwing wrapper lib/mkHarness.nix calls, really
-  # throws. One input per former throws-on-* check suffices; the message asserts
-  # live in the rejects-* checks.
+  # throws. One input per rejection suffices here.
   roster-normalize-throws-on-each-folded-input =
     let
       base = {
@@ -316,10 +314,9 @@ in
       "normalizeRosterResult's message must describe the problem (\"missing model\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-non-string-model" { } "touch $out";
 
-  # model = "" is the permanent explicit opt-out sentinel, so normalizeRoster
-  # must accept it. Review fix (Finding A): it must also keep the entry in the
-  # returned list. The opt-out drop itself belongs to an explicit step in
-  # lib/mkHarness.nix, not silently inside this funnel.
+  # model = "" is the permanent explicit opt-out sentinel: normalizeRoster must
+  # accept it and keep the entry in the returned list. The opt-out drop is an
+  # explicit step in lib/mkHarness.nix, not part of this funnel.
   roster-normalize-accepts-explicit-empty-model =
     let
       result = builtins.tryEval (
@@ -401,10 +398,9 @@ in
       "normalizeRosterResult's message must describe the problem (\"does not exist\"), got: ${builtins.toJSON result.message}";
     pkgs.runCommand "roster-normalize-rejects-nonexistent-promptfile" { } "touch $out";
 
-  # builtins.pathExists alone accepts non-files, so ".", "..", the real
-  # "fragments" subdirectory, and a path-traversal escape all look like they
-  # exist. All four must be rejected under the same "missing-promptfile" tag as
-  # a genuinely absent file.
+  # builtins.pathExists alone accepts non-files: ".", "..", the real "fragments"
+  # subdirectory and a path-traversal escape. All four must be rejected under
+  # the same "missing-promptfile" tag as an absent file.
   roster-normalize-rejects-unusable-promptfile =
     let
       rejects =
@@ -538,10 +534,8 @@ in
       "defaultRoster must pass normalizeRoster";
     pkgs.runCommand "roster-default-reviewer-spawns-review-axis" { } "touch $out";
 
-  # Issue #2571 tied non-blocking finding (issue #2555 user story 23):
-  # promptFile = "" resolves to templates/default/prompts/ itself, which
-  # exists, so builtins.pathExists alone would wrongly accept it. It must be
-  # rejected like any other unusable promptFile, the sibling of prompt = "".
+  # promptFile = "" resolves to templates/default/prompts/ itself, which exists,
+  # so builtins.pathExists alone would wrongly accept it.
   roster-normalize-rejects-empty-string-promptfile =
     let
       result = rosterLib.normalizeRosterResult [
@@ -625,9 +619,8 @@ in
     pkgs.runCommand "roster-normalize-rejects-empty-inline-prompt" { } "touch $out";
 
   # An inline prompt whose promptFile is already shipped would fail the image
-  # build with `cp: Permission denied`, so eval rejects it, including the
-  # default-injected name, both shipped directories, and a ".." path back onto a
-  # shipped file.
+  # build with `cp: Permission denied`, so eval rejects it: the default-injected
+  # name, both shipped directories, and a ".." path back onto a shipped file.
   roster-normalize-inline-prompt-shadowing-shipped =
     let
       resultFor =
@@ -792,9 +785,8 @@ in
     assert assertMsg sharedShipped.ok "entries without an inline prompt may share a shipped promptFile";
     pkgs.runCommand "roster-normalize-inline-prompt-duplicate-promptfile" { } "touch $out";
 
-  # Issue #2571 review fix (Finding C): "reviewer" is the one agent name whose
-  # injected promptFile default does not follow the "<name>-prompt.md"
-  # convention. Its template is templates/default/prompts/review-prompt.md;
+  # "reviewer" is the one agent name whose injected promptFile default does not
+  # follow "<name>-prompt.md": its template is review-prompt.md, and
   # reviewer-prompt.md does not exist on disk.
   roster-normalize-injects-reviewer-promptfile-override =
     let
@@ -906,10 +898,9 @@ in
     ) "normalizeRoster [] must return [], got: ${builtins.toJSON result.value}";
     pkgs.runCommand "roster-normalize-allows-empty" { } "touch $out";
 
-  # Issue #2506: `strict = true` must throw on an entry missing `.default`, the
-  # contract the roster's four schemaDefaults callers depend on. Without this
+  # `strict = true` must throw on an entry missing `.default`. Without this
   # check, a reader that ignored `strict` and always fell back to `or ""` would
-  # still pass every other check in the repo.
+  # pass every other check in the repo.
   roster-schema-defaults-strict-throws-on-missing-default =
     let
       helper = import ../../lib/roster-schema-defaults.nix { inherit (pkgs) lib; };
@@ -969,10 +960,9 @@ in
       "defaultRoster must ship the fixed default effort per agent from rosterDefaults (expected: ${builtins.toJSON expected}), mismatched: ${builtins.toJSON mismatches}";
     pkgs.runCommand "roster-default-roster-ships-effort-defaults" { } "touch $out";
 
-  # defaultRoster's models attrset sets a named agent's model. Every unmentioned
-  # agent instead inherits its lib/env-schema.nix default (filer's own schema
-  # default stays empty, so naming a different agent in `models` doesn't
-  # accidentally provision it).
+  # `models` sets a named agent's model; every unmentioned agent inherits its
+  # lib/env-schema.nix default. filer's schema default is empty, so naming a
+  # different agent in `models` does not provision it.
   roster-default-roster-models-by-name =
     let
       roster = rosterLib.defaultRoster {
@@ -1042,10 +1032,9 @@ in
       "defaultRoster must let an explicitly supplied legacy scoutModel win over the schema default, got: ${builtins.toJSON (byName "scout").model}";
     pkgs.runCommand "roster-default-roster-legacy-wins-over-schema-default" { } "touch $out";
 
-  # An explicit empty string on a legacy positional knob is a supplied value,
-  # not "not supplied", so it keeps opting the entry out even though the name
-  # may now inherit a non-empty schema default. mkHarness.nix's deprecated
-  # settings.*Model resolution relies on that rung.
+  # An explicit empty string on a legacy positional knob is a supplied value, so
+  # it still opts the entry out even where the name inherits a non-empty schema
+  # default. mkHarness.nix's deprecated settings.*Model resolution relies on it.
   roster-default-roster-legacy-explicit-empty-opts-out =
     let
       roster = rosterLib.defaultRoster { scoutModel = ""; };
@@ -1250,10 +1239,9 @@ in
     pkgs.runCommand "roster-default-roster-by-name-explicit-empty-effort-overrides-default" { }
       "touch $out";
 
-  # The unknown-field scan calls builtins.attrNames on each byName.<name> value,
-  # and the raw rosterLib call path has no types.submodule guard like the
-  # flakeModule path, so a caller can pass byName.filer = "oops". That must
-  # throw, and keep throwing.
+  # The raw rosterLib call path has no types.submodule guard like the
+  # flakeModule path, so a caller can pass byName.filer = "oops", and the
+  # unknown-field scan calls builtins.attrNames on it. That must throw.
   roster-default-roster-by-name-non-attrset-value-throws =
     let
       result = builtins.tryEval (
@@ -1329,9 +1317,8 @@ in
     pkgs.runCommand "roster-drop-opted-out-identity-when-none-opted-out" { } "touch $out";
 
   # flake.nix exports dropOptedOut directly, so a Consumer can call it on a
-  # hand-built roster that skipped normalizeRoster. An entry missing `model`
-  # must hit a guard that names the entry. tryEval proves only that eval
-  # aborted, so this pins the throw, not the message.
+  # hand-built roster that skipped normalizeRoster. tryEval proves only that
+  # eval aborted, so this pins the throw, not the guard's message.
   roster-drop-opted-out-rejects-missing-model =
     let
       result = builtins.tryEval (
@@ -1525,9 +1512,8 @@ in
     pkgs.runCommand "roster-default-roster-names-have-capability-profiles" { } "touch $out";
 
   # An explicit `roster` carrying `reviewer` but no `review-axis` must not
-  # silently fall back to the Driver's ungoverned default. mkHarness fires an
-  # eval-time lib.warn (via warnAll's fold) and records it as data on
-  # `internals.rosterWarnings`, so this check need not capture stderr.
+  # silently fall back to the Driver's ungoverned default. mkHarness records its
+  # lib.warn on `internals.rosterWarnings`, so no stderr capture is needed.
   roster-explicit-roster-without-review-axis-warns =
     let
       warnings = fixtures.legacyFourEntryRosterHarness.internals.rosterWarnings;
@@ -1614,10 +1600,9 @@ in
     pkgs.runCommand "roster-opencode-namespaced-worker-does-not-warn" { } "touch $out";
 
   # Under a Driver with Provider-namespaced model ids, every roster entry and
-  # the default model must be `<provider>/<model>`. The worker keeps its #5331
-  # drop (warned when set explicitly) and is covered above. Each failing Harness
-  # differs from a passing one by a single model, so the failure is that
-  # model's, not some unrelated throw in mkHarness.
+  # the default model must be `<provider>/<model>`. Each failing Harness differs
+  # from a passing one by a single model, so the failure is that model's, not
+  # an unrelated throw in mkHarness.
   roster-opencode-bare-inherited-roster-model-fails-eval =
     let
       evals = d: (builtins.tryEval (builtins.seq (fixtures.opencodeHarnessWith d) true)).success;
@@ -1687,9 +1672,8 @@ in
     pkgs.runCommand "roster-provider-namespaced-models-message-names-role-and-id" { } "touch $out";
 
   # Fixture rosters must not copy a live defaultRoster description, which rots
-  # silently on every roster edit: use "fixture <role> description". The scan is
-  # a build-time grep -F because eval-time regex over every fixture segfaulted
-  # CI's evaluator. It covers only the fileset below.
+  # on every roster edit: use "fixture <role> description". A build-time grep -F
+  # over the fileset below, because eval-time regex segfaulted CI's evaluator.
   roster-fixtures-carry-no-live-descriptions =
     let
       inherit (pkgs.lib)
@@ -1735,9 +1719,8 @@ in
       '';
 
   # The skill preamble tells an agent to load skills through its Skill tool, so
-  # a prompt for an agent granted a tools list without Skill must not render it.
-  # Keyed on the grant, not skill names. An entry that omits `tools` is
-  # unrestricted, so it is not a no-Skill agent.
+  # an agent granted a tools list without Skill must not get it. An entry that
+  # omits `tools` is unrestricted, so it is not a no-Skill agent.
   roster-no-skill-grant-omits-skill-preamble =
     let
       offenders = builtins.filter (

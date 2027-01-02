@@ -45,11 +45,9 @@ let
   # model literals nearby; see that fixture.
   rosterDefaults =
     (import ../../lib/roster-schema-defaults.nix { inherit (pkgs) lib; }).rosterDefaults;
-  # output-cap-env-marker's pinnedBashMaxOutputLength is cross-checked here
-  # against lib/output-caps.nix's single source, so drift throws at eval time
-  # instead of the check silently passing on a stale number.
-  # pinnedMaxMcpOutputTokens below has no single source to cross-check against
-  # -- it's hand-typed only in lib/image.nix.
+  # Cross-checked against lib/output-caps.nix's single source, so drift throws
+  # at eval time instead of the check passing on a stale number.
+  # pinnedMaxMcpOutputTokens has no such source: lib/image.nix hand-types it.
   outputCaps = import ../../lib/output-caps.nix;
   pinnedBashMaxOutputLength =
     let
@@ -182,9 +180,8 @@ in
     '';
 
   # AGENTS_JSON_TEMPLATE is baked into the entrypoint by nix (ADR 0007). Each
-  # subagent is composed independently by its own model knob, so the template
-  # carries whichever of scout/reviewer has a model configured, and is empty
-  # only when neither does.
+  # subagent is composed by its own model knob, so the template carries
+  # whichever of scout/reviewer has a model and is empty only when neither does.
   agents-json-baked = pkgs.runCommand "agents-json-baked" { } ''
     # Extract the named agent's JSON object from an AGENTS_JSON_TEMPLATE line, so
     # a field check cannot be satisfied by another agent's equal-valued key. No
@@ -316,11 +313,9 @@ in
     assert_agent_model "$dogfood_line" scout ${defaultModelFixture.schemaDefaults.scoutModel} \
       "dogfood harness" "missing the inherited model"
 
-    # Anchored to the fixture's hand-typed pin, not the dogfood source, for
-    # the same reason as nix/checks/equivalence.nix's
-    # dogfood-roster-and-review-effort reviewer assertion: the code-owned review
-    # pass binds to this exact model, so the guard must catch a drift away from
-    # it, not just confirm the bake mirrors whatever the config currently says.
+    # Anchored to the fixture's hand-typed pin, not the dogfood source: the
+    # code-owned review pass binds to this exact model, so the guard must catch
+    # a drift away from it, not just confirm the bake mirrors the config.
     assert_agent_model "$dogfood_line" reviewer ${defaultModelFixture.dogfoodPins.reviewer} \
       "dogfood harness" "missing the pinned model"
 
@@ -336,11 +331,9 @@ in
     touch $out
   '';
 
-  # opencode has no --agents JSON flag; it discovers subagents from
-  # HOME-relative agents/*.md files instead (issue #262 slice 5, AC4), so the
-  # agentFiles layer must carry scout.md/reviewer.md/worker.md with baked
-  # mode/model frontmatter and must omit filer.md when filerModel is empty.
-  # This realizes only agentFiles, not the image, so it stays cheap.
+  # opencode has no --agents JSON flag: it discovers subagents from
+  # HOME-relative agents/*.md files, so agentFiles must carry them with baked
+  # frontmatter. Realizes only agentFiles, not the image, so it stays cheap.
   opencode-agent-files = pkgs.runCommand "opencode-agent-files" { } ''
     scout=${opencodeHarness.internals.agentFiles}/home/agent/.config/opencode/agents/scout.md
     [ -f "$scout" ] || {
@@ -403,11 +396,10 @@ in
     touch $out
   '';
 
-  # Regression check for issue #2843: opencode dispatch failed "permission
-  # denied" because home/agent's files, though chowned to uid 1000 by
-  # fakeRootCommands, kept the read-only mode bits `cp` preserved from the
-  # store. It resolves through the symlinks contents builds, so the assertion
-  # holds whichever layer physically carries scout.md's bytes.
+  # opencode dispatch failed "permission denied" because home/agent's files,
+  # though chowned to uid 1000 by fakeRootCommands, kept the read-only mode
+  # bits `cp` preserved from the store. Resolved through the symlinks contents
+  # builds, so it holds whichever layer physically carries scout.md's bytes.
   opencode-agent-files-writable-in-image =
     let
       bakedPath = "home/agent/.config/opencode/agents/scout.md";
@@ -566,17 +558,15 @@ in
         touch $out
       '';
 
-  # driverPreamble and agentPathsPreamble are separate halves of lib/image.nix's
-  # entrypoint `text`, and the agent-paths check greps a disjoint set of lines,
-  # so only this check catches driverPreamble being dropped whole, which would
-  # ship a Box that dies on an unbound DRIVER_* variable at run time.
+  # The agent-paths check greps a disjoint set of lines, so only this one
+  # catches driverPreamble dropped whole from lib/image.nix's entrypoint, which
+  # would ship a Box that dies on an unbound DRIVER_* variable at run time.
   driver-preamble-baked-into-image =
     let
       driverEntry = driverRegistry.entries.claude;
-      # Filtered out of the full rendered text, which also carries envCommon
-      # exports and function bodies this check does not cover. These lines
-      # come from the same driverEntry renderPreamble reads, so only an
-      # omission, never a value mismatch, can fail here.
+      # Filtered out of the rendered text, which also carries envCommon exports
+      # and function bodies this check does not cover. Both sides read the same
+      # driverEntry, so only an omission, never a value mismatch, can fail here.
       driverPreambleLines = builtins.filter (pkgs.lib.hasPrefix "DRIVER_") (
         pkgs.lib.splitString "\n" (driverRegistry.renderPreamble driverEntry)
       );
@@ -645,11 +635,9 @@ in
     touch $out
   '';
 
-  # The PreToolUse hook rejecting backgrounded Bash calls needs both the hook
-  # script and the settings.json that registers it, so a real Box enforces the
-  # restriction and not just the flagsCommon layer
-  # (drivers-claude-blocks-loop-background-affordances in
-  # nix/checks/drivers/claude.nix).
+  # The PreToolUse hook rejecting backgrounded Bash calls needs both its script
+  # and the settings.json that registers it, so a real Box enforces the
+  # restriction and not just the flagsCommon layer.
   reject-background-bash-hook-baked-into-image =
     pkgs.runCommand "reject-background-bash-hook-baked-into-image" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -672,10 +660,8 @@ in
       '';
 
   # The Driver must not reach a credential file even under
-  # --dangerously-skip-permissions (issue #1909, spec #1907), so
-  # credential-deny.sh is registered for the Read, Bash, Edit and Write matchers:
-  # a Bash call can shell-cat a credential path the same way a Read call can
-  # open it, and Edit/Write can overwrite one.
+  # --dangerously-skip-permissions, so credential-deny.sh covers Read, Bash
+  # (which can shell-cat a path) and Edit/Write (which can overwrite one).
   credential-deny-hook-baked-into-image =
     pkgs.runCommand "credential-deny-hook-baked-into-image" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -761,9 +747,8 @@ in
       '';
 
   # The opencode Driver bakes the guard plugin where opencode auto-registers
-  # plugins, and opencode itself must list it as discovered. `debug info` lists
-  # a plugin even if it throws at import; opencode-guards-test proves the
-  # import. This realizes only agentFiles, not the image.
+  # plugins. `debug info` lists a plugin even if it throws at import, which
+  # opencode-guards-test proves instead. Realizes only agentFiles, not an image.
   opencode-guards-plugin-baked-into-image =
     pkgs.runCommand "opencode-guards-plugin-baked-into-image" { }
       ''
@@ -801,9 +786,8 @@ in
       '';
 
   # The pi Driver carries claude's tool hooks through a bridge extension baked
-  # into pi's agent directory, where child pi processes load it too. This
-  # realizes only agentFiles, not the image; piseam's hooks tests prove the
-  # extension loads under a real pi.
+  # into pi's agent directory, where child pi processes load it too. Realizes
+  # only agentFiles; piseam's hooks tests prove it loads under a real pi.
   pi-hook-bridge-baked-into-agent-files =
     pkgs.runCommand "pi-hook-bridge-baked-into-agent-files" { }
       ''
@@ -906,10 +890,9 @@ in
   # The nix.conf and store DB must be present in the image so
   # `nix flake check` reuses the baked closure instead of re-substituting.
   nix-conf-in-image = pkgs.runCommand "nix-conf-in-image" { nativeBuildInputs = [ pkgs.jq ]; } ''
-    # Extract the image ONCE (like box-runs-as-non-root), then read
-    # only the top "customisation" layer where extraCommands writes
-    # nix.conf. Reading the compressed image more than once exhausts
-    # the runner's disk burst credits and wedges CI for minutes;
+    # Extract the image ONCE, then read only the top "customisation" layer
+    # where extraCommands writes nix.conf: re-reading the compressed image
+    # exhausts the runner's disk burst credits and wedges CI for minutes, and
     # re-reading all ~98 extracted layers is just as slow.
     mkdir img && tar -xf ${nonRustHarness.image} -C img
     layer="$(jq -r '.[0].Layers[-1]' img/manifest.json)"
@@ -943,9 +926,8 @@ in
 
   # The driver-cache mountpoint (the Driver's session-state dir, ADR 0009) must
   # be baked owned by uid 1000 so podman reuses it instead of fabricating
-  # root-owned parent dirs at mount time. The path comes from driverEntry, and
-  # only the top layer carries that ownership, because fakeRootCommands' chown
-  # runs there.
+  # root-owned parent dirs at mount time. Only the top layer carries that
+  # ownership, because fakeRootCommands' chown runs there.
   projects-mountpoint-baked = mountpointBaked "projects-mountpoint-baked" nonRustHarness;
 
   # opencode's session cache dir needs the same uid-1000 bake.
@@ -974,9 +956,8 @@ in
 
   # NIX_STORE_WRITABLE is baked into the image Env by mkHarness's
   # nixStoreWritable knob (ADR 0018) so the box program's warning comes from the
-  # image, not a runtime-only setting. Each harness's image is extracted only
-  # once: repeat compressed-image reads exhaust the runner's disk burst credits
-  # and stall CI for minutes.
+  # image, not a runtime-only setting. Each image is extracted only once:
+  # repeat compressed-image reads exhaust the runner's disk burst credits.
   nix-store-writable-env-marker =
     pkgs.runCommand "nix-store-writable-env-marker" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -996,10 +977,9 @@ in
         touch $out
       '';
 
-  # See "Claude Code output caps" in docs/reference.md. The pins are independent
-  # literals checked against the built image, so changing
-  # BASH_MAX_OUTPUT_LENGTH (lib/output-caps.nix) or MAX_MCP_OUTPUT_TOKENS
-  # (lib/image.nix) means editing the matching pin here too.
+  # The pins are independent literals checked against the built image, so
+  # changing BASH_MAX_OUTPUT_LENGTH (lib/output-caps.nix) or
+  # MAX_MCP_OUTPUT_TOKENS (lib/image.nix) means editing the matching pin here.
   output-cap-env-marker =
     pkgs.runCommand "output-cap-env-marker" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
@@ -1049,19 +1029,16 @@ in
         touch $out
       '';
 
-  # extraClosures derivations must be physically present in the image:
-  # contents = [...] ++ extraClosures pulls the closure into the store layers
-  # the same way agentEnv and agentFiles do. Listing each already-extracted
-  # layer is cheap; only the initial image read is expensive.
+  # extraClosures derivations must be physically present in the image's store
+  # layers. Listing each extracted layer is cheap; only the image read is not.
   extra-closure-in-image-contents =
     pkgs.runCommand "extra-closure-in-image-contents" { nativeBuildInputs = [ pkgs.jq ]; }
       ''
         mkdir img && tar -xf ${extraClosuresHarness.image} -C img
         found=""
         # grep must drain tar's stream (no -q): stdenv runs with pipefail, and
-        # grep -q exits on first match, SIGPIPE-ing tar -- whether the pipeline
-        # then reports 141 or 0 is a pipe-buffer race, so a match may read as
-        # a miss (broke main at 6ec6273).
+        # grep -q exits on first match, SIGPIPE-ing tar, so by a pipe-buffer
+        # race the pipeline may report 141 and a match read as a miss.
         for layer in $(jq -r '.[0].Layers[]' img/manifest.json); do
           if tar -tf "img/$layer" | grep 'nix/store/[^/]*-cowsay-' >/dev/null; then
             found=1

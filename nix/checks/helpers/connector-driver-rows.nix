@@ -1,7 +1,6 @@
-# Shared bindings of the connector-driver-rows checks: the harness constructor
-# over the fixture and first-party Connectors' Driver rows, and the `evaluates`
-# probes. connector-driver-rows.nix and connector-driver-rows-linux.nix both
-# take their bindings from here.
+# Bindings shared by connector-driver-rows.nix and its -linux sibling: the
+# harness constructor over the fixture and first-party Connectors' Driver rows,
+# and the `evaluates` probes.
 {
   pkgs,
   fixtures,

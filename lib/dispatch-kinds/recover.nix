@@ -1,8 +1,7 @@
-# Queue-mode `spindrift recover`: it relays a finished work Box's stranded
-# outbox bundle through the work merge gate and runs no Box, so its Box-facing
-# fields mirror work's. PriorityFirst lands stranded work before a new Box
-# starts. The host's count of eligible bundles is an upper bound, so a child may
-# still exit 2. Demand also includes any open issue carrying triggerLabel.
+# Queue-mode `spindrift recover` relays a work Box's stranded outbox bundle
+# through the work merge gate and runs no Box, so its Box-facing fields mirror
+# work's. PriorityFirst lands stranded work before a new Box starts. The host's
+# eligible-bundle count is an upper bound, so a child may still exit 2.
 let
   labelRegistry = import ../labels.nix;
 in

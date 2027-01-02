@@ -1,8 +1,6 @@
 # Per-file scan results for the default prompt corpus. It takes no arguments, so
 # Nix's import cache hands every harness instance the same value and each file
-# is scanned at most once per evaluation. A consumer whose input equals `text`
-# or the default dir uses the cached result; otherwise it calls `scan` on the
-# overridden text.
+# is scanned once per evaluation; a consumer with overridden text calls `scan`.
 let
   builtinsCompat = import ./builtins-compat.nix;
   promptContract = import ./prompt-contract.nix;

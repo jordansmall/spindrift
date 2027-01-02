@@ -30,9 +30,8 @@ let
     "agent-research.yml"
   ];
   # Each file's own `if:` label guard, pinned per guard line: a file-wide token
-  # check survives the guard pointing elsewhere. agent-research-close.yml fires
-  # on the reject verdict; a verdict rename that missed the workflow would
-  # leave rejected issues silently unclosed.
+  # check survives the guard pointing elsewhere. A reject-verdict rename that
+  # missed agent-research-close.yml would leave rejected issues unclosed.
   guardLabels = {
     "agent-dispatch.yml" = "agent-trigger";
     "agent-recover.yml" = "agent-recover-trigger";

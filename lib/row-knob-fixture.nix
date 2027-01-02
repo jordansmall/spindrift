@@ -1,8 +1,7 @@
 # A stub row exercising every reader shape (each kind, emptyDisables, a secret
 # int), so every generated reader path stays testable whichever shapes real rows
 # declare. Deliberately absent from lib/row-knob-registries.nix: its knobs must
-# not reach the env schema. Its reader is generated into
-# cmd/launcher/internal/rowknobs/fixture.
+# not reach the env schema.
 {
   name = "fixture";
   knobs = {

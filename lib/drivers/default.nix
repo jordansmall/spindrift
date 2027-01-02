@@ -1,15 +1,11 @@
 # The Driver registry (ADR 0009): one entry per in-box agent CLI. Rendering
-# lives here (issue #624) so per-Driver files like ./claude.nix stay pure data.
-# Go reads these rows through the generated Descriptors (descriptor_gen.go),
-# kept in step by the "regen is clean" check. No Driver has a native Strategy:
-# each is a Connector, loaded from its row's `module`.
+# lives here so per-Driver files stay pure data. No Driver has a native
+# Strategy: each is a Connector, loaded from its row's `module`.
 { lib }:
 let
-  # Optional attributes, shape-checked by the validators below except
+  # Optional attributes are shape-checked by the validators below, except
   # configFiles, subagents, effortOnModelLevels and packageLinks. envFiles and
-  # envMerges carry host-supplied content into the Box for a CLI with no
-  # env-native channel. sessionCacheDirRelative is absent for a Driver with no
-  # resumable session state.
+  # envMerges carry host content into the Box for a CLI with no env channel.
   requiredAttrs = [
     "name"
     "package"
@@ -22,10 +18,9 @@ let
     "credentials"
   ];
 
-  # Together with requiredAttrs this is the closed set of Driver row
-  # attributes: assertShape refuses any other, so a misspelt optional attribute
-  # cannot silently read as absent (e.g. lib/mkHarness.nix's
-  # `providerNamespacedModels or false`). Add a new attribute here.
+  # Together with requiredAttrs this is the closed set of Driver row attributes:
+  # assertShape refuses any other, so a misspelt optional attribute cannot
+  # silently read as absent. Add a new attribute here.
   optionalAttrs = [
     "agentFilesDirRelative"
     "authContent"
@@ -421,11 +416,9 @@ let
     pi = assertRow "pi" (import ./pi.nix { inherit lib; });
   };
 
-  # Core Drivers whose host half is a Connector (ADR 0073, issue #6799): they
-  # keep their in-box half here but have no native Go Strategy, so every
-  # Consumer's host and Box load the Connector. Keep this a literal list of
-  # quoted names: ci-changes.sh parses it, and anything else fails closed to
-  # the full CI matrix.
+  # Core Drivers whose host half is a Connector (ADR 0073): their in-box half
+  # stays here, with no native Go Strategy. Keep a literal list of quoted names:
+  # ci-changes.sh parses it, and anything else fails closed to full CI.
   connectorHosted = [
     "claude"
     "pi"
@@ -442,10 +435,8 @@ let
       name;
 
   # Every env var a Driver credential rule, envFiles or envMerges names (ADR
-  # 0066 decision 7): the Box's Bash scrub list and the bwrap runner's off-argv
-  # set derive from it. An envFiles or envMerges value is host-supplied and may
-  # carry a literal secret even when no credential rule names it. Sorted and
-  # deduplicated for a stable render.
+  # 0066 decision 7). An envFiles or envMerges value is host-supplied and may
+  # carry a literal secret even when no credential rule names it.
   credentialEnv = lib.sort (a: b: a < b) (
     lib.unique (
       lib.concatMap (
@@ -457,10 +448,9 @@ let
     )
   );
 
-  # The Box's Bash scrub list: credentialEnv plus every envMerges `into` var,
-  # which carries the merged knob's content (a literal apiKey) once the Box
-  # merges it. Kept out of credentialEnv, which also feeds the launcher's
-  # host-side forwarding set, where `into` is a plain config var.
+  # credentialEnv plus every envMerges `into` var, which carries a literal
+  # apiKey once the Box merges it. Kept out of credentialEnv, which also feeds
+  # the launcher's host-side forwarding set, where `into` is a plain config var.
   bashScrubEnv = lib.sort (a: b: a < b) (
     lib.unique (
       credentialEnv
@@ -481,10 +471,9 @@ let
       ) (driverEntry.envCommon or { })
     );
 
-  # bashTimeoutEnv (issue #4409) is plain data, not an export: the timeout is
-  # known only at run time, so cmd/launcher/box exports it under each name.
-  # Absent renders no line, so a Driver without it ignores the knob with no
-  # branch on its name.
+  # bashTimeoutEnv is plain data, not an export: the timeout is known only at
+  # run time, so cmd/launcher/box exports it under each name. Absent renders no
+  # line.
   renderBashTimeoutEnv =
     driverEntry:
     lib.optionalString (driverEntry ? bashTimeoutEnv) (
@@ -570,10 +559,9 @@ let
   envFileNames = row: map (f: f.env) (row.envFiles or [ ]);
   envMergeNames = row: map (m: m.env) (row.envMerges or [ ]);
 
-  # A Harness's Driver rows resolved: `driverRows` (ADR 0073) checked as the
-  # core entries are and merged over them, plus the selected `driver`'s entry.
-  # The generated Go covers core rows only, so a row that would make it disagree
-  # with the Nix side fails here, not in a live Box.
+  # A Harness's Driver rows resolved: `driverRows` (ADR 0073) checked like the
+  # core entries and merged over them. Generated Go covers core rows only, so a
+  # row that would make it disagree with Nix fails here, not in a live Box.
   resolveDriverRows =
     driverRows: driver:
     let

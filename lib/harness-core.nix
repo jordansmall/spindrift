@@ -1,8 +1,7 @@
 # The Harness core: the Go binaries and their fileset sources that depend on
-# nothing a mkHarness caller varies (no revision, no knobs), so one evaluation
-# serves every harness over the same toolset. lib/nixpkgs-shared.nix caches it
-# per system beside the nixpkgs instances. hostLinuxPkgs is the exception:
-# mkHarness skips the cache when hostNixpkgs is set, which keeps it safe.
+# nothing a mkHarness caller varies, so one evaluation serves every harness over
+# the same toolset. hostLinuxPkgs is the exception: mkHarness skips the
+# lib/nixpkgs-shared.nix cache when hostNixpkgs is set, which keeps it safe.
 {
   pkgs,
   hostPkgs,
@@ -18,11 +17,10 @@ let
   # the bot-maintained source of truth (ADR-0010).
   spindriftVersion = (builtins.fromJSON (builtins.readFile ../.release-please-manifest.json)).".";
 
-  # internal/forge's own Go files without its backend subpackages (github,
-  # forgejo, ...): the top level carries the shared verdict vocabulary
-  # (promptassembly, issue #4159). The backends only the Box links come in
-  # through backendBundleFiles. internal/fakehook and internal/fixturebuild ride
-  # along: forge.Fake is non-test code and imports them.
+  # internal/forge's own Go files without its backend subpackages: the top level
+  # carries the shared verdict vocabulary promptassembly reads.
+  # internal/fakehook and internal/fixturebuild ride along: forge.Fake is
+  # non-test code and imports them.
   forgeTopLevelFiles = lib.fileset.unions (
     lib.mapAttrsToList (n: _: ../cmd/launcher/internal/forge + "/${n}") (
       lib.filterAttrs (n: t: t == "regular" && lib.hasSuffix ".go" n && !lib.hasSuffix "_test.go" n) (
@@ -38,8 +36,7 @@ let
   # internal/driver's non-test Go files, minus the conformance kit: it imports
   # internal/golden, which no in-box fileset carries, and `go mod vendor` loads
   # every package in the tree. Also minus bundle/runners.go, which no Box needs,
-  # and backends.go and ecosystems.go, which backendBundleFiles and
-  # ecosystemBundleFile add back where used.
+  # and backends.go and ecosystems.go, added back where used.
   driverTreeFiles =
     lib.fileset.difference
       (lib.fileset.fileFilter (
@@ -63,18 +60,17 @@ let
     ../cmd/launcher/internal/connectorprotocol/protocol.schema.json
   ];
 
-  # internal/backend without backendrows: only the host and the backend
-  # adapters load Connector rows, and backendrows imports connectorrecord, which
-  # only backendBundleFiles carries (`go mod vendor` loads every package in the
-  # tree, imported or not).
+  # internal/backend without backendrows: only the host and the backend adapters
+  # load Connector rows, and backendrows imports connectorrecord, which only
+  # backendBundleFiles carries (`go mod vendor` loads every package present).
   backendRegistryFiles = lib.fileset.difference (lib.fileset.fileFilter (
     f: f.hasExt "go" && !lib.hasSuffix "_test.go" f.name
   ) ../cmd/launcher/internal/backend) ../cmd/launcher/internal/backend/backendrows;
 
   # Only the Box links backend adapters (ADR 0068 decision 1):
-  # bundle/backends.go, which driverTreeFiles drops, plus these adapters and
-  # their internal import closure. orchestrator and driver-exec use no backend,
-  # so a backend edit leaves their drvPaths unchanged.
+  # bundle/backends.go plus these adapters and their import closure.
+  # orchestrator and driver-exec use no backend, so a backend edit keeps their
+  # drvPaths.
   backendBundleDirs = [
     "backendkit"
     "connectorcall"
@@ -126,11 +122,10 @@ let
         ]
       );
 
-  # In-box Driver runner: runs one Driver invocation, tees the stream to a log
-  # and filters heartbeats through the Driver seam (ADR 0009). Built with pkgs,
-  # not hostPkgs: it runs in the Linux Box. INVARIANT: host-side launcher
-  # changes outside this binary's import closure must not move the agent image
-  # drvPath, so the fileset is tight and excludes *_test.go.
+  # In-box Driver runner (ADR 0009), built with pkgs, not hostPkgs: it runs in
+  # the Linux Box. INVARIANT: host-side launcher changes outside this binary's
+  # import closure must not move the agent image drvPath, so the fileset is
+  # tight and excludes *_test.go.
   driverExecBin = pkgs.buildGoModule {
     pname = "driver-exec";
     version = spindriftVersion;
@@ -225,8 +220,7 @@ let
     };
     # Same go.mod/go.sum as launcherBin, but not the same vendorHash: `go mod
     # vendor` prunes to the packages the present source tree imports, and
-    # driver-exec's fileset is narrower than launcherBin's full cmd/launcher
-    # tree, so the two vendor differently (issue #784).
+    # driver-exec's fileset is narrower.
     vendorHash = buildConstants.driverExecVendorHash;
     subPackages = [ "driver-exec" ];
     meta.license = lib.licenses.mit;
@@ -371,11 +365,9 @@ let
     meta.license = lib.licenses.mit;
   };
 
-  # In-box orchestrator (issue #1996, ADR 0007): the Go binary the box program
-  # (cmd/launcher/box) hands the implementor pass off to instead of calling
-  # driver-exec directly. Its fileset carries the same
-  # import closure driverExecBin needs, plus the packages its own multi-pass
-  # loop reaches for (issue #1998).
+  # In-box orchestrator (ADR 0007): the box program (cmd/launcher/box) hands the
+  # implementor pass to it instead of calling driver-exec directly. Its fileset
+  # is driverExecBin's import closure plus what its multi-pass loop needs.
   orchestratorBin = pkgs.buildGoModule {
     pname = "orchestrator";
     version = spindriftVersion;
@@ -468,18 +460,16 @@ let
 
   # The src of both launcherBin and daemonBin: the whole module minus its
   # prompt-assembly goldens, not a narrowed fileset, which could vendor
-  # differently and force a second vendorHash. docs/ sits outside the root and
-  # the goldens are excluded, so a docs-only commit or a golden edit moves
-  # neither src nor daemonBin, and never halts or hands off a running daemon.
+  # differently and force a second vendorHash. docs/ sits outside the root, so a
+  # docs-only commit or a golden edit never halts or hands off a running daemon.
   launcherModuleSrc = lib.fileset.toSource {
     root = ../cmd/launcher;
     fileset = lib.fileset.difference ../cmd/launcher ../cmd/launcher/internal/promptassembly/testdata/prompt-assembly-golden;
   };
 
   # daemonBin feeds the wrapper whose $0 (SPINDRIFT_DAEMON_PROGRAM) runSlot
-  # compares to Tip.SelfPath at each iteration boundary (issue #3543), so a
-  # change halts or hands off a running daemon. Its src is the docs-free module
-  # source, so a docs-only commit never does (issue #3621).
+  # compares to Tip.SelfPath per iteration, so a change halts or hands off a
+  # running daemon; its docs-free src means a docs-only commit does not.
   daemonBin = hostPkgs.buildGoModule {
     pname = "spindrift-daemon";
     version = spindriftVersion;
@@ -495,10 +485,9 @@ let
     meta.license = lib.licenses.mit;
   };
 
-  # The out-of-process Connector host (issue #7013), a single static file so a
-  # sandbox binds one store path. CGO_ENABLED=0 makes that so: net and os/user
-  # would otherwise link the C resolver and libc dynamically. Same src and
-  # vendorHash as daemonBin; subPackages does not change the vendored set.
+  # The out-of-process Connector host, a single static file so a sandbox binds
+  # one store path, hence CGO_ENABLED=0: net and os/user would otherwise link
+  # the C resolver and libc dynamically. Src and vendorHash are daemonBin's.
   mkConnectorHost =
     p:
     p.buildGoModule {
@@ -522,8 +511,7 @@ let
   # A revision-independent sibling of launcherBin (ADR 0043), never invoked:
   # staleness detection reads only its store hash, which must not move on a
   # docs-only or revision-only commit. The fileset approximates the launcher's
-  # import graph by directory, minus the independent `package main` subtrees;
-  # internal/daemon stays in because `spindrift butler` imports it.
+  # import graph by directory; internal/daemon stays in for `spindrift butler`.
   launcherCurrencyFileset =
     lib.fileset.difference
       (lib.fileset.unions [

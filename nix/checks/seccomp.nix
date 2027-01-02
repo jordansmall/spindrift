@@ -6,10 +6,9 @@
 let
   seccompFilter = import ../../lib/seccomp.nix { inherit pkgs; };
 
-  # The mount family from lib/seccomp.nix's deniedSyscalls: add a name there
-  # and its number here too. The new mount API shares numbers across x86_64 and
-  # aarch64; the older three differ. Any other arch throws rather than passing
-  # without asserting anything.
+  # The mount family from lib/seccomp.nix's deniedSyscalls: add a name there and
+  # its number here too. The new mount API shares numbers across x86_64 and
+  # aarch64; the older three differ. Any other arch throws.
   archNrs =
     if pkgs.stdenv.hostPlatform.isx86_64 then
       {
@@ -63,9 +62,8 @@ in
 
   # Runs the filter as a classic-BPF program against each probe, since the file
   # has no header to inspect. A native-only filter is BADARCH=KILL for compat
-  # processes; a compat-only alias of a denied syscall (umount, clock_*64) must
-  # not fall through to ALLOW. The EPERM probes rely on mount/ptrace/etc. being
-  # in deniedSyscalls.
+  # processes, and a compat-only alias of a denied syscall (umount, clock_*64)
+  # must not fall through to ALLOW.
   seccomp-filter-covers-compat-architectures =
     let
       allow = "0x7fff0000";

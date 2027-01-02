@@ -1,8 +1,7 @@
 # One-shot regenerator: `nix run .#regen` writes every row of
 # nix/regen-artifacts.nix into the working tree, with the same renderers
-# nix/checks/regen-clean.nix compares against, so a source-edit conflict
-# resolves as: fix the Nix source, run this, commit. The man page is out of
-# scope: every build renders it, so no committed copy exists.
+# nix/checks/regen-clean.nix compares against. The man page is out of scope:
+# every build renders it, so no committed copy exists.
 { pkgs }:
 let
   artifacts = import ./regen-artifacts.nix { inherit (pkgs) lib; };
@@ -19,15 +18,12 @@ let
       echo "regenerated $1"
     }
   '';
-  # write_between lives in a named shell-function string so that
-  # nix/checks/schema-drift.nix's regen-write-between-preserves-mode check
-  # (issue #3128) exercises the real function against a fixture, not a copy
-  # that could drift from what `nix run .#regen` runs.
+  # A named shell-function string so nix/checks/schema-drift.nix's
+  # regen-write-between-preserves-mode check exercises the real function against
+  # a fixture, not a copy that could drift.
   writeBetweenShellFn = ''
-    # Replaces the lines strictly between (and preserving) a literal
-    # begin/end marker line pair with $4, for a generated section embedded
-    # in an otherwise hand-written file -- delegates to the shared `splice`
-    # function above instead of its own awk pipeline.
+    # Replaces the lines strictly between (and preserving) a literal begin/end
+    # marker line pair with $4, delegating to the shared `splice` function.
     write_between() {
       local file="$root/$1" begin="$2" end="$3" content="$4"
       # Deliberately script-scope, not `local`: under `set -e` a failing
@@ -54,10 +50,9 @@ pkgs.writeShellApplication {
     pkgs.git
     pkgs.gawk
     pkgs.go
-    # write_between's `chmod --reference` (issue #3128) is a GNU extension that
-    # BSD/macOS chmod lacks, and writeShellApplication supplies no coreutils of
-    # its own. Without this pin, `nix run .#regen` on darwin (apps.regen is not
-    # isLinux-gated) resolves /bin/chmod and dies on the unrecognised flag.
+    # write_between's `chmod --reference` is a GNU extension BSD/macOS chmod
+    # lacks, and writeShellApplication supplies no coreutils of its own: without
+    # this pin regen on darwin resolves /bin/chmod and dies on the flag.
     pkgs.coreutils
   ];
   text = ''

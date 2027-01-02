@@ -1,10 +1,7 @@
-# The one marker-splice shell function, shared by nix/regen.nix (writes each
-# documentedFacts span) and the checks that exercise that same function
-# (nix/checks/schema-drift.nix, nix/checks/baked-skills.nix) so no copy can
-# drift from what `nix run .#regen` runs (issue #2949). Drift detection itself
-# lives in "regen is clean" (nix/checks/regen-clean.nix).
+# The one marker-splice shell function, shared by nix/regen.nix and the checks
+# that exercise it so no copy can drift from what `nix run .#regen` runs. Drift
+# detection itself lives in nix/checks/regen-clean.nix.
 {
-  # The awk keeps both marker lines and replaces only the text between them.
   # Markers match whole lines, so a re-indented marker matches nothing: splice
   # fails unless begin occurs exactly once with exactly one end after it, rather
   # than passing the input through (stale span) or skipping to EOF (truncation).

@@ -1,7 +1,6 @@
-# Pins lib/prompt-contract.nix's parityFixtures verdicts to the gate and marker
-# semantics on the Nix side alone. promptassembly's
-# TestValidatorMatchesParityFixtures only proves the runtime validator agrees
-# with each fixture, so it misses both sides drifting together.
+# Pins lib/prompt-contract.nix's parityFixtures verdicts on the Nix side alone:
+# promptassembly's TestValidatorMatchesParityFixtures only proves the runtime
+# validator agrees with each fixture, so it misses both drifting together.
 { pkgs, ... }:
 let
   promptContract = import ../../lib/prompt-contract.nix;

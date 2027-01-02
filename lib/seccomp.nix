@@ -1,8 +1,7 @@
 # Compiles a syscall denylist into the raw BPF filter bwrap's `--seccomp FD`
 # reads. A denylist, not an allowlist: nobody can enumerate every syscall a
-# Driver or Consumer build might need, and a denylist cannot break a working
-# Box. clone/unshare/setns/personality are left out: denying only their
-# namespace-creating uses needs argument-aware BPF rules.
+# Driver or Consumer build might need. clone/unshare/setns/personality are left
+# out: denying only their namespace-creating uses needs argument-aware rules.
 { pkgs }:
 let
   # A denied syscall's compat-only alias (umount, clock_*64) must be listed too,

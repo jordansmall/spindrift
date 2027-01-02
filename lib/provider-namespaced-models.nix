@@ -1,7 +1,6 @@
-# The check behind a Driver's `providerNamespacedModels` fact (issue #5355):
-# every roster entry's model, and the default model, must be a
-# `<provider>/<model>` id. Pure so a check can read the message that a
-# `throw` inside mkHarness would hide from builtins.tryEval.
+# The check behind a Driver's `providerNamespacedModels` fact: every roster
+# entry's model, and the default model, must be a `<provider>/<model>` id. Pure
+# so a check can read the message a `throw` in mkHarness hides from tryEval.
 { lib }:
 let
   namespaced = lib.hasInfix "/";

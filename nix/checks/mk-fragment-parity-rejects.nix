@@ -337,10 +337,8 @@ let
         ]
       )
       "a well-formed input's `checks` attrset must carry exactly the -clause-<name> and -baked-anchor-omits-step-prose entries, got: ${builtins.concatStringsSep ", " names}";
-    # `anchorLines` is the builder's other output, consumed by
-    # code-review-fragment-parity.nix for its rostered-agent-type check. No
-    # reject case forces it, so an inverted `anchorLines` filter in the helper
-    # would otherwise stay green across this whole file.
+    # No reject case forces `anchorLines`, the builder's other output, so an
+    # inverted filter in the helper would otherwise stay green in this file.
     assert assertMsg (parity.anchorLines == [ goodAnchorText ])
       "a well-formed input's `anchorLines` must be the anchor's one non-empty line, got: ${builtins.toJSON parity.anchorLines}";
     true;

@@ -1,8 +1,8 @@
-# A Connector registered as data: a flat attribute set core alone turns into its
+# A Connector registered as data: a flat attribute set core turns into its
 # `spindrift.connectors.<name>` row. The row type is freeform, so this file
-# refuses what core's validators would let through silently: an unknown key, a
-# wrongly typed field, backend fields without `module`. Builtins only, and no
-# reader forces `module` or a function `driver`, so a stub core `{ }` works.
+# refuses what core's validators would let through silently. Builtins only, and
+# no reader forces `module` or a function `driver`, so a stub core `{ }` works.
+# Fields: docs/reference.md "Authoring a Connector".
 let
   # Field -> the `builtins.typeOf` values it may hold.
   fields = {

@@ -14,11 +14,9 @@ let
       ./fixtures/connector
     ];
   };
-  # The fixture Driver, network Connector, the push-only and PR-capable forge
-  # Connectors and the tracker Connector are built by the fixture Connector
-  # itself, the one source of their wasm; they keep their place here for the
-  # tests that read driver.wasm, network.wasm, forge.wasm, forge-tracker.wasm,
-  # forge-pr.wasm, tracker.wasm, tracker-writes.wasm and tracker-dialect.wasm.
+  # The fixture Connector builds these itself, the one source of their wasm;
+  # they keep their place here for the tests that read driver.wasm, network.wasm
+  # and the forge*.wasm and tracker*.wasm files.
   connectorWasm = import ./fixtures/connector/package.nix {
     inherit pkgs;
     core = import ../core;

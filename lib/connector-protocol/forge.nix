@@ -1,8 +1,7 @@
-# The forge axis's methods, in the order docs/reference.md's "Forge
-# capabilities" lists them. A row's retry is the policy connectorcall.Classify
-# reads: merge, openPR and comment are called once, since a retry could repeat a
-# write that landed; a retried deleteBranch that finds the branch gone has
-# succeeded.
+# The forge axis's methods, ordered as in docs/reference.md's "Forge
+# capabilities". A row's retry is the policy connectorcall.Classify reads:
+# merge, openPR and comment are called once, since a retry could repeat a landed
+# write.
 { t }:
 let
   retryable = {

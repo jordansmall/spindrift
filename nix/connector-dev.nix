@@ -1,8 +1,7 @@
 # Dev wrapper: `nix run .#connector-dev -- <connector> <nix-args>` runs nix in a
 # Connector subflake with core overridden to this checkout. `nix` is
 # deliberately not a runtimeInput, as in gate.nix: it drives the caller's own
-# nix. new-connector is one so a Connector template is generated from this
-# checkout's templates.
+# nix. new-connector is one so a template is generated from this checkout.
 { pkgs }:
 pkgs.writeShellApplication {
   name = "connector-dev";

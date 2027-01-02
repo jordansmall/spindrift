@@ -1,14 +1,12 @@
-# Shared machinery behind the fragment-parity checks; each call site (commit,
-# tdd, code-review) pins its own clauses, markers, and skill. These live in Nix,
-# not Go, because the upstream SKILL.md is not vendored: only the pinned skills
-# flake input reaches it. A verbatim diff would fail on every upstream
+# Shared machinery behind the commit, tdd and code-review fragment-parity
+# checks. In Nix, not Go, because only the pinned skills flake input reaches
+# the upstream SKILL.md. A verbatim diff would fail on every upstream
 # copy-edit, so each check asserts only the shared vocabulary.
 { pkgs, fixtures }:
 {
-  # `skillName` is the derivation prefix, dogfood-row lookup key, drift-message
-  # prefix and `/<name>` anchor token, which coincide for every call site.
-  # `sourceFile` and `anchorDesc` stay explicit: a name-derived default would
-  # go stale on exactly the rename `sourceFile` exists to attribute.
+  # `skillName` is also the derivation prefix, dogfood-row key and `/<name>`
+  # anchor token. `sourceFile` and `anchorDesc` stay explicit: a name-derived
+  # default would go stale on the rename `sourceFile` exists to attribute.
   skillName,
   sourceFile,
   skillDesc,
@@ -18,11 +16,9 @@
   anchorDesc,
   sharedClauses,
   stepProseMarkers,
-  # Two nouns, not one: `proseKind` is what the baked arm must not restate,
-  # `carriedKind` what the skill carries in-box instead. They differ at
-  # code-review, whose dimension prose #3226 moved out of the skill
-  # (code-review-fragment-parity.nix:14-16), so collapsing them back into one
-  # param reverts that site's assert message.
+  # `proseKind` is what the baked arm must not restate, `carriedKind` what the
+  # skill carries in-box instead. They differ at code-review, so do not
+  # collapse them into one param.
   proseKind,
   carriedKind,
   discipline,
@@ -83,10 +79,9 @@ let
 
   remedy = "either re-sync the fallback with the skill, or -- if the skill's discipline genuinely changed -- update this check's clause list to match.";
 
-  # `skillClause`/`fallbackClause` default to `clause`. Per-side wording exists
-  # because the two sides sometimes state one bound with no shared literal
-  # (skill "72-column wrapping", fallback "body ≤72"); the number must sit inside
-  # both needles so a one-sided bound change still goes red.
+  # Per-side wording exists because the two sides sometimes state one bound with
+  # no shared literal (skill "72-column wrapping", fallback "body ≤72"); the
+  # number must sit in both needles so a one-sided bound change still goes red.
   clauseCheck = c: {
     name = "${skillName}-fragment-parity-clause-${c.name}";
     value =

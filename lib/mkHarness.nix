@@ -1,16 +1,15 @@
 # mkHarness takes the locked nixpkgs input rather than a pre-built `pkgs` so it
-# can map a darwin `system` to its Linux twin and re-instantiate for the OCI
-# image, keeping the agent's toolchain and the Consumer's dev shell on one pin
-# (ADR 0002). The image is target-agnostic: REPO_SLUG, auth, and commit
-# identity stay runtime env, never Nix options (ADR 0001).
+# can map a darwin `system` to its Linux twin for the OCI image, keeping the
+# agent's toolchain and the Consumer's dev shell on one pin (ADR 0002).
+# REPO_SLUG, auth and commit identity stay runtime env, never Nix options (ADR
+# 0001).
 {
   nixpkgs,
   system,
   # A nixpkgs for every program that runs on the host or in the Connector
-  # sandbox (launcher, Daemon, launcher-currency helper, wrappers, run document,
-  # Connector wasm, the Linux Connector host and the sandbox image it runs in),
-  # with no Consumer `overlays` or `config`. Null keeps them on the Box's set.
-  # The Box image, the bwrap agent closure and the in-Box binaries never use it.
+  # sandbox, with no Consumer `overlays` or `config`. Null keeps them on the
+  # Box's set. The Box image, the bwrap agent closure and the in-Box binaries
+  # never use it.
   hostNixpkgs ? null,
   overlays ? [ ],
   config ? { },
@@ -20,10 +19,9 @@
   # Shell snippet box runs after cloning, to warm toolchain caches
   # (for example, fetching pinned deps). Baked into the image.
   prefetch ? "",
-  # Baked into the image at /agent/prompts (see agentFiles), so changing it
-  # requires an image rebuild. SPINDRIFT_PROMPT_DIR mounts an override
-  # directory at runtime for zero-rebuild iteration; the mount itself lives in
-  # cmd/launcher/internal/runner.
+  # Baked into the image at /agent/prompts, so changing it requires an image
+  # rebuild. SPINDRIFT_PROMPT_DIR mounts an override directory at runtime for
+  # zero-rebuild iteration.
   prompt ? builtins.readFile ../templates/default/prompts/issue-prompt.md,
   scoutPrompt ? builtins.readFile ../templates/default/prompts/scout-prompt.md,
   reviewPrompt ? builtins.readFile ../templates/default/prompts/review-prompt.md,
@@ -35,47 +33,38 @@
   # Provisioned by default (issue #2054: the workerModel schema default is
   # non-empty); empty only when workerModel is set to "".
   workerPrompt ? builtins.readFile ../templates/default/prompts/worker-prompt.md,
-  # The N-agent roster (issue #264, lib/roster.nix), rendered by the selected
-  # Driver into --agents JSON (claude) or on-disk agents/*.md (opencode).
-  # `null` resolves to `rosterLib.defaultRoster` built from the four
-  # deprecated model knobs, so a Consumer that has never heard of `roster`
-  # keeps its old roster. An explicit `roster` ignores the legacy knobs.
+  # The N-agent roster (lib/roster.nix), rendered by the selected Driver. `null`
+  # resolves to `rosterLib.defaultRoster` built from the four deprecated model
+  # knobs; an explicit `roster` ignores them.
   roster ? null,
-  # Name-keyed model/effort shorthand (issue #2560), forwarded into
-  # `rosterLib.defaultRoster`'s `byName` param. Takes effect only when
-  # `roster` is null; an explicit `roster` always wins. A typo in it fails
-  # evaluation either way.
+  # Name-keyed model/effort shorthand, forwarded into
+  # `rosterLib.defaultRoster`'s `byName`. Takes effect only when `roster` is
+  # null; a typo in it fails evaluation either way.
   byName ? { },
   conflictResolvePrompt ? builtins.readFile ../templates/default/prompts/conflict-resolve-prompt.md,
   # Used instead of `prompt` on a fix box (FIX_PASS>0): the branch is already
   # checked out, so this prompt skips scout/implement-from-scratch and goes
   # straight to check/fix/commit/push/watch-CI.
   fixPrompt ? builtins.readFile ../templates/default/prompts/fix-prompt.md,
-  # Used instead of `prompt` when DISPATCH_KIND=research (ADR 0022,
-  # issue #640): the researcher posts a verdict comment instead of
-  # implementing the issue, so this prompt replaces the whole issue-prompt.md
-  # flow rather than sharing its COMMS/CHECK blocks.
+  # Used instead of `prompt` when DISPATCH_KIND=research (ADR 0022): the
+  # researcher posts a verdict comment instead of implementing the issue, so
+  # this replaces the whole issue-prompt.md flow.
   researchPrompt ? builtins.readFile ../templates/default/prompts/research-prompt.md,
   # Used instead of `researchPrompt` in the self-contained research sub-mode
-  # (ADR 0022, issue #2202): no repo and no clone, so this prompt skips the
-  # EXPLORE step rather than sharing research-prompt.md's repo-exploration
-  # prose.
+  # (ADR 0022): no repo and no clone, so it skips the EXPLORE step.
   researchSelfContainedPrompt ? builtins.readFile ../templates/default/prompts/research-self-contained-prompt.md,
-  # Used instead of `prompt` when DISPATCH_KIND=butler (ADR 0056, issue
-  # #3875): a read-only sweep of one Ledger Chore, never an issue, so like
-  # researchPrompt it replaces the whole issue-prompt.md flow. No contract is
-  # injected: its OUTCOME section is self-contained in the template.
+  # Used instead of `prompt` when DISPATCH_KIND=butler (ADR 0056): a read-only
+  # sweep of one Ledger Chore, never an issue. No contract is injected: its
+  # OUTCOME section is self-contained in the template.
   butlerPrompt ? builtins.readFile ../templates/default/prompts/butler-prompt.md,
-  # The butler's own in-Box reviewer prompt (ADR 0056, issue #3880): a butler
-  # candidate's finding lives only in the delegation message, never a branch
-  # diff, so its `reviewer` subagent renders from this file instead of
-  # reviewPrompt above.
+  # The butler's own in-Box reviewer prompt (ADR 0056): a butler candidate's
+  # finding lives only in the delegation message, never a branch diff, so its
+  # `reviewer` subagent renders from this file.
   butlerReviewPrompt ? builtins.readFile ../templates/default/prompts/butler-review-prompt.md,
-  # The named-Chore prompt directory ${CHORE_PROMPT} resolves into (ADR
-  # 0056): copied whole into the image, like fragmentsDir below, so a new
-  # Chore needs no mkHarness plumbing, only a new file under it. Must stay
-  # a plain path, not a derivation: choreCatalog below readDirs it, which
-  # a derivation would turn into import-from-derivation.
+  # The named-Chore prompt directory ${CHORE_PROMPT} resolves into (ADR 0056),
+  # copied whole into the image so a new Chore needs only a new file. Must stay
+  # a plain path: choreCatalog readDirs it, which a derivation would turn into
+  # import-from-derivation.
   choresDir ? ../templates/default/prompts/chores,
   # The conditional fragment registry (issue #622): rows of (gate, fragment,
   # var) that box renders into the prompt from fragmentsRegistryJson. A new
@@ -86,28 +75,24 @@
   # only so a check can add a synthetic gate.
   gateVocabulary ? import ./gate-vocabulary.nix,
   # The directory the fragment registry's files live under, copied whole into
-  # the image. Not Consumer-tunable; overridable here only so
-  # nix/checks/prompts.nix (issue #2250) can point the
-  # research-verdict-relay.md lookup at a broken fixture directory
-  # without touching the real templates tree.
+  # the image. Not Consumer-tunable; overridable only so nix/checks/prompts.nix
+  # can point a lookup at a broken fixture directory.
   fragmentsDir ? ../templates/default/prompts/fragments,
   # The dispatch kind rows (lib/dispatch-kinds), whose `prompts` axis lists
   # every kind prompt the image bakes (issue #5671). Not Consumer-tunable;
   # overridable here only so nix/checks/prompts.nix can add a stub row.
   dispatchKinds ? import ./dispatch-kinds,
-  # The removed/deprecated fragment-variable table
-  # (lib/removed-fragment-vars.nix). Not Consumer-tunable; a test seam so
-  # nix/checks/prompts.nix can inject fixture rows and exercise the scan
-  # without naming a live row.
+  # The removed/deprecated fragment-variable table. Not Consumer-tunable; a test
+  # seam so nix/checks/prompts.nix can inject fixture rows without naming a live
+  # row.
   removedFragmentVars ? import ./removed-fragment-vars.nix,
   # Where a row prompt no Consumer parameter binds is read from; overridable
   # only so the same check can point a stub row at a fixture file.
   kindPromptsDir ? ../templates/default/prompts,
   # Skill files baked into the image at /agent/skills: a path/derivation, or a {
   # name; src; } entry re-realized with the image's Linux pkgs so a host
-  # derivation cannot tag the image's drvPath with the host system. box copies
-  # SPINDRIFT_SKILLS_DIR over the baked set at startup, so an operator skill
-  # wins a name clash.
+  # derivation cannot tag the image's drvPath with the host system. An operator
+  # skill in SPINDRIFT_SKILLS_DIR wins a name clash.
   skills ? [ ],
   # Non-secret run config baked into the `run` command as its built-in defaults;
   # the knob's flag still wins at runtime, so one build can be re-pointed.
@@ -124,50 +109,44 @@
   # the lib/drivers/ registry, baked into the image (in-box half) and threaded
   # to the Go launcher as DRIVER (host-side half). "claude", "opencode" and "pi".
   driver ? (import ./drivers/default.nix { lib = nixpkgs.lib; }).shorthandDriver,
-  # Driver rows Connectors declare (lib/flakeModule.nix's
-  # spindrift.connectors.<name>.driver), keyed by Connector name, in the
-  # lib/drivers/ row shape plus `module = pkgs: <wasm file path>`. A row
-  # outside the core registry is carried to the host and Box binaries; `driver`
-  # may select one.
+  # Driver rows Connectors declare, keyed by Connector name, in the lib/drivers/
+  # row shape plus `module = pkgs: <wasm file path>`. A row outside the core
+  # registry is carried to the host and Box binaries; `driver` may select one.
   driverRows ? { },
-  # Backend rows network Connectors declare (lib/flakeModule.nix's
-  # spindrift.connectors.<name>.backend), keyed by Connector name; they reach
+  # Backend rows network Connectors declare, keyed by Connector name; they reach
   # the host through the input document's `backends` section (ADR 0073).
-  # `credentialEnv` is a first-party row's only (see `derivedCredentialEnv` in
-  # lib/connector-names.nix).
+  # `credentialEnv` is a first-party row's only (lib/connector-names.nix's
+  # `derivedCredentialEnv`).
   backendRows ? { },
-  # Prompt fragment files Connectors contribute (lib/flakeModule.nix's
-  # spindrift.connectors.<name>.fragments), each `{ name; dir; shipped; }` in
-  # lib/fragment-paths.nix's Connector shape (issue #6857). Their dirs overlay
-  # the image's prompts/fragments, and a path one declares is read from it.
+  # Prompt fragment files Connectors contribute, each `{ name; dir; shipped; }`
+  # in lib/fragment-paths.nix's Connector shape. Their dirs overlay the image's
+  # prompts/fragments, and a path one declares is read from it.
   connectorFragments ? [ ],
   # Set by lib/flakeModule.nix when more than one Driver is declared (ADR 0064,
   # issue #5053): the wrapper then layers harness.<driver>.env over harness.env.
   multiDriver ? false,
   # Fallback Linux builder for a host that cannot realize the Linux image
-  # itself. Fully qualified so podman needs no default registry, and pinned by
-  # manifest-list digest: this container runs with the consumer tree
-  # bind-mounted read-write, so a silently-updated :latest could run someone
-  # else's code against it. To bump, see docs/reference.md's "Bumping the pin".
+  # itself. Pinned by manifest-list digest: this container runs with the
+  # consumer tree bind-mounted read-write, so a silently-updated :latest could
+  # run someone else's code against it. To bump, see docs/reference.md's
+  # "Bumping the pin".
   nixBuilderImage ? (import ./build-constants.nix).nixBuilderImage,
   # false: with no Linux builder, the launcher returns Nix's own error
   # instead of starting the nixBuilderImage container.
   builderFallback ? true,
-  # Bake a usable nix into the box (binary, a registered store DB, and a
-  # single-user sandbox-off nix.conf) so `nix flake check` and `nix develop`
-  # run inside the unprivileged throwaway container. Set false for a lean,
-  # nix-free image.
+  # Bake a usable nix into the box (binary, a registered store DB and a
+  # single-user sandbox-off nix.conf) so `nix flake check` and `nix develop` run
+  # inside the unprivileged container. Set false for a lean, nix-free image.
   nixInBox ? true,
-  # Self-test mode (ADR 0018, issue #469): makes the /nix/store directory (not
-  # its root-owned contents) writable by the agent uid, so an in-Box `nix
-  # flake check` can build new store paths instead of hitting EACCES. New
-  # paths die with the Box. OCI bakes the chown into the image (lib/image.nix);
-  # bwrap overlays an ephemeral tmpfs on the host's real store (ADR 0042).
+  # Self-test mode (ADR 0018): makes the /nix/store directory (not its
+  # root-owned contents) writable by the agent uid, so an in-Box `nix flake
+  # check` can build new store paths. New paths die with the Box. OCI bakes the
+  # chown into the image; bwrap overlays an ephemeral tmpfs on the host's real
+  # store (ADR 0042).
   nixStoreWritable ? false,
   # Extra derivations whose closures are baked into the image and, with
   # nixInBox, registered in the store DB, so in-box nix does not cold-substitute
-  # them on every Box. A function of the (Linux) pkgs so it stays correct on a
-  # darwin host. OCI only: a bwrap Box ignores it.
+  # them. A function of the (Linux) pkgs. OCI only: a bwrap Box ignores it.
   extraClosures ? (_pkgs: [ ]),
   # dockerTools.buildLayeredImage compressor for the image tarball. Not
   # Consumer-tunable; overridable only so check-only fixtures (nix/fixtures.nix)
@@ -200,11 +179,10 @@ let
   }
   // config;
 
-  # `import nixpkgs { ... }` is not memoized, and spindrift's own checkset
-  # calls mkHarness ~100 times per `nix flake check`. For the default toolset,
-  # consult the shared per-system cache a `withSharedInstances`-wrapped input
-  # carries (lib/nixpkgs-shared.nix). A Consumer passing `overlays` or
-  # `config` cannot be cached: functions have no stable identity.
+  # `import nixpkgs { ... }` is not memoized, so the default toolset consults
+  # the shared per-system cache a `withSharedInstances`-wrapped input carries
+  # (lib/nixpkgs-shared.nix). A Consumer passing `overlays` or `config` cannot
+  # be cached: functions have no stable identity.
   defaultToolset = overlays == [ ] && config == { };
   instantiate =
     forSystem:
@@ -221,11 +199,9 @@ let
   # Image toolset: the Consumer's locked nixpkgs, re-instantiated for Linux.
   pkgs = instantiate linuxSystem;
 
-  # Host toolset: the launcher commands run on the Consumer's own system.
-  # Takes the same overlays as the image so the tools pinned into the
-  # launchers (gh/git/coreutils) can be overridden consistently, unless
-  # hostNixpkgs names a set of its own. hostLinuxPkgs builds the Linux Connector
-  # host and the Connector sandbox image (connectorSandboxImage) it runs in.
+  # Host toolset: the launcher commands run on the Consumer's own system. It
+  # takes the image's overlays so the tools pinned into the launchers can be
+  # overridden consistently, unless hostNixpkgs names a set of its own.
   hostSetFor =
     forSystem:
     if hostNixpkgs != null then
@@ -293,16 +269,13 @@ let
   promptInject = import ./prompt-inject.nix;
   inherit (promptInject) sliceFromMarker injectSection;
 
-  # Single source of truth for each harness-owned shared prompt block's
-  # id/marker/source/slice-range/kinds (issues #2245/#2246), driving the
-  # marker constants and canonical text below. The research block below is the
-  # one exception that still slices its own source: it needs the
+  # Single source of truth for each harness-owned shared prompt block. The
+  # research block below still slices its own source: it needs the
   # RESEARCH_VERDICTS-rendered text, not the registry's unrendered default.
   promptContract = import ./prompt-contract.nix;
   # The Consumer's Connector fragments plus the batteries flake's for each
-  # fallback Connector path the Consumer did not declare, so a Consumer's own
-  # forgejo row that omits some still ships them. It trims per path, unlike
-  # hostedRowOf's whole-row `driverRows` fallback.
+  # fallback Connector path the Consumer did not declare. It trims per path,
+  # unlike hostedRowOf's whole-row `driverRows` fallback.
   fragmentFallbackConnectors = [ "forgejo" ];
   effectiveConnectorFragments =
     let
@@ -353,11 +326,10 @@ let
         )
       );
       contributions = lib.sort (a: b: a.name < b.name) (map withAxes connectorFragments ++ fallback);
-      # The one gate every consumer of the contributions passes through, so a
-      # Consumer's bad Connector fragments fail here, not at a Box's first
-      # prompt read. A row on a first-party backend's name is skipped:
-      # checkBackendRow refuses it by name, and its fragments would only mask
-      # that refusal.
+      # The one gate every consumer of the contributions passes through, so bad
+      # Connector fragments fail here, not at a Box's first prompt read. A row
+      # on a first-party backend's name is skipped: checkBackendRow refuses it
+      # by name, and its fragments would only mask that refusal.
       unregistered = lib.filter (
         n:
         !backendFirstParty.${n}
@@ -389,9 +361,8 @@ let
   # Shared per-file scan of the default prompt corpus (issue #5858).
   corpusScan = import ./prompt-corpus-scan.nix;
   # A source left at its default resolves to the shared per-file scan; an
-  # override is scanned here. A prompt arg defaults to a readFile string, so
-  # "left at default" is string equality. A fragment absent from the default
-  # dir falls through to readFile and aborts eval; callers that tolerate
+  # override is scanned here. "Left at default" is string equality. A fragment
+  # absent from the default dir aborts eval in readFile; callers that tolerate
   # absence check pathExists first.
   promptScanOf =
     file: text:
@@ -427,11 +398,10 @@ let
   ];
   choreCatalog = lib.concatStringsSep " " choreStems;
 
-  # The SPINDRIFT_OUTCOME contract is harness-owned (issue #419): a Consumer
-  # `prompt` that drops it ships an agent that never emits the outcome line,
-  # so the launcher never learns the PR and the merge silently never happens.
-  # Sliced from the default prompt's own heading rather than duplicated into a
-  # second file, so the injected block and the prompt cannot drift apart.
+  # The SPINDRIFT_OUTCOME contract is harness-owned: a Consumer `prompt` that
+  # drops it ships an agent that never emits the outcome line, so the merge
+  # silently never happens. Sliced from the default prompt's own heading so the
+  # injected block and the prompt cannot drift.
   outcomeContractMarker = (byId "outcome").marker;
   outcomeContract = promptContract.canonicalText.outcome;
 
@@ -448,25 +418,21 @@ let
   injectComms = injectSection commsMarker commsBlock;
   injectCheckCommit = injectSection checkMarker checkBlock;
 
-  # COMMS, then CHECK/COMMIT, then the outcome contract, in that order, so a
-  # fix prompt missing all three ends up with them in the order
-  # issue-prompt.md carries them (issue #455). This mirrors the injection
-  # order in cmd/launcher/internal/promptassembly, so the baked and
-  # mounted-override cases agree.
+  # COMMS, then CHECK/COMMIT, then the outcome contract: the order
+  # issue-prompt.md carries them and cmd/launcher/internal/promptassembly
+  # injects them, so the baked and mounted-override cases agree.
   injectFixSharedBlocks =
     promptText: injectOutcomeContract (injectCheckCommit (injectComms promptText));
 
-  # research-prompt.md carries its own harness-owned outcome contract
-  # (issue #640) rather than sharing issue-prompt.md's blocks. Sliced from the
-  # default research prompt's own "# POST THE VERDICT" heading through EOF, so
-  # the injected block and that prompt's own copy cannot drift apart.
+  # research-prompt.md carries its own harness-owned outcome contract, sliced
+  # from its "# POST THE VERDICT" heading through EOF, so the injected block and
+  # the prompt's own copy cannot drift.
   researchPromptSource = builtins.readFile ../templates/default/prompts/research-prompt.md;
   researchOutcomeContractMarker = (byId "research-verdict").marker;
-  # Render the verdict contract from the RESEARCH_VERDICTS knob (issue #2201)
-  # before slicing the outcome contract and baking the prompt, so the default
-  # set and a custom set both reach the baked prompt and the injected contract
-  # through the same path (issue #2525). Even the default set is rendered, so
-  # no case passes the template through byte for byte.
+  # Render the verdict contract from the RESEARCH_VERDICTS knob before slicing
+  # and baking, so the default set and a custom set reach the baked prompt and
+  # the injected contract through the same path. Even the default set is
+  # rendered.
   researchVerdicts = import ./research-verdicts.nix;
   researchVerdictsKnob = mergedDefaults.researchVerdicts or "";
   researchPromptSourceRendered = researchVerdicts.render researchVerdictsKnob researchPromptSource;
@@ -499,10 +465,9 @@ let
       };
     };
 
-  # What a row's Contract axis does to a prompt before it is baked: the
-  # verdict set renders into research prompts (issue #2201), then each
-  # harness-owned block is injected. A prompt the contract names nothing for
-  # is baked verbatim.
+  # What a row's Contract axis does to a prompt before it is baked: the verdict
+  # set renders into research prompts, then each harness-owned block is
+  # injected.
   renderByContract.ContractVerdict = researchVerdicts.render researchVerdictsKnob;
   injectByContract = {
     ContractLanding = {
@@ -585,9 +550,8 @@ let
 
   # The Box loads a Driver Connector in-process only when its wire row carries
   # the first-party mark, so the mark follows the wasm, not a row claim: rowOf
-  # renders it iff the row's module is the one the batteries flake itself
-  # builds under that name. Overriding `module` or renaming a batteries row
-  # yields no mark, and no row may set the attribute.
+  # renders it iff the row's module is the one the batteries flake builds under
+  # that name. No row may set the attribute.
   batteriesConnectors = map (dir: (import dir).lib.connector { core = import ../core; }) (
     import ../nix/connector-dirs.nix
   );
@@ -629,10 +593,9 @@ let
   inherit (resolved) connectorEntries;
   outsideRows = removeAttrs connectorEntries (lib.attrNames driverRegistry.entries);
   # The rows the launcher input document and the Box's rows file carry: the
-  # Descriptor facts plus the wasm path, built with `p` (the host's pkgs for
-  # the document, the Box's for the image). The rows are the outside and
-  # connectorHosted ones; a host that cannot evaluate a module fails eval here
-  # rather than reading Pass logs with no Driver.
+  # Descriptor facts plus the wasm path, built with `p` (the host's pkgs for the
+  # document, the Box's for the image). A host that cannot evaluate a module
+  # fails eval here rather than reading Pass logs with no Driver.
   rowOf =
     p: r:
     driverRegistry.descriptorFacts r
@@ -663,10 +626,9 @@ let
   driverRowsFileWith = p: p.writeText "driver-rows.json" (builtins.toJSON (docDriverRows p));
   driverRowsFile = driverRowsFileWith pkgs;
 
-  # Backend rows: the Go side refuses a built-in name, a row missing its module
-  # or credential env, and a bad Route table; refusing them here too fails the
-  # build naming the Connector. The accepted baseline may be empty but not
-  # malformed: a blanket path in it would accept every route on a host.
+  # Backend rows: refusing here what the Go side refuses fails the build naming
+  # the Connector. The accepted baseline may be empty but not malformed: a
+  # blanket path in it would accept every route on a host.
   checkAcceptedRoutes =
     name: accepted:
     if !(builtins.isList accepted) then
@@ -772,10 +734,9 @@ let
     ) checkedBackendRows;
   docRowKeys = lib.genAttrs connectorNames.backendRowKeys (_: null);
   checkedBackendRows = lib.mapAttrs checkBackendRow backendRows;
-  # A third-party Connector row beyond its accepted baseline must not run
-  # (issue #7564). Refusal gates the programs that run Connectors, never the
-  # input document: `spindrift connectors accept` reads its rows from it. A
-  # first-party row never refuses.
+  # A third-party Connector row beyond its accepted baseline must not run.
+  # Refusal gates the programs that run Connectors, never the input document:
+  # `spindrift connectors accept` reads its rows from it.
   baselineRefusals = lib.concatMap (
     name:
     let
@@ -791,10 +752,9 @@ let
     if baselineRefusals == [ ] then program else throw (lib.concatStringsSep "\n" baselineRefusals);
   driverEntry = resolved.entry;
 
-  # The OCI image name, scoped to the selected Driver (issue #262); claude keeps
-  # the bare `spindrift` name existing tags and bats fixtures use. Threaded
-  # through image.nix and preambles so the image, its content-hash tag, and the
-  # launcher's re-tag all agree.
+  # The OCI image name, scoped to the selected Driver; claude keeps the bare
+  # `spindrift` name existing tags and bats fixtures use. Threaded through so
+  # the image, its content-hash tag and the launcher's re-tag all agree.
   imageName = if driver == "claude" then "spindrift" else "spindrift-${driver}";
 
   # flakeOption entries are the Consumer-tunable subset.
@@ -802,8 +762,7 @@ let
 
   # Built-in run defaults from the schema; the Consumer's `defaults` arg
   # overrides them per key, and the knob's flag overrides those at runtime.
-  # Non-strict (issue #2506): most flakeOption keys have no model concept and
-  # cannot guarantee a `.default`, unlike the roster helper's four model keys.
+  # Non-strict: most flakeOption keys cannot guarantee a `.default`.
   schemaDefaults = rosterSchemaDefaults.readSchemaDefaults { strict = false; } flakeOptionEntries;
   issueRoute = import ./issue-route.nix { inherit lib; };
   trackerScope = import ./tracker-scope.nix { inherit lib; };
@@ -815,11 +774,10 @@ let
     issueRoute = issueRoute.render unroutedDefaults.issueRoute;
   };
 
-  # The registry rows the selected CODE_FORGE and ISSUE_TRACKER pick out, so the
-  # capability bits below restate no per-backend fact. An unregistered name
-  # falls back to `{ }` (every bit false) instead of throwing: Go's validate()
-  # rejects it at runtime. A forge no first-party row owns takes core's one
-  # fixed descriptor (ADR 0073).
+  # The registry rows the selected CODE_FORGE and ISSUE_TRACKER pick out. An
+  # unregistered name falls back to `{ }` (every bit false) instead of throwing:
+  # Go's validate() rejects it at runtime. A forge no first-party row owns takes
+  # core's one fixed descriptor (ADR 0073).
   thirdPartyForgeNames = connectorNames.thirdPartyForgeNames {
     inherit backendRows;
     firstParty = backendFirstParty;
@@ -844,20 +802,16 @@ let
       { }
   ) backends;
 
-  # Threaded into the Launcher input document's `run` artifacts as
-  # HOST_MEDIATED_REMOTE / OUTBOX_RELAY_CAPABLE / IN_BOX_UNREACHABLE_TRACKER /
-  # FULLY_LOCAL (issue #2527), so the Go side reads them from the document
-  # instead of re-deriving backend facts itself.
+  # Threaded into the Launcher input document's `run` artifacts, so the Go side
+  # reads them from the document instead of re-deriving backend facts.
   hostMediatedRemote = codeForgeRow.hostMediatedRemote or false;
   outboxRelayCapable = codeForgeRow.outboxRelayCapable or false;
   inBoxUnreachableTracker = issueTrackerRow.inBoxUnreachableTracker or false;
   fullyLocal = hostMediatedRemote && inBoxUnreachableTracker;
 
-  # Threaded into the Launcher input document's `run` artifacts as
-  # TRACKER_AXIS_READ / TRACKER_AXIS_WRITE / TRACKER_AXIS_FILER /
-  # FORGE_BACKEND (issue #2533). cmd/launcher/internal/backend's
-  # TrackerAxisSignals/ForgeBackendSignal read the same
-  # lib/backends/default.nix row fields, so neither side switches by hand.
+  # Also `run` artifacts. cmd/launcher/internal/backend's
+  # TrackerAxisSignals/ForgeBackendSignal read the same lib/backends/default.nix
+  # row fields, so neither side switches by hand.
   trackerAxisRead = issueTrackerRow.trackerAxisRead or "GITHUB";
   trackerAxisWrite = issueTrackerRow.trackerAxisWrite or "GITHUB";
   trackerAxisFiler = issueTrackerRow.trackerAxisFiler or "GH";
@@ -928,11 +882,10 @@ let
         ) unknownGateRows
       }";
 
-  # NETWORK_MODE coherence (issue #2562): network.mode and the raw per-runtime
-  # knobs say the same thing with no precedence rule between them, so a
-  # Consumer that sets both must pick one. The mode must also be one the
-  # runtime's runner row (lib/runners) lists in `networkModes`; why a family
-  # omits a mode is documented on its row.
+  # NETWORK_MODE coherence: network.mode and the raw per-runtime knobs say the
+  # same thing with no precedence rule, so a Consumer that sets both must pick
+  # one. The mode must also be one the runtime's runner row (lib/runners) lists
+  # in `networkModes`.
   networkModeCoherenceOk =
     if
       (defaults ? networkMode)
@@ -946,10 +899,9 @@ let
     else
       true;
 
-  # nixStoreWritable needs nixInBox (issue #6136): the OCI image's nix/store
-  # directory (which lib/image.nix chowns) only exists inside the nixInBox
-  # block, and bwrap would silently ignore the knob. Checked here rather than
-  # in image.nix so it fires on every runner, not just the ones that build it.
+  # nixStoreWritable needs nixInBox: the OCI image's nix/store directory only
+  # exists inside the nixInBox block, and bwrap would silently ignore the knob.
+  # Checked here, not in image.nix, so it fires on every runner.
   nixStoreWritableCoherenceOk =
     if nixStoreWritable && !nixInBox then
       throw "mkHarness: nixStoreWritable (infra.nix.storeWritable) requires nixInBox (infra.nix.inBox) -- without in-box nix there is no store DB or nix.conf, so a writable /nix/store has no effect; set nixInBox = true or drop nixStoreWritable"
@@ -987,21 +939,19 @@ let
   keptRoster = rosterLib.dropOptedOut resolvedRoster;
 
   # A Driver with `subagents = false` keeps only the reviewer, whose model and
-  # effort the orchestrator's own review pass reads; every subagent role drops,
-  # baking SCOUT_PROVISIONED, WORKER_PROVISIONED and FILER_ENABLED false.
-  # Dropping before the namespaced-model check keeps those roles' inherited
-  # bare claude ids from failing the build.
+  # effort the orchestrator's own review pass reads. Dropping before the
+  # namespaced-model check keeps the dropped roles' inherited bare claude ids
+  # from failing the build.
   provisionedRoster =
     if driverEntry.subagents or true then
       keptRoster
     else
       lib.filter (e: e.name == "reviewer") keptRoster;
 
-  # A provisioned worker makes the coordinator delegate every IMPLEMENT slice
-  # to it, so a worker on a model the Provider cannot serve breaks the whole
-  # implement phase. Under a Driver with Provider-namespaced model ids, drop a
-  # worker that lacks the "/" so neither the bake nor WORKER_PROVISIONED
-  # claims it (issue #5331).
+  # A provisioned worker gets every IMPLEMENT slice, so one on a model the
+  # Provider cannot serve breaks the whole implement phase. Under a Driver with
+  # Provider-namespaced model ids, drop a worker that lacks the "/" so neither
+  # the bake nor WORKER_PROVISIONED claims it.
   providerNamespacedModelsLib = import ./provider-namespaced-models.nix { inherit lib; };
   bareWorker = e: e.name == "worker" && !(providerNamespacedModelsLib.namespaced e.model);
   rosterWithoutBareWorker =
@@ -1027,10 +977,9 @@ let
     else
       throw (lib.concatMapStringsSep "\n" providerNamespacedModelsLib.message bareModelOffenders);
 
-  # reviewEffort (issue #2512) is the one legacy knob that overrides an
-  # already-resolved roster's reviewer entry whatever the roster's source,
-  # unlike the four model knobs above. Applied post-normalize so it reaches
-  # the defaultRoster branch and an explicit roster identically.
+  # reviewEffort is the one legacy knob that overrides a resolved roster's
+  # reviewer entry whatever the roster's source. Applied post-normalize so it
+  # reaches the defaultRoster branch and an explicit roster identically.
   effortAppliedRoster =
     let
       reviewEffort = mergedDefaults.reviewEffort or "";
@@ -1044,8 +993,7 @@ let
 
   # A Driver whose effort rides on the model validates each role's effort level
   # and folds an existing `:<level>` suffix here, after the opt-out drop and
-  # reviewEffort, so the agent files, roleModels and flags all see the result
-  # (issues #5483, #5811).
+  # reviewEffort, so the agent files, roleModels and flags all see the result.
   finalRoster =
     if driverEntry ? effortOnModelLevels then
       (import ./effort-on-model.nix { inherit lib; }).applyEffort {
@@ -1079,17 +1027,15 @@ let
   driverVersion = (driverEntry.package pkgs).version or "";
 
   # On-disk files rendered by the selected Driver: subagent files and, for
-  # opencode, the Bash guard plugin (issue #5346). A Driver with no on-disk
-  # agent-config mechanism (claude.nix) returns { } here; its subagents ride
+  # opencode, the Bash guard plugin. claude returns { } here; its subagents ride
   # agentsJsonTemplate's --agents JSON flag instead.
   driverAgentFiles = driverEntry.agentFilesTemplate { roster = finalRoster; };
   driverConfigFiles = driverEntry.configFiles or { };
 
-  # Name to prompt-file map (issue #264), read at runtime by the per-agent
-  # prompt injection in cmd/launcher/internal/promptassembly so a custom
-  # agent's prompt resolves the same way as the built-in names. normalizeRoster
-  # guarantees every entry carries a promptFile (issue #2152), so there is no
-  # fallback to re-derive.
+  # Name to prompt-file map, read at runtime by promptassembly's per-agent
+  # prompt injection so a custom agent's prompt resolves like the built-in
+  # names. normalizeRoster guarantees every entry a promptFile, so there is no
+  # fallback.
   agentsPromptFilesJson = builtins.toJSON (
     lib.listToAttrs (
       map (e: {
@@ -1099,17 +1045,15 @@ let
     )
   );
 
-  # Custom roster entries carrying their own prompt, baked into the image
-  # alongside the fixed prompt files. An entry omitting `prompt`, or setting it
-  # to null or "", has no inline prompt (issue #264); "" in the copy loop would
-  # overwrite a read-only shipped prompt.
+  # Custom roster entries carrying their own prompt, baked beside the fixed
+  # prompt files. An entry with `prompt` omitted, null or "" has none: "" in the
+  # copy loop would overwrite a read-only shipped prompt.
   customRosterPromptFiles = lib.filter rosterLib.hasInlinePrompt finalRoster;
 
   # The Driver's in-box half, rendered into entrypoint DRIVER_* vars (ADR 0009)
   # and shared by the image preamble and the bats harness file so neither can
   # drift. DRIVER_ROWS_FILE is appended here because the rows file is the
-  # Harness's, not a Driver fact; its string context pulls the wasm into the
-  # image closure.
+  # Harness's; its string context pulls the wasm into the image closure.
   driverPreambleWith =
     rowsFile:
     driverRegistry.renderPreamble driverEntry + "DRIVER_ROWS_FILE=${lib.escapeShellArg rowsFile}\n";
@@ -1132,10 +1076,10 @@ let
   # box's `--forbidden-markers-registry` flag (the read-only guards).
   forbiddenMarkersRegistryJson = builtins.toJSON promptContract.forbiddenMarkers;
 
-  # Build-time reject arm: resolves both validateMarkers "reject" rows against
-  # this build's static knowledge. The relay row is checked only when the
-  # tracker's folder has no research-verdict-relay.md of its own, so the shared
-  # root file is the one rendered; otherwise it resolves to "advise".
+  # Build-time reject arm for the validateMarkers "reject" rows. The relay row
+  # is checked only when the tracker's folder has no research-verdict-relay.md
+  # of its own, so the shared root file is the one rendered; otherwise it
+  # resolves to "advise".
   researchRelayChecksFragment =
     issueTrackerRow ? name
     && !builtins.pathExists (
@@ -1169,7 +1113,7 @@ let
   # The fragment rows the forbidden-marker scan reaches: every row except those
   # whose gate proves the fragment access-mode-aware, so a negation ("do NOT
   # `git push`") in a pair's read-only half is no leak. A HOST_MEDIATED* gate
-  # qualifies under either mode, since its clone source is read-only.
+  # qualifies under either mode.
   readOnlyReachableFragmentRows = builtins.filter (
     row:
     !(
@@ -1203,11 +1147,9 @@ let
           )
       ) readOnlyReachableFragmentRows
     );
-    # Just these three: issue #2510 scopes the shared-template half of this
-    # rule to the issue, review and filer prompts by name. fix-prompt.md and
-    # the research prompts also carry forbiddenMarkers substrings, but
-    # bringing them under this scan is out of scope. The issue prompt is
-    # whatever file the rows give the `issue` role.
+    # Just these three by name; fix-prompt.md and the research prompts also
+    # carry forbiddenMarkers substrings but are out of this scan's scope. The
+    # issue prompt is whatever file the rows give the `issue` role.
     templateHitsByFile = {
       "review-prompt.md" = (promptScanOf "review-prompt.md" reviewPrompt).forbidden;
       "filer-prompt.md" = (promptScanOf "filer-prompt.md" filerPrompt).forbidden;
@@ -1237,9 +1179,8 @@ let
 
   # A removed fragment variable still written as a literal ${NAME} would render
   # as that literal text; a deprecated one only warns. Scans the prompt args,
-  # each fragment row's file under fragmentsDir and the top-level *.md under
-  # choresDir, whatever gates a build turns on. Registry:
-  # lib/removed-fragment-vars.nix.
+  # each fragment row's file and the top-level *.md under choresDir, whatever
+  # gates a build turns on.
   removedFragmentVarSources =
     let
       promptArgs = {
@@ -1274,10 +1215,9 @@ let
     // labelled "chore file" choreFiles;
   removedFragmentVarHits = removedFragmentVarScan.hits removedFragmentVarSources;
 
-  # A deprecated var only warns (through warnAll); the launcher repeats the
-  # warning at run time. One line per variable, like the launcher, however many
-  # sources name it. Exposed through `internals` so a check can assert on it
-  # without capturing stderr.
+  # One line per deprecated variable, like the launcher's run-time warning,
+  # however many sources name it. Exposed through `internals` so a check can
+  # assert on it without capturing stderr.
   deprecatedFragmentVarWarnings =
     let
       hits = builtins.filter (v: v.severity == "deprecated") removedFragmentVarHits;
@@ -1409,9 +1349,8 @@ let
   researchOutcomeContractFile = hostPkgs.writeText "research-outcome-contract.md" imageContracts.researchOutcomeContract;
 
   # The Driver's preamble as a host store-path file, which the bats harness
-  # prepends so tests exercise the exact bytes baked into the image (issues
-  # #433/#624). Its rows file uses hostPkgs: a darwin host cannot build the
-  # image's Linux wasm.
+  # prepends so tests exercise the exact bytes baked into the image. Its rows
+  # file uses hostPkgs: a darwin host cannot build the image's Linux wasm.
   driverPreambleFile = hostPkgs.writeText "driver-preamble.sh" (
     driverPreambleWith (driverRowsFileWith hostPkgs)
   );
@@ -1421,10 +1360,8 @@ let
   # tests do not run an entrypoint with no default for these vars at all.
   agentPathsPreambleFile = hostPkgs.writeText "agent-paths-preamble.sh" agentPathsPreamble;
 
-  # The rendered prompt directory as a host store path (native-buildable on
-  # darwin, so it needs no Linux builder). The prompt is normally baked into
-  # the image via agentFiles; this output exists so tests can assert it is NOT
-  # bind-mounted by default, and so SPINDRIFT_PROMPT_DIR can point to it.
+  # The rendered prompt directory as a host store path, so tests can assert it
+  # is NOT bind-mounted by default and SPINDRIFT_PROMPT_DIR can point to it.
   promptDir = hostPkgs.runCommand "prompt-dir" { } ''
     mkdir -p $out
     ${lib.concatMapStrings (
@@ -1458,10 +1395,8 @@ let
   homeLayoutDir = imageModule.homeLayoutFor hostPkgs;
 
   # The baked-skills directory as a host store path, laid out as lib/image.nix
-  # bakes it: each skill is a `<name>/SKILL.md` directory, because Claude Code
-  # discovers skills only as directories. A { name; src; } content entry
-  # (issue #597) is realized with hostPkgs because this is a host-only test
-  # artifact, never an input to the Linux image.
+  # bakes it. A { name; src; } entry is realized with hostPkgs: this is a
+  # host-only test artifact, never an input to the Linux image.
   skillsDir = hostPkgs.runCommand "skills-dir" { } (
     if imageAgents.skills == [ ] then
       "mkdir -p $out"
@@ -1488,9 +1423,8 @@ let
   storeHashOf = path: builtins.substring 11 32 path;
 
   # The image's store path as plain text (context discarded), so the launcher
-  # commands embed the exact Linux image path without taking a build-time
-  # dependency on it. That lets `build`, `run` and `nix flake check` build
-  # natively on darwin; realizing the image stays `nix build .#<imageAttrName>`.
+  # commands embed it without a build-time dependency. That lets `build`, `run`
+  # and `nix flake check` build natively on darwin.
   imagePath = builtins.unsafeDiscardStringContext (toString image);
 
   # The content-hash image tag: a changed flake produces a new hash, so the
@@ -1498,10 +1432,9 @@ let
   imageHash = storeHashOf imagePath;
 
   # The image's `.drv` path, also context-discarded. `build` realizes it with
-  # `nix build "<drv>^*"` before loading, so a fresh machine builds the image
-  # instead of failing on an unrealized path. Reading `.drvPath` instantiates
-  # the derivation at eval time, so the .drv exists by the time `build` runs;
-  # only realizing it needs a Linux builder.
+  # `nix build "<drv>^*"` before loading, so a fresh machine builds the image.
+  # Reading `.drvPath` instantiates the derivation at eval time; only realizing
+  # it needs a Linux builder.
   imageDrv = builtins.unsafeDiscardStringContext image.drvPath;
 
   # The Connector sandbox image's refs, derived like imagePath/imageHash/imageDrv
@@ -1528,11 +1461,10 @@ let
   connectorHostPath = builtins.unsafeDiscardStringContext (toString connectorHostLinuxBin);
   connectorHostDrv = builtins.unsafeDiscardStringContext connectorHostLinuxBin.drvPath;
 
-  # The bwrap freshness check (issue #2667) needs one comparable output path
-  # standing in for everything that changes bwrap Box behavior. linkFarm
-  # bundles them into one derivation without merging their directory trees.
-  # Any knob that reaches the Box at runtime belongs here: omitting `prefetch`
-  # left Probe reporting the box fresh across a prefetch bump (issue #2954).
+  # The bwrap freshness check needs one comparable output path standing in for
+  # everything that changes bwrap Box behavior; linkFarm bundles them without
+  # merging their trees. Any knob that reaches the Box at runtime belongs here:
+  # omitting `prefetch` left Probe reporting the box fresh across a bump.
   agentClosure = pkgs.linkFarm "agent-closure" [
     {
       name = "files";
@@ -1644,9 +1576,8 @@ let
 
   # vendorHash lives in lib/build-constants.nix. Recompute it with
   # pkgs.lib.fakeHash against this recipe's own `src` and commit it alongside
-  # go.sum. launcherCurrencyBin, driverExecBin, orchestratorBin and boxBin each vendor
-  # a narrower fileset off the same go.mod/go.sum, so each needs its own
-  # recompute against its own src; the hashes are not interchangeable (#784).
+  # go.sum. The other Go binaries vendor narrower filesets off the same
+  # go.mod/go.sum, so their hashes are not interchangeable.
   launcherBin = hostPkgs.buildGoModule {
     pname = "spindrift-launcher";
     version = spindriftVersion;
@@ -1675,8 +1606,7 @@ let
 
   # Shared by the spindrift CLI and the daemon wrapper: sources harness.env
   # (secrets, gitignored) from $PWD, since the harness is a store path with no
-  # working tree. Knobs and artifacts flow through the --input
-  # document instead (ADR 0020), so this wrapper bakes nothing per-knob; a knob
+  # working tree. Knobs flow through the --input document (ADR 0020); a knob
   # assigned in a sourced file reaches the launcher and exits 6.
   runShellBody =
     let
@@ -1730,10 +1660,10 @@ let
       "$out/share/zsh/site-functions/_spindrift"
   '';
 
-  # One wrapper per launcher entry point: passes the rendered Launcher input
-  # document via --input and execs the Go launcher (ADR 0020). Each carries
-  # sqlite3 unconditionally: `launcher build` needs it only under bwrap plus
-  # nixInBox (ADR 0042), a runtime decision these derivations cannot gate.
+  # One wrapper per launcher entry point, passing the Launcher input document
+  # via --input (ADR 0020). Each carries sqlite3 unconditionally: `launcher
+  # build` needs it only under bwrap plus nixInBox (ADR 0042), a runtime
+  # decision these derivations cannot gate.
   launcherProgram =
     name: args:
     (hostPkgs.writeShellApplication {
@@ -1775,8 +1705,8 @@ let
   # The unattended driving loop: shares harness.env sourcing and
   # runInputDocumentFile with spindriftBin, so no knob can drift between the CLI
   # and the loop. It runs each child Dispatch through `nix run` of the
-  # Consumer's own CLI app (DAEMON_APP), so the flake's app resolution picks the
-  # binary. The only runtime `nix` caller, hence the runtimeInput.
+  # Consumer's own CLI app (DAEMON_APP); the only runtime `nix` caller, hence
+  # the runtimeInput.
   daemonWrapper =
     (hostPkgs.writeShellApplication {
       name = "spindrift-daemon";
@@ -1805,11 +1735,10 @@ let
   # on darwin thus never forces a Linux build.
   isLinux = system == linuxSystem;
 
-  # Checked against the Consumer's own `defaults` arg, not mergedDefaults
-  # (which always carries every schema key), so the warning fires only when
-  # the Consumer actually set one of these knobs (issue #264). stderr-only,
-  # so it never changes a derivation's output hash: the legacy knobs and an
-  # equivalent `roster` still produce byte-identical images.
+  # Checked against the Consumer's own `defaults` arg, not mergedDefaults (which
+  # carries every schema key), so the warning fires only when the Consumer set
+  # one of these knobs. stderr-only, so it never changes a derivation's output
+  # hash.
   legacyKnobsSet = lib.filter (k: defaults ? ${k}) [
     "scoutModel"
     "reviewModel"
@@ -1818,11 +1747,10 @@ let
   ];
   deprecationMsg = "spindrift: the per-agent model knobs (${lib.concatStringsSep ", " legacyKnobsSet}) are deprecated and will be removed; migrate to the `roster` option (see docs/reference.md).";
 
-  # Silent-regression guard (issue #3447): an explicit `roster` replaces
-  # defaultRoster wholesale, so one composed from the historical four entries
-  # provisions no `review-axis` and the baked /code-review anchor silently
-  # falls back to the Driver's ungoverned default. Read off finalRoster so
-  # the #392 reviewer opt-out stays silent. stderr-only and hash-neutral.
+  # Silent-regression guard: an explicit `roster` replaces defaultRoster
+  # wholesale, so one without `review-axis` makes the baked /code-review anchor
+  # fall back to the Driver's ungoverned default. Read off finalRoster so the
+  # reviewer opt-out stays silent. stderr-only and hash-neutral.
   explicitRosterMissingReviewAxis =
     roster != null
     && lib.any (e: e.name == "reviewer") finalRoster
@@ -1831,9 +1759,9 @@ let
 
   # Under a Driver with Provider-namespaced model ids, a bare worker model the
   # Consumer set on purpose is otherwise dropped silently; dropping the
-  # inherited schema default is expected and not warned. `byName` is tested for
-  # a non-null model, not presence: the flake module passes every
-  # `byName.<name>.model` through, defaulting to null.
+  # inherited schema default is not warned. `byName` is tested for a non-null
+  # model: the flake module passes every `byName.<name>.model` through,
+  # defaulting to null.
   workerModelSetOnPurpose =
     roster != null || defaults ? workerModel || (byName.worker.model or null) != null;
   droppedBareWorkers = lib.optionals (
@@ -1858,11 +1786,9 @@ let
       ++ deprecatedFragmentVarWarnings
     );
 
-  # Forces buildTimeRejectVerdicts' evaluation (issue #2250): builtins.all
-  # must evaluate every element to decide its result, so a `throw` from one
-  # element's "reject" branch propagates through it and the `assert` below,
-  # with no lazy element to skip past. "advise" traces to stderr instead, and
-  # "ok" is silent.
+  # Forces buildTimeRejectVerdicts: builtins.all must evaluate every element, so
+  # a `throw` from a "reject" branch propagates through it and the `assert`
+  # below. "advise" traces to stderr instead, and "ok" is silent.
   buildTimeRejectOk = builtins.all (
     v:
     if v.verdict == "reject" then
@@ -1873,10 +1799,10 @@ let
       true
   ) buildTimeRejectVerdicts;
 
-  # REPO_SLUG is runtime-optional at the Nix layer (most Consumers pass
-  # --repo-slug at dispatch), so only an explicit `repoSlug = "";` in the raw
-  # `defaults` fails here, with a non-fully-local pairing or an issueRoute set.
-  # A runtime-missing slug is validate()'s to catch in cmd/launcher/main.go.
+  # REPO_SLUG is runtime-optional at the Nix layer, so only an explicit
+  # `repoSlug = "";` in the raw `defaults` fails here, with a non-fully-local
+  # pairing or an issueRoute set. A runtime-missing slug is validate()'s to
+  # catch.
   repoSlugCoherenceOk =
     if
       (defaults ? repoSlug) && defaults.repoSlug == "" && (!fullyLocal || mergedDefaults.issueRoute != "")
@@ -1927,9 +1853,9 @@ let
   };
 
   # BOX_FORGE_AND_ISSUE_ACCESS=read-only denies the Box a write token on both
-  # axes, so the selected CODE_FORGE must be relayCapable and the selected
-  # ISSUE_TRACKER hostPostingCapable (lib/backends/default.nix, issue #2526).
-  # Mirrors cmd/launcher/main.go's checkReadOnlyCapabilityGate.
+  # axes, so the selected CODE_FORGE must be relayCapable and the ISSUE_TRACKER
+  # hostPostingCapable. Mirrors cmd/launcher/main.go's
+  # checkReadOnlyCapabilityGate.
   readOnlyCapabilityOk =
     if !(codeForgeRow.relayCapable or false) then
       throw "mkHarness: BOX_FORGE_AND_ISSUE_ACCESS=read-only: the selected CODE_FORGE=${mergedDefaults.codeForge} does not implement bundle-relay (forge.BundleRelay) for the Box's finished branch hand-off"
@@ -1938,11 +1864,10 @@ let
     else
       true;
 
-  # A selected backend row's `validateKnobs` (lib/backends/jira.nix: its
-  # JIRA_STATUS_MAPPING parse, which mirrors jira.go's ParseStatusMapping,
-  # issue #2539) fails the build here. Only the selected rows run, so the
-  # knobs are dead config elsewhere and must not fail a github/forgejo/local
-  # build. `builtins.all` forces the result so the `assert` below throws.
+  # A selected backend row's `validateKnobs` fails the build here. Only the
+  # selected rows run, so the knobs are dead config elsewhere and must not fail
+  # a github/forgejo/local build. `builtins.all` forces the result so the
+  # `assert` below throws.
   backendKnobsOk = builtins.all (row: (row.validateKnobs or (_: true)) mergedDefaults) [
     issueTrackerRow
     codeForgeRow
@@ -1956,10 +1881,10 @@ let
     mergedDefaults.daemonAwakeWindow or ""
   )) true;
 
-  # A Chore named in BUTLER_CHORES with no matching <name>.md would otherwise
-  # go unnoticed until a Box claims its Ledger and finds nothing to run (issue
-  # #3991). Splits on runs of space, tab, CR and LF, close to Go's
-  # strings.Fields, which also splits on \v, \f and Unicode spaces.
+  # A Chore named in BUTLER_CHORES with no matching <name>.md would otherwise go
+  # unnoticed until a Box claims its Ledger. Splits on runs of space, tab, CR
+  # and LF, close to Go's strings.Fields, which also splits on \v, \f and
+  # Unicode spaces.
   butlerChoresTokens = lib.filter (s: s != "") (
     lib.splitString " " (
       lib.replaceStrings [ "\t" "\n" "\r" ] [ " " " " " " ] (mergedDefaults.butlerChores or "")
@@ -2025,9 +1950,8 @@ else
 
     # The derivations behind the Launcher input's *_DRV keys, with their string
     # context intact (the input strings discard it) so a caller's build result
-    # can keep them alive. The row's own non-empty artifacts select from the
-    # table, so a new runner family needs no edit here. Not gated on isLinux:
-    # they stay unbuilt derivations everywhere.
+    # can keep them alive. Not gated on isLinux: they stay unbuilt derivations
+    # everywhere.
     boxRecipes = lib.filterAttrs (k: _: runArtifacts.${k} != "") (
       builtins.intersectAttrs runArtifacts {
         IMAGE_DRV = image;
@@ -2116,9 +2040,8 @@ else
     packages =
       basePackages
       # One flake package under ${imageAttrName}, whose artifact the runner row
-      # picks: the OCI image (not built for bwrap, which has no image
-      # build/load) or, for bwrap, the whole agent closure, so freshness
-      # (issue #2667) has a single attr to realize.
+      # picks: the OCI image or, for bwrap, the whole agent closure, so
+      # freshness has a single attr to realize.
       // lib.optionalAttrs isLinux {
         ${imageAttrName} =
           {
@@ -2136,10 +2059,9 @@ else
       program = "${spindrift}/bin/spindrift";
     };
 
-    # The daemon per Consumer, beside apps.default (issue #3538): re-invokes
-    # this same Consumer's own CLI app for each child Dispatch, so choosing a
-    # runtime is choosing which harness's apps.daemon to run, not editing a
-    # script.
+    # The daemon per Consumer, beside apps.default: it re-invokes this
+    # Consumer's own CLI app for each child Dispatch, so choosing a runtime is
+    # choosing which harness's apps.daemon to run.
     apps.daemon = {
       type = "app";
       program = "${refuseUnaccepted daemonWrapper}/bin/spindrift-daemon";

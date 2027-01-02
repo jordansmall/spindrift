@@ -1,7 +1,6 @@
-# The release-please settings, the owner handle and the Connector directory
-# names: nix/regen-artifacts.nix renders .release-please-config.json,
-# .github/CODEOWNERS and VERSIONING.md's changelog section table from these.
-# Never write .release-please-manifest.json: release-please owns its versions.
+# Release-please settings, owner handle and Connector directory names, rendered
+# by nix/regen-artifacts.nix. Never write .release-please-manifest.json:
+# release-please owns its versions.
 let
   dirs = builtins.readDir ../connectors;
 in

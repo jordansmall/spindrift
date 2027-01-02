@@ -41,9 +41,8 @@ let
 in
 {
   # The Box loads a Driver Connector in-process only when its wire row carries
-  # the first-party mark, which mkHarness alone derives: the row's module must
-  # be the wasm the batteries flake builds under that name. A row setting the
-  # attribute itself fails closed.
+  # the first-party mark, which mkHarness alone derives from the batteries
+  # flake's wasm of that name. A row setting the attribute itself fails closed.
   connector-driver-rows-first-party-mark =
     let
       markedWith =

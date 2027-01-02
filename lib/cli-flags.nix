@@ -1,8 +1,8 @@
-# Launcher CLI flags that are not schema knobs (lib/env-schema.nix holds those),
-# rendered by `nix run .#regen` into cmd/launcher/cliflags_gen.go. A short form
-# is a `short` field on its long flag's row, never its own row. An `intercepted`
-# row only feeds completions and help: mainRun acts on the flag before
-# parseFlags. `--input` is deliberately not a row.
+# Launcher CLI flags that are not schema knobs, rendered into
+# cmd/launcher/cliflags_gen.go. A short form is a `short` field on its long
+# flag's row. An `intercepted` row only feeds completions and help: mainRun acts
+# on it before parseFlags. `--input` is deliberately not a row.
+# Row fields: docs/reference.md "CLI flag rows".
 [
   {
     flag = "no-build";

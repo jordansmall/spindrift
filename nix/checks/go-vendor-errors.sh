@@ -2,7 +2,6 @@
 # Classifies the stderr of the narrowed `go mod vendor -e` (nix/checks/go.nix
 # vendorFor), which exits 0 even when a module download fails. An allowlist:
 # only a trimmed-away spindrift.dev/launcher package is expected.
-# Usage: go-vendor-errors.sh STDERR_FILE
 set -euo pipefail
 
 file=$1

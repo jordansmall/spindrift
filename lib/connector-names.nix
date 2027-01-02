@@ -1,8 +1,7 @@
 # The errors for a Connector registered a second time or outside its data (ADR
 # 0073). Pure so nix/checks/connector-registration.nix can pin the text, which
-# builtins.tryEval cannot see. A def setting only a retired switch (`shadow`,
-# `shadowEvery`, `primary`) is a Consumer's leftover, not a registration; the
-# row refuses it.
+# builtins.tryEval cannot see. A def setting only a retired switch is a
+# Consumer's leftover, not a registration; the row refuses it.
 rec {
   # Wording and `file` shared by the refusals and the data-built definitions.
   dataFile = "spindrift.connectorData";
@@ -18,10 +17,9 @@ rec {
   ];
 
   # Why a backend row's `field` naming env-schema `key` cannot stand, or null. A
-  # core knob is no backend knob, except the token knob (or `identityEnvVar`
-  # knob) of the core backend of the row's own name. The name match is only a
-  # pre-filter: no pkgs here can tell a first-party row from a third-party one
-  # (see `derivedCredentialEnv`).
+  # core knob is no backend knob, except the token or `identityEnvVar` knob of
+  # the core backend of the row's own name. The name match is only a pre-filter:
+  # no pkgs here can tell a first-party row from a third-party one.
   backendKnobError =
     {
       backends,
@@ -82,10 +80,8 @@ rec {
     name:
     "mkHarness: backendRows.${name} is a Code Forge row and must carry `gitRemote` or `gitRemoteEnv`";
 
-  # Why a backend row's `gitRemote` cannot stand, or null. `value` is the
-  # declaration (null when absent), `axes` the row's declared axes (null when
-  # absent), `knobKnown` whether it names an env-schema knob. Only a row of a
-  # Code Forge backend must declare one.
+  # Why a backend row's `gitRemote` cannot stand, or null. Only a row of a Code
+  # Forge backend must declare one.
   gitRemoteError =
     {
       backends,
@@ -113,10 +109,9 @@ rec {
     else
       fail "is neither an https origin nor an env-schema knob";
 
-  # Why a row's retired Consumer switches cannot stand, or null. `set` is the
-  # names of `shadow`, `shadowEvery` and `primary` the Consumer defined on the
-  # row (issue #7456): every Driver and backend is Connector-only, so none has
-  # a native implementation to shadow or replace and the setting only misleads.
+  # Why a row's retired Consumer switches (`set`) cannot stand, or null: every
+  # Driver and backend is Connector-only, so none has a native implementation to
+  # shadow or replace.
   retiredSwitchError =
     name: set:
     if set == [ ] then
@@ -153,10 +148,8 @@ rec {
     }valid: ${builtins.concatStringsSep ", " choices})";
 
   # The registered Connector rows a knob may name beyond the first-party rows:
-  # those no first-party row owns that declare `axis` (issues #7649, #7650).
-  # `firstParty` maps each row name to whether it is first-party. Read from the
-  # raw rows: a row refused elsewhere must not fail every evaluation that only
-  # asks which trackers or forges exist.
+  # those no first-party row owns that declare `axis`. Read from the raw rows: a
+  # row refused elsewhere must not fail listing trackers or forges.
   thirdPartyAxisNames =
     axis:
     { backendRows, firstParty }:
@@ -175,9 +168,8 @@ rec {
     codeForge = "forge";
   };
 
-  # Why mkHarness refuses `value` for the env-schema knob `key` (`entry`), or
-  # null when it is a valid choice (issues #2519, #7649, #7650). mkHarness's one
-  # choice check, so a check can pin the wording and the wiring: ISSUE_TRACKER
+  # Why mkHarness refuses `value` for the env-schema knob `key`, or null.
+  # mkHarness's one choice check, so a check can pin the wording: ISSUE_TRACKER
   # and CODE_FORGE also take any registered Connector declaring the matching
   # axis, and a registered row that lacks it says so.
   choiceRefusal =
@@ -219,10 +211,10 @@ rec {
       };
 
   # The one descriptor core gives every third-party tracker row (ADR 0073):
-  # host-mediated, with no client or credential in the Box, so no row's data
-  # sets a capability fact. `routeKinds` is empty because core cannot know which
-  # kinds the Connector's Route translates. `issuesWearLabels` stays false on
-  # purpose: body markers still count, so a labelless read errs safe.
+  # host-mediated, no client or credential in the Box. `routeKinds` is empty
+  # because core cannot know the kinds the Connector's Route translates.
+  # `issuesWearLabels` stays false: body markers still count, so a labelless
+  # read errs safe.
   thirdPartyTrackerRow = name: {
     inherit name;
     validAsTracker = true;
@@ -235,10 +227,9 @@ rec {
     routeKinds = [ ];
   };
 
-  # The forge twin of `thirdPartyTrackerRow` (ADR 0073): relay-capable like
-  # forgejo, so a read-only Box's finished branch hands off through the host. A
-  # row declaring both axes merges both descriptors with `//`; the shared keys
-  # agree.
+  # The forge twin of `thirdPartyTrackerRow` (ADR 0073): relay-capable, so a
+  # read-only Box's finished branch hands off through the host. A row declaring
+  # both axes merges both descriptors with `//`; the shared keys agree.
   thirdPartyForgeRow = name: {
     inherit name;
     validAsCodeForge = true;
@@ -249,15 +240,13 @@ rec {
   };
 
   # The credential variable core derives for a third-party backend row from its
-  # name alone: `my-thing` -> `MY_THING_TOKEN` (issue #7560). Only a row mkHarness
-  # marks first-party (its wasm is the batteries build of that name) names its
+  # name alone: `my-thing` -> `MY_THING_TOKEN`. Only a first-party row names its
   # own credential; `backendCredentialError` refuses any other row's.
   derivedCredentialEnv = name: derivedSignal name + "_TOKEN";
 
   # Why a mkHarness backend row's credential cannot stand, or null; the rule is
-  # on `derivedCredentialEnv`. `coreEnvs` maps each core knob's env to its
-  # env-schema key; `otherEnvs` lists `{ row; field; env; }` for every other
-  # backend row's credential, identity, base and Git remote variable.
+  # on `derivedCredentialEnv`. `otherEnvs` covers every other backend row's
+  # credential, identity, base and Git remote variable.
   backendCredentialError =
     {
       name,
@@ -347,10 +336,9 @@ rec {
     else
       "mkHarness: backendRows.${name} is not the first-party ${name} Connector; a first-party backend name always means the first-party Connector (ADR 0073), so a third-party Connector must take another name";
 
-  # Every key a backend row may carry: the fields mkHarness reads, plus the
-  # accepted baseline pair that lib/connector-baseline.nix's rowFields adds.
-  # lib/mkHarness.nix's docBackendRows copies each present key into the input
-  # document, so a key added here reaches it.
+  # Every key a backend row may carry, lib/connector-baseline.nix's rowFields
+  # pair included. lib/mkHarness.nix's docBackendRows copies each present key
+  # into the input document, so a key added here reaches it.
   backendRowKeys = [
     "module"
     "routes"
@@ -368,10 +356,7 @@ rec {
   ];
 
   # Every reason a mkHarness backend row cannot stand, in the order mkHarness
-  # reports them (it throws the head). `firstPartyNames` are the batteries'
-  # rows; `backends` is the core backend registry (lib/backends/default.nix),
-  # which `isCodeForgeRow` and the built-in-name check both read; the rest is
-  # `backendCredentialError`'s.
+  # reports them (it throws the head).
   backendRowProblems =
     {
       name,
@@ -385,9 +370,8 @@ rec {
     let
       coreBackendNames = map (b: b.name) (builtins.filter (b: b.core or false) backends);
       # `firstParty` is a key too, but backendCredentialError refuses it with
-      # a message that says why, so it is not reported as a stray here.
-      # A retired switch (issue #7456) is still ignored, not refused, when a
-      # direct mkHarness caller hands one over.
+      # its own message. A retired switch is ignored, not refused, when a direct
+      # mkHarness caller hands one over.
       unknownKeys = builtins.filter (
         k: k != "firstParty" && !builtins.elem k (backendRowKeys ++ switchNames)
       ) (if builtins.isAttrs row then builtins.attrNames row else [ ]);
@@ -499,10 +483,8 @@ rec {
       }: ${by}; a Connector registers once, as data, and a name has one definer";
 
   # Why the definitions of `spindrift.connectorData` cannot stand, or null.
-  # `defs` is the option's definition list as the module system saw it
-  # (`definitionsWithLocations`): `{ file; value = [ data ... ]; }` per
-  # definer. It reads only `data.name`; the option's merge validates each item
-  # and throws exactly this result.
+  # `defs` is the option's `definitionsWithLocations`. It reads only
+  # `data.name`; the option's merge validates each item and throws this result.
   registrationError =
     defs:
     let
@@ -544,11 +526,10 @@ rec {
         "only ${builtins.concatStringsSep ", " (map (n: "'${n}'") registered)}"
     }; no stronger-priority definition may discard another's registration, so write a plain list";
 
-  # An attrsOf element type that takes only the switches from a definition and
-  # builds the row from `dataOf name`, so no definition, mkForce included, can
-  # replace or merge into a Connector's data. `substSubModules` must re-wrap:
-  # the module system rebuilds a submodule type through it, which would drop the
-  # override.
+  # An attrsOf element type that builds the row from `dataOf name`, so no
+  # definition, mkForce included, can replace or merge into a Connector's data.
+  # `substSubModules` must re-wrap: the module system rebuilds a submodule type
+  # through it, which would drop the override.
   dataRow =
     dataOf: type:
     type
@@ -587,10 +568,9 @@ rec {
     };
 
   # Whether a definition's value survives the module system's property
-  # discharge (lib.modules dischargeProperties): `mkIf false` and an empty
-  # `mkMerge` leave no definition behind. An override is not discharged:
-  # filterOverrides unwraps it and keeps its content defined, so
-  # `mkForce (mkIf false ...)` is still a row; mkOrder likewise counts as live.
+  # discharge: `mkIf false` and an empty `mkMerge` leave no definition behind.
+  # An override is not discharged, so `mkForce (mkIf false ...)` is still a row;
+  # mkOrder likewise counts as live.
   live =
     v:
     if !(builtins.isAttrs v) then
@@ -609,8 +589,7 @@ rec {
 
   # The attrsOf of `dataRow` rows, carrying exactly the rows in `registered`.
   # The names are appended after the module system's priority filtering, so a
-  # `mkForce` of the whole set cannot discard them. A name outside `registered`
-  # that survives the merge is refused.
+  # `mkForce` of the whole set cannot discard them.
   registeredRowSet =
     registered: type:
     type

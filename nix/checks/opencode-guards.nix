@@ -1,8 +1,6 @@
 # Behaviour test for the opencode guard plugin: it must run the baked claude
-# Bash hooks with their own messages, fail closed on a broken hook or jq, bound
-# a long Bash result through the summary hook, and cap a bash timeout at the
-# Driver's bashTimeoutEnv value. Runs under opencode's own runtime
-# (BUN_BE_BUN=1), so no separate JS engine is needed.
+# Bash hooks, fail closed on a broken hook or jq, bound a long Bash result and
+# cap a bash timeout. Runs under opencode's own runtime (BUN_BE_BUN=1).
 { pkgs, ... }:
 let
   driverRegistry = import ../../lib/drivers/default.nix { inherit (pkgs) lib; };

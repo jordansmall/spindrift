@@ -1,8 +1,7 @@
 # Knobs deleted from lib/env-schema.nix whose old setting must fail loudly,
-# keyed by the schema key. lib/flakeModule.nix declares each flakePath and
-# legacySection option as a never-set null that throws when set,
-# lib/mkHarness.nix throws on the key in `defaults`, and regen renders the
-# launcher's own check. An env-only knob's row omits both paths.
+# keyed by the schema key. lib/flakeModule.nix, lib/mkHarness.nix and the
+# regen-rendered launcher check each throw on one. An env-only knob's row omits
+# flakePath and legacySection.
 {
   boxGhToken = {
     env = "BOX_GH_TOKEN";

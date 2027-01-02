@@ -1,6 +1,5 @@
 # Drift parity between the in-repo `/nix-checks` skill and the "## Nix edits"
-# section of CLAUDE.md; nix/checks/helpers/mk-fragment-parity.nix holds the
-# two-surface rationale. CLAUDE.md's section is longer and wraps narrower, so
+# section of CLAUDE.md. CLAUDE.md's section is longer and wraps narrower, so
 # this asserts only the vocabulary any faithful rewording would keep.
 {
   pkgs,
@@ -39,10 +38,8 @@ let
     if idx == null then null else start + idx;
 
   # Unlike helpers/mk-fragment-parity.nix's normalize, this also strips
-  # backticks and `*`: the two texts emphasize the same phrases differently
-  # (`**scoped**` in CLAUDE.md, plain in the skill), and several shared clauses
-  # are the emphasized ones, so they cannot avoid a `**...**` wrapper the way
-  # the fragment-parity call sites do.
+  # backticks and `*`: the two texts emphasize the same phrases differently,
+  # and several shared clauses are the emphasized ones.
   normalize =
     text:
     let
@@ -88,9 +85,7 @@ let
 
   # Each row is one phrase both texts must contain. A clause earns its place
   # only if losing it from either side would mean the skill and CLAUDE.md teach
-  # different disciplines, not just the same one in different words. The
-  # "not-tracked-by-git" and "overrides-acceptance-criteria" rows predate issue
-  # #3448, so this check guards the whole mirror.
+  # different disciplines, not just the same one in different words.
   sharedClauses = [
     {
       name = "print-build-logs-flag";
@@ -265,10 +260,9 @@ builtins.listToAttrs (map clauseCheck sharedClauses)
       "nix-checks lore drift: ${claudeDesc} does not quote \"max-jobs = ${imageNixMaxJobs}\", the value lib/image.nix's nixConfigFile actually bakes -- update CLAUDE.md's prose to match the baked bound.";
     pkgs.runCommand "nix-checks-lore-max-jobs-matches-nix-conf" { } "touch $out";
 
-  # The live texts never exercise the multi-digit case, so pin it here for
-  # both call-site shapes, a clause row and coresNeedle. The name stays
-  # outside clauseCheck's "-clause-" namespace, so no future sharedClauses
-  # row can shadow it.
+  # The live texts never exercise the multi-digit case, so it is pinned here
+  # for both call-site shapes. The name stays outside clauseCheck's "-clause-"
+  # namespace, so no future sharedClauses row can shadow it.
   nix-checks-lore-digit-safe-infix =
     let
       failed = builtins.filter (

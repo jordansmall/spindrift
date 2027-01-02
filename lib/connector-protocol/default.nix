@@ -1,8 +1,6 @@
-# The Connector protocol, described once as data. `nix run .#regen` renders it
-# through render.nix into cmd/launcher/internal/connectorprotocol and, through
-# sdk.nix, into the SDK. Core's hand-written constants stay, and agreement tests
-# fail when one drifts from this file. docs/reference.md's "Connector protocol"
-# section is the prose contract.
+# The Connector protocol, described once as data and rendered through render.nix
+# into cmd/launcher/internal/connectorprotocol and, through sdk.nix, into the
+# SDK. Core's hand-written constants stay; agreement tests fail when one drifts.
 let
   t = import ./t.nix;
   entry = name: doc: { inherit name doc; };
@@ -79,10 +77,9 @@ let
     ];
 
     # The header sets the host and the fake host enforce on an http_request.
-    # Every set but fixedResponse is in canonical (textproto) form; the reader
-    # canonicalizes its "ETag" before lookup. No route may declare the never
-    # sets: they carry the credential and the connection's identity, which the
-    # host owns.
+    # Every set but fixedResponse is in canonical (textproto) form. No route may
+    # declare the never sets: they carry the credential and the connection's
+    # identity, which the host owns.
     headers = {
       fixedRequest = [
         "Accept"
@@ -318,9 +315,9 @@ let
       (entry "unsupportedFlag" "The driver rejected a CLI option core passed (version skew).")
     ];
 
-    # The host-line grammar a Driver's decoder follows: the host writes
+    # The host-line grammar a Driver's decoder follows, written into the Pass
+    # log:
     # {"type":"spindrift_op","spindrift_op":{"op":"pass_start","role":<pass>}}
-    # into the Pass log. passRoles maps a pass name to the role it starts.
     # `type` also names the payload member key, which the SDK's HostLineOf
     # matches.
     hostLine = {
@@ -354,8 +351,7 @@ let
 
     # What core checks of a method's result beyond decoding it; a method row
     # names one. A forge or tracker check is registered under that name in
-    # forgeChecks or trackerChecks (connectorcall.Unregistered pins it); a
-    # driver check is named for its Go function.
+    # forgeChecks or trackerChecks; a driver check is named for its Go function.
     resultChecks = {
       decode = "Core decodes the result into its Go type and checks nothing more (ErrMalformedOutput otherwise).";
       describe = "connectorhost.DriverStrategy refuses an unknown pattern reason, totals or result name.";
@@ -390,9 +386,8 @@ let
     };
 
     # Shared JSON types, rendered as the schema's $defs. A result field is
-    # required only when core refuses, or cannot act on, an answer that omits it;
-    # one core decodes to its zero value when absent is optional, whatever the
-    # SDK always emits. Params are all required: core always sends them.
+    # required only when core refuses, or cannot act on, an answer that omits
+    # it, whatever the SDK always emits. Params are all required.
     types = {
       # The repository a forge call reads; api is the https base URL without a
       # trailing slash.
@@ -485,11 +480,9 @@ let
       # forge reports the author as an automated account, absent meaning non-bot.
       # It crosses the same trust step as an issue comment.
       reviewComment = t.open (self.types.comment.fields // { bot = t.optional t.boolean; });
-      # One PR review thread. line is 0 when the forge has none (an outdated
-      # thread). outdated absent means the forge does not report it, which is
-      # not false. commitId is the commit the thread's line counts lines in (the
-      # old side of its diff when only originalLine is set), when that is not
-      # the PR head.
+      # One PR review thread. line is 0 when the forge has none (outdated).
+      # outdated absent means unreported, which is not false. commitId is the
+      # commit the thread's line counts lines in, when that is not the PR head.
       reviewThread = t.open {
         id = t.string;
         path = t.string;
@@ -502,10 +495,7 @@ let
         comments = t.list (t.ref "reviewComment");
       };
       # One PR review summary (the review itself, not its inline threads).
-      # submittedAt orders summaries against threads; dismissed marks a review
-      # the forge has dismissed; minimized marks one a maintainer hid; bot is
-      # true when the forge reports the author as an automated account, absent
-      # meaning non-bot.
+      # submittedAt orders summaries against threads; bot absent means non-bot.
       review = t.open {
         id = t.string;
         author = t.string;
@@ -572,8 +562,7 @@ let
         major = t.integer;
       };
       # One canonical security alert (ADR 0083). severity is "" when the forge
-      # reports none. dependency is present for kind dependency only, code for
-      # kind code only. No advisory prose rides here: core renders only
+      # reports none. No advisory prose rides here: core renders only
       # host-checkable fields, bar a code alert's analysis message.
       securityAlert = t.open {
         id = t.string;
@@ -683,8 +672,7 @@ let
     # Cases both core's Network host and the SDK fake host must satisfy: one
     # request, checked against `routes`, is admitted or refused for the exact
     # `refuse` text that follows each host's refusal prefix. A rule with no
-    # cases stays listed, so a rule added without cases is visible. Address
-    # policy is out of scope. Rendered by `nix run .#regen`.
+    # cases stays listed, so the gap is visible. Address policy is out of scope.
     admitCases =
       let
         methodSet = [

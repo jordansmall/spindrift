@@ -1,7 +1,6 @@
-# ADR 0073 decision 11: a Connector's Nix must not reach outside its own
-# directory, so first-party Connectors reach core only through the `core`
-# argument. Fails on a relative path literal resolving above the Connector
-# root. Text-based: comments and strings match too, while absolute paths,
+# ADR 0073 decision 11: a Connector's Nix reaches core only through the `core`
+# argument, so a relative path literal resolving above the Connector root
+# fails. Text-based: comments and strings match too, while absolute paths,
 # `<nixpkgs>`, paths built by `+`, and symlinks go unseen.
 {
   pkgs,

@@ -1,8 +1,7 @@
 # Each backend row's Consumer stanza: what a Consumer of that backend
 # configures, composed from the row (lib/backends/<name>.nix) and its
 # Connector's knobs (nix/connector-knobs.nix). Forcing `stanzas` throws when
-# `errors` is non-empty; `errors` is exposed so a check can read the messages,
-# which builtins.tryEval cannot.
+# `errors` is non-empty; a check reads `errors`, as tryEval hides messages.
 {
   lib,
   backendRows ? import ../lib/backends,
@@ -114,8 +113,7 @@ in
   inherit errors stanzas;
   # A template's env example lists the core rows (no Connector, so a null
   # credential) plus exactly the Connectors its flake takes as
-  # `?dir=connectors/<name>` inputs, so editing the inputs and running regen
-  # keeps the two together.
+  # `?dir=connectors/<name>` inputs, so regen keeps the two together.
   templateStanzas =
     templateDir:
     let

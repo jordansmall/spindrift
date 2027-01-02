@@ -1,7 +1,6 @@
 # VERSIONING.md's internal carve-out delegates the consumer-visible half of a
-# prompt-template change (removed variables, deleted fragments) to a
-# MIGRATING.md entry under "What breaks in an override prompt directory", so the
-# two must not drift apart.
+# prompt-template change to a MIGRATING.md entry under "What breaks in an
+# override prompt directory", so the two must not drift apart.
 { pkgs, ... }:
 {
   versioning-prompt-template-carve-out =
@@ -19,9 +18,8 @@
       heading = "### ${phrase}";
       versioningDoc = builtins.readFile ../../VERSIONING.md;
       # The cited phrase can straddle a hard wrap, so collapse whitespace.
-      # Same as nix/checks/helpers/mk-fragment-parity.nix's `normalize` minus
-      # its `toLower`: the phrase is a heading, so case is part of what the
-      # check pins.
+      # Unlike mk-fragment-parity.nix's `normalize` there is no `toLower`: the
+      # phrase is a heading, so case is part of what the check pins.
       normalize =
         text:
         let
@@ -29,10 +27,9 @@
         in
         concatStringsSep " " words;
       versioningNormalized = normalize versioningDoc;
-      # MIGRATING.md is ~80KB and grows with every entry, close enough to the
-      # 100+KB size where hasInfix's regex backtracks and segfaults (see
-      # nix/checks/changelog.nix) that it is checked line by line. Its
-      # heading is unwrapped, so no normalize pass is needed on this side.
+      # MIGRATING.md is ~80KB and growing, near the size where hasInfix's regex
+      # backtracks and segfaults (see nix/checks/changelog.nix), so it is
+      # checked line by line. Its heading is unwrapped, so no normalize pass.
       migratingLines = splitString "\n" (builtins.readFile ../../MIGRATING.md);
     in
     # Self-test pins normalize's whitespace-collapsing before the real file

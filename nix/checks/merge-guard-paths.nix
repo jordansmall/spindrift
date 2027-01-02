@@ -1,7 +1,6 @@
-# Pins for MERGE_GUARD_PATHS (ADR 0016, ADR 0062): the shipped schema default is
-# pinned (changing it means updating this pin), and the dogfood restates it plus
-# the globs for behaviour-changing files that must merge by hand whatever their
-# origin.
+# Pins for MERGE_GUARD_PATHS (ADR 0016, ADR 0062): the shipped schema default
+# (changing it means updating this pin), and that the dogfood restates it plus
+# the globs for behaviour-changing files that must merge by hand.
 {
   pkgs,
   config,
@@ -71,10 +70,9 @@ in
     pkgs.runCommand "merge-guard-paths-dogfood-keeps-shipped-default" { } "touch $out";
 
   # A row-knob registry's rows set env knobs (ADR 0068), so a new registry's
-  # directory must merge by hand like the existing ones (ADR 0062). Only each
-  # `source` dir is checked: a row importing outside it (lib/chore-catalog.nix)
-  # is guarded by its own glob above, not seen here; lib/row-knob-fixture.nix
-  # is deliberately not a registry.
+  # directory must merge by hand (ADR 0062). Only each `source` dir is checked:
+  # a row importing outside it (lib/chore-catalog.nix) needs its own glob
+  # above. lib/row-knob-fixture.nix is deliberately not a registry.
   merge-guard-paths-dogfood-covers-row-knob-registries =
     assert assertMsg (uncoveredRowKnobSources == [ ])
       "lib/row-knob-registries.nix sources not guarded: ${concatStringsSep ", " uncoveredRowKnobSources}; add `<source>/**` to mergeGuardPaths in nix/dogfood-defaults.nix and to the `added` pin in nix/checks/merge-guard-paths.nix";

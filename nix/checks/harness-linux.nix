@@ -16,10 +16,8 @@ let
     ;
   bakedSettingCheck = import ./helpers/baked-setting-check.nix;
   # The only run-document keys that may differ from the dogfood bwrap
-  # harness's for a non-default Driver's twin (both are bwrap, so the runner
-  # itself never differs). The artifacts all derive from the Driver, its Roster
-  # and imageAttrName; the settings are the daemon app names, the model, and
-  # the claude-only EFFORT that a non-default Driver drops.
+  # harness's for a non-default Driver's twin: both are bwrap, so the runner
+  # itself never differs, and EFFORT is claude-only.
   commonAllowedDiff = [
     "artifacts.AGENT_ENV"
     "artifacts.AGENT_ENV_DRV"
@@ -162,11 +160,9 @@ in
         touch $out
       '';
 
-  # Nothing else pins that the agent-closure linkFarm bundles BOTH sub-closures.
-  # Dropping the "env" or "files" entry from lib/mkHarness.nix's linkFarm call
-  # would narrow the bwrap freshness signal to one dimension while every other
-  # check stayed green, since mkharness-agent-closure-package above resolves
-  # only the package name, never its contents.
+  # Nothing else pins that the agent-closure linkFarm bundles BOTH sub-closures:
+  # dropping one would narrow the bwrap freshness signal while
+  # mkharness-agent-closure-package, which resolves only the name, stayed green.
   mkharness-agent-closure-bundles-both =
     pkgs.runCommand "mkharness-agent-closure-bundles-both"
       {
@@ -189,11 +185,10 @@ in
         touch $out
       '';
 
-  # Neither check above would catch a `prefetch`-only regression, and that is
-  # still a Box-behavior change freshness must detect (issue #2954;
-  # runArtifacts in lib/runners/bwrap.nix is where `prefetch` reaches the bwrap
-  # Box as BAKED_PREFETCH). An A/B twin differing only in `prefetch` must give a
-  # different agent-closure path, and that entry must hold the Box's own string.
+  # Neither check above would catch a `prefetch`-only regression, which
+  # freshness must detect: `prefetch` reaches the bwrap Box as BAKED_PREFETCH
+  # (runArtifacts in lib/runners/bwrap.nix). An A/B twin differing only in
+  # `prefetch` must give a different agent-closure path holding its string.
   mkharness-agent-closure-tracks-prefetch =
     let
       inherit (pkgs.lib) assertMsg;

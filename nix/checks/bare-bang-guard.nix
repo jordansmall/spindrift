@@ -1,8 +1,6 @@
-# Rejects a standalone `! cmd` shell command in any *.nix under nix/checks/:
-# bash errexit ignores a negated pipeline, so it can never fail the build.
-# Write `! cmd || { ...; exit 1; }`, or make it the tail of a function body's
-# `&&`/`||` list. Line-based, so a `!` after `;`, or one beside a `||` in a
-# quoted pattern or trailing comment, goes unseen.
+# Rejects a standalone `! cmd` in any *.nix under nix/checks/: bash errexit
+# ignores a negated pipeline, so it can never fail the build. Line-based, so
+# a `!` after `;`, or beside a `||` in a quoted pattern or comment, is unseen.
 { pkgs, ... }:
 let
   scanner = pkgs.writeText "bare-bang-scan.awk" ''

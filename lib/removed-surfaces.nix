@@ -1,8 +1,6 @@
 # Release bookkeeping for rows naming a removed or deprecated surface
 # (lib/removed-knobs.nix, lib/removed-fragment-vars.nix, env-schema's
-# removedChoices). Expiry is never stored per row: a removed row expires
-# `expiryWindowMinors` minor releases after `removedIn`, and a deprecated row is
-# removable one minor after `deprecatedIn`.
+# removedChoices). Expiry is derived, never stored per row.
 { lib }:
 let
   # No leading zeros, so the components convert with lib.toInt.

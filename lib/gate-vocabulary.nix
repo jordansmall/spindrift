@@ -1,7 +1,6 @@
 # The Gate vocabulary (CONTEXT.md): the closed set of names a fragment row's
 # `gate` may use. The launcher's Gates() computes it minus SKILLS_FOUND, which
-# the assembler adds; lib/mkHarness.nix rejects any other name. Pure builtins,
-# so it imports with no arguments.
+# the assembler adds; lib/mkHarness.nix rejects any other name.
 let
   bakedSkills = import ./baked-skills.nix;
   dispatchKinds = import ./dispatch-kinds;

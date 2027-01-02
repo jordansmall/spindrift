@@ -1,7 +1,6 @@
 # The tracker axis's methods, in the order docs/reference.md's "Tracker
-# capabilities" table lists them. A row's retry is the policy
-# connectorcall.Classify reads: comment, fileIssue, createLabel and transition
-# are called once, since a lost response would repeat the write. editLabels and
+# capabilities" table lists them. comment, fileIssue, createLabel and transition
+# are called once, since a lost response would repeat the write; editLabels and
 # closeIssue are retried, though docs/reference.md does not say so.
 { t, types }:
 let

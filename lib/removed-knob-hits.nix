@@ -1,7 +1,6 @@
 # The flake module's view of lib/removed-knobs.nix, a pure function over the
-# table so nix/checks/removed-surfaces.nix can feed it a fixture row (an env-only
-# row omits flakePath) and assert by value. `opt` is the hidden option the tree
-# entries carry.
+# table so nix/checks/removed-surfaces.nix can feed it a fixture row and assert
+# by value. `opt` is the hidden option the tree entries carry.
 { lib }:
 removedKnobs:
 let

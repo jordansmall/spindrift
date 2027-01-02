@@ -1,7 +1,6 @@
 # The error mkHarness throws for a knob set to a value its schema entry lists in
 # `removedChoices`, or null when none is. A pure value so the migration message
-# is checkable by equality, which tryEval cannot do. `entries` is the schema
-# attrset, `values` the merged knob values keyed alike.
+# is checkable by equality, which tryEval cannot do.
 { lib }:
 entries: values:
 let

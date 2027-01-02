@@ -1,8 +1,7 @@
 # Fixture for TestResearchVerdictRenderingMatchesNix: the three placeholder
 # renderings lib/research-verdicts.nix's renderPrompt performs on
-# research-prompt.md, per RESEARCH_VERDICTS value. Each target is rendered
-# through the build's own `render`, so the expected bytes cannot drift from the
-# nix function.
+# research-prompt.md, per RESEARCH_VERDICTS value, rendered through the build's
+# own `render` so the expected bytes cannot drift from the nix function.
 { pkgs }:
 let
   rv = import ../lib/research-verdicts.nix;

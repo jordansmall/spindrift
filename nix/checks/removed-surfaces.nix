@@ -31,10 +31,9 @@ let
   removedKnobs = import ../../lib/removed-knobs.nix;
   resolveNixPath = import ../../lib/nixpath.nix;
 
-  # Env names are [A-Z_]+, so a non-word character bounds the whole word. Only
-  # a whole-line comment is skipped, so a trailing comment still counts as a
-  # read. It matches the row's exact env: a computed gate built from a
-  # fragment of the name is not caught.
+  # Env names are [A-Z_]+, so a non-word character bounds the whole word. Only a
+  # whole-line comment is skipped; a trailing comment still counts as a read. A
+  # gate computed from a fragment of the name is not caught.
   readsEnv =
     lines: env:
     builtins.any (l: builtins.match "(.*[^A-Za-z0-9_])?${env}([^A-Za-z0-9_].*)?" l != null) (

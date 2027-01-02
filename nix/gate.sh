@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Evaluate the inbox checks with nix-eval-jobs and build each poll's newly
 # evaluated jobs in one `nix build`, so builds overlap eval. Exits non-zero,
-# naming the job, if any fails to evaluate or build. Reads GATE_INSTALLABLE
-# (required), GATE_MEMORY_MAX_FILE, GATE_POLL_SECONDS and GATE_GC_LOCK_WAIT.
+# naming the job, if any fails to evaluate or build.
 set -euo pipefail
 
 : "${GATE_INSTALLABLE:?GATE_INSTALLABLE must name the checks set, e.g. .#legacyPackages.<system>.checks-inbox-set}"
@@ -37,10 +36,9 @@ trap cleanup EXIT
 echo "gate: $workers eval workers" >&2
 
 # ADR 0042: the Box's /nix/var DB is a snapshot taken at start, so a `-source`
-# path the host realised since is on disk yet invalid, and eval's source copy
-# cannot replace it. Registering a path whose NAR hash proves it
-# content-addressed makes nix reuse it. A shared gc.lock is held meanwhile,
-# since a host user's GC could delete a path just re-registered.
+# path the host realised since is on disk yet invalid, and eval cannot replace
+# it. Registering one whose NAR hash proves it content-addressed makes nix reuse
+# it; a shared gc.lock is held since a host GC could delete it meanwhile.
 register_stale_sources() {
   local store=${NIX_STORE_DIR:-/nix/store} state=${NIX_STATE_DIR:-/nix/var/nix}
   [ -w "$state/db/db.sqlite" ] || return 0

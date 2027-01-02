@@ -1,8 +1,6 @@
-# Eval-level checks for lib/prompt-contract.nix. Each diffs a registry row
-# against the real on-disk source or asserts a cross-row invariant. No check
-# pins a row count, row order, or one row's literal values (that fails only on a
-# deliberate data edit), except deliberate tripwires, each commented with its
-# decision or protected consumer.
+# Eval-level checks for lib/prompt-contract.nix: each diffs a registry row
+# against its on-disk source or asserts a cross-row invariant. None pins a row
+# count, order or literal value, except tripwires commented with their reason.
 { pkgs, ... }:
 let
   promptContract = import ../../lib/prompt-contract.nix;
@@ -85,8 +83,7 @@ in
       "prompt-contract: the set of severity==\"warn\" validateMarkers row ids changed from [${concatStringsSep ", " wantWarnIds}] to [${concatStringsSep ", " gotWarnIds}] -- promoting a warn row to \"reject\" (or adding/removing a warn row) is a deliberate design decision (issue #2996), not a silent flip: update this check's wantWarnIds; prompt-contract-parity-rejects-when-gate-true-and-marker-absent in nix/checks/prompt-contract-parity.nix then covers the promoted row with no edit, since parityFixtures routes it through buildTimeRejectVerdicts";
     pkgs.runCommand "prompt-contract-validate-markers-warn-row-ids" { } "touch $out";
 
-  # Exactly the five signal-channel rows carry socketMarker (what Validate scans
-  # for instead of marker under SIGNAL_CARRIER_SOCKET); reviewer-verdict never
+  # Only the five signal-channel rows carry socketMarker; reviewer-verdict never
   # crosses the Signal socket. socketMarker and socketMessage come as a pair:
   # one alone would scan for an empty string or emit an empty diagnostic.
   prompt-contract-validate-markers-socket-fields-match-signal-rows =
@@ -182,10 +179,8 @@ in
     pkgs.runCommand "prompt-contract-forbidden-markers-prompt-only-rows-have-no-runtime-message" { }
       "touch $out";
 
-  # buildTimeRejectVerdicts resolves each validateMarkers "reject" row into ok,
-  # reject, or advise. These checks exercise the pure function with inline
-  # fixtures; the parity checks pin only "reject" vs not, so these three keep
-  # "ok" (silent) apart from "advise" (build-time trace).
+  # The parity checks pin only "reject" vs not, so these three inline-fixture
+  # checks keep "ok" (silent) apart from "advise" (build-time trace).
   prompt-contract-build-time-reject-verdicts-advise-when-gate-false-and-marker-missing =
     let
       out = promptContract.buildTimeRejectVerdicts {
@@ -235,11 +230,9 @@ in
     pkgs.runCommand "prompt-contract-build-time-reject-verdicts-advise-when-fully-unresolved" { }
       "touch $out";
 
-  # buildTimeSignalFragmentViolations proves a _LOG/_SOCKET fragment pair's
-  # socket half actually instructs the verb (driver-exec signal <channel>) its
-  # carrier requires -- the missing half of "the prompt contract proves the verb
-  # in both modes" that validateMarkers' runtime socketMarker covers on the
-  # log/marker side.
+  # A _LOG/_SOCKET fragment pair's socket half must instruct the verb its
+  # carrier requires (driver-exec signal <channel>); validateMarkers'
+  # socketMarker proves the other half at run time.
   prompt-contract-build-time-signal-fragment-violations-detects-socket-fragment-missing-verb =
     let
       out = promptContract.buildTimeSignalFragmentViolations {
@@ -504,9 +497,8 @@ in
       "touch $out";
 
   # The real-registry pass: every _LOG/_SOCKET-paired row in lib/fragments.nix
-  # against the real on-disk fragment content under
-  # templates/default/prompts/fragments/, so a future edit that drops a
-  # channel's verb or marker from one carrier's fragment fails the build.
+  # against its on-disk fragment, so dropping a channel's verb or marker from
+  # one carrier's fragment fails the build.
   prompt-contract-build-time-signal-fragment-violations-real-registry-passes =
     let
       fragments = import ../../lib/fragments.nix;
@@ -626,11 +618,9 @@ in
       "every markerChannels row carrying socketCarrier/socketDefense must have both present, with socketCarrier == \"signal-socket\" and socketDefense == \"launcher-owned-listener\", offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-marker-channels-socket-fields-have-known-value" { } "touch $out";
 
-  # Unlike defense and carrier above, fieldShape has no enum to pin: it is a
-  # human-readable grammar that markergate's substituteFieldShape consumes for
-  # its whitespace and key=value layout. This is deliberately not a grammar
-  # validator, just the non-empty assertion that catches a blank or missing
-  # field.
+  # fieldShape has no enum to pin: it is a human-readable grammar markergate's
+  # substituteFieldShape consumes. Deliberately not a grammar validator, only a
+  # non-empty assertion.
   prompt-contract-marker-channels-every-row-field-shape-non-empty =
     let
       bad = builtins.filter (
@@ -644,8 +634,7 @@ in
 
   # issue-prompt.md's Grammar line is the one template line that restates the
   # outcome grammar, so it is pinned to fieldShape. The filled-in example lines
-  # (issue-prompt.md's own CODE_FORGE=local step, fragments, butler/research
-  # prompts) keep their descriptive note placeholders on purpose.
+  # elsewhere keep their descriptive note placeholders on purpose.
   prompt-contract-issue-prompt-grammar-matches-outcome-field-shape =
     let
       outcomeRow = markerChannelById "outcome";
@@ -679,10 +668,9 @@ in
     pkgs.runCommand "prompt-contract-review-prompt-verdict-matches-review-verdict-field-shape" { }
       "touch $out";
 
-  # Cross-registry drift guard, so one marker spelling cannot diverge from the
-  # other: markerChannels' `token` and validateMarkers' `marker` name the same
+  # markerChannels' `token` and validateMarkers' `marker` must name the same
   # literal for every channel except "outcome", which validateMarkers never
-  # scans for because the outcome contract is validated structurally (ADR 0055).
+  # scans for: the outcome contract is validated structurally (ADR 0055).
   prompt-contract-marker-channels-token-matches-validate-markers =
     let
       bad = builtins.filter (

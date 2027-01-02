@@ -1,7 +1,5 @@
-# PR_REVIEW_FEEDBACK (ADR 0080) and PR_REVIEW_BOT_FEEDBACK (ADR 0082) pinned at
-# eval time through the real lib/mkHarness.nix entry point: the first needs a
-# prReviewCapable CODE_FORGE row, the second also needs the first and a
-# prReviewBotCapable row, and both are inert when off.
+# PR_REVIEW_FEEDBACK (ADR 0080) and PR_REVIEW_BOT_FEEDBACK (ADR 0082), pinned at
+# eval time through the real lib/mkHarness.nix entry point.
 {
   pkgs,
   nixpkgs,

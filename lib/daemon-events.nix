@@ -1,5 +1,5 @@
-# The daemon's event stream, one row per event, rendered by `nix run .#regen`
-# into docs/reference.md's event table and the Go rows the daemon's Source guard
+# The daemon's event stream, one row per event, rendered into
+# docs/reference.md's event table and the Go rows the daemon's Source guard
 # checks emit sites against. `issue or chore` stands for the Dispatch key, which
 # the wire projects onto `issue` or `chore`.
 [
