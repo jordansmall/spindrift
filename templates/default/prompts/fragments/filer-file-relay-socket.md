@@ -1,6 +1,6 @@
-3. Never file issues yourself, even if your token can. Instead, for
-   each issue to file, send it in one call, the body on stdin — never write
-   the body to a file in one call and send it in the next:
+3. Never file issues yourself. Instead, for each issue to file, send it in one
+   call, the body on stdin — never write the body to a file in one call and
+   send it in the next:
 
 ```sh
 driver-exec signal issue-intent -title '<title>' -type bug -dedup 'path/to/file.go:Symbol' <<'SPINDRIFT_SIGNAL_EOF'

@@ -249,8 +249,8 @@ func TestAssembleFilerPromptSelection(t *testing.T) {
 }
 
 // The relay's stated reason follows the tracker: a tracker with no in-Box
-// client never claims a read-only token, while a writable one still does, on
-// both signal carriers (issue #6354).
+// client says so, while a writable one says the Box holds no tracker
+// credential, on both signal carriers (issues #6354, #7289).
 func TestAssembleFilerRelayReasonSelection(t *testing.T) {
 	for _, target := range []struct {
 		name string

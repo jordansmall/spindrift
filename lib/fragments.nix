@@ -343,10 +343,10 @@ let
     # unconditional dedup/title/body steps (the dedup search commands fork
     # separately on the read axis, below).
 
-    # The work relay's stated reason (issue #6354): a Box has no write token,
-    # but an unwritable tracker (Jira) has no in-Box client at all, so it must
-    # not be told its token is read-only. Both arms share a var and splice into
-    # the relay parents below.
+    # The work relay's stated reason (issue #6354): a Box holds no tracker
+    # credential, but an unwritable tracker (Jira) has no in-Box client at all,
+    # so it must not be told a missing credential is the reason. Both arms share
+    # a var and splice into the relay parents below.
     {
       gate = "ISSUE_TRACKER_WRITABLE";
       fragment = "filer-relay-reason-readonly.md";

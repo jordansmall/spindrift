@@ -279,10 +279,10 @@ against `git diff --name-only origin/main...HEAD` (what the branch
 touches). A rebase that reports the branch already up to date brought in
 nothing. Otherwise skip it and let CI be the final gate.
 
-Your token is read-only and you take no code-out action yourself — do NOT
-`git push` and do NOT run `git bundle create`. Leave your work committed on
-the branch: after you exit the harness relays your committed branch out and
-the launcher pushes it host-side with its own token.
+This Box holds no forge credential and you take no code-out action yourself —
+do NOT `git push` and do NOT run `git bundle create`. Leave your work
+committed on the branch: after you exit the harness relays your committed
+branch out and the launcher pushes it host-side with its own token.
 
 # REVIEW
 
@@ -596,7 +596,7 @@ do not re-file what you just fixed, dropped, or held back for a sibling.
 
 It is pre-provisioned; pass it the surviving findings verbatim,
 the issue number, and the branch for provenance.
-Your token is read-only, so the filer cannot file issues itself — it sends
+This Box holds no tracker credential, so the filer cannot file issues itself — it sends
 each one over the Signal socket via `driver-exec signal issue-intent`
 instead, and the launcher files each one host-side once you exit, so no
 issue URL is known yet.
@@ -659,15 +659,16 @@ OPEN A PULL REQUEST below.
 
 # OPEN A PULL REQUEST
 
-1. Your token is read-only and you take no code-out action yourself — do NOT
-   `git push` and do NOT run `git bundle create`. Leave your work committed on
-   the branch: after you exit the harness relays your committed branch out and
-   the launcher pushes it host-side with its own token.
+1. This Box holds no forge credential and you take no code-out action yourself —
+   do NOT `git push` and do NOT run `git bundle create`. Leave your work
+   committed on the branch: after you exit the harness relays your committed
+   branch out and the launcher pushes it host-side with its own token.
 
-2. Your token is read-only — do NOT `gh pr create`. Send your intended draft
-   PR's title and body over the Signal socket instead, so the launcher opens
-   the draft PR host-side once you exit. Send it in one call, the body on
-   stdin — never write the body to a file in one call and send it in the next:
+2. This Box holds no forge credential — do NOT `gh pr create`. Send your
+   intended draft PR's title and body over the Signal socket instead, so the
+   launcher opens the draft PR host-side once you exit. Send it in one call,
+   the body on stdin — never write the body to a file in one call and send
+   it in the next:
 
 ```sh
 driver-exec signal pr-intent -title '<conventional title>' <<'SPINDRIFT_SIGNAL_EOF'
@@ -737,10 +738,10 @@ backticks, a code fence, or any other markdown formatting:
 
 SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=ready note=<short reason>
 
-landing is your branch name here, not a PR URL — your token is read-only, so
-you never open the PR and never learn its URL. The launcher opens the draft
-PR host-side from the intent your `driver-exec signal pr-intent` call queued
-and records the real PR URL as this seam's landing itself.
+landing is your branch name here, not a PR URL — this Box holds no forge
+credential, so you never open the PR and never learn its URL. The launcher
+opens the draft PR host-side from the intent your `driver-exec signal pr-intent`
+call queued and records the real PR URL as this seam's landing itself.
 
 Grammar: `SPINDRIFT_OUTCOME issue=7 landing=<landing-ref> status=<status> note=<text>`
 — one line, space-delimited fields, `note` last (`note` may itself contain
@@ -780,8 +781,8 @@ there as OPEN A PULL REQUEST above describes. If the command never exited
 zero, no intent is queued: follow IF BLOCKED below instead, which ends in
 `status=blocked` with a `note=` naming the rejection. You never run
 `gh pr create`, `gh pr ready`,
-`gh issue edit ... --add-label agent-complete`, or `gh pr merge` — your
-token cannot.
+`gh issue edit ... --add-label agent-complete`, or `gh pr merge` — the
+launcher owns each of those.
 
 
 # IF BLOCKED
@@ -802,17 +803,17 @@ repeated fixes, or similar — and report that.
 
 Then:
 
-1. Your token is read-only and you take no code-out action yourself — do NOT
-   `git push` and do NOT run `git bundle create` (or note if you have nothing
-   committed to hand off). Leave what you have committed on the branch: after
-   you exit the harness relays your committed branch out and the launcher
+1. This Box holds no forge credential and you take no code-out action yourself —
+   do NOT `git push` and do NOT run `git bundle create` (or note if you have
+   nothing committed to hand off). Leave what you have committed on the branch:
+   after you exit the harness relays your committed branch out and the launcher
    pushes it host-side with its own token.
 
-2. Your token is read-only — do NOT `gh pr view` or `gh pr create`. Send
-   your intended draft PR's title and body over the Signal socket instead,
-   so the launcher opens the draft PR host-side once you exit. Send it
-   in one call, the body on stdin — never write the body to a file in
-   one call and send it in the next:
+2. This Box holds no forge credential — do NOT `gh pr view` or `gh pr create`.
+   Send your intended draft PR's title and body over the Signal socket instead,
+   so the launcher opens the draft PR host-side once you exit. Send it in one
+   call, the body on stdin — never write the body to a file in one call and send
+   it in the next:
 
 ```sh
 driver-exec signal pr-intent -title '<conventional title>' <<'SPINDRIFT_SIGNAL_EOF'
@@ -852,7 +853,7 @@ SPINDRIFT_SIGNAL_EOF
    done and what remains.
 
 3. Leave the issue in-progress — do NOT close it.
-4. Your Forgejo token is read-only here — you cannot comment on the issue
+4. This Box holds no Forgejo credential — you cannot comment on the issue
    yourself. Put what's done and what remains in the SPINDRIFT_OUTCOME
    `note=` field below; the launcher posts it as the issue comment,
    host-side, once you exit.
@@ -862,5 +863,5 @@ SPINDRIFT_SIGNAL_EOF
 
    SPINDRIFT_OUTCOME issue=7 landing=agent/issue-7 status=blocked note=<short reason>
 
-   landing is your branch name here, not a PR URL — your token is read-only,
-   so you never open the PR and never learn its URL.
+   landing is your branch name here, not a PR URL — this Box holds no forge
+   credential, so you never open the PR and never learn its URL.

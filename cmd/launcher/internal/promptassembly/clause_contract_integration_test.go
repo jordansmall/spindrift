@@ -3033,25 +3033,25 @@ var clauseContracts = []clauseContract{
 	},
 	{
 		fragment: "filer-relay-reason-readonly.md",
-		clause:   "Your token is read-only",
-		reason:   "a read-only Box's relay states its real reason, the token it was given (issue #6354).",
+		clause:   "This Box holds no tracker credential",
+		reason:   "a read-only Box's relay states its real reason: it holds no tracker credential (issues #6354, #7289).",
 	},
 	{
 		fragment: "filer-relay-reason-readonly.md",
 		clause:   "no in-Box client",
 		absent:   true,
-		reason:   "the read-only arm is about the Box's token, not the tracker's missing client (issue #6354).",
+		reason:   "the read-only arm is about the Box's missing credential, not the tracker's missing client (issues #6354, #7289).",
 	},
 	{
 		fragment: "filer-relay-reason-unwritable.md",
 		clause:   "This issue tracker has no in-Box client",
-		reason:   "a Box on a tracker with no in-Box client relays because of the tracker, not because of its token (issue #6354).",
+		reason:   "a Box on a tracker with no in-Box client relays because of the tracker, not because of a missing credential (issues #6354, #7289).",
 	},
 	{
 		fragment: "filer-relay-reason-unwritable.md",
-		clause:   "token is read-only",
+		clause:   "holds no tracker credential",
 		absent:   true,
-		reason:   "the relay reason is the tracker, so the Box must not be told its token is the cause (issue #6354).",
+		reason:   "the relay reason is the tracker, so the Box must not be told a missing credential is the cause (issues #6354, #7289).",
 	},
 	{
 		fragment: "filer-dedup-unwritable.md",

@@ -1,6 +1,6 @@
-1. Your token is read-only — you cannot create labels yourself. The launcher
-   applies the `agent-security-finding` label itself when it files each issue
-   host-side; skip this step.
+1. This Box holds no tracker credential — you cannot create labels yourself.
+   The launcher applies the `agent-security-finding` label itself when it files
+   each issue host-side; skip this step.
 
    Carry the finding's class, and its concurrence when you were handed one,
    verbatim into the filing call — never invent either. On the log carrier,

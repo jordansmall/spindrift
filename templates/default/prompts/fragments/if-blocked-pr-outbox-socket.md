@@ -1,8 +1,8 @@
-2. Your token is read-only — do NOT `gh pr view` or `gh pr create`. Send
-   your intended draft PR's title and body over the Signal socket instead,
-   so the launcher opens the draft PR host-side once you exit. Send it
-   in one call, the body on stdin — never write the body to a file in
-   one call and send it in the next:
+2. This Box holds no forge credential — do NOT `gh pr view` or `gh pr create`.
+   Send your intended draft PR's title and body over the Signal socket instead,
+   so the launcher opens the draft PR host-side once you exit. Send it in one
+   call, the body on stdin — never write the body to a file in one call and send
+   it in the next:
 
 ```sh
 driver-exec signal pr-intent -title '<conventional title>' <<'SPINDRIFT_SIGNAL_EOF'
