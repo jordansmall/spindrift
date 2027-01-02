@@ -506,7 +506,7 @@ feedback. The `github-actions` App is never read (ADR 0082).
 _Avoid_: AI review, Copilot comment (Copilot is one instance), bot comment
 (ambiguous with spindrift's own replies).
 
-**Remote / local (in-box reachability)**:
+**Remote / local backend**:
 The organizing split on *both* backend axes: whether a backend has a server.
 **Remote** backends (`github`, `forgejo`, `jira`; `gitlab`/`bitbucket` as they
 land; the `git` code forge) have one, and the Launcher reaches it over the
@@ -522,7 +522,7 @@ mirror]] and emits a bundle for the Launcher to land (ADR 0033).
 These code-plane mounts, plus the writable outbox, remain the documented
 exceptions to zero-shared-host-filesystem — the issue plane is not one
 of them.
-_Avoid_: online/offline, connected/disconnected.
+_Avoid_: in-box reachability, online/offline, connected/disconnected.
 
 **Code Forge**:
 The seam through which the Harness lands code — the narrow core every adapter

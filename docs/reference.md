@@ -20,6 +20,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift dispatch --continuous`| **deprecated**, superseded by [Daemon](#daemon) (issue #3547) — run dispatch as a continuous slot-refill loop; bare-flag alias for the `--continuous-dispatch` bool |
 | `spindrift research`             | advise-only research dispatch: launch one container per `agent-research` issue, post a verdict comment, apply the terminal label — see [Research dispatch](#research-dispatch) |
 | `spindrift research 42 57`       | research exactly these issues, same selective semantics as `dispatch <nums>`    |
+| `spindrift research [--no-build] [--yes] [--continuous]` | the same flags as `dispatch`, with the same meaning |
 | `spindrift research --self-contained` | review each issue from its body and comments alone, cloning no Target repo and needing no `REPO_SLUG` or `GH_TOKEN`; `dispatch` and `recover` reject it — see [Self-contained research mode](#self-contained-research-mode) |
 | `spindrift butler [--chore <name>] [--no-build]` | one-shot butler sweep of the first due enabled Chore (`BUTLER_CHORES` order), or only the one named — claims the Chore's Ledger, scans the next slice of the tree, runs one advise-only Box, files findings (the host, never the Box, may promote a finding to `ready-for-agent` or land it as a patch PR, ADR 0057; both opt-in, off while `BUTLER_MAX_PROMOTIONS_PER_DAY` / `BUTLER_MAX_PATCHES_PER_DAY` stay `0`), writes a done Ledger commit; exits "no work" (2) if none is due, 7 on an operator stop, which ends the Box and releases the claim — `local`, `github`, or `forgejo` forge, see [Butler](#butler) |
 | `spindrift security [--source <name>] [--no-build]` | one-shot sweep of the first due Security source (`SECURITY_SOURCES` order), or only the one named — claims the source's Ledger, runs one advise-only Box over its forge alerts, files findings; refuses naming `SECURITY_SOURCES` when it lists none (ADR 0083); exits 7 on an operator stop, which ends the Box and releases the claim — see [Security kind](#security-kind) |
@@ -28,7 +29,7 @@ the [README](../README.md); for vocabulary see [`CONTEXT.md`](../CONTEXT.md).
 | `spindrift build`                | realize/load the agent image and the Connector sandbox (or store closures and `connector-host`) without running any agent |
 | `spindrift recover <issue>`      | re-run the merge gate for one issue (adopt a stranded `agent-in-progress`, or land a parked relay) |
 | `spindrift recover`              | with no issue, first adopt the oldest open issue labeled `agent-recover` (queue mode, no workflow needed; see [Daemon](#daemon)), else land one `agent-failed` issue whose outbox holds a `seam.bundle` from a run that self-reported `status=ready` (from its land pass, if it ran a review loop), has no open PR, has a free host claim, and is outside its backoff and under `MAX_RECOVER_ATTEMPTS` for that bundle; exits 2 when none qualifies, 7 on an operator stop; `github`/`forgejo` only, refused on `local` (ADR 0039); `--include-stranded` (queue mode only, refused beside an issue number) also adopts stranded `agent-in-progress` issues, the oldest claim first (releasing one with nothing to salvage back to dispatchable, or parking it on `agent-failed` on its `MAX_RECOVER_ATTEMPTS`th strand; a live launcher settling the issue clears its release record), after the trigger-label issues and before the `agent-failed` ones |
-| `spindrift doctor`               | run the preflight checks a dispatch depends on — see [`spindrift doctor` checks](#spindrift-doctor-checks) |
+| `spindrift doctor [--verbose\|-v] [--butler] [--research] [--security] [--require-runtime] [--require-cgroup-delegation] [--runtime-only]` | run the preflight checks a dispatch depends on; `--verbose` prints every check and gate row, not just failures; `--butler`, `--research` and `--security` also require that kind's labels (`--butler` validates the butler config too); `--require-runtime` and `--require-cgroup-delegation` turn those runner rows into failures; `--runtime-only` checks only the runner rows — see [`spindrift doctor` checks](#spindrift-doctor-checks) |
 | `spindrift reconcile`            | bookkeeping sweep: on any PR-capable Code Forge, record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)); on a local tracker, also close issues whose recorded `landing` PR merged and reset an orphaned `InProgress` issue to `Dispatchable` (ADR 0029). Also auto-invoked at the end of a `dispatch` run that names no issues (under the daemon, the daemon sweeps instead) — see [`reconcile`: late merges and closing a local issue](#reconcile-late-merges-and-closing-a-local-issue) |
 | `spindrift late-merges`          | record a late merge for each Dispatch Record whose PR was left open at settle and has merged since (see [Stats](#stats)), then exit; throttled to one sweep per 15 minutes across processes sharing the directory, on the same stamp as the end-of-run sweep and the Daemon's, so a throttled run exits 0 having done nothing. Exits non-zero only when the sweep could not run; a failed run still takes the throttle window, so a retry within it exits 0 without sweeping. Unlike `reconcile`, it is throttled and does no local-tracker bookkeeping |
 | `spindrift stats [--json] [--reingest] [--root <dir>]... [--since <time>] [--kind <kind>] [--include-inferred=false] [--by <dimension>[,<dimension>...]]` | per-role Dispatch cost summary read from the logs under `.spindrift` (notional API-equivalent USD), optionally grouped by revision, model, driver, agent (subagent), prompt hash, or knob; `--json` emits one Record per line — see [Stats](#stats) |
@@ -3377,6 +3378,17 @@ review-thread write a document admits; none resolves a thread or submits a
 review, and the exact `/pulls` Routes refuse REST review creation and
 update-branch. It skips pull requests in the REST issues list.
 
+The log Route's path is `/actions/jobs/*/logs`, not a root at `/actions/jobs`,
+so only a job's log gets the redirect hop and the tail of an over-cap body, and
+no Route admits the job JSON at `/actions/jobs/{id}`. Every Route declares
+`X-GitHub-Api-Version` because the Connector's request helper pins the API
+version on each request, and `X-RateLimit-Remaining` because the Connector reads
+it to class a 403 as rate-limited rather than an auth failure; `POST /graphql`
+adds `X-OAuth-Scopes`, which the token-grant read takes from its answer.
+`connectors/github/routes_test.go` pins the declared headers and documents to
+what the Connector sends and reads, and the write and alert Routes to the paths
+it sends.
+
 It advertises `tracker.comments`, read over GraphQL because REST reports no
 minimized state: a Connector that advertises the capability attests that it
 reports each comment's `minimized` faithfully, so the launcher still drops a
@@ -3467,7 +3479,13 @@ no label registry. Its Route table is `GET` routes on the `{base}` host,
 `/rest/api/2/myself` and `/rest/api/2/project/{repo}/statuses`, `PUT` and `POST`
 on `/rest/api/2/issue` (the label edit; a transition, a comment and an issue
 create), and
-`POST /rest/api/3/search/approximate-count`. The writes and the label read widen
+`POST /rest/api/3/search/approximate-count`, which only counts. Every Route is
+a subtree root, so the table admits more than the Connector sends:
+`/rest/api/2/search` also admits `GET /rest/api/2/search/jql`, which Cloud's
+walk needs, and `/rest/api/2/issue` also admits any other read under an issue
+(worklogs, attachments), none of which the Connector uses; the surplus on the
+write Routes is listed in [SECURITY.md](../SECURITY.md#threat-model). `{repo}`
+in the statuses path is the Jira project key. The writes and the label read widen
 the table beyond a Consumer's accepted baseline, so doctor's
 `connector-routes-widened[jira]` row lists them as `+` lines until the
 Consumer runs `spindrift connectors accept` and commits
@@ -3537,6 +3555,31 @@ is registered, and the grant is baselined in
 `spindrift-connector-routes.json` (by `spindrift connectors accept`) so
 doctor's `connector-routes-widened[forgejo]`
 row reports it as accepted.
+
+Each Route, in table order (the first match wins), with `R` for
+`/api/v1/repos/{repo}`:
+
+| Route | shape | what it carries, and why it has that shape |
+|-------|-------|--------------------------------------------|
+| `GET /api/v1/version` | exact | the server version, read once per instance to choose the thread-reply endpoint |
+| `GET R/actions/jobs/*/logs` | one `*` segment, `followRedirect` | a failing job's log. It is listed ahead of the repository root so the log matches it and an over-cap log arrives as its tail; any other `GET` under `/actions/jobs` falls to the repository root, without tail mode |
+| `GET R` | subtree root, declares `X-Total-Count` | every other read: the repository itself (the probe and the allowed merge styles), the PR list, one PR and its files, the compare for how far a PR is behind, the head commit's statuses, a run and its jobs list, a branch's lookup and protection flag, the issue list (also the open-issue count, the labeled scan and the text search), one issue, its comments and native dependencies, a PR's reviews and each review's comments, and the repository's labels. A root cannot be pinned to the repository document alone, so it admits every `GET` under the repository. The issue count and the review list read `X-Total-Count` off its answers |
+| `POST R/pulls` | exact | open a PR |
+| `PATCH R/pulls/*` | exact | the draft flip, a title rewrite |
+| `POST R/pulls/*/merge` | exact | the merge and the auto-merge request |
+| `POST R/pulls/*/comments/*/replies` | exact | a review-thread reply on Forgejo 18 and later |
+| `POST R/pulls/*/reviews/*/comments` | exact | a review-thread reply on Forgejo 15 to 17, posted into the root comment's review |
+| `POST R/issues` | exact | file an issue |
+| `POST R/issues/*/comments` | exact | a comment on an issue or a PR |
+| `PATCH R/issues/*` | exact | close an issue |
+| `PUT R/issues/*/labels` | exact | replace an issue's label set |
+| `DELETE R/branches` | subtree root | delete a branch, whose name (`agent/issue-N`) spans segments |
+| `POST R/labels` | subtree root | create a label; it admits any label create |
+| `GET /api/v1/orgs` | subtree root, not pinned | the owner's org labels. Core substitutes only `{base}` and `{repo}`, so the Route admits every org read, and no write |
+
+The exact `/pulls` and `/issues` writes each admit the one path the Connector
+sends, so the host refuses a review, an approval and a thread's resolve;
+`connectors/forgejo/routes_test.go` pins that.
 
 `FORGEJO_BASE_URL` must be an https URL: the row's routes are https only, and a
 plain row whose base is unset or not https is dropped, so the forge build
@@ -9323,7 +9366,7 @@ and still needs a real git remote — pair `ISSUE_TRACKER=local` with a `git`
 Code Forge for the fully private loop, or with `github` to keep opening PRs
 against a real repo while keeping the issue backlog itself private.
 
-A local issue has no in-box reachability — there's no server to reach, and
+A local issue lives on no server — there is nothing to reach, and
 the Box holds neither a forge CLI (issue #6902) nor a forge token (issue
 #6900) to reach one with. Neither the subject issue's own body nor its linked
 issues need an in-box read: the launcher resolves the subject issue's
@@ -9592,6 +9635,25 @@ the forge are the same backend and that backend has pull requests
 Default off, because the local tracker's whole premise is a private ticket
 folder (see above); opt in only if you want that traceability and have
 weighed the slug leaking into the (shared, `github` Code Forge) PR body.
+
+#### Closing keywords in a host-opened PR body
+
+The body of a PR the host opens is Box-authored text, so a line such as
+`fix: closes #999` could close an unrelated issue on merge. Before it opens the
+PR, the host defuses every closing keyword in the body except one that names
+the dispatched issue, and only where the pairing above asks for `Closes`; under
+any other pairing it defuses them all. Commit subjects in a description the
+host reconstructs, and the land-delta line, are defused the same way. The PR
+title is not rewritten.
+
+| rule | behaviour |
+|------|-----------|
+| Keywords | the nine defaults (`close`, `fix`, `resolve` and their `-s`/`-d` inflections), in any case, as whole words: an ASCII letter or digit on either side makes it no keyword (`prefix`, `closest`), and anything else, `_`, `*`, `(` and a no-break space included, is a boundary |
+| Defusing | a zero-width space (U+200B) goes after the keyword's first letter, whatever follows it. The keyword is split, not the reference, because the keyword set is closed and reference syntaxes are open-ended. Identifiers and link targets that hold a keyword (`close_fd`, `fix-login.md`) are split too, which breaks such a link |
+| Spared | a keyword naming the dispatched issue in Forgejo's exact form: an ASCII keyword at the start of the text or after whitespace, `(` or `[`; an optional `:`; exactly one space; `#N`; then whitespace, the end, `)`, `]`, a quote, or one of `:;,.?!` before whitespace or the end. `Closes#9`, `Closes:#9`, a tab, two spaces or a no-break space are defused. When nothing was spared the host appends `Closes #N` |
+| Forgejo | its parser (`modules/references/references.go`) wants the keyword right before the reference, so a split keyword defuses every reference form after it. It strips Markdown first, so `**Closes** #N` and `_Closes #N_` close an issue there; both are defused |
+| GitHub | it documents only `KEYWORD #N`, `KEYWORD OWNER/REPO#N` and the colon variant. `GH-N`, `!N`, a no-break space separator, scheme-less and `www.` URLs and multi-`/issues/N` URLs are unverified, and defusing them rests on one assumption: a U+200B inside the keyword stops it matching |
+| Not covered | a keyword an instance adds through Forgejo's `CLOSE_KEYWORDS` setting, and HTML character references (`Clo&#115;es`), which pass through undecoded |
 
 ### Local code forge (`CODE_FORGE=local`)
 
@@ -10577,6 +10639,227 @@ The starter is a minimal Go example. To retarget it:
 - **`prompts/fix-prompt.md`** — the warm-fix counterpart run on a
   CI-red fix box (`FIX_PASS` set); tune it in step with `issue-prompt.md`'s
   test commands and commit conventions.
+
+---
+
+## Registry row fields
+
+Several of spindrift's registries are plain Nix row lists under `lib/` that
+`nix run .#regen` renders into Go. This section is for someone adding or
+changing a row: it lists the fields a row may carry, which are required, and
+what an omitted one means. A field that lands in a generated Go `Descriptor`
+is documented on that struct, from the `doc` of its entry in the renderer's
+`rowFields` table (`lib/renderers.nix`); adding such a field is one entry
+there plus a regen. Each registry is an explicit list because its order is
+load-bearing, so it is never read with `builtins.readDir`.
+
+### Backend rows
+
+`lib/backends/default.nix` lists one row per `ISSUE_TRACKER`/`CODE_FORGE`
+backend, each in `lib/backends/<name>.nix`. List order is the choice order of
+both axes, and an unknown row attribute fails the render. `name`,
+`displayName`, `goVar` and `consumerStanza` are required.
+The capability bools (`validAsTracker`, `relayCapable`, `labelRegistry` and
+the rest) default to false and are described on `backend.Descriptor` in
+`cmd/launcher/internal/backend/registry_gen.go`; the fields below are the
+ones with a non-obvious default or no Go counterpart.
+
+| field | default when omitted | meaning |
+| ----- | -------------------- | ------- |
+| `goVar` | required | the exported Go variable; explicit because no casing rule renders `github` as `GitHub` |
+| `displayName` | required | the prompt's `${FORGE_DISPLAY_NAME}`; not title-cased by rule (`local` stays `local`) |
+| `tokenEnvVar` | no bearer token | the backend's token env var |
+| `trackerAxisRead`, `trackerAxisWrite` | `"GITHUB"` | the tracker's read and write step signals; set both or neither |
+| `trackerAxisFiler`, `forgeBackend` | `"GH"` | the Filer and Code Forge signals; `trackerAxisFiler` needs `trackerAxisRead` |
+| `doctorSlugHint` | doctor's github-shaped hint | the knob doctor names when the tracker's repo is not found |
+| `trackerScopeKnob` | the repo slug scopes the tracker | the schema key whose value is the Tracker scope |
+| `bareRefClosesIssues` | false | the tracker is the repo's own issue list, so a bare `Closes #N` closes issue N; `mkHarness` then requires the Tracker scope to equal `REPO_SLUG` |
+| `routeKinds` | none | the Issue route kinds the tracker translates; `mkHarness` rejects a route kind the row does not declare |
+| `quickstart` | no remote-host detection | `{ hosts; axes; }`: the git remote hosts that identify the backend and the axes a matching remote pre-selects |
+| `knobs` | none | env-schema entries the row owns, keyed by schema key, which `lib/row-knobs.nix` folds into the schema |
+| `validateKnobs` | no validation | a function from the merged defaults to true that throws on a bad value of an owned knob |
+| `consumerStanza` | required | `{ connectorKnobs; flakeInput; connectorData; }`, what a Consumer of the backend configures |
+| `identityEnvVar` | none | the env of the core knob a Connector row of this name may name as its Basic `identity` |
+| `core` | false | the core build keeps the backend, so the core Go test run covers it and it gets no per-row test derivation |
+| `goTestRepoFiles` | none | repo-root-relative files the backend's Go tests read, copied into its test source |
+| `goTestBuildsOn` | none | the sibling backend whose package this one uses as a library; not allowed on a `core` row |
+
+Omission is the only way to ask for a default. An explicit `""` fails the
+render for `tokenEnvVar`, `doctorSlugHint`, `trackerAxisRead`,
+`trackerAxisFiler` and `forgeBackend`, because the generated Go cannot tell
+`""` from omitted. `trackerAxisWrite = ""` is legal and means the tracker has
+no write axis, as on `local`.
+
+A `quickstart` block needs non-empty `hosts` and `axes`; `axes` must include
+`tracker`, and each axis named must be one the row is valid for. The block
+only drives remote-host detection: the wizard offers a row on every axis it
+is valid for whenever it can collect the row's credential, block or not.
+
+A `knobs` entry with `flakeOption = true` becomes a settings line of the
+row's Consumer stanza. It serves the axis its `group` implies (`issues` is
+the tracker, `forge` the Code Forge) unless it sets `axes`, a non-empty
+subset of `tracker` and `forge`. `validateKnobs` runs only for the selected
+tracker and forge rows, so a knob of an unselected backend stays dead config.
+An env name or schema key that two declarations share fails evaluation.
+
+In `consumerStanza`, `connectorKnobs` names the Connector's credential knobs,
+each a secret stanza beside the row's own token, and evaluation fails when
+the Connector declares a secret knob the list omits. A null `flakeInput` and
+`connectorData` mean the batteries flake already carries the backend;
+otherwise `flakeInput` is the text for the Consumer's `inputs` and
+`connectorData` the expression for its `spindrift.connectorData` entry.
+
+### Conditional fragment rows
+
+`lib/fragments.nix` is the Conditional fragment registry. The prompt
+paragraphs under [Option surface](#option-surface) describe what a row does
+and how an `axis` row picks its folder; these are the fields. Rows render in
+list order, so a fragment may reference only the `var` of a row above it: a
+later row's variable is still unset and its literal token would leak into the
+prompt.
+
+| field | default when omitted | meaning |
+| ----- | -------------------- | ------- |
+| `fragment` | required | the file's basename under `prompts/fragments/`, or under `fragments/<folder>/` on an `axis` row |
+| `var` | required | the variable the rendered text binds to; bound empty when the gate is off |
+| `gate` | ungated: always renders | a name from the Gate vocabulary (`lib/gate-vocabulary.nix`), where a new gate is declared first |
+| `axis` | a plain root-level row | `"tracker"`, `"filer"` or `"forge"`; the row's per-folder files are declared in the `shipped` map of `lib/fragment-paths.nix` |
+| `shared` | false | on an `axis` row, fall back to the root-level file when the folder has none |
+| `extraSubstVars` | `[]` | the allowlisted variables the fragment's own body interpolates, `FORGE_DISPLAY_NAME` included; a fragment that only splices the `var` of a row above lists nothing |
+| `inline` | false | bind `var` without the trailing blank line a step variable carries, for a parent that splices it mid-sentence |
+| `inverseOf` | none | the on-gate this row's gate is the exact complement of; `lib/fragment-pairs.nix` checks the pair's shape at evaluation |
+| `signalChannel` | none | the marker channel (`comment`, `pr-intent` or `issue-intent`) a `_LOG` or `_SOCKET` row instructs |
+
+Two rows may share one `var` only when their gates are never on together:
+the row whose gate is on binds the variable and the others leave it alone.
+Nothing checks that exclusivity outside an `inverseOf` pair, and with
+overlapping gates the last row that is on wins.
+
+Only a row that sends or prints the signal carries `signalChannel`. The
+prompt-contract checks (`lib/prompt-contract.nix`) derive the marker or
+`driver-exec signal` call its fragment must contain from the channel, require
+its gate to end in `_LOG` or `_SOCKET`, and require the partner row on the
+other carrier with the same channel.
+
+### Dispatch kind rows
+
+`lib/dispatch-kinds/default.nix` lists one row per [Dispatch
+kind](../CONTEXT.md), each in `lib/dispatch-kinds/<name>.nix`. List order is
+`dispatchkind.All`'s order, the daemon's default pool order. Attributes are
+camelCase mirrors of the `Descriptor` fields in
+`cmd/launcher/internal/dispatchkind/kinds_gen.go`, which documents each one.
+An unknown attribute, `prompts` key or `knobs` key fails the render.
+
+- An enum-valued attribute (`keying`, `labels`, `settle`, `daemonPriority`,
+  `demandSource`, `contract`, `tracker`, `enablement`) is required and holds
+  the Go constant's name verbatim.
+- An omitted bool, string, `prompts` member or `statuses` list renders as its
+  Go zero value.
+- `preflight` is required: `{ when = "none"; }`, or `when` of `"named"` or
+  `"drawn"` with the doctor `flag` it passes.
+- `goVar` names the exported Go variable. Exactly one row sets
+  `default = true`, which becomes `dispatchkind.Default`.
+- A row keyed `ByChore` must set `ledgerRefNamespace` (ending in `/`),
+  `keyPrefix` (not starting with a digit, so it cannot overlap an issue key)
+  and `unitPromptDir`, and may set `patchRef`. Key prefixes and ref
+  namespaces must be prefix-free across those rows, and `unitPromptDir`
+  distinct. Its `knobs` name the env knobs the Ledger engine reads and must
+  include `units`, `maxSweepsPerDay`, `maxFindingsPerDay`,
+  `maxFindingsPerSweep` and `dailyTokenCeiling`. Exactly one such row sets
+  `defaultLedger = true`, which becomes `dispatchkind.DefaultLedger`.
+- An issue-keyed row sets none of the Ledger attributes and no `knobs`.
+
+### Runner family rows
+
+`lib/runners/default.nix` lists one row per family of the `runtime` knob,
+each in `lib/runners/<name>.nix`. `lib/runners/index.nix` derives the
+`runtime` enum and the runtime-to-family lookup from the rows, so a runtime
+value is named in one place, and the first runtime listed is the default.
+Every field but `knobs` is required, and an unknown one fails the render.
+
+| field | meaning |
+| ----- | ------- |
+| `name` | the family string the launcher receives as `RUNNER_KIND` |
+| `goName` | names the exported Go variable and its `Kind` constant (`OCI`, `KindOCI`) |
+| `runtimes` | the `runtime` values the family serves; a value may appear in one row only |
+| `artifact` | what the family builds: `oci-image` or `store-closure` |
+| `networkModes` | the `NETWORK_MODE` values the family can render |
+| `imageAttrName` | the default flake package name the artifact is exposed under |
+| `runArtifacts` | a function returning the run-document keys only this family renders |
+| `unhonoured` | `{ settings; networkModes; }`: the settings the family ignores and, per runtime, the network modes it accepts but renders without effect |
+| `knobs` | optional env-schema entries the row owns, folded in as for a backend row |
+
+`unhonoured.settings` lists only the family's own exceptions: the index adds
+every other row's knobs, and a row that lists one of those, or one of its own
+knobs, fails evaluation.
+
+### Chore catalog rows
+
+`lib/chore-catalog.nix` declares the built-in [Butler](#butler) Chores. The
+default of `BUTLER_CHORE_CLASSES`, the generated Go built-ins and the docs
+derive from it, and list order fixes the layout of that default. A Chore's
+prompt file is not a row field: it resolves by name from the chores
+directory, which a Consumer may replace.
+
+| field | default when omitted | meaning |
+| ----- | -------------------- | ------- |
+| `name` | required | the Chore's name |
+| `classList` | required | the closed set of classes a Box classifies a finding into |
+| `promotionClasses` | required, may be `[]` | the default promotion allow-list, a subset of `classList` |
+| `patchClasses` | required, may be `[]` | the default patch-eligible subset of `classList` |
+| `scopeSource` | `"tree"` | `"tree"`, or `"records"` for a Chore that reads the dispatch record store |
+| `every` | the `BUTLER_EVERY` default interval | the Chore's default sweep interval, a Go duration |
+| `findingLabel` | none | a provenance label every finding of the Chore wears |
+| `mergeByHand` | false | the host never merges a PR that closes one of the Chore's findings; needs a non-empty `findingLabel` |
+| `knobs` | none | env-schema entries the row owns; a row with knobs lives in `lib/chores/<name>.nix` |
+| `minRecordsKnob` | none | the key of the row's own knob holding the minimum count of new Records before a sweep is due |
+
+A records-scoped Chore never promotes or patches, so it declares both class
+lists empty, and it must name a `minRecordsKnob`.
+
+### Connector protocol SDK bindings
+
+`lib/connector-protocol/sdk.nix` says how the SDK spells the Connector
+protocol's values in Go. It holds no protocol value of its own: every key
+names a value in the protocol description
+(`lib/connector-protocol/default.nix`), and the render fails on a key the
+description lacks. It lists only what a Connector imports, because the SDK's
+exported names must not change. A name it does not list is derived and
+unexported: `cap<Suffix>` for a capability, `method<Suffix>` for a method,
+and the description's own name in Go case for the rest.
+
+- A `structs` entry binds a wire struct to the description shape it renders
+  from: a `type` row, or a method's `params`. The description governs the
+  field set, so the render fails on a field the shape lacks and on one the
+  list leaves out; the list supplies field order, Go presentation and docs.
+  A field is its JSON name, or a set with `json` and any of `go` (the Go
+  name, else the JSON name in Go case), `type` (the Go type, else derived),
+  `omitempty` and `doc`. `embed` splices in another bound struct, whose
+  fields count as this one's. `tagless` renders no JSON tags, the Go name
+  being the JSON name.
+- An `enums` entry binds the SDK's Go values of a description enum to their
+  wire names: `path` is the enum's dotted path, `type` the Go type, `var` the
+  unexported map the render emits, and `names` maps each enum value to its Go
+  constant. The render fails on a value `names` lacks or adds, so the wire
+  spelling stays the description's alone.
+
+### CLI flag rows
+
+`lib/cli-flags.nix` holds the launcher flags that are not schema knobs. A
+row reaches the parser, `spindrift --help --all`, the completions and the man
+page together.
+
+| field | default when omitted | meaning |
+| ----- | -------------------- | ------- |
+| `flag` | required | the flag's name without the leading `--` |
+| `doc` | required | the help text |
+| `verb` | required | the verb, or list of verbs, the parser accepts the flag after; `null` accepts it anywhere |
+| `arg` | required | the value's placeholder; `null` makes the flag boolean |
+| `short` | none | the single-letter short form, without the dash |
+| `intercepted` | false | the launcher acts on the flag before flag parsing, so the row feeds only help, completions and the man page |
+
+`--input`, the path of the Launcher input document, is deliberately not a
+row: the Nix wrapper and the daemon pass it, and a user never types it.
 
 ---
 
@@ -12887,6 +13170,26 @@ by its URL, so a human reads the advisory on the forge. The finding
 carries no dispatch label unless it is promoted; any other finding waits for a
 human to promote it to `ready-for-agent`. There is no patch rung.
 
+**Fix PR matching.** The github Connector finds a dependency alert's Fix PR
+by branch name, among the open PRs `dependabot[bot]` authored. A Dependabot branch is
+`dependabot/<manager>/[<job dir>/]<name>-<version>`, and the match wants the
+alert's manifest directory, the package name as Dependabot spells it in a
+branch, `-`, and then a digit. Only the manifest's own directory matches; a
+GitHub Actions alert under `.github/workflows` also matches a job at the
+repository root. When several PRs match, the highest-numbered one is the Fix
+PR. A missed Fix PR leaves the alert with none, so it reaches the Box once the
+24 hours pass.
+
+| case | result |
+|------|--------|
+| a grouped update | missed: the branch names the group, not the package |
+| a custom `pull-request-branch-name` separator | missed: the branch does not start `dependabot/` |
+| a root job bumping a nested manifest (Maven child poms, Gradle subprojects, pip `requirements/*.txt`) | missed: the branch carries the job's directory, not the manifest's |
+| a job with a `target-branch` | missed: the branch has an extra segment |
+| a version that does not start with a digit right after `<name>-`, such as a multi-dependency security update or an Actions bump to a letter-led SHA | missed |
+| a same-named package of another ecosystem in the same directory | matched wrongly: the `<manager>` segment is not compared, since one alert ecosystem maps to several managers |
+| a root-manifest package `@web/lodash` beside a `lodash` bump under `web/` | matched wrongly: both spell the branch `web/lodash-<version>` |
+
 Promotion is the Butler's (see [Butler](#butler), Auto-promotion), reused with
 the kind's own knobs, and it is off by default. The host adds the dispatch
 label at settle only when every gate holds: the finding's class is on its
@@ -13094,6 +13397,25 @@ mistakes abandoned work for finished work, and a settle goroutine that
 outlives the abort abandons at its next checkpoint rather than driving the
 issue to a terminal state behind it. `SIGKILL` remains uncatchable and abrupt
 — the last resort no code path can intercept.
+
+### Recover exit codes in the Actions workflows
+
+`spindrift recover <n>` exits with three of the codes above. The
+`agent-recover.yml` workflows (GitHub and Forgejo) run it after claiming the
+issue onto `agent-in-progress`, and their park step, which comments and moves
+the issue to `agent-failed`, fires on any non-zero exit of the recover step. A
+failure in an earlier step (setup or its build) parks nothing. On a failure
+the verb writes its error as the step's `recover-reason` output, which the park
+comment quotes; with none the comment says `unknown error — see run logs`.
+
+| recover exit | `recover-reason` | what happened | labels when the step ends | park step |
+|--------------|------------------|---------------|---------------------------|-----------|
+| 0 | none | another launcher process holds the issue's claim for a live Box, so recover skipped it | untouched | does not fire |
+| 0 | none | recover adopted an open PR, or with none a relayed finished branch, and settled it | already swapped by the settle | does not fire |
+| 0 | none | nothing could be adopted, but the issue was `agent-complete` before the claim and recover restored that state. This needs a tracker that serves the prior-claim read, which of the first-party Connectors only github does | `agent-complete` restored | does not fire |
+| 1 | written | nothing to adopt: no open PR and no relayed branch, unreviewed work that needs human triage, a failed relay, an issue that cannot be fetched, or a claim or PR lookup that errors | untouched | fires |
+| 1 | none | `recover` failed before its take started: bad flags, or a config that bootstrap rejected (exit 1 here, not 6) | untouched | fires |
+| 7 | none | a signalled stop. The label may already have moved: an abort reclaims the issue, or a settle finished first | untouched or moved | fires, unless the job was cancelled |
 
 ## Continuous dispatch
 
