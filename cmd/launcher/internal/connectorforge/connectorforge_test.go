@@ -23,20 +23,27 @@ const prURL7 = "https://github.com/o/r/pull/7"
 
 type recordedCall = schematest.Call
 
+// recordCall captures params as they cross the wire: marshalled, then decoded
+// to the generic shape the schema check validates.
+func recordCall(t *testing.T, method string, params any) recordedCall {
+	t.Helper()
+	raw, err := json.Marshal(params)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(raw, &p); err != nil {
+		t.Fatal(err)
+	}
+	return recordedCall{Method: method, Params: p}
+}
+
 // stubGuest answers each method with the JSON in replies and records the calls.
 func stubGuest(t *testing.T, replies map[string]string) (guestCall, *[]recordedCall) {
 	t.Helper()
 	var calls []recordedCall
 	return func(_ context.Context, method string, params, result any) error {
-		raw, err := json.Marshal(params)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var p map[string]any
-		if err := json.Unmarshal(raw, &p); err != nil {
-			t.Fatal(err)
-		}
-		calls = append(calls, recordedCall{Method: method, Params: p})
+		calls = append(calls, recordCall(t, method, params))
 		reply, ok := replies[method]
 		if !ok {
 			return errors.New("guest: no such method " + method)

@@ -15,6 +15,7 @@ import (
 	"spindrift.dev/launcher/internal/connectorcall"
 	"spindrift.dev/launcher/internal/connectorhost"
 	"spindrift.dev/launcher/internal/connectorprotocol"
+	"spindrift.dev/launcher/internal/connectorprotocol/schematest"
 	"spindrift.dev/launcher/internal/forge"
 	"spindrift.dev/launcher/internal/retry"
 )
@@ -36,7 +37,9 @@ type prHarness struct {
 	f     forge.CodeForge
 	caps  forge.Capabilities
 	calls []string
-	git   *recordingGit
+	// recorded holds each call's params as they cross the wire, for schema conformance.
+	recorded []recordedCall
+	git      *recordingGit
 	// sleeps records each pause the composed forge asked its clock for.
 	sleeps []time.Duration
 	// audit receives the refusals core audits.
@@ -46,8 +49,9 @@ type prHarness struct {
 func newPRHarness(t *testing.T, caps []string, replies map[string]any) *prHarness {
 	t.Helper()
 	h := &prHarness{git: &recordingGit{}}
-	call := func(_ context.Context, method string, _, result any) error {
+	call := func(_ context.Context, method string, params, result any) error {
 		h.calls = append(h.calls, method)
+		h.recorded = append(h.recorded, recordCall(t, method, params))
 		switch r := replies[method].(type) {
 		case nil:
 			return errors.New("guest: no such method " + method)
@@ -359,6 +363,7 @@ func TestCanAutoMergeNeedsTheCapability(t *testing.T) {
 	if err := h.pr().EnqueueAutoMerge(prURL7); err != nil {
 		t.Fatalf("EnqueueAutoMerge: %v", err)
 	}
+	schematest.RequireConforms(t, h.recorded, nil)
 }
 
 func TestRerunFailedCIIssuesTheNumberedCallAndPassesTheErrorThrough(t *testing.T) {
@@ -746,6 +751,7 @@ func TestMarkDraftCommentAndURLPinning(t *testing.T) {
 	if err := h.pr().MarkReady("https://evil.example/o/r/pull/7"); err == nil || len(h.calls) != 3 {
 		t.Errorf("MarkReady on a foreign URL = %v, calls %v; want a refusal before any call", err, h.calls)
 	}
+	schematest.RequireConforms(t, h.recorded, nil)
 }
 
 func TestRebasePRHeadPinsTheHeadBranch(t *testing.T) {
@@ -811,6 +817,7 @@ func TestCreateDraftPR(t *testing.T) {
 	if url, ok, err := h.caps.DraftPRCreator.CreateDraftPR("t", "b", "main", "agent/issue-1"); url != prURL7 || !ok || err != nil {
 		t.Fatalf("CreateDraftPR = (%q, %v, %v)", url, ok, err)
 	}
+	schematest.RequireConforms(t, h.recorded, nil)
 
 	t.Run("adopts an existing open PR", func(t *testing.T) {
 		h := newPRHarness(t, []string{capDraftPRs}, map[string]any{
@@ -819,6 +826,7 @@ func TestCreateDraftPR(t *testing.T) {
 		if url, ok, err := h.caps.DraftPRCreator.CreateDraftPR("t", "b", "main", "agent/issue-1"); url != prURL7 || ok || err != nil {
 			t.Fatalf("CreateDraftPR = (%q, %v, %v), want adopted", url, ok, err)
 		}
+		schematest.RequireConforms(t, h.recorded, nil)
 	})
 	t.Run("returns the create error when nothing is open", func(t *testing.T) {
 		cause := classed(connectorhost.Permanent)
@@ -826,6 +834,7 @@ func TestCreateDraftPR(t *testing.T) {
 		if _, _, err := h.caps.DraftPRCreator.CreateDraftPR("t", "b", "main", "agent/issue-1"); !errors.Is(err, cause) {
 			t.Fatalf("CreateDraftPR = %v, want the create error", err)
 		}
+		schematest.RequireConforms(t, h.recorded, nil)
 	})
 	t.Run("refuses a foreign PR", func(t *testing.T) {
 		h := newPRHarness(t, []string{capDraftPRs}, map[string]any{
@@ -838,6 +847,7 @@ func TestCreateDraftPR(t *testing.T) {
 		if !slices.Equal(h.calls, []string{"forge.openPR"}) {
 			t.Errorf("calls = %v, want only forge.openPR (a refused answer is not adopted)", h.calls)
 		}
+		schematest.RequireConforms(t, h.recorded, nil)
 	})
 }
 
