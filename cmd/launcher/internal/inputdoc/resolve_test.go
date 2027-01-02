@@ -295,33 +295,6 @@ func TestResolved_Setting(t *testing.T) {
 	}
 }
 
-func TestResolve_VerbArgsAreReturnedUntouched(t *testing.T) {
-	args := []string{
-		"run", "--no-build", "--yes", "--base-branch", "x", "42",
-		"--some-doctor-opt", "v", "--gh-token-file", "--base-branch",
-		"--", "--model", "y", "--base-branch", "z",
-	}
-	r := mustResolve(t, args, nil, nil)
-	want := []string{
-		"run", "--no-build", "--yes", "42",
-		"--some-doctor-opt", "v", "--gh-token-file", "--base-branch",
-		"--", "--model", "y", "--base-branch", "z",
-	}
-	if !reflect.DeepEqual(r.Args, want) {
-		t.Errorf("Args = %q, want %q", r.Args, want)
-	}
-	if r.Knobs.BaseBranch != "x" {
-		t.Errorf("BaseBranch = %q, want x (the flag before --, not the one after)", r.Knobs.BaseBranch)
-	}
-}
-
-func TestResolve_ValueFlagWithEqualsIsNotASchemaMatch(t *testing.T) {
-	r := mustResolve(t, []string{"--base-branch=dev"}, nil, nil)
-	if !reflect.DeepEqual(r.Args, []string{"--base-branch=dev"}) || r.Knobs.BaseBranch != "main" {
-		t.Errorf("Args = %q, BaseBranch = %q; want the token passed through and the default kept", r.Args, r.Knobs.BaseBranch)
-	}
-}
-
 func TestResolve_ArtifactsComeFromTheDocumentOnly(t *testing.T) {
 	var arts Artifacts
 	if err := json.Unmarshal([]byte(`{"RUNNER_KIND":"oci","DRIVER":"claude","IMAGE_TAG":"img:1"}`), &arts); err != nil {
@@ -351,6 +324,10 @@ func TestResolve_FlagErrors(t *testing.T) {
 	}{
 		{"invalid bool", []string{"--continuous-dispatch=maybe"}, `flag --continuous-dispatch: invalid boolean value "maybe"`},
 		{"value flag without a value", []string{"--base-branch"}, "flag --base-branch requires a value"},
+		{"value flag spelled with equals", []string{"--base-branch=dev"}, `token "--base-branch=dev" is not a schema flag`},
+		{"verb token", []string{"run"}, `token "run" is not a schema flag`},
+		{"double dash", []string{"--"}, `token "--" is not a schema flag`},
+		{"secret flag", []string{"--gh-token-file", "p"}, `token "--gh-token-file" is not a schema flag`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -427,9 +404,6 @@ func TestResolved_FlagArgs_RoundTripsAndSkipsLauncherIgnores(t *testing.T) {
 	r.Knobs.DaemonIdleFloor = "" // LauncherIgnores: dropped on purpose
 	if !reflect.DeepEqual(again.Knobs, r.Knobs) {
 		t.Errorf("round-trip Knobs = %+v, want %+v", again.Knobs, r.Knobs)
-	}
-	if len(again.Args) != 0 {
-		t.Errorf("round-trip Args = %q, want none", again.Args)
 	}
 }
 
@@ -555,9 +529,9 @@ func TestFlaglessKnob_HasNoFlagAndNamesSettingsPath(t *testing.T) {
 			t.Errorf("LookupSchemaFlag(%q) = %q, want no match for a flagless row", arg, e.Env)
 		}
 	}
-	explicit, rest, err := scanSchemaFlags([]string{"--issue-route", "label=x"})
-	if err != nil || len(explicit) != 0 || len(rest) != 2 {
-		t.Errorf("scanSchemaFlags = (%v, %v, %v), want the flag left unconsumed", explicit, rest, err)
+	_, err := scanSchemaFlags([]string{"--issue-route", "label=x"})
+	if err == nil || err.Error() != `token "--issue-route" is not a schema flag` {
+		t.Errorf("scanSchemaFlags error = %v, want the flag rejected unconsumed", err)
 	}
 
 	want := "ISSUE_ROUTE=label=x set in environment — knob env vars are not read; use issues.route"
