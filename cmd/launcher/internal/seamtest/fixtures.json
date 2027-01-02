@@ -4,6 +4,7 @@
   "agent-paths-preamble.sh",
   "check-contract.md",
   "comms-contract.md",
+  "connector-tracker-filer-dedup.md",
   "driver-preamble.sh",
   "forbidden-markers-registry.json",
   "fragments-registry.json",
