@@ -105,6 +105,7 @@ in
 
         	"spindrift.dev/launcher/internal/promptassembly"
         	"spindrift.dev/launcher/internal/testutil"
+        	"spindrift.dev/launcher/internal/testutil/repopath"
         )
 
         // TestBakedSkillsAddRowGuard is spliced into a reconstructed, compiled
@@ -123,16 +124,20 @@ in
         	// The registry is only the injected row, so the sentinel can come from
         	// nowhere else. It borrows a real fragment/var pair so its effect is
         	// observable through the ''${CAVEMAN_STEP} placeholder.
-        	registryPath := testutil.WriteRegistry(t, []promptassembly.FragmentRow{{
-        		Gate:     "TEST_SKILL_BAKED",
-        		Fragment: "caveman-directive.md",
-        		Var:      "CAVEMAN_STEP",
-        	}})
+        	row := promptassembly.FragmentRow{Gate: "TEST_SKILL_BAKED", Fragment: "caveman-directive.md", Var: "CAVEMAN_STEP"}
+        	registryPath := testutil.WriteRegistry(t, []promptassembly.FragmentRow{row})
 
-        	// distinctiveSentinel is caveman-directive.md's only sentence --
-        	// unique enough that it never otherwise appears in the
-        	// covered-cell prompt.
-        	const distinctiveSentinel = "Default to the `/caveman` skill for all narration and prose output this run."
+        	// distinctiveSentinel is the injected row's fragment's full trimmed
+        	// text, read from the file so a reword cannot break this check. It
+        	// relies on that text never otherwise appearing in the covered-cell prompt.
+        	directiveRaw, err := os.ReadFile(filepath.Join(repopath.PromptsDir(), "fragments", row.Fragment))
+        	if err != nil {
+        		t.Fatalf("read caveman directive fragment: %v", err)
+        	}
+        	distinctiveSentinel := strings.TrimSpace(string(directiveRaw))
+        	if distinctiveSentinel == "" {
+        		t.Fatalf("caveman directive fragment is empty; the false-branch check would be vacuous")
+        	}
 
         	run := func(testSkillBaked bool) string {
         		promptOutput := filepath.Join(t.TempDir(), "prompt.txt")
