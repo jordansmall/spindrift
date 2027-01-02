@@ -8,8 +8,7 @@
 # `GET /search/issues` is not pinned to the repository: a Route restricts no
 # query string, so the path cannot name `{repo}`. It is read-only, and the
 # Connector always sends a `repo:` qualifier, quoting the caller's text so it
-# cannot add one. The App token-grant read, `GET /installation/repositories`,
-# is unpinned too (see tokengrant.go).
+# cannot add one.
 # The alert reads, `GET /dependabot/alerts` and `GET /code-scanning/alerts`,
 # are exact and pinned to `{repo}`; no secret-scanning Route exists.
 #
@@ -194,13 +193,6 @@ in
     host = "api.github.com";
     path = "/repos/{repo}/labels";
     exact = true;
-    requestHeaders = apiVersion;
-    responseHeaders = rateLimit;
-  }
-  {
-    method = "GET";
-    host = "api.github.com";
-    path = "/installation/repositories";
     requestHeaders = apiVersion;
     responseHeaders = rateLimit;
   }

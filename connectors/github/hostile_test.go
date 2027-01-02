@@ -68,8 +68,6 @@ func githubAnswer(v string) func(connector.Request) (connector.Response, error) 
 			header = map[string]string{"X-OAuth-Scopes": v}
 		case get && strings.HasSuffix(p, "/logs"):
 			body = "log line"
-		case get && p == "/installation/repositories":
-			body = `{"repositories":[{"full_name":"o/r","permissions":{"push":true}}]}`
 		case get && p == "/search/issues":
 			body = `{"items":[{"number":1,"title":` + q(v) + `,"state":"open","labels":[{"name":` + q(v) + `}]}]}`
 		case get && strings.HasSuffix(p, "/labels"):
@@ -154,7 +152,6 @@ func TestHostileInputs(t *testing.T) {
 		{"forge.autoMergeAllowed", func(string) error { _, err := autoMergeAllowed(ftgt); return err }},
 		{"forge.tokenGrant prefix", func(in string) error { _, err := tokenGrant(ftgt, in); return err }},
 		{"forge.tokenGrant scopes", func(string) error { _, err := tokenGrant(ftgt, "ghp_"); return err }},
-		{"forge.tokenGrant installation", func(string) error { _, err := tokenGrant(ftgt, "ghs_"); return err }},
 
 		{"tracker.issue", func(in string) error { _, err := issue(tgt, in); return err }},
 		{"tracker.comments", func(in string) error { _, err := commentsOf(tgt, in); return err }},

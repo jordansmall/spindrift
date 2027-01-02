@@ -1,8 +1,6 @@
 package main
 
 import (
-	"fmt"
-	"strconv"
 	"strings"
 
 	"spindrift.dev/sdk/connector"
@@ -23,18 +21,10 @@ const viewerQuery = `{viewer{login}}`
 
 // tokenGrant reports what the token the host attached may do. The host sends
 // only the token's prefix up to its first "_", so a fine-grained PAT
-// (github_pat_...) arrives as "github_". GitHub signals write capability
-// differently per shape: X-OAuth-Scopes for classic and OAuth tokens, and the
-// repository's `permissions.push` for an App installation token. Any other
-// shape is not introspectable.
-//
-// The classic read rides the already-declared `POST /graphql`. The
-// installation token's push comes from `GET /installation/repositories`, a
-// root that lets every load of the Connector list the installation's
-// repositories and their permissions. That small widening is the narrowest
-// option: GraphQL's viewerPermission is null for an App, and REST's `GET
-// /user` or `GET /repos/{repo}` would each need a subtree-admitting Route
-// every load of the Connector would inherit.
+// (github_pat_...) arrives as "github_". Classic and OAuth tokens signal write
+// capability in X-OAuth-Scopes, read over the already-declared `POST /graphql`.
+// Any other shape, an App installation token (ghs_) included, is not
+// introspectable.
 func tokenGrant(t forge.Target, prefix string) (forge.Grant, error) {
 	switch prefix {
 	case "ghp_", "gho_":
@@ -54,51 +44,6 @@ func tokenGrant(t forge.Target, prefix string) (forge.Grant, error) {
 			write = write || writeScopes[s]
 		}
 		return forge.Grant{Introspectable: true, WriteCapable: write, Scopes: scopes}, nil
-	case "ghs_":
-		push, err := installationPush(t)
-		if err != nil {
-			return forge.Grant{}, err
-		}
-		return forge.Grant{Introspectable: true, WriteCapable: push}, nil
 	}
 	return forge.Grant{Reason: notIntrospectableReason}, nil
-}
-
-// installationPush walks the installation's repositories for t.Repo and returns
-// its `permissions.push`. A repository the installation does not list, or one
-// listed without a push permission, is an error rather than a guess.
-func installationPush(t forge.Target) (bool, error) {
-	type page struct {
-		Repositories []struct {
-			FullName    string `json:"full_name"`
-			Permissions *struct {
-				Push *bool `json:"push"`
-			} `json:"permissions"`
-		} `json:"repositories"`
-	}
-	var push *bool
-	found := false
-	err := pagesOf(t.API, "/installation/repositories?per_page="+strconv.Itoa(pageSize),
-		func(p page) int { return len(p.Repositories) },
-		func(p page) bool {
-			for _, r := range p.Repositories {
-				if strings.EqualFold(r.FullName, t.Repo) {
-					found = true
-					if r.Permissions != nil {
-						push = r.Permissions.Push
-					}
-					return true
-				}
-			}
-			return false
-		})
-	switch {
-	case err != nil:
-		return false, err
-	case !found:
-		return false, fmt.Errorf("%s is not among the installation's repositories; cannot determine write capability", t.Repo)
-	case push == nil:
-		return false, fmt.Errorf("installation repository %s carries no push permission; cannot determine write capability", t.Repo)
-	}
-	return *push, nil
 }
