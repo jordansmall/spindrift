@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.40.3](https://github.com/jordansmall/spindrift/compare/v0.40.2...v0.40.3) (2027-01-02)
+
+
+### Features
+
+* **butler:** end a sweep's Box on a stop signal ([d4c633f](https://github.com/jordansmall/spindrift/commit/d4c633f4b753091247d3a75f7aec0fff08f42d4d)), closes [#8700](https://github.com/jordansmall/spindrift/issues/8700)
+* **butler:** judge units read-only through Runner.Verdicts ([fe49c3d](https://github.com/jordansmall/spindrift/commit/fe49c3d53d6b74a5f16a224bd6d4d62d0b01d313)), closes [#8697](https://github.com/jordansmall/spindrift/issues/8697)
+* **connectorhost:** store a not-due instant in the answer cache ([6234d02](https://github.com/jordansmall/spindrift/commit/6234d026ac10bc42ba1c838b2a97bcfe5f961238)), closes [#8699](https://github.com/jordansmall/spindrift/issues/8699)
+* **demand:** list each enabled Security source as due or not due ([c0310c6](https://github.com/jordansmall/spindrift/commit/c0310c66d06628bffada07d68f77aa6a43898a1f)), closes [#8697](https://github.com/jordansmall/spindrift/issues/8697)
+* **demand:** replay a Security source's not-due answer from the cache ([1731dea](https://github.com/jordansmall/spindrift/commit/1731deaf796808e4b11fbaf03ffcd17afffbc0f5)), closes [#8699](https://github.com/jordansmall/spindrift/issues/8699)
+* **demand:** report a Security source it cannot read as unreadable ([eeb8147](https://github.com/jordansmall/spindrift/commit/eeb81474ed165c6b67be49f41aa2d0412fef87e2)), closes [#8698](https://github.com/jordansmall/spindrift/issues/8698)
+* **launcher:** stop the butler and security verbs on a signal ([0e1aed9](https://github.com/jordansmall/spindrift/commit/0e1aed95b89fbda7f37f9c122a120c6039fa935f)), closes [#8700](https://github.com/jordansmall/spindrift/issues/8700)
+* **waves:** pass over an issue a live run holds before counting jobs ([4495ca2](https://github.com/jordansmall/spindrift/commit/4495ca286eeef623fa85b6ca8507cebfd2e40f0c)), closes [#8707](https://github.com/jordansmall/spindrift/issues/8707)
+
+
+### Documentation
+
+* add 0.40.3 release notes ([9842406](https://github.com/jordansmall/spindrift/commit/9842406729060ea4816986b1eaf4a2412186f854))
+* **demand:** publish the unreadable Security entry in the contract ([7961c0d](https://github.com/jordansmall/spindrift/commit/7961c0ddaec3c31e2a6e390b2c83c5b83053018e)), closes [#8698](https://github.com/jordansmall/spindrift/issues/8698)
+* **demand:** say --answer-cache also replays not-due Security sources ([9429bf9](https://github.com/jordansmall/spindrift/commit/9429bf93e40f0f55878851d454a8d24db04f6bbb)), closes [#8699](https://github.com/jordansmall/spindrift/issues/8699)
+* **launcher:** say where the github adapter's Mergeable comes from ([c3317c0](https://github.com/jordansmall/spindrift/commit/c3317c03ce1f2a94932023d81c1f22ea69beebd2)), closes [#8709](https://github.com/jordansmall/spindrift/issues/8709)
+* **protocol:** say a PR's mergeable speaks for a rebase merge ([1e6eb23](https://github.com/jordansmall/spindrift/commit/1e6eb239604654eacc5bfeed9fce800bdc8d9075)), closes [#8709](https://github.com/jordansmall/spindrift/issues/8709)
+* **reference:** cover the butler and security stop behaviour ([10a72c3](https://github.com/jordansmall/spindrift/commit/10a72c334003aa45368c7b800f5b476e3e1e20fa)), closes [#8700](https://github.com/jordansmall/spindrift/issues/8700)
+* **reference:** describe the demand record's security section ([fc8299a](https://github.com/jordansmall/spindrift/commit/fc8299adf8dfa9fc5e4e35d6b193ced2ff6e2c97)), closes [#8697](https://github.com/jordansmall/spindrift/issues/8697)
+* **reference:** describe the wave engine passing over a held issue ([0eef433](https://github.com/jordansmall/spindrift/commit/0eef433838886beacaedf8961cb7a333de939a85)), closes [#8707](https://github.com/jordansmall/spindrift/issues/8707)
+
+
+### Code Refactoring
+
+* **dispatch:** probe a per-issue lock without holding it ([7387fbd](https://github.com/jordansmall/spindrift/commit/7387fbde18db9d66919f6391c989fb3a04cdc5d3)), closes [#8707](https://github.com/jordansmall/spindrift/issues/8707)
+
+
+### Tests
+
+* **github:** land a mergeable PR GitHub won't rebase through the Lander ([d1f1f7d](https://github.com/jordansmall/spindrift/commit/d1f1f7df2707d8345831be5c87ebbb81fcf36011)), closes [#8709](https://github.com/jordansmall/spindrift/issues/8709)
+* **launcher:** send rebaseable from the github REST fakes ([aa26f67](https://github.com/jordansmall/spindrift/commit/aa26f67a8d3aba566c190c38bd4083ac317cd0b6)), closes [#8709](https://github.com/jordansmall/spindrift/issues/8709)
+
 ## [0.40.2](https://github.com/jordansmall/spindrift/compare/v0.40.1...v0.40.2) (2026-12-31)
 
 

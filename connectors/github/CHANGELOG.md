@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.9](https://github.com/jordansmall/spindrift/compare/github-v0.6.8...github-v0.6.9) (2027-01-02)
+
+
+### Bug Fixes
+
+* **github:** class a "can't be rebased" 405 as not-mergeable ([6fb2429](https://github.com/jordansmall/spindrift/commit/6fb24291a309c99ae0c24d5f010be787cbdb7580)), closes [#8709](https://github.com/jordansmall/spindrift/issues/8709)
+* **github:** report a PR that won't rebase as CONFLICTING ([a16b154](https://github.com/jordansmall/spindrift/commit/a16b1546b032f3c35c7fa4ab6b724e59bb3b435a)), closes [#8709](https://github.com/jordansmall/spindrift/issues/8709)
+
 ## [0.6.8](https://github.com/jordansmall/spindrift/compare/github-v0.6.7...github-v0.6.8) (2026-12-27)
 
 
