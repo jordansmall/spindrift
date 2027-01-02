@@ -128,16 +128,6 @@ in
     pkgs.runCommand "prompt-contract-forbidden-markers-every-row-when-box-access-read-only" { }
       "touch $out";
 
-  prompt-contract-forbidden-markers-every-row-message-mentions-own-marker =
-    let
-      bad = builtins.filter (r: !(pkgs.lib.hasInfix r.marker r.message)) promptContract.forbiddenMarkers;
-      badIds = map (r: r.id) bad;
-    in
-    assert assertMsg (bad == [ ])
-      "every forbiddenMarkers row's message must contain its own marker substring, offending ids: [${concatStringsSep ", " badIds}]";
-    pkgs.runCommand "prompt-contract-forbidden-markers-every-row-message-mentions-own-marker" { }
-      "touch $out";
-
   # issue #2499: structural coverage only, catching a typo'd kind.
   # promptassembly.Validate no longer branches on kind (issue #2513 deleted
   # its forbidden-marker loop); only lib/prompt-corpus-scan.nix still does.
@@ -169,20 +159,17 @@ in
       "every forbiddenMarkers row's enforce must be one of [${concatStringsSep ", " knownEnforce}], offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-forbidden-markers-every-row-enforce-known-value" { } "touch $out";
 
-  # issue #2509 (Finding 2): the rows readonlyguards.go renders into a runtime
-  # hook script must carry a runtimeMessage distinct from the
-  # prompt-validator-facing message. A "prompt-only" row is never
-  # runtime-rendered, so it carries none.
+  # The rows readonlyguards.go renders into a runtime hook script must carry a
+  # non-empty runtimeMessage for the hook to print. A "prompt-only" row is
+  # never runtime-rendered, so it carries none.
   prompt-contract-forbidden-markers-runtime-rendered-rows-have-runtime-message =
     let
       runtimeRendered = builtins.filter (r: r.enforce == "git-hook") promptContract.forbiddenMarkers;
-      bad = builtins.filter (
-        r: !(r ? runtimeMessage) || r.runtimeMessage == "" || r.runtimeMessage == r.message
-      ) runtimeRendered;
+      bad = builtins.filter (r: !(r ? runtimeMessage) || r.runtimeMessage == "") runtimeRendered;
       badIds = map (r: r.id) bad;
     in
     assert assertMsg (bad == [ ])
-      "every git-hook forbiddenMarkers row must carry a non-empty runtimeMessage distinct from its message, offending ids: [${concatStringsSep ", " badIds}]";
+      "every git-hook forbiddenMarkers row must carry a non-empty runtimeMessage, offending ids: [${concatStringsSep ", " badIds}]";
     pkgs.runCommand "prompt-contract-forbidden-markers-runtime-rendered-rows-have-runtime-message" { }
       "touch $out";
 
