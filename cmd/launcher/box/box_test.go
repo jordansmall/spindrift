@@ -1671,6 +1671,7 @@ func TestAssemble_RunsOnceBeforeTheFirstDriverRun(t *testing.T) {
 // named skills.
 func assemblyFixture(t *testing.T, skills ...string) assemblyInputs {
 	t.Helper()
+	t.Setenv("TMPDIR", t.TempDir()) // assemblePrompt's scratch dirs must not outlive the test
 	dir := t.TempDir()
 	contract := func(name string) string {
 		p := filepath.Join(dir, name)
