@@ -262,6 +262,10 @@ func canonical(p string) bool {
 type Connector struct {
 	ProtocolVersion string
 	Capabilities    []string
+	// DecodeWarn, if set before any decoder is opened, gets the first decode failure
+	// of each decoder instance; the line still decodes as unparsed. The caller binds
+	// the Driver name. It may run on any goroutine a Decoder runs on.
+	DecodeWarn func(error)
 
 	// engine runs the module; every call into it holds mu but Abort.
 	engine engine

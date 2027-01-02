@@ -1,12 +1,17 @@
 package connectorhost
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"spindrift.dev/launcher/internal/driver/driverkit"
+	"spindrift.dev/launcher/internal/hostop"
 )
 
 // Every request batchEnd packs must fit under maxRequest, or the host would
@@ -56,9 +61,9 @@ func TestBatchEvents(t *testing.T) {
 		"not array": {`{"a":1}`, two[:1], false},
 		"null":      {`null`, two[:1], false},
 	} {
-		evs, ok := batchEvents(json.RawMessage(tc.raw), tc.lines)
-		if ok != tc.ok || (ok && len(evs) != len(tc.lines)) {
-			t.Errorf("%s: batchEvents = %v, %v; want ok=%v", name, evs, ok, tc.ok)
+		evs, rejected, err := batchEvents(json.RawMessage(tc.raw), tc.lines)
+		if (err == nil) != tc.ok || (!tc.ok && !errors.Is(err, errRejected)) || (tc.ok && len(evs) != len(tc.lines)) || (!tc.ok && evs != nil) || rejected != nil {
+			t.Errorf("%s: batchEvents = %v, %v, %v; want an error only if ok=%v", name, evs, rejected, err, tc.ok)
 		}
 	}
 }
@@ -71,9 +76,9 @@ func TestBatchEventsRejectsOnlyTheBadElement(t *testing.T) {
 		"unknown field":  `[[{"Kind":"text","Text":"a"}],[{"nope":1}]]`,
 		"not an events":  `[[{"Kind":"text","Text":"a"}],"x"]`,
 	} {
-		evs, ok := batchEvents(json.RawMessage(raw), []string{"l0", " l1 "})
-		if !ok || len(evs) != 2 {
-			t.Fatalf("%s: batchEvents = %v, %v; want 2 lines, ok", name, evs, ok)
+		evs, rejected, err := batchEvents(json.RawMessage(raw), []string{"l0", " l1 "})
+		if err != nil || len(evs) != 2 || len(rejected) != 2 || rejected[0] != nil || !errors.Is(rejected[1], errRejected) {
+			t.Fatalf("%s: batchEvents = %v, %v, %v; want 2 lines and element 1 rejected", name, evs, rejected, err)
 		}
 		if len(evs[0]) != 1 || evs[0][0].Kind != "text" || evs[0][0].Text != "a" {
 			t.Errorf("%s: good sibling = %v, want its text event", name, evs[0])
@@ -81,6 +86,51 @@ func TestBatchEventsRejectsOnlyTheBadElement(t *testing.T) {
 		if len(evs[1]) != 1 || evs[1][0].Kind != driverkit.KindUnparsed || evs[1][0].Text != "l1" {
 			t.Errorf("%s: bad element = %v, want one unparsed event carrying the line", name, evs[1])
 		}
+	}
+}
+
+// A guest answering a batch with the wrong shape fails every line it was sent,
+// but a host-op line is decoded by core, so an answer about only those lines is
+// no failure and a mixed batch reports the one failure.
+func TestBatchDecoderWarnsOnWrongShapeAnswerOnlyForGuestLines(t *testing.T) {
+	dir := os.Getenv("SPINDRIFT_CONNECTOR_FIXTURES_DIR")
+	if dir == "" {
+		t.Skip("SPINDRIFT_CONNECTOR_FIXTURES_DIR is unset; it names the dir holding the fixture Connector .wasm files")
+	}
+	wasm, err := os.ReadFile(filepath.Join(dir, "driver.wasm"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load(t.Context(), wasm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close(context.Background()) })
+	var warned []error
+	c.DecodeWarn = func(err error) { warned = append(warned, err) }
+	cd := c.jsonCodec()
+	cd.batch = func(_ context.Context, _ uint32, _ []string, result *json.RawMessage) error {
+		*result = json.RawMessage(`[]`) // one element short of any non-empty batch
+		return nil
+	}
+	start := hostop.SpindriftOp{Op: "pass_start", Pass: 2, Role: "review"}
+	startLine := strings.TrimSuffix(hostop.EncodeSpindriftOp(start), "\n")
+
+	got := c.newBatchDecoder(cd)([]string{"a", startLine, "b"})
+	if len(warned) != 1 || !strings.Contains(warned[0].Error(), decodeBatchMethod) || !errors.Is(warned[0], errRejected) {
+		t.Errorf("mixed batch: warnings = %v, want one rejection naming %s", warned, decodeBatchMethod)
+	}
+	if len(got) != 3 || got[0][0].Kind != driverkit.KindUnparsed || got[2][0].Kind != driverkit.KindUnparsed || len(got[1]) != 1 || *got[1][0].HostOp != start {
+		t.Errorf("mixed batch: decoded %+v, want unparsed, host op, unparsed", got)
+	}
+
+	warned = nil
+	got = c.newBatchDecoder(cd)([]string{startLine, startLine})
+	if len(warned) != 0 {
+		t.Errorf("host-only batch: warnings = %v, want none", warned)
+	}
+	if len(got) != 2 || len(got[0]) != 1 || len(got[1]) != 1 || *got[0][0].HostOp != start || *got[1][0].HostOp != start {
+		t.Errorf("host-only batch: decoded %+v, want the host op twice", got)
 	}
 }
 

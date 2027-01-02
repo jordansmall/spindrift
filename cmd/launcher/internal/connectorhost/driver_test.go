@@ -308,16 +308,17 @@ func TestGuestEventsFailClosed(t *testing.T) {
 		"one bad of two":  `[{"Kind":"text"},{"Kind":"host_op"}]`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if evs, ok := connectorhost.GuestEvents(json.RawMessage(raw)); ok {
-				t.Errorf("GuestEvents(%s) = %+v, true, want false", raw, evs)
+			evs, err := connectorhost.GuestEvents(json.RawMessage(raw))
+			if err == nil || !strings.Contains(err.Error(), "rejected: ") || strings.Contains(err.Error(), "bogus") {
+				t.Errorf("GuestEvents(%s) = %+v, %v, want a categorised rejection without guest text", raw, evs, err)
 			}
 		})
 	}
-	if evs, ok := connectorhost.GuestEvents(json.RawMessage(`[{"Kind":"text","Text":"a"}]`)); !ok || len(evs) != 1 {
-		t.Errorf("valid event = %+v, %v", evs, ok)
+	if evs, err := connectorhost.GuestEvents(json.RawMessage(`[{"Kind":"text","Text":"a"}]`)); err != nil || len(evs) != 1 {
+		t.Errorf("valid event = %+v, %v", evs, err)
 	}
-	if evs, ok := connectorhost.GuestEvents(json.RawMessage(`[]`)); !ok || evs != nil {
-		t.Errorf("empty array = %+v, %v, want nil, true", evs, ok)
+	if evs, err := connectorhost.GuestEvents(json.RawMessage(`[]`)); err != nil || evs != nil {
+		t.Errorf("empty array = %+v, %v, want nil, nil", evs, err)
 	}
 }
 

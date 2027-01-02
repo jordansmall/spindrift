@@ -272,26 +272,69 @@ func hostOpEvents(op *hostop.SpindriftOp) []driverkit.Event {
 	return []driverkit.Event{{Kind: driverkit.KindHostOp, HostOp: op}}
 }
 
+// answerError is the host's rejection of a guest answer, as opposed to a failed
+// call, which already names its method.
+type answerError struct {
+	method string
+	err    error
+}
+
+func (e *answerError) Error() string { return e.method + " answer: " + e.err.Error() }
+func (e *answerError) Unwrap() error { return e.err }
+
+// errRejected is the cause answerErr carries when the host rejects a guest
+// answer, or one element of a batch answer; its wrapper says which way.
+var errRejected = errors.New("rejected")
+
+// answerErr names the guest method whose answer the host rejected; nil for nil.
+func answerErr(method string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return &answerError{method, err}
+}
+
+// warnOnce returns the sink for one decoder instance: its first failure goes to
+// DecodeWarn, the rest are dropped, so a dead guest is one report, not one per
+// line. It reads DecodeWarn now, so setting the field later cannot race a
+// Decoder.
+func (c *Connector) warnOnce() func(error) {
+	sink := c.DecodeWarn
+	var once sync.Once
+	return func(err error) {
+		if sink != nil && err != nil {
+			once.Do(func() { sink(err) })
+		}
+	}
+}
+
 func (c *Connector) newDecoder(cd codec) driverkit.Decoder {
 	ctx := context.Background()
+	warn := c.warnOnce()
 	h, err := c.guestDecoder(ctx)
+	warn(err)
 	return func(line string) []driverkit.Event {
 		// Once h.id is read h is otherwise dead, and bind's cleanup could free the
 		// guest decoder before the call reaches it.
 		defer runtime.KeepAlive(h)
 		// The guest sees spindrift_op lines so its state can follow passes, but
-		// core stays their only decoder: whatever the guest answers, or fails
-		// with, is discarded.
+		// core stays their only decoder: the guest's answer, and any rejection of
+		// it, is discarded. A failed call is not: it is often what kills the
+		// Connector.
 		if op := hostOp(line); op != nil {
 			if err == nil {
-				cd.one(ctx, h.id, line)
+				if _, oneErr := cd.one(ctx, h.id, line); !errors.As(oneErr, new(*answerError)) {
+					warn(oneErr)
+				}
 			}
 			return hostOpEvents(op)
 		}
 		if err != nil {
 			return unparsedEvents(line)
 		}
-		return cd.one(ctx, h.id, line)
+		evs, oneErr := cd.one(ctx, h.id, line)
+		warn(oneErr)
+		return evs
 	}
 }
 
@@ -299,7 +342,10 @@ func (c *Connector) newDecoder(cd codec) driverkit.Decoder {
 // lines handed over as raw bytes.
 const DecodeRawMethod = "driver.decodeRaw"
 
-const decodeBatchMethod = "driver.decodeBatch"
+const (
+	decodeMethod      = "driver.decode"
+	decodeBatchMethod = "driver.decodeBatch"
+)
 
 // A codec is how a Connector's decodes reach the guest, chosen once per
 // Strategy. Every figure it holds comes from the framing its call sends, so
@@ -316,9 +362,11 @@ type codec struct {
 	// batch sends lines to guest decoder id in one request and sets result to
 	// the answer, which batchEvents checks.
 	batch func(ctx context.Context, id uint32, lines []string, result *json.RawMessage) error
+	// method is the guest method batch calls, named in a decode failure.
+	method string
 	// one has guest decoder id decode one line; any failure, or an answer the
-	// host rejects, is the line's one unparsed event.
-	one func(ctx context.Context, id uint32, line string) []driverkit.Event
+	// host rejects, is the line's one unparsed event, returned with the error.
+	one func(ctx context.Context, id uint32, line string) ([]driverkit.Event, error)
 }
 
 func (c *Connector) jsonCodec() codec {
@@ -328,19 +376,20 @@ func (c *Connector) jsonCodec() codec {
 		envelope: len(empty),
 		size:     jsonLineSize,
 		accepts:  func(string) bool { return true },
+		method:   decodeBatchMethod,
 		batch: func(ctx context.Context, id uint32, lines []string, result *json.RawMessage) error {
 			return c.Call(ctx, decodeBatchMethod, map[string]any{"decoder": id, "lines": lines}, result)
 		},
-		one: func(ctx context.Context, id uint32, line string) []driverkit.Event {
+		one: func(ctx context.Context, id uint32, line string) ([]driverkit.Event, error) {
 			var raw json.RawMessage
-			if c.Call(ctx, "driver.decode", map[string]any{"decoder": id, "line": line}, &raw) != nil {
-				return unparsedEvents(line)
+			if err := c.Call(ctx, decodeMethod, map[string]any{"decoder": id, "line": line}, &raw); err != nil {
+				return unparsedEvents(line), err
 			}
-			evs, ok := guestEvents(raw)
-			if !ok {
-				return unparsedEvents(line)
+			evs, err := guestEvents(raw)
+			if err != nil {
+				return unparsedEvents(line), answerErr(decodeMethod, err)
 			}
-			return evs
+			return evs, nil
 		},
 	}
 }
@@ -353,24 +402,28 @@ func (c *Connector) rawCodec() codec {
 		envelope: len(rawRequest(DecodeRawMethod, rawPayload(math.MaxUint32, nil))),
 		size:     func(line string) int { return len(line) + 1 },
 		accepts:  func(line string) bool { return !strings.Contains(line, "\n") },
+		method:   DecodeRawMethod,
 		batch: func(ctx context.Context, id uint32, lines []string, result *json.RawMessage) error {
 			return c.callRaw(ctx, DecodeRawMethod, rawPayload(id, lines), result)
 		},
 	}
-	cd.one = func(ctx context.Context, id uint32, line string) []driverkit.Event {
+	cd.one = func(ctx context.Context, id uint32, line string) ([]driverkit.Event, error) {
 		if !cd.accepts(line) {
-			return unparsedEvents(line)
+			return unparsedEvents(line), nil
 		}
 		// A one-line request: the answer is one element, as a batch's.
 		var raw json.RawMessage
-		if cd.batch(ctx, id, []string{line}, &raw) != nil {
-			return unparsedEvents(line)
+		if err := cd.batch(ctx, id, []string{line}, &raw); err != nil {
+			return unparsedEvents(line), err
 		}
-		evs, ok := batchEvents(raw, []string{line})
-		if !ok {
-			return unparsedEvents(line)
+		evs, rejected, err := batchEvents(raw, []string{line})
+		switch {
+		case err != nil:
+			return unparsedEvents(line), answerErr(cd.method, err)
+		case rejected != nil:
+			return evs[0], answerErr(cd.method, rejected[0])
 		}
-		return evs[0]
+		return evs[0], nil
 	}
 	return cd
 }
@@ -436,31 +489,40 @@ func batchEnd(lines []string, from, room int, cd codec) int {
 }
 
 // batchEvents strictly decodes a decodeBatch response, which must be one array
-// element per line sent, else it reports false and the caller fails every line.
-// Each element is validated on its own: a rejected one becomes its line's one
-// unparsed event, as a rejected driver.decode does, and leaves the rest alone.
-func batchEvents(raw json.RawMessage, lines []string) ([][]driverkit.Event, bool) {
+// element per line sent, else it returns nil events and an error, and the caller
+// fails every line. Each element is validated on its own: a rejected one becomes
+// its line's one unparsed event, as a rejected driver.decode does, and leaves
+// the rest alone; rejected, nil when none was, holds each element's rejection
+// at its index and nil for the others.
+func batchEvents(raw json.RawMessage, lines []string) (evs [][]driverkit.Event, rejected []error, err error) {
 	var elems []json.RawMessage
 	if json.Unmarshal(raw, &elems) != nil || len(elems) != len(lines) {
-		return nil, false
+		return nil, nil, fmt.Errorf("%w: not one array element per line", errRejected)
 	}
-	out := make([][]driverkit.Event, len(lines))
+	evs = make([][]driverkit.Event, len(lines))
 	for i, e := range elems {
-		evs, ok := guestEvents(e)
-		if !ok {
-			evs = unparsedEvents(lines[i])
+		one, eerr := guestEvents(e)
+		if eerr != nil {
+			one = unparsedEvents(lines[i])
+			if rejected == nil {
+				rejected = make([]error, len(lines))
+			}
+			rejected[i] = eerr
 		}
-		out[i] = evs
+		evs[i] = one
 	}
-	return out, true
+	return evs, rejected, nil
 }
 
 // newBatchDecoder is newDecoder over many lines per call, line for line the
 // same results. A request that fails, or whose answer is not one array element
 // per line, fails all its lines; a rejected element fails only its own line.
+// Each instance reports its first failure to DecodeWarn.
 func (c *Connector) newBatchDecoder(cd codec) driverkit.BatchDecoder {
 	ctx := context.Background()
+	warn := c.warnOnce()
 	h, err := c.guestDecoder(ctx)
+	warn(err)
 	return func(lines []string) [][]driverkit.Event {
 		defer runtime.KeepAlive(h) // as in newDecoder
 		out := make([][]driverkit.Event, len(lines))
@@ -476,8 +538,23 @@ func (c *Connector) newBatchDecoder(cd codec) driverkit.BatchDecoder {
 				if cd.accepts(lines[from]) {
 					end = batchEnd(lines, from, batchCap-cd.envelope, cd)
 					var raw json.RawMessage
-					if cd.batch(ctx, h.id, lines[from:end], &raw) == nil {
-						evs, _ = batchEvents(raw, lines[from:end])
+					if cerr := cd.batch(ctx, h.id, lines[from:end], &raw); cerr != nil {
+						warn(cerr)
+					} else {
+						// A host line's answer is discarded, so a rejection of it is no
+						// failure; only a line core leaves to the guest can fail.
+						var rejected []error
+						var aerr error
+						evs, rejected, aerr = batchEvents(raw, lines[from:end])
+						if aerr != nil && slices.Contains(ops[from:end], nil) {
+							warn(answerErr(cd.method, aerr))
+						}
+						for i, rerr := range rejected {
+							if rerr != nil && ops[from+i] == nil {
+								warn(answerErr(cd.method, fmt.Errorf("batch element %d: %w", from+i, rerr)))
+								break
+							}
+						}
 					}
 				}
 			}
@@ -569,24 +646,29 @@ func (f *guestFilter) Flush() error {
 	return f.call("driver.streamFlush", map[string]any{"filter": f.h.id})
 }
 
-// guestEvents strictly decodes the events a guest returned and reports false
-// if any is malformed or not one a guest may emit.
-func guestEvents(raw json.RawMessage) ([]driverkit.Event, bool) {
+// guestEvents strictly decodes the events a guest returned. If any is malformed
+// or not one a guest may emit it returns an errRejected naming the category
+// only: the guest's own kind strings and parse errors are untrusted, uncapped
+// text.
+func guestEvents(raw json.RawMessage) ([]driverkit.Event, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var evs []driverkit.Event
 	if dec.Decode(&evs) != nil {
-		return nil, false
+		return nil, fmt.Errorf("%w: not a JSON event array", errRejected)
 	}
-	for _, ev := range evs {
-		if !slices.Contains(guestKinds, ev.Kind) || ev.HostOp != nil {
-			return nil, false
+	for i, ev := range evs {
+		switch {
+		case !slices.Contains(guestKinds, ev.Kind):
+			return nil, fmt.Errorf("%w: event %d kind not one a guest may emit", errRejected, i)
+		case ev.HostOp != nil:
+			return nil, fmt.Errorf("%w: event %d carries a host op", errRejected, i)
 		}
 	}
 	if len(evs) == 0 {
-		return nil, true // a native decoder returns nil for a line with no events
+		return nil, nil // a native decoder returns nil for a line with no events
 	}
-	return evs, true
+	return evs, nil
 }
 
 const resolveExitMethod = "driver.resolveExit"
