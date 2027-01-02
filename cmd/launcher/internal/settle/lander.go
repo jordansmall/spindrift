@@ -14,8 +14,9 @@ type lander interface {
 	// landingRef turns a ready outcome into the ref land takes; ok is false
 	// when the run is already settled (abandoned, or a failed host handoff).
 	landingRef(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) (ref string, ok bool)
-	// settleReportedMerge settles an off-script status=merged outcome.
-	settleReportedMerge(num string)
+	// settleReportedMerge settles an off-script status=merged outcome; it
+	// returns errAbandoned when a stop landed mid-settle.
+	settleReportedMerge(num string, gen uint64) error
 	// salvage settles a run cut short whose evidence says its work finished;
 	// true means the run is settled.
 	salvage(d dispatch.Dispatcher, num string, gen uint64, result dispatch.Result) bool

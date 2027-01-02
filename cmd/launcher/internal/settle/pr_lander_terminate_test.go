@@ -9,6 +9,7 @@ import (
 	"spindrift.dev/launcher/internal/dispatch"
 	"spindrift.dev/launcher/internal/dispatchrecord"
 	"spindrift.dev/launcher/internal/forge"
+	"spindrift.dev/launcher/internal/outcome"
 	"spindrift.dev/launcher/internal/retry"
 )
 
@@ -62,6 +63,21 @@ func terminateCases() []prCase {
 	}
 	gateBackoffSetup, gateBackoffMid := stopInReadyBackoff(1)
 	rewaitBackoffSetup, rewaitBackoffMid := stopInReadyBackoff(2)
+
+	// verifyReadStop fails a read once the ready arm's merge lands and stops in
+	// the first backoff after it, past the gate's own pauses.
+	verifyReadStop := func(failRead func(*forge.Fake)) func(*testing.T, *forge.Fake, *Config) {
+		return func(_ *testing.T, fc *forge.Fake, c *Config) {
+			armed := false
+			c.Policy = retry.Policy{Max: 3, Unit: 5 * time.Second}
+			c.Clock = dispatch.Clock{Now: time.Now, Sleep: func(time.Duration) {
+				if armed {
+					stopNow()
+				}
+			}}
+			fc.On("Merge", func(int) { failRead(fc); armed = true })
+		}
+	}
 
 	var polls int
 
@@ -243,6 +259,42 @@ func terminateCases() []prCase {
 			wantCalls: []string{"MarkReady:" + testPR, "MarkDraft:" + testPR}, wantResolves: 1, wantRebases: 1,
 		},
 		{
+			// The off-script status=merged arm commits nothing before its reads, so
+			// a stop landing in a read's backoff must not sleep out the wait, read
+			// again, or close and demote the issue the stop already released.
+			name: "a stop during a merged self-report's verify-read backoff abandons the read", shape: shapeGithub,
+			labels: []string{"agent-in-progress", "agent-complete"},
+			result: &dispatch.Result{Resolved: outcome.Resolved{
+				Found:   true,
+				Outcome: outcome.Outcome{Issue: "1", Landing: "ignored", Status: "merged", Note: "ok"},
+			}},
+			wantStatuses: []Status{detailOnly, StatusMergeUnverifiedReadRetry},
+			setup: func(_ *testing.T, fc *forge.Fake, c *Config) {
+				c.Policy = retry.Policy{Max: 3, Unit: 5 * time.Second}
+				fc.PRForBranchErr = errors.New("api down")
+				c.Clock = dispatch.Clock{Now: time.Now, Sleep: func(time.Duration) { stopNow() }}
+			},
+			midCall: armSleep, wantAbandoned: true, wantPRClosed: true, wantCalls: []string{},
+		},
+		{
+			// The ready arm's merge commits before verifyMerged runs, so the settle
+			// keeps its merged verdict; a stop in a verify read must still surface
+			// errAbandoned, leaving the issue open and unannotated instead of
+			// closing it, demoting it, or posting a usage comment.
+			name:         "a stop during a ready landing's PR-state verify-read backoff abandons the read",
+			wantStatuses: []Status{detailOnly, StatusMergeUnverifiedReadRetry},
+			setup:        verifyReadStop(func(fc *forge.Fake) { fc.PRStateErr = errors.New("api down") }),
+			midCall:      armSleep, want: merged, wantLabels: []string{"agent-complete"}, wantMerged: testPR, wantClosed: []string{},
+			wantCalls: []string{"MarkReady:" + testPR, "Merge:" + testPR}, check: assertVerifyReadAbandoned,
+		},
+		{
+			name:         "a stop during a ready landing's issue verify-read backoff abandons the read",
+			wantStatuses: []Status{detailOnly, StatusMergeUnverifiedReadRetry},
+			setup:        verifyReadStop(func(fc *forge.Fake) { fc.IssueErr = errors.New("api down") }),
+			midCall:      armSleep, want: merged, wantLabels: []string{"agent-complete"}, wantMerged: testPR, wantClosed: []string{},
+			wantCalls: []string{"MarkReady:" + testPR, "Merge:" + testPR}, check: assertVerifyReadAbandoned,
+		},
+		{
 			name: "a stop during a fix pass ends the retry loop", maxFix: 3, checks: reds,
 			wantStatuses: []Status{detailOnly, detailOnly},
 			midCall:      stopInBox("Fix"), wantAbandoned: true, wantFixes: 1,
@@ -276,5 +328,17 @@ func terminateCases() []prCase {
 				}
 			},
 		},
+	}
+}
+
+// assertVerifyReadAbandoned checks a stop in verifyMerged's read left only the
+// merge's own complete transition and no comment, usage report included.
+func assertVerifyReadAbandoned(t *testing.T, fc *forge.Fake, _ *dispatch.Fake) {
+	t.Helper()
+	if len(fc.TransitionStateCalls) != 1 || fc.TransitionStateCalls[0].To != forge.Complete {
+		t.Errorf("TransitionState calls = %+v, want only the merge's in-progress to complete", fc.TransitionStateCalls)
+	}
+	if len(fc.CommentCalls) != 0 {
+		t.Errorf("Comment calls = %+v, want none after the stop", fc.CommentCalls)
 	}
 }

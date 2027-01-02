@@ -129,8 +129,9 @@ func (s pushOnlyLander) landingRef(_ dispatch.Dispatcher, _ string, _ uint64, re
 // settleReportedMerge has no PR state to verify. It prints the host-derived
 // branch, never the Agent-controlled o.Landing, so landing= carries the same
 // provenance as the PR arm.
-func (s pushOnlyLander) settleReportedMerge(num string) {
+func (s pushOnlyLander) settleReportedMerge(num string, _ uint64) error {
 	s.cfg.Progress.Step(Step{Key: num, Landing: s.agentBranch(num), Status: Status("merged")})
+	return nil
 }
 
 // landRelayed lands a relayed branch from a bundle alone (ADR 0039, #2254,

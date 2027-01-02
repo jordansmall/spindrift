@@ -27,7 +27,9 @@ type prLander struct{ *Settle }
 func (s prLander) land(d dispatch.Dispatcher, num string, gen uint64, pr string, requireRegistration bool, _ []passmanifest.Entry) (landingResult, string, error) {
 	landing, reason, err := s.selfHealGate(d, num, gen, pr, requireRegistration)
 	if landing == landingMerged && !errors.Is(err, errAbandoned) {
-		s.verifyMerged(num, pr)
+		if verr := s.verifyMerged(num, gen, pr); errors.Is(verr, errAbandoned) {
+			err = verr
+		}
 	}
 	return landing, reason, err
 }
@@ -57,25 +59,26 @@ func (s prLander) landingRef(d dispatch.Dispatcher, num string, gen uint64, resu
 // resolved host-side (issue #1955); PRForBranch gives a full PR URL. Only a
 // lookup that succeeds and finds no PR demotes the issue: one that still fails
 // after its retries proves nothing, so it leaves the issue as it stands, as
-// verifyMerged does for its own reads.
-func (s prLander) settleReportedMerge(num string) {
+// verifyMerged does for its own reads. It returns errAbandoned when a stop
+// landed mid-read, else nil.
+func (s prLander) settleReportedMerge(num string, gen uint64) error {
 	branch := s.agentBranch(num)
 	var pr string
-	var ok bool
-	if !s.retryVerifyRead(num, branch, func() error {
+	var found bool
+	if ok, err := s.retryVerifyRead(num, branch, gen, func() error {
 		var err error
-		pr, ok, err = s.pr.PRForBranch(branch)
+		pr, found, err = s.pr.PRForBranch(branch)
 		return err
-	}) {
-		return
+	}); !ok {
+		return err
 	}
-	if !ok {
+	if !found {
 		const reason = "no PR found on branch to verify merge"
 		s.cfg.Progress.Step(Step{Key: num, Landing: branch, Status: StatusFailed, Detail: "!! " + reason})
 		s.transitionState(num, ForReason(dispatchrecord.ReasonNoPR), reason)
-		return
+		return nil
 	}
-	s.verifyMerged(num, pr)
+	return s.verifyMerged(num, gen, pr)
 }
 
 // errLandingNeverGreen marks a force-pushed head that never reached green:
@@ -1205,26 +1208,30 @@ func rewaitGateResultErr(g gateResult, reason, pr string) error {
 // verifyMerged confirms a PR reported merged carries both a MERGED state and
 // the CompleteLabel, else demotes the issue to Failed: something merged
 // outside the gate. A read failing past its retries proves nothing and leaves
-// the issue alone. Only a verified merge drops the landed bundle.
-func (s prLander) verifyMerged(num, pr string) {
+// the issue alone. Only a verified merge drops the landed bundle. It returns
+// errAbandoned when a stop landed mid-read, else nil.
+func (s prLander) verifyMerged(num string, gen uint64, pr string) error {
 	var prState forge.PRState
 	var iss forge.Issue
-	if !s.retryVerifyRead(num, pr, func() error {
+	if ok, err := s.retryVerifyRead(num, pr, gen, func() error {
 		var err error
 		prState, err = s.pr.PRState(pr)
 		return err
-	}) || !s.retryVerifyRead(num, pr, func() error {
+	}); !ok {
+		return err
+	}
+	if ok, err := s.retryVerifyRead(num, pr, gen, func() error {
 		var err error
 		iss, err = s.it.Issue(num)
 		return err
-	}) {
-		return
+	}); !ok {
+		return err
 	}
 	if prState == forge.PRMerged && containsLabel(iss.Labels, s.cfg.CompleteLabel) {
 		s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusVerifiedMerged})
 		s.removeLandedBundle(num)
 		s.closeIssue(num)
-		return
+		return nil
 	}
 	var reason string
 	if prState != forge.PRMerged {
@@ -1234,27 +1241,25 @@ func (s prLander) verifyMerged(num, pr string) {
 	}
 	s.cfg.Progress.Step(Step{Key: num, Landing: pr, Status: StatusFailed, Detail: "!! " + reason})
 	s.transitionState(num, ForReason(dispatchrecord.ReasonMergeUnverified), reason)
+	return nil
 }
 
 // retryVerifyRead runs read, retrying a failure up to Policy.Max times with
 // backoff, and reports whether it succeeded. It reports a read that still
-// fails as StatusMergeUnverifiedReadError itself, so a caller just returns.
-func (s prLander) retryVerifyRead(num, landing string, read func() error) bool {
-	attempts := 0
-	for {
-		err := read()
-		if err == nil {
-			return true
-		}
-		if attempts >= s.cfg.Policy.Max {
-			s.cfg.Progress.Step(Step{Key: num, Landing: landing, Status: StatusMergeUnverifiedReadError, Detail: fmt.Sprintf("!! %v", err)})
-			return false
-		}
-		attempts++
-		s.cfg.Progress.Step(Step{Key: num, Landing: landing, Status: StatusMergeUnverifiedReadRetry,
-			Detail: fmt.Sprintf("attempt=%d/%d  !! %v", attempts, s.cfg.Policy.Max, err)})
-		s.transientBackoff().Do(attempts)
+// fails as StatusMergeUnverifiedReadError itself, so a caller just returns err,
+// which wraps errAbandoned only when a stop landed mid-backoff (and nothing is
+// reported then).
+func (s prLander) retryVerifyRead(num, landing string, gen uint64, read func() error) (bool, error) {
+	loop := s.newRetryLoop(num, gen)
+	err := loop.run(StatusMergeUnverifiedReadRetry, "", landing, read, nil, nil)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, errAbandoned):
+		return false, err
 	}
+	s.cfg.Progress.Step(Step{Key: num, Landing: landing, Status: StatusMergeUnverifiedReadError, Detail: fmt.Sprintf("!! %v", err)})
+	return false, nil
 }
 
 // salvage adopts a read-only Box's relayed branch into a PR when the driver's
