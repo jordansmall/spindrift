@@ -301,8 +301,8 @@ func TestDispatch_AbortClosedWithBoxInFlight_ReclaimsNeitherFailsNorSettles(t *t
 	if toDispatchable == 0 {
 		t.Fatalf("TransitionStateCalls: got %+v, want at least one transition of #1 to Dispatchable", fc.TransitionStateCalls)
 	}
-	if !registry.Marked("1", 0) {
-		t.Fatal("registry.Marked(\"1\", 0): got false, want true (Reclaim must mark the shared registry Session carries)")
+	if !registry.Marked("1") {
+		t.Fatal("registry.Marked(\"1\"): got false, want true (Reclaim must mark the shared registry Session carries)")
 	}
 	if len(s.SettleCalls) != 0 {
 		t.Fatalf("SettleCalls: got %+v, want none (abort abandons, never settles)", s.SettleCalls)

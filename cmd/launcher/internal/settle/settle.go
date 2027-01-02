@@ -192,10 +192,9 @@ type Settle struct {
 // the one New minted.
 func (s *Settle) Registry() *terminate.Registry { return s.term }
 
-// terminated reports whether num was marked terminated at generation gen
-// (issue #743).
-func (s *Settle) terminated(num string, gen uint64) bool {
-	return s.term.Marked(num, gen)
+// terminated reports whether num was marked terminated.
+func (s *Settle) terminated(num string, _ uint64) bool {
+	return s.term.Marked(num)
 }
 
 var _ Settler = (*Settle)(nil)

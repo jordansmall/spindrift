@@ -553,7 +553,7 @@ func TestTake_AbortReclaimingTheLandingParksNothing(t *testing.T) {
 	if out.Result != recovery.Stopped {
 		t.Fatalf("outcome = %+v, want Stopped: the abort reclaimed the issue, which wins over the failed landing", out)
 	}
-	if !x.taker.Terminated.Marked("42", settle.RecoverGen) {
+	if !x.taker.Terminated.Marked("42") {
 		t.Error("registry does not mark #42, so the abort did not reclaim it")
 	}
 	if x.transitionsTo(forge.Failed) != 0 || len(x.settled) != 0 {
@@ -1182,7 +1182,7 @@ func (x *takeFixture) abortDuring(method, num string) {
 func (x *takeFixture) abortAndAwaitReclaim(num string) func(int) {
 	return func(int) {
 		close(x.abort)
-		for deadline := time.Now().Add(5 * time.Second); !x.taker.Terminated.Marked(num, settle.RecoverGen) && time.Now().Before(deadline); {
+		for deadline := time.Now().Add(5 * time.Second); !x.taker.Terminated.Marked(num) && time.Now().Before(deadline); {
 			time.Sleep(time.Millisecond)
 		}
 	}
@@ -1204,7 +1204,7 @@ func TestTakeStranded_AnAbortReclaimingASuccessfulLandingWinsOverItsVerdict(t *t
 	if out.Result != recovery.Stopped {
 		t.Fatalf("outcome = %+v, want Stopped: the abort reclaimed the issue, which wins over the successful landing", out)
 	}
-	if !x.taker.Terminated.Marked("42", settle.RecoverGen) {
+	if !x.taker.Terminated.Marked("42") {
 		t.Error("registry does not mark #42, so the abort did not reclaim it")
 	}
 	if x.transitionsTo(forge.Failed) != 0 || len(x.settled) != 0 {

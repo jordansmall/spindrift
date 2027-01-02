@@ -9,42 +9,35 @@ package terminate
 
 import "sync"
 
-// Registry tracks which issues the launcher has terminated this session. Mark
-// records generation 0, the only generation, so Marked is true only for gen 0
-// of a marked issue. A nil *Registry is safe to call (Mark is a no-op, Marked
-// reports false); only tests reach it.
+// Registry tracks which issues the launcher has terminated this session. A nil
+// *Registry is safe to call (Mark is a no-op, Marked reports false); only tests
+// reach it.
 type Registry struct {
-	mu sync.Mutex
-	// dead records each marked issue at generation 0 (#743), the only key Mark
-	// writes.
-	dead map[string]map[uint64]bool
+	mu   sync.Mutex
+	dead map[string]bool
 }
 
 // NewRegistry returns an empty Registry.
 func NewRegistry() *Registry {
-	return &Registry{dead: map[string]map[uint64]bool{}}
+	return &Registry{dead: map[string]bool{}}
 }
 
-// Mark records num as terminated at generation 0.
+// Mark records num as terminated.
 func (r *Registry) Mark(num string) {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.dead[num] == nil {
-		r.dead[num] = map[uint64]bool{}
-	}
-	r.dead[num][0] = true
+	r.dead[num] = true
 }
 
-// Marked reports whether num was marked terminated. Mark writes only
-// generation 0, so it is always false for any non-zero gen.
-func (r *Registry) Marked(num string, gen uint64) bool {
+// Marked reports whether num was marked terminated.
+func (r *Registry) Marked(num string) bool {
 	if r == nil {
 		return false
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.dead[num][gen]
+	return r.dead[num]
 }

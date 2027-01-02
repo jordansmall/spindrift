@@ -315,7 +315,7 @@ func (t Taker) takeFailed(p Plan) (Outcome, error) {
 	// verdict. An abort that reclaimed nothing is handled like a drain stop: the
 	// verdict is recorded first, so a failed settle is not stranded on
 	// in-progress.
-	if gate.Aborted() && t.Terminated.Marked(num, settle.RecoverGen) {
+	if gate.Aborted() && t.Terminated.Marked(num) {
 		return stopped()
 	}
 
@@ -710,7 +710,7 @@ func (t Taker) adopt(num string, a adoption, out *Outcome) error {
 	// An abort that reclaimed this issue abandoned the settle and wins over its
 	// verdict; one that reclaimed nothing is handled like a drain stop, the
 	// verdict recorded first.
-	if gate.Aborted() && t.Terminated.Marked(num, settle.RecoverGen) {
+	if gate.Aborted() && t.Terminated.Marked(num) {
 		return errStopped
 	}
 	relayed := landErr == nil
