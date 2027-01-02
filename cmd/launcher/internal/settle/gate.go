@@ -132,7 +132,9 @@ func (s *Settle) Settle(d dispatch.Dispatcher, num string, gen uint64, result di
 		// no legitimate provenance and settleReportedMerge ignores it. It is
 		// absent from lib/prompt-contract.nix's outcomeStatusSets (issue
 		// #2504), hence the literal.
-		s.lander.settleReportedMerge(num)
+		if errors.Is(s.lander.settleReportedMerge(num, gen), errAbandoned) {
+			return
+		}
 		s.postUsageComment(num, d)
 	case outcome.StatusAmbiguous:
 		// A contradictory spec halted the Box before scouting (issue #2275): a
