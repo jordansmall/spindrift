@@ -120,3 +120,42 @@ func TestCalls_WithoutARoutedRowFailNamed(t *testing.T) {
 		}
 	}
 }
+
+// A probe with no route is a missing route, not an unreachable repository:
+// doctor matches ErrRepoNotFound and would tell the operator to fix the slug.
+func TestProbe_NoRouteIsNotRepoNotFound(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T) (*execClient, *connectorruntime.Runtime)
+	}{
+		{"NoRow", func(t *testing.T) (*execClient, *connectorruntime.Runtime) {
+			t.Setenv("GH_HOST", "")
+			rt := connectorruntime.New(backendrows.Set{}, nil, testSandbox())
+			t.Cleanup(func() { _ = rt.Close() })
+			return NewExecClient(connectorRepo, testLabels, WithConnectors(rt)), rt
+		}},
+		{"GHEHost", func(t *testing.T) (*execClient, *connectorruntime.Runtime) {
+			rt := githubRuntimeUnderHost(t, "ghe.example.com")
+			t.Setenv("GH_HOST", "ghe.example.com")
+			return NewExecClient(connectorRepo, testLabels, WithConnectors(rt)), rt
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			c, rt := tc.setup(t)
+			_, want := routeRow(rt)
+
+			_, err := c.Probe()
+
+			if !errors.Is(err, ErrNoRoute) {
+				t.Fatalf("Probe error = %v, want ErrNoRoute", err)
+			}
+			if errors.Is(err, forge.ErrRepoNotFound) {
+				t.Errorf("Probe error = %v, must not match forge.ErrRepoNotFound", err)
+			}
+			if err.Error() != want.Error() {
+				t.Errorf("Probe error = %q, want the bare route error %q", err, want)
+			}
+		})
+	}
+}

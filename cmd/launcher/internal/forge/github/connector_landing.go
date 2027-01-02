@@ -55,16 +55,16 @@ func (g *coreGit) seedMirror(dir string) error {
 // forgeWrite runs fn over the Connector's full Code Forge, with core's own git
 // doing every git operation. Nothing native sits under it: a surface the
 // Connector does not declare must fail with errNoCapability, never reach gh.
-func (e *execClient) forgeWrite(row backendrows.Row, verb string, fn func(forge.CodeForge, forge.Capabilities) error) error {
-	return e.forgeGit(row, verb, func(cf forge.CodeForge, caps forge.Capabilities, _ *coreGit) error {
+func (e *execClient) forgeWrite(verb string, fn func(forge.CodeForge, forge.Capabilities) error) error {
+	return e.forgeGit(verb, func(cf forge.CodeForge, caps forge.Capabilities, _ *coreGit) error {
 		return fn(cf, caps)
 	})
 }
 
 // forgeGit is forgeWrite for the callers that also run git of their own over
 // the clone URL Compose validated.
-func (e *execClient) forgeGit(row backendrows.Row, verb string, fn func(forge.CodeForge, forge.Capabilities, *coreGit) error) error {
-	return e.connectorOp(row, connectorforge.ErrNotForge, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
+func (e *execClient) forgeGit(verb string, fn func(forge.CodeForge, forge.Capabilities, *coreGit) error) error {
+	return e.connectorOp(connectorforge.ErrNotForge, verb, func(routed backendrows.Row, spec connectorruntime.SessionSpec) error {
 		if _, err := requireRemoteOnGHHost(routed); err != nil {
 			return err
 		}
@@ -118,8 +118,8 @@ func (e *execClient) composedView(row backendrows.Row, spec connectorruntime.Ses
 }
 
 // prWrite is forgeWrite for the writes on forge.PRForge.
-func (e *execClient) prWrite(row backendrows.Row, verb string, fn func(forge.PRForge) error) error {
-	return e.forgeWrite(row, verb, func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) prWrite(verb string, fn func(forge.PRForge) error) error {
+	return e.forgeWrite(verb, func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.PRForge == nil {
 			return fmt.Errorf("%w: forge.prs", errNoCapability)
 		}
@@ -127,20 +127,20 @@ func (e *execClient) prWrite(row backendrows.Row, verb string, fn func(forge.PRF
 	})
 }
 
-func (e *execClient) markReady(row backendrows.Row, prURL string) error {
-	return e.prWrite(row, "mark a PR ready", func(pf forge.PRForge) error { return pf.MarkReady(prURL) })
+func (e *execClient) markReady(prURL string) error {
+	return e.prWrite("mark a PR ready", func(pf forge.PRForge) error { return pf.MarkReady(prURL) })
 }
 
-func (e *execClient) markDraft(row backendrows.Row, prURL string) error {
-	return e.prWrite(row, "mark a PR draft", func(pf forge.PRForge) error { return pf.MarkDraft(prURL) })
+func (e *execClient) markDraft(prURL string) error {
+	return e.prWrite("mark a PR draft", func(pf forge.PRForge) error { return pf.MarkDraft(prURL) })
 }
 
-func (e *execClient) commentPR(row backendrows.Row, prURL, body string) error {
-	return e.prWrite(row, "comment on a PR", func(pf forge.PRForge) error { return pf.CommentPR(prURL, body) })
+func (e *execClient) commentPR(prURL, body string) error {
+	return e.prWrite("comment on a PR", func(pf forge.PRForge) error { return pf.CommentPR(prURL, body) })
 }
 
-func (e *execClient) deleteBranch(row backendrows.Row, branch, base string) error {
-	return e.forgeWrite(row, "delete a branch", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) deleteBranch(branch, base string) error {
+	return e.forgeWrite("delete a branch", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.BranchDeleter == nil {
 			return fmt.Errorf("%w: forge.branches", errNoCapability)
 		}
@@ -148,8 +148,8 @@ func (e *execClient) deleteBranch(row backendrows.Row, branch, base string) erro
 	})
 }
 
-func (e *execClient) createDraftPR(row backendrows.Row, title, body, base, head string) (url string, created bool, err error) {
-	err = e.forgeWrite(row, "open a draft PR", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) createDraftPR(title, body, base, head string) (url string, created bool, err error) {
+	err = e.forgeWrite("open a draft PR", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.DraftPRCreator == nil {
 			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
 		}
@@ -160,8 +160,8 @@ func (e *execClient) createDraftPR(row backendrows.Row, title, body, base, head 
 	return url, created, err
 }
 
-func (e *execClient) pushBranch(row backendrows.Row, srcDir, localRef, branch, base string) error {
-	return e.forgeWrite(row, "push a branch", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) pushBranch(srcDir, localRef, branch, base string) error {
+	return e.forgeWrite("push a branch", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.BranchPusher == nil {
 			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
 		}
@@ -169,8 +169,8 @@ func (e *execClient) pushBranch(row backendrows.Row, srcDir, localRef, branch, b
 	})
 }
 
-func (e *execClient) relayBundle(row backendrows.Row, outboxDir, ref string) error {
-	return e.forgeWrite(row, "relay a bundle", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) relayBundle(outboxDir, ref string) error {
+	return e.forgeWrite("relay a bundle", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.BundleRelay == nil {
 			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
 		}
@@ -178,8 +178,8 @@ func (e *execClient) relayBundle(row backendrows.Row, outboxDir, ref string) err
 	})
 }
 
-func (e *execClient) commitSubjects(row backendrows.Row, outboxDir, base, ref string) (subjects []string, err error) {
-	err = e.forgeWrite(row, "read a bundle's commit subjects", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) commitSubjects(outboxDir, base, ref string) (subjects []string, err error) {
+	err = e.forgeWrite("read a bundle's commit subjects", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.BundleCommitSubjects == nil {
 			return fmt.Errorf("%w: forge.draftPRs", errNoCapability)
 		}
@@ -190,8 +190,8 @@ func (e *execClient) commitSubjects(row backendrows.Row, outboxDir, base, ref st
 	return subjects, err
 }
 
-func (e *execClient) rebasePRHead(row backendrows.Row, prURL, head string) error {
-	return e.forgeWrite(row, "rebase a PR", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) rebasePRHead(prURL, head string) error {
+	return e.forgeWrite("rebase a PR", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.PRHeadRebaser == nil {
 			return fmt.Errorf("%w: forge.prs", errNoCapability)
 		}
@@ -199,8 +199,8 @@ func (e *execClient) rebasePRHead(row backendrows.Row, prURL, head string) error
 	})
 }
 
-func (e *execClient) seedMirror(row backendrows.Row, dir string) error {
-	return e.forgeGit(row, "seed the mirror", func(_ forge.CodeForge, _ forge.Capabilities, g *coreGit) error {
+func (e *execClient) seedMirror(dir string) error {
+	return e.forgeGit("seed the mirror", func(_ forge.CodeForge, _ forge.Capabilities, g *coreGit) error {
 		return g.seedMirror(dir)
 	})
 }
@@ -211,7 +211,7 @@ func (e *execClient) seedMirror(row backendrows.Row, dir string) error {
 // Ledger git call: the site outlives a token refresh.
 func (e *execClient) ledgerSite(row backendrows.Row) (backendkit.LedgerSite, error) {
 	var site backendkit.LedgerSite
-	err := e.forgeGit(row, "reach the Ledger", func(_ forge.CodeForge, _ forge.Capabilities, g *coreGit) error {
+	err := e.forgeGit("reach the Ledger", func(_ forge.CodeForge, _ forge.Capabilities, g *coreGit) error {
 		// forgeGit already resolved the credential once, so an unset one fails
 		// here at build; each Ledger git call resolves it afresh.
 		site = backendkit.LedgerSite{URL: g.cloneURL, Credential: e.connectors.GitCredential(row)}
@@ -237,8 +237,8 @@ func checkRoutedMergeMethod(method string) error {
 // rerunFailedCI re-runs the failed CI jobs of the PR's head commit; the
 // forge view lacks the optional re-runner when the Connector does not declare
 // forge.ciRerun.
-func (e *execClient) rerunFailedCI(row backendrows.Row, prURL string) error {
-	return e.forgeWrite(row, "re-run a PR's failed CI", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) rerunFailedCI(prURL string) error {
+	return e.forgeWrite("re-run a PR's failed CI", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.CIRerunner == nil {
 			return fmt.Errorf("%w: forge.ciRerun", errNoCapability)
 		}
@@ -249,8 +249,8 @@ func (e *execClient) rerunFailedCI(row backendrows.Row, prURL string) error {
 // replyToThread posts body into one of the PR's review threads through the
 // Connector; the forge view lacks the optional replier when the Connector does
 // not declare forge.threadReply.
-func (e *execClient) replyToThread(row backendrows.Row, prURL, thread, body string) error {
-	return e.forgeWrite(row, "reply in a PR review thread", func(_ forge.CodeForge, caps forge.Capabilities) error {
+func (e *execClient) replyToThread(prURL, thread, body string) error {
+	return e.forgeWrite("reply in a PR review thread", func(_ forge.CodeForge, caps forge.Capabilities) error {
 		if caps.ThreadReplier == nil {
 			return fmt.Errorf("%w: forge.threadReply", errNoCapability)
 		}
@@ -261,8 +261,8 @@ func (e *execClient) replyToThread(row backendrows.Row, prURL, thread, body stri
 // neverStartedChecks names the failing checks the Connector flagged as
 // cancelled before any step ran; the read is only actionable where a re-run is
 // served, so it needs the same forge.ciRerun capability.
-func (e *execClient) neverStartedChecks(row backendrows.Row, prURL string) (names []string, err error) {
-	err = e.forgeRead(row, "read a PR's never-started checks", func(_ forge.CodeForge, caps forge.Capabilities) (rerr error) {
+func (e *execClient) neverStartedChecks(prURL string) (names []string, err error) {
+	err = e.forgeRead("read a PR's never-started checks", func(_ forge.CodeForge, caps forge.Capabilities) (rerr error) {
 		if caps.CIRerunner == nil {
 			return fmt.Errorf("%w: forge.ciRerun", errNoCapability)
 		}
@@ -277,11 +277,11 @@ func (e *execClient) neverStartedChecks(row backendrows.Row, prURL string) (name
 // and failing the merge would turn it into a failed settle. A head already gone
 // (a repository that deletes merged heads itself) is done, not a fault, so it
 // stays out of the Connector log; any other failure is recorded there and warned.
-func (e *execClient) merge(row backendrows.Row, prURL string) error {
+func (e *execClient) merge(prURL string) error {
 	if err := e.checkRoutedMergeMethod(); err != nil {
 		return err
 	}
-	err := e.forgeWrite(row, "merge a PR", func(cf forge.CodeForge, caps forge.Capabilities) error {
+	err := e.forgeWrite("merge a PR", func(cf forge.CodeForge, caps forge.Capabilities) error {
 		// A push-only Connector composes without a PR forge; its Merge must
 		// not be reachable.
 		if caps.PRForge == nil {
@@ -292,7 +292,7 @@ func (e *execClient) merge(row backendrows.Row, prURL string) error {
 	if err != nil {
 		return err
 	}
-	err = e.forgeWrite(row, "delete a merged PR's head branch", func(cf forge.CodeForge, caps forge.Capabilities) error {
+	err = e.forgeWrite("delete a merged PR's head branch", func(cf forge.CodeForge, caps forge.Capabilities) error {
 		head, crossRepo, herr := connectorforge.HeadOf(cf, prURL)
 		if herr != nil {
 			return herr
@@ -317,9 +317,9 @@ func (e *execClient) merge(row backendrows.Row, prURL string) error {
 	return nil
 }
 
-func (e *execClient) enqueueAutoMerge(row backendrows.Row, prURL string) error {
+func (e *execClient) enqueueAutoMerge(prURL string) error {
 	if err := e.checkRoutedMergeMethod(); err != nil {
 		return err
 	}
-	return e.prWrite(row, "enqueue auto-merge", func(pf forge.PRForge) error { return pf.EnqueueAutoMerge(prURL) })
+	return e.prWrite("enqueue auto-merge", func(pf forge.PRForge) error { return pf.EnqueueAutoMerge(prURL) })
 }
