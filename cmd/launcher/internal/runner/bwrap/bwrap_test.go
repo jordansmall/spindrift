@@ -4612,3 +4612,36 @@ func TestReclaimGeneration_WarnsWhenLockingFailsAndLeavesGeneration(t *testing.T
 		t.Errorf("stdout = %q, want a warning naming %s", out, lockPath)
 	}
 }
+
+func TestSweepOrphanedLock_WarnsWhenLockingFailsAndLeavesLock(t *testing.T) {
+	root := t.TempDir()
+	lockPath := filepath.Join(root, "gen-old.lock")
+	if err := os.WriteFile(lockPath, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stubTryExclusive(t, syscall.ENOLCK)
+
+	out := runnertest.CaptureStdoutDuring(t, func() {
+		sweepOrphanedLock(root, "gen-old.lock", "", map[string]bool{})
+	})
+
+	assertExists(t, lockPath, true)
+	if !strings.Contains(out, lockPath) {
+		t.Errorf("stdout = %q, want a warning naming %s", out, lockPath)
+	}
+}
+
+func TestSweepOrphanedLock_SilentWhenLockHeldAndLeavesLock(t *testing.T) {
+	root := t.TempDir()
+	lockPath := filepath.Join(root, "gen-old.lock")
+	holdSharedLock(t, lockPath)
+
+	out := runnertest.CaptureStdoutDuring(t, func() {
+		sweepOrphanedLock(root, "gen-old.lock", "", map[string]bool{})
+	})
+
+	assertExists(t, lockPath, true)
+	if strings.Contains(out, "warning") {
+		t.Errorf("stdout = %q, want silence: a held lock is contention, not a failure", out)
+	}
+}

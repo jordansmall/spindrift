@@ -2145,14 +2145,20 @@ func sweepOrphanedLock(root, entryName, keepGeneration string, knownGenerations 
 		return
 	}
 	lockPath := filepath.Join(root, entryName)
+	// No O_CREATE: a lock that just vanished must not be recreated, so this
+	// site can't use tryLockIdle.
 	lf, err := os.OpenFile(lockPath, os.O_RDWR, 0o644)
 	if err != nil {
 		return
 	}
 	lockRaceWindowHook()
-	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		// Still referenced (Run may be mid-race); leave it for a later pass.
+	if err := tryExclusive(lf); err != nil {
+		// ErrHeld: still referenced (Run may be mid-race); leave it for a later pass.
+		// Any other error is warned.
 		lf.Close()
+		if !errors.Is(err, flock.ErrHeld) {
+			fmt.Printf("==> bwrap runner: warning: could not lock %s (%v); leaving orphaned lock in place\n", lockPath, err)
+		}
 		return
 	}
 	if flock.FDMatchesPath(lf, lockPath) {
