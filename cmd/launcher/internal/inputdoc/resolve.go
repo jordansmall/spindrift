@@ -52,15 +52,10 @@ func AmbientKnobError(env map[string]string) error {
 }
 
 // Resolved is the Launcher input resolved once from args, document and
-// environment: the typed knobs, the document's artifacts, and the args no
-// schema flag consumed.
+// environment: the typed knobs and the document's artifacts.
 type Resolved struct {
 	Knobs     Knobs
 	Artifacts Artifacts
-	// Args is every token Resolve did not consume as a schema flag, in order.
-	// The verb table and the secret --*-file/--*-cmd flags need I/O and stay
-	// with the caller's parser.
-	Args []string
 
 	// Drivers is the document's raw Driver rows, nil when it carries none.
 	Drivers json.RawMessage
@@ -75,14 +70,14 @@ type Resolved struct {
 // knob. It is a pure function of its inputs: env is read only for the ambient
 // check, secrets and plumbing. An ambient knob returns AmbientKnobError, which
 // matches ErrConfigInvalid via errors.Is; flag-parse errors do not.
-// Secret knobs (Knobs.GhToken and the like) come from env only, so a caller
-// must resolve the --*-file/--*-cmd secret flags left in Args into env before
-// calling Resolve.
+// args holds schema-flag tokens only, as scanFlags classifies them: any other
+// token is an error. Secret knobs (Knobs.GhToken and the like) come from env
+// only, so a caller resolves the --*-file/--*-cmd secret flags into env first.
 func Resolve(args []string, doc *Document, env map[string]string) (Resolved, error) {
 	if err := AmbientKnobError(env); err != nil {
 		return Resolved{}, err
 	}
-	explicit, rest, err := scanSchemaFlags(args)
+	explicit, err := scanSchemaFlags(args)
 	if err != nil {
 		return Resolved{}, err
 	}
@@ -93,7 +88,7 @@ func Resolve(args []string, doc *Document, env map[string]string) (Resolved, err
 		settings, artifacts, drivers, backends = doc.Settings, doc.Artifacts, doc.Drivers, doc.Backends
 	}
 	src := knobResolver{explicit: explicit, settings: settings, env: env}
-	return Resolved{Knobs: LoadKnobs(src), Artifacts: artifacts, Args: rest, Drivers: drivers, Backends: backends, src: src}, nil
+	return Resolved{Knobs: LoadKnobs(src), Artifacts: artifacts, Drivers: drivers, Backends: backends, src: src}, nil
 }
 
 // Source is the KnobSource Resolve loaded Knobs from, for a caller that wraps
@@ -155,41 +150,28 @@ func BoxEnv(src KnobSource, name string) string {
 	return src.Secret(name)
 }
 
-// CheckSchemaFlags reports the first malformed schema flag; parseFlags calls it
-// so a bad flag fails before any secret command, verb or document check.
+// CheckSchemaFlags reports the first malformed or non-schema token;
+// parseFlags calls it so a bad flag fails before any secret command, verb or
+// document check; preDispatchVerb uses it to name no verb for a bad flag.
 func CheckSchemaFlags(args []string) error {
-	_, _, err := scanSchemaFlags(args)
+	_, err := scanSchemaFlags(args)
 	return err
 }
 
-// scanSchemaFlags lifts the schema half of cmd/launcher's parseFlags into a
-// pure pass: it returns the explicit flag values keyed by knob env (a bool is
-// "1" or "" for off) and every other token in order. "--" ends scanning.
-func scanSchemaFlags(args []string) (explicit map[string]string, rest []string, err error) {
-	// The next token is the secret flag's path or command, never a schema flag.
-	secretFlag := map[string]bool{}
-	for _, s := range SecretKnobs {
-		for _, name := range []string{s.FileFlag, s.CmdFlag} {
-			if name != "" {
-				secretFlag["--"+name] = true
-			}
-		}
-	}
-
+// scanSchemaFlags parses schema-flag tokens already classified by scanFlags: it
+// returns the explicit flag values keyed by knob env (a bool is "1" or "" for
+// off), and errors on any token that is not a schema flag.
+func scanSchemaFlags(args []string) (explicit map[string]string, err error) {
 	explicit = map[string]string{}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if arg == "--" {
-			rest = append(rest, args[i:]...)
-			break
-		}
 		name, value, hasEquals := strings.Cut(arg, "=")
 		if e, ok := LookupSchemaFlag(name); ok && e.Kind == "bool" {
 			on := !hasEquals
 			if hasEquals && value != "" {
 				b, perr := strconv.ParseBool(value)
 				if perr != nil {
-					return nil, nil, fmt.Errorf("flag %s: invalid boolean value %q", name, value)
+					return nil, fmt.Errorf("flag %s: invalid boolean value %q", name, value)
 				}
 				on = b
 			}
@@ -202,18 +184,14 @@ func scanSchemaFlags(args []string) (explicit map[string]string, rest []string, 
 		if e, ok := LookupSchemaFlag(arg); ok {
 			i++
 			if i >= len(args) {
-				return nil, nil, fmt.Errorf("flag %s requires a value", arg)
+				return nil, fmt.Errorf("flag %s requires a value", arg)
 			}
 			explicit[e.Env] = args[i]
 			continue
 		}
-		rest = append(rest, arg)
-		if secretFlag[arg] && i+1 < len(args) {
-			i++
-			rest = append(rest, args[i])
-		}
+		return nil, fmt.Errorf("token %q is not a schema flag", arg)
 	}
-	return explicit, rest, nil
+	return explicit, nil
 }
 
 // knobResolver is the KnobSource over the flag, document and schema-default
