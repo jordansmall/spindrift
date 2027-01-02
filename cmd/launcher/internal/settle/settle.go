@@ -116,10 +116,12 @@ type Settler interface {
 	// Settle interprets result and drives num to its terminal label.
 	Settle(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement
 	// SettleBoxFailed settles a Pass whose Box failed: it moves num off
-	// in-progress with note (the Pass's failure note), clears num's release record
-	// once that write landed, and records the box-failed settlement inline,
-	// returning it.
-	SettleBoxFailed(d dispatch.Dispatcher, num, note string) Settlement
+	// in-progress with the Pass's failure note (led by the out-of-memory kill
+	// text when result carries one), clears num's release record
+	// once that write landed, and records the settlement inline, returning it.
+	// The reason is oom-killed when result carries an out-of-memory kill, else
+	// box-failed.
+	SettleBoxFailed(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement
 }
 
 // MergeSettler is the merge gate that work, recover and the Butler's unclaimed

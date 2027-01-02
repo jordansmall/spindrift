@@ -6132,6 +6132,13 @@ bound `GOMAXPROCS` to 2 in-process, so their OS threads stay well inside
 bound is never exported, so the agent, hooks, and `go` commands size
 themselves from their own environment.
 
+Whenever the kernel's out-of-memory killer fires in a bwrap Box's cgroup, the
+Box's Pass log records a `==> spindrift: ...` line with the kill count, and a
+Box that then fails settles as `oom-killed` rather than `box-failed`, its note
+giving the memory limit in force (or `uncapped`). OCI runtimes do not report
+it, and neither does an uncapped Box whose delegated cgroup anchor does not
+enable the memory controller.
+
 `MEMORY_LIMIT`/`PIDS_LIMIT` degrading without cgroup delegation (above) no
 longer costs `is-running`, `list-running`, and `reap` their visibility:
 under bwrap those resolve a Box through the same per-Box cgroup v2
@@ -11920,7 +11927,10 @@ so a tokened log it settles (an older `spindrift recover`, say) reads
   failed before settle; a run that gave up on a model-account limit keeps this
   reason, or `fix-failed` on a fix pass, with a note starting
   `limit-exhausted:`, as `budget-exhausted` carries a `budget-exhausted:`
-  note), `research-failed`, `chore-failed` (a Chore that gave up on a
+  note), `oom-killed` (a bwrap Box failed after the kernel's out-of-memory
+  killer fired in its cgroup; the note gives the memory limit in force, or
+  `uncapped`, and how many processes were killed),
+  `research-failed`, `chore-failed` (a Chore that gave up on a
   model-account limit carries the same `limit-exhausted:` note),
   `ledger-finish-failed`, `stopped`, `unreviewed` (the review loop
   stopped before its land pass finished, so nothing landed: a `status=ready`

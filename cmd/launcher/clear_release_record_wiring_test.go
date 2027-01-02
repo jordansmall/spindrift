@@ -46,7 +46,7 @@ func TestClearReleaseRecordWiring_BoxFailedRemovesRealRecord(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "7", "boom") })
+			testutil.CaptureStderr(t, func() { s.SettleBoxFailed(dispatch.NewFake(), "7", dispatch.Result{Err: errors.New("boom")}) })
 
 			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("release record at %s survived: stat err = %v", path, err)

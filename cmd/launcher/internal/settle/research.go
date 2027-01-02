@@ -53,9 +53,9 @@ func (r *ResearchSettle) WithClearReleaseRecord(fn func(num string) error) *Rese
 	return r
 }
 
-// SettleBoxFailed moves num off in-progress to Failed with note after its Box failed, and returns the settlement recorded.
-func (r *ResearchSettle) SettleBoxFailed(d dispatch.Dispatcher, num, note string) Settlement {
-	return settleBoxFailed(d, r.it, num, note, r.clearReleaseRecord)
+// SettleBoxFailed moves num off in-progress to Failed after its Box failed (oom-killed when the out-of-memory killer fired in it), and returns the settlement recorded.
+func (r *ResearchSettle) SettleBoxFailed(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
+	return settleBoxFailed(d, r.it, num, result, r.clearReleaseRecord)
 }
 
 // Settle drives num to its terminal research label: a parsed verdict applies

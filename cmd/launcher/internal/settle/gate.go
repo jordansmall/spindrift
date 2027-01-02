@@ -281,10 +281,27 @@ func TransitionLive(it forge.IssueTracker, num string, v Verdict, note string, c
 	return v, note
 }
 
+// boxFailedNote is the note a failed Box settles with: the out-of-memory kill,
+// when one fired, ahead of the failure's own note.
+func boxFailedNote(result dispatch.Result) string {
+	note := result.FailureNote()
+	if result.OOMKill == nil {
+		return note
+	}
+	if note == "" {
+		return result.OOMKill.String()
+	}
+	return result.OOMKill.String() + "; " + note
+}
+
 // settleBoxFailed settles num's failed Box inline. Unlike Settle.transitionState
 // it never latches for flushSettled and never skips an Unclaimed issue.
-func settleBoxFailed(d dispatch.Dispatcher, it forge.IssueTracker, num, note string, clearReleaseRecord func(num string) error) Settlement {
-	v, note := TransitionLive(it, num, ForReason(dispatchrecord.ReasonBoxFailed), note, clearReleaseRecord)
+func settleBoxFailed(d dispatch.Dispatcher, it forge.IssueTracker, num string, result dispatch.Result, clearReleaseRecord func(num string) error) Settlement {
+	reason := dispatchrecord.ReasonBoxFailed
+	if result.OOMKill != nil {
+		reason = dispatchrecord.ReasonOOMKilled
+	}
+	v, note := TransitionLive(it, num, ForReason(reason), boxFailedNote(result), clearReleaseRecord)
 	// Records even on a failed write (issue #3627): the record is what the
 	// host decided, not whether the tracker write landed.
 	return SettledBy(d, dispatchkey.Issue(num), v, note)
@@ -610,7 +627,7 @@ func (s *Settle) failUnreviewed(d dispatch.Dispatcher, num string, result dispat
 	s.postUsageComment(num, d)
 }
 
-// SettleBoxFailed moves num off in-progress to Failed with note after its Box failed, and returns the settlement recorded.
-func (s *Settle) SettleBoxFailed(d dispatch.Dispatcher, num, note string) Settlement {
-	return settleBoxFailed(d, s.it, num, note, s.cfg.ClearReleaseRecord)
+// SettleBoxFailed moves num off in-progress to Failed after its Box failed (oom-killed when the out-of-memory killer fired in it), and returns the settlement recorded.
+func (s *Settle) SettleBoxFailed(d dispatch.Dispatcher, num string, result dispatch.Result) Settlement {
+	return settleBoxFailed(d, s.it, num, result, s.cfg.ClearReleaseRecord)
 }
